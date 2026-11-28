@@ -27,6 +27,7 @@ export class HUD {
     $('drift').hidden = true;
     $('hud-coins').hidden = true;
     $('posto').hidden = true;
+    $('barco').hidden = true;
   }
 
   /** Medidor de drift: pontos, combo e barra até o próximo combo; escreve no DOM só quando muda. */
@@ -89,6 +90,13 @@ export class HUD {
     if (key === this.actionsKey) return;
     this.actionsKey = key;
     this.setActions(build());
+  }
+
+  /** Mostradores e setas do carro: só com o jogador dentro dele. */
+  setCarPanel(show) {
+    if (show === this.carPanel) return;
+    this.carPanel = show;
+    for (const id of ['sp', 'sg']) $(id).style.display = show ? '' : 'none';
   }
 
   setMapMode(map) {

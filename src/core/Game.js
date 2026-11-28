@@ -32,6 +32,7 @@ import { TaxiMode } from '../systems/TaxiMode.js';
 import { FuelSystem } from '../systems/FuelSystem.js';
 import { Refueling } from '../systems/Refueling.js';
 import { Boundary } from '../systems/Boundary.js';
+import { Boating } from '../systems/Boating.js';
 import { DriftScoring } from '../systems/DriftScoring.js';
 import { Showroom } from '../environment/Showroom.js';
 import { Interface } from '../ui/Interface.js';
@@ -98,6 +99,7 @@ export class Game {
     this.mode = null;                          // solo | room | taxi (partida em andamento)
     this.fuel = new FuelSystem(this);
     this.refuel = new Refueling(this);
+    this.boating = new Boating(this);           // barco de pesca da praia
     this.boundary = new Boundary(this);         // fim do mapa: leva de volta para trás (sem parede invisível)
     this.fuel.onEmpty = () => this.hud.message('Pane seca! Acabou o combustível: chame o guincho', 5);
     this.fuel.onReserve = () => this.hud.message(this.refuel.guideToNearest()
@@ -180,6 +182,7 @@ export class Game {
 
   /** Posição seguida pela câmera, minimapa, GPS e sombras (o carro ou o jogador a pé). */
   get focus() {
+    if (this.boating?.active) return this.boating.state;
     return this.player.focus(this.controller ? this.controller.state : ORIGIN);
   }
 
@@ -363,6 +366,7 @@ export class Game {
     this.matchRoom = null;
     if (this.taxi.active) this.taxi.stop();
     this.refuel.reset();
+    this.boating.reset();
     this.fuel.setEnabled(false);
     this.mode = null;
     this.started = false;
@@ -406,6 +410,7 @@ export class Game {
     this.paused = true;                         // congela a física enquanto a tela cobre tudo
     this.input.releaseAll();
     this.refuel.reset();
+    this.boating.reset();
     await this.fuel.flush();
     await new Promise(r => setTimeout(r, 380));
     try {
@@ -793,6 +798,10 @@ export class Game {
   updateHelp() {
     this.keyLabelsVersion = (this.keyLabelsVersion + 1) & 0xffff;
     const k = a => this.input.label(a), city = !!this.world.map?.gps;
+    if (this.boating?.active) {
+      this.hud.setHelp(k('accel') + '/' + k('brake') + ' motor · ' + k('left') + '/' + k('right') + ' leme · ' + k('acao') + ' descer (encostado no pier ou na areia) · ' + k('map') + ' mapa · Esc menu');
+      return;
+    }
     const customize = this.player && !this.player.inVehicle
       ? (this.editMode ? ' \xB7 Mire numa pe\xE7a e clique para personalizar' : ' \xB7 Clique na porta para abrir/fechar')
       : '';
@@ -855,6 +864,8 @@ export class Game {
     else if (id === 'paint') this.#freePaint();
     else if (id === 'acao') this.primaryAction();
     else if (id === 'guincho') this.refuel.tow();
+    else if (id === 'barco') this.boating.board();
+    else if (id === 'descer') this.boating.leave();
     else if (id === 'parar') this.refuel.stopFilling();
   }
 
@@ -865,7 +876,10 @@ export class Game {
   }
 
   #availableActions() {
+    const key = this.input.label('acao');
+    if (this.boating.active) return [['descer', this.boating.landing() ? 'Descer do barco' : 'Encoste para descer', key]];
     const list = this.player.availableActions(this.vehicle, this.controller, a => this.input.label(a));
+    if (this.boating.canBoard()) list.unshift(['barco', 'Entrar no barco', key]);
     if (this.refuel.filling) list.push(['parar', 'Parar de abastecer', '']);
     if (this.#needsTow()) list.push(['guincho', 'Chamar guincho', '']);
     return list;
@@ -895,7 +909,7 @@ export class Game {
       monitor.frameEnd();
       return;
     }
-    const exploring = !this.player.inVehicle && this.started && !this.paused && !this.gpsMap.open;
+    const exploring = !this.player.inVehicle && !this.boating.active && this.started && !this.paused && !this.gpsMap.open;
     this.vehicleCustomization.setActive(exploring);
     this.player.firstPerson.setEnabled(exploring && !this.vehicleCustomization.open);
     const showEdit = exploring && !this.session.loggedIn;   // online, a pintura é paga na oficina
@@ -914,11 +928,13 @@ export class Game {
       }
       monitor.end('physics');
       monitor.begin('world');
-      if (!this.player.inVehicle) this.player.update(dt, this.input, map, ctrl.state, this.vehicles.config);
+      if (!this.player.inVehicle && !this.boating.active) this.player.update(dt, this.input, map, ctrl.state, this.vehicles.config);
+      this.boating.update(dt);
       this.boundary.update(dt);
       ctrl.updateEngine(dt);
-      const extra = (this.refuel.filling ? 128 : 0) | (this.#needsTow() ? 256 : 0);
-      this.hud.updateActions(this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 10), this.availableActionsBuilder);
+      const extra = (this.refuel.filling ? 128 : 0) | (this.#needsTow() ? 256 : 0) | (this.boating.canBoard() ? 512 : 0)
+        | (this.boating.active ? 1024 : 0) | (this.boating.landing() ? 2048 : 0);
+      this.hud.updateActions(this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 12), this.availableActionsBuilder);
       const focus = this.focus;
       if (map.gps) map.gps.update(focus, dt), this.hud.setDestination(map.gps);
       this.taxi.update(dt);
@@ -936,7 +952,8 @@ export class Game {
 
     if (vehicle) {
       vehicle.update(dt, ctrl);
-      this.player.setVisible(!(this.cameraController.mode === CameraMode.COCKPIT && this.started && !this.paused));
+      this.player.setVisible(this.boating.active || !(this.cameraController.mode === CameraMode.COCKPIT && this.started && !this.paused));
+      this.hud.setCarPanel(this.player.inVehicle || !this.started);   // painel do carro só dentro dele
       ctrl.updateIndicators(dt);
       this.hud.setSignals(ctrl);
     }
@@ -951,7 +968,10 @@ export class Game {
     c.vehicleState = ctrl ? ctrl.state : ORIGIN;
     c.vehicleModel = vehicle ? vehicle.model : null;
     c.cockpitOffset = VEHICLES[this.vehicleId].cockpitCamera;
-    c.onFoot = !this.player.inVehicle;
+    c.onFoot = !this.player.inVehicle && !this.boating.active;
+    c.forceChase = this.boating.active;           // barco: sempre a câmera de fora, mais afastada
+    if (this.boating.active) c.vehicleState = this.boating.state, c.chaseDistance = 12, c.chaseLookY = 1.8;
+    else c.chaseDistance = c.chaseLookY = undefined;
     c.playerBody = this.player.body;
     c.fpsYaw = this.player.firstPerson.yaw;
     c.fpsPitch = this.player.firstPerson.pitch;

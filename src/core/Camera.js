@@ -121,14 +121,14 @@ export class CameraController {
         cam.lookAt(b.x, 1.4, b.z);
         cam.fov = 60;
       }
-    } else if (this.mode === CameraMode.CHASE) {
+    } else if (this.mode === CameraMode.CHASE || ctx.forceChase) {
       const target = speed > 8 ? K.h + angleDiff(Math.atan2(K.vx, K.vz), K.h) * 0.35 : K.h;
       this.heading += angleDiff(target, this.heading) * Math.min(1, dt * 3.5);
-      const dist = (6.8 + speed * 0.03) * this.zoom, yaw = this.heading - this.lookYaw;
+      const dist = ((ctx.chaseDistance ?? 6.8) + speed * 0.03) * this.zoom, yaw = this.heading - this.lookYaw, lookY = ctx.chaseLookY ?? 1.1;
       const pitch = clamp(0.2 + this.lookPitch + speed * 0.0015, 0.02, 1.3), c = Math.cos(pitch);
       const ahead = Math.max(0, 1 - Math.abs(this.lookYaw) * 1.5) * 3;
-      cam.position.set(K.x - Math.sin(yaw) * c * dist, 1.1 + Math.sin(pitch) * dist, K.z - Math.cos(yaw) * c * dist);
-      cam.lookAt(K.x + Math.sin(this.heading) * ahead, 1.1, K.z + Math.cos(this.heading) * ahead);
+      cam.position.set(K.x - Math.sin(yaw) * c * dist, lookY + Math.sin(pitch) * dist, K.z - Math.cos(yaw) * c * dist);
+      cam.lookAt(K.x + Math.sin(this.heading) * ahead, lookY, K.z + Math.cos(this.heading) * ahead);
       cam.fov = 62 + Math.min(speed, 50) * 0.4;
     } else {
       const model = ctx.vehicleModel;

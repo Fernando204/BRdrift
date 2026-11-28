@@ -6,6 +6,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCanvasTexture, noiseFill } from '../../textures.js';
 import { SeaWater, SEA_Y } from './SeaWater.js';
+import { Boat } from './Boat.js';
 import { seededRandom } from '../../../utils/MathUtils.js';
 
 /**
@@ -35,6 +36,11 @@ export class Coast {
     const p = this.pier;
     this.pierEnd = p.z + p.comprimento;
     this.animated = [];
+    // pier visto do mar (para o barco bater): [x0, x1, z0, z1] do deck e da ponta em "T"
+    this.pierRects = [
+      [p.x - p.largura / 2, p.x + p.largura / 2, this.shoreZ(p.x) - 6, this.pierEnd - HEAD.depth],
+      [p.x - HEAD.half, p.x + HEAD.half, this.pierEnd - HEAD.depth, this.pierEnd],
+    ];
   }
 
   // ------------------------------------------------------------------ consultas
@@ -104,6 +110,23 @@ export class Coast {
     if (z - this.shoreZ(x) > (onFoot ? 4 : 1.5)) return true;
     if (z < L.zNorte) return nearestOnPolyline(L.serra, x, z).d > L.serraMeia + 6;
     return Math.abs(x) > L.x + 6;
+  }
+
+  /** O barco foi longe demais mar adentro (o jogo traz de volta para trás, como em terra). */
+  isOutsideBoat(x, z) {
+    return z - this.shoreZ(x) > 700 || Math.abs(x) > 1600;
+  }
+
+  /** Onde dá para descer do barco: no deck do pier (ao lado do barco) ou na areia, se estiver na beira. */
+  landingFor(x, z) {
+    const p = this.pier, inset = 0.7;
+    for (const r of this.pierRects) {
+      const qx = Math.max(r[0] + inset, Math.min(r[1] - inset, x)), qz = Math.max(Math.max(r[2], this.shoreZ(p.x) + 1) + inset, Math.min(r[3] - inset, z));
+      if (Math.hypot(x - qx, z - qz) < 3.2) return { x: qx, z: qz, y: DECK_Y };
+    }
+    const shore = this.shoreZ(x);
+    if (z - shore < 10) return { x, z: shore - 2, y: 0.03 };
+    return null;
   }
 
   /** Rede de segurança bem além da área jogável (normalmente quem sai já foi levado de volta antes). */
@@ -244,41 +267,15 @@ export class Coast {
     [...deck, ...posts, ...lampPosts, ...globes].forEach(gm => gm.dispose());
   }
 
+  /** Barco de pesca (Boat.js) atracado ao lado da ponta do pier, de proa para o mar. */
   #buildBoat(group) {
-    const p = this.pier, boat = new Group(), L = 4.6;
-    const paint = createCanvasTexture(64, 256, (c, w, h) => {
-      noiseFill(c, w, h, '#9a7046', 1500, 0.12);                           // madeira
-      c.fillStyle = 'rgba(50,30,12,.4)';
-      for (let y = 0; y < h; y += 24) c.fillRect(0, y, w, 2);              // tábuas do casco
-      for (const [y0, y1, color] of [[0, 30, '#1f5fa8'], [30, 40, '#d8262b'], [h - 40, h - 30, '#d8262b'], [h - 30, h, '#1f5fa8']]) {
-        c.fillStyle = color, c.fillRect(0, y0, w, y1 - y0);
-      }
-    }, 1, 1);
-    const hull = new Mesh(hullGeometry(L, 1.55, 0.62), new MeshStandardMaterial({ map: paint, roughness: 0.8, side: DoubleSide }));
-    const wood = new MeshStandardMaterial({ color: 0x8a6440, roughness: 0.85 });
-    const seats = new Mesh(mergeGeometries([
-      new BoxGeometry(1.3, 0.05, 0.28).translate(0, -0.16, 0.5),
-      new BoxGeometry(1.2, 0.05, 0.26).translate(0, -0.18, -0.9),
-      new BoxGeometry(0.06, 0.05, 2.7).translate(0.28, -0.4, -0.4).rotateY(0.08),   // remos
-      new BoxGeometry(0.06, 0.05, 2.7).translate(-0.28, -0.4, -0.4).rotateY(-0.06),
-      new BoxGeometry(0.2, 0.06, 0.5).translate(0.33, -0.39, 0.95),
-      new BoxGeometry(0.2, 0.06, 0.5).translate(-0.3, -0.39, 0.95),
-    ]), wood);
-    hull.castShadow = seats.castShadow = true;
-    boat.add(hull, seats);
-    const bx = p.x + HEAD.half + 1.25, bz = this.pierEnd - 2.6;
-    boat.position.set(bx, SEA_Y + 0.3, bz);
-    boat.rotation.y = 0.06;
-    group.add(boat);
-    this.boat = boat;
-    this.boatBase = boat.position.y;
-    this.animated.push(boat);
-    // corda da proa até a estaca do pier
-    const a = new Vector3(bx + 0.05, SEA_Y + 0.5, bz + L / 2 - 0.25), b = new Vector3(p.x + HEAD.half - 0.15, DECK_Y + 0.05, this.pierEnd - 0.4);
-    const rope = new Mesh(new CylinderGeometry(0.018, 0.018, a.distanceTo(b), 5), new MeshStandardMaterial({ color: 0xcdb98a, roughness: 1 }));
-    rope.position.copy(a).add(b).multiplyScalar(0.5);
-    rope.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), b.clone().sub(a).normalize());
-    group.add(rope);
+    const p = this.pier;
+    this.vessel = new Boat(this, {
+      x: p.x + HEAD.half + 1.6, z: this.pierEnd - 4.6, h: 0,
+      rope: [p.x + HEAD.half - 0.15, DECK_Y + 0.05, this.pierEnd - 0.4],
+    });
+    group.add(this.vessel.root, this.vessel.rope);
+    this.animated.push(this.vessel.root);
   }
 
   #buildPalms(group) {
@@ -433,14 +430,9 @@ export class Coast {
   // ------------------------------------------------------------------ animação e noite
   update(t, camera) {
     this.sea?.update(t, camera);
-    if (this.boat) {   // boia nas mesmas ondas do shader: altura no meio, inclinação pela proa/popa e pelos bordos
-      const b = this.boat.position, sea = this.sea, L = 2.2, B = 0.75;
-      const hF = sea.heightAt(b.x, b.z + L, t), hB = sea.heightAt(b.x, b.z - L, t);
-      const hR = sea.heightAt(b.x + B, b.z, t), hL = sea.heightAt(b.x - B, b.z, t);
-      b.y = (hF + hB + hR + hL) / 4 + 0.18 + Math.sin(t * 1.7) * 0.015;
-      this.boat.rotation.x = -Math.atan2(hF - hB, 2 * L);
-      this.boat.rotation.z = Math.atan2(hR - hL, 2 * B) + Math.sin(t * 0.9) * 0.015;
-    }
+    const dt = Math.min(0.05, Math.max(0, t - (this.lastT ?? t)));
+    this.lastT = t;
+    if (this.vessel && !this.vessel.piloted) this.vessel.step(dt, 0, 0, t);
     if (this.beam?.visible) this.beam.rotation.y = t * 0.8;
   }
 
@@ -498,40 +490,6 @@ function bend(geo, dx) {
   geo.computeVertexNormals();
 }
 
-/**
- * Casco de um barquinho a remo: seções ao longo do comprimento (popa com espelho, proa fina),
- * borda subindo nas pontas. Aberto em cima; o espelho de popa fecha a traseira.
- */
-function hullGeometry(L, B, D) {
-  const NU = 26, NV = 14, pos = [], uv = [], idx = [];
-  const section = u => {
-    const t = 2 * u - 1;
-    const half = B / 2 * (t > 0 ? Math.pow(Math.max(0, 1 - Math.pow(t, 1.8)), 0.6) : 1 - 0.42 * t * t) + 0.015;
-    return { z: (u - 0.5) * L, half, depth: D * (1 - 0.22 * t * t), sheer: 0.14 * t * t + (t > 0 ? 0.08 * t : 0) };
-  };
-  for (let i = 0; i <= NU; i++) {
-    const s = section(i / NU);
-    for (let j = 0; j <= NV; j++) {
-      const phi = (j / NV - 0.5) * Math.PI, cp = Math.cos(phi);
-      pos.push(s.half * Math.sin(phi), s.sheer - s.depth * Math.pow(cp, 0.75), s.z);
-      uv.push(i / NU, j / NV);
-    }
-  }
-  for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
-    const a = i * (NV + 1) + j, b = a + NV + 1;
-    idx.push(a, b, a + 1, a + 1, b, b + 1);
-  }
-  // espelho de popa
-  const s0 = section(0), center = pos.length / 3;
-  pos.push(0, s0.sheer - s0.depth * 0.5, s0.z), uv.push(0, 0.5);
-  for (let j = 0; j < NV; j++) idx.push(center, j + 1, j);
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
 
 /** Ponto mais próximo numa polilinha [[x, z], ...] e a distância até ele. */
 function nearestOnPolyline(P, x, z) {
