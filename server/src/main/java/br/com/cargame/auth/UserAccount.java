@@ -38,6 +38,8 @@ public class UserAccount {
     private long taxiRides;
     private long taxiCoins;
     private Instant lastTaxiAt;
+    /** Onde estava no modo online ao sair (null: nunca jogou online). */
+    private SavedPosition lastPosition;
     private Instant createdAt = Instant.now();
 
     /** Carros da garagem, na ordem em que foram conseguidos. */
@@ -74,6 +76,8 @@ public class UserAccount {
     public void setTaxiCoins(long taxiCoins) { this.taxiCoins = taxiCoins; }
     public Instant getLastTaxiAt() { return lastTaxiAt; }
     public void setLastTaxiAt(Instant lastTaxiAt) { this.lastTaxiAt = lastTaxiAt; }
+    public SavedPosition getLastPosition() { return lastPosition; }
+    public void setLastPosition(SavedPosition lastPosition) { this.lastPosition = lastPosition; }
 
     public List<OwnedCar> getCars() { return cars; }
 

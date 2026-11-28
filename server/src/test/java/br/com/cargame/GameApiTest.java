@@ -251,6 +251,25 @@ class GameApiTest {
     }
 
     @Test
+    void posicaoOnlineFicaSalvaNaConta() throws Exception {
+        Cookie c = register("Andarilho1");
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.position").isEmpty());
+        mvc.perform(post("/api/position").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"map\":\"praia\",\"carX\":120.456,\"carZ\":440,\"carH\":1.57,\"onFoot\":true,\"x\":180,\"z\":700,\"h\":3.1}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.carX").value(120.46));
+        mvc.perform(get("/api/me").cookie(c))
+                .andExpect(jsonPath("$.position.map").value("praia"))
+                .andExpect(jsonPath("$.position.onFoot").value(true))
+                .andExpect(jsonPath("$.position.z").value(700.0));
+        mvc.perform(post("/api/position").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"map\":\"lua\",\"carX\":0,\"carZ\":0,\"carH\":0,\"onFoot\":false,\"x\":0,\"z\":0,\"h\":0}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/position").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"map\":\"salto\",\"carX\":99999,\"carZ\":0,\"carH\":0,\"onFoot\":false,\"x\":0,\"z\":0,\"h\":0}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/position").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"map\":\"salto\",\"carX\":0,\"carZ\":0,\"carH\":0,\"onFoot\":false,\"x\":0,\"z\":0,\"h\":0}")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void indiceUnicoBarraNomeRepetidoMesmoSemPassarPelaApi() {
         users.save(new UserAccount("Duplo", "x"));
         assertThrows(DuplicateKeyException.class, () -> users.save(new UserAccount("duplo", "y")));

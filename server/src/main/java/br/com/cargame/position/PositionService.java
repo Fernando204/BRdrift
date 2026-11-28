@@ -1,0 +1,40 @@
+package br.com.cargame.position;
+
+import br.com.cargame.auth.SavedPosition;
+import br.com.cargame.auth.UserAccount;
+import br.com.cargame.auth.UserAccountRepository;
+import br.com.cargame.common.ApiException;
+import br.com.cargame.common.Retry;
+import java.time.Instant;
+import java.util.Set;
+import org.springframework.stereotype.Service;
+
+/** Última posição do jogador no modo online (o jogo grava ao sair e de tempos em tempos). */
+@Service
+public class PositionService {
+    private static final Set<String> MAPS = Set.of("circuito", "salto", "praia");
+    private static final double MAX_COORD = 5000;
+
+    private final UserAccountRepository users;
+
+    public PositionService(UserAccountRepository users) {
+        this.users = users;
+    }
+
+    public SavedPosition save(String userId, String map, double carX, double carZ, double carH, boolean onFoot, double x, double z, double h) {
+        if (map == null || !MAPS.contains(map)) throw ApiException.badRequest("invalid_map", "Mapa desconhecido.");
+        for (double v : new double[] {carX, carZ, carH, x, z, h})
+            if (!Double.isFinite(v) || Math.abs(v) > MAX_COORD) throw ApiException.badRequest("invalid_position", "Posição inválida.");
+        SavedPosition pos = new SavedPosition(map, round(carX), round(carZ), round(carH), onFoot, round(x), round(z), round(h), Instant.now());
+        return Retry.onConflict(() -> {
+            UserAccount user = users.findById(userId).orElseThrow(() -> ApiException.unauthorized("Sessão inválida."));
+            user.setLastPosition(pos);
+            users.save(user);
+            return pos;
+        });
+    }
+
+    private static double round(double v) {
+        return Math.round(v * 100) / 100.0;
+    }
+}

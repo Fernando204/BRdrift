@@ -25,6 +25,7 @@ Com o servidor (pasta `server/`, Java + Spring Boot) o jogo tem conta, moedas, l
 - **Painel do carro:** os mostradores (giro, velocidade, combustível, hodômetro) e as setas só aparecem com o jogador dentro do carro.
 - **Fim do mapa:** não há parede invisível. Quem sai da área jogável (de carro ou a pé: além da floresta, na água da praia, fora da estrada da serra ou longe demais da pista no circuito) é levado de volta para trás, a um ponto por onde passou há pouco, virado para dentro.
 - **Mar:** ondas de Gerstner num shader (inspirado no jogo de pesca "Maré Mansa"), com reflexo do céu e do sol, cor pela profundidade, espuma nas cristas e ondas mansas na praia: elas perdem altura chegando na areia, viram faixas de espuma e a água sobe e desce na areia. O barquinho boia nas mesmas ondas.
+- **Posição online:** no modo online o jogo guarda na conta onde você estava (mapa, carro e, se estava a pé, onde estava): ao sair da sala, ao fechar a aba e a cada 15 s. Entrando de novo numa sala do mesmo mapa (ou do outro lado do túnel), você volta para lá.
 - **Salas:** a sala global (Salto de Pirapora, até 32 jogadores) é só entrar. Salas privadas têm nome, senha e mapa; cada jogador pode ter uma aberta, com até 8 pessoas, e ela fecha quando fica vazia.
 - **Ranking:** os 20 melhores drifts.
 
@@ -138,6 +139,7 @@ Preços e limites ficam em `server/src/main/resources/application.yml` (`game.ec
 | `POST /api/garage/paint` | pinta peças (`{carId, colors: {peça: "#rrggbb"}}`) ou o carro inteiro (`{carId, fullColor}`) |
 | `POST /api/garage/suspension` | altura (`{carId, lowering: 0..1}`) |
 | `POST /api/score/drift` | registra um drift (`{points, durationMs}`) e paga as moedas |
+| `POST /api/position` | grava onde o jogador está no modo online (`{map, carX, carZ, carH, onFoot, x, z, h}`); volta no perfil em `position` |
 | `POST /api/fuel/report` | informa quanto resta no tanque e o hodômetro (`{carId, liters, odometerKm}`); o nível só desce e o hodômetro só sobe |
 | `POST /api/fuel/refill` | abastece no posto (`{carId, currentLiters, liters}`) e cobra as moedas |
 | `GET /api/taxi/rates` | tabela do táxi (bandeirada, preço por km, limites da rota) |

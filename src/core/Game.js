@@ -38,7 +38,9 @@ import { Showroom } from '../environment/Showroom.js';
 import { Interface } from '../ui/Interface.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol' };
-const TRAVEL_MIN_MS = 1800;   // a tela do túnel fica pelo menos isso (dá tempo de ver a animação)
+const TRAVEL_MIN_MS = 1800;
+const TUNNEL_MAPS = ['salto', 'praia'];   // ligados pelo túnel (dentro de uma sala dá para ir de um ao outro)
+const SAVE_POSITION_EVERY = 15;           // s: grava a posição online de tempos em tempos   // a tela do túnel fica pelo menos isso (dá tempo de ver a animação)
 
 /**
  * Orquestra o jogo: cria os sistemas, liga a interface às ações e define a ordem de atualização por quadro.
@@ -104,8 +106,9 @@ export class Game {
     this.fuel.onEmpty = () => this.hud.message('Pane seca! Acabou o combustível: chame o guincho', 5);
     this.fuel.onReserve = () => this.hud.message(this.refuel.guideToNearest()
       ? 'Combustível na reserva: o GPS mostra o posto mais perto' : 'Combustível na reserva: procure um posto', 4);
-    addEventListener('pagehide', () => this.fuel.flush(true));   // fechou a aba: grava o que resta no tanque
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.fuel.flush(true); });
+    // fechou a aba: grava o que resta no tanque e, online, onde o jogador estava
+    addEventListener('pagehide', () => { this.fuel.flush(true); this.#savePosition(true); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.fuel.flush(true), this.#savePosition(true); });
     this.drift.onBank = (points, duration) => this.#bankDrift(points, duration);
     this.drift.onFail = () => this.hud.driftFail();
     this.mp.onPlayerJoin = p => { this.remote.add(p); this.iface.toast(`${p.name} entrou na sala`); };
@@ -321,14 +324,62 @@ export class Game {
       throw err;
     }
     this.remote.clear();
-    this.remote.setLocalMap(welcome.room.map);
+    // volta para onde parou da última vez (mesmo mapa da sala, ou o outro lado do túnel)
+    if (this.started && this.matchRoom) this.#savePosition();
+    const saved = this.session.profile?.position, map = this.#resumeMap(welcome.room.map, saved);
+    this.remote.setLocalMap(map);
     try {
-      await this.#startMatch(welcome.room.map, welcome.room, 'room');
+      await this.#startMatch(map, welcome.room, 'room');
     } catch (err) {
       this.mp.leave();
       throw err;
     }
+    if (map !== welcome.room.map) this.mp.announceMap(map);
+    if (saved?.map === map) this.#restorePosition(saved);
     for (const p of welcome.players) this.remote.add(p);
+  }
+
+  /** Mapa para voltar numa sala: o salvo, se for o da sala ou estiver ligado a ele pelo túnel. */
+  #resumeMap(roomMap, saved) {
+    if (!saved || saved.map === roomMap) return roomMap;
+    return TUNNEL_MAPS.includes(saved.map) && TUNNEL_MAPS.includes(roomMap) ? saved.map : roomMap;
+  }
+
+  /** Posição online agora: mapa, carro e, se estiver a pé, onde está (no barco: onde desceu do pier). */
+  #onlinePosition() {
+    if (!this.matchRoom || !this.session.loggedIn || !this.started || !this.controller || !this.world.mapId) return null;
+    const s = this.controller.state, b = this.player.body, onFoot = !this.player.inVehicle;
+    return { map: this.world.mapId, carX: s.x, carZ: s.z, carH: s.h, onFoot, x: onFoot ? b.x : s.x, z: onFoot ? b.z : s.z, h: onFoot ? b.h : s.h };
+  }
+
+  /** Grava a posição online na conta (ao sair da sala, ao fechar a aba e a cada 15 s). */
+  #savePosition(keepalive = false) {
+    const pos = this.#onlinePosition();
+    if (!pos) return;
+    this.session.profile.position = { ...pos, savedAt: new Date().toISOString() };
+    this.api.savePosition(pos, keepalive).catch(() => {});
+  }
+
+  /** Põe o carro (e o jogador a pé, se ele estava a pé) onde estavam quando saiu da sala. */
+  #restorePosition(p) {
+    const map = this.world.map, s = this.controller.state;
+    if (map.isOutside?.(p.carX, p.carZ, false)) return;   // fora da área jogável (mapa mudou?): largada normal
+    s.x = p.carX, s.z = p.carZ, s.h = p.carH;
+    s.groundY = undefined;
+    this.controller.resetMotion();
+    if (p.onFoot && !map.isOutside?.(p.x, p.z, true)) {
+      const b = this.player.body;
+      b.x = p.x, b.z = p.z, b.h = p.h, b.vx = b.vz = b.vy = 0;
+      b.y = map.surfaceHeight?.(p.x, p.z) ?? 0;
+      this.player.character.standIn(this.scene, b.x, b.z, b.h);
+      this.player.firstPerson.reset(b.h);
+      this.cameraController.heading = b.h;
+    } else {
+      this.enterVehicle();
+    }
+    this.boundary.reset();
+    this.positionTimer = SAVE_POSITION_EVERY;
+    this.hud.message('Você voltou de onde parou', 3);
   }
 
   async #startMatch(mapId, room, mode) {
@@ -361,6 +412,7 @@ export class Game {
   }
 
   #endMatch() {
+    if (this.matchRoom) this.#savePosition();   // online: guarda onde parou
     this.mp.leave();
     this.remote.clear();
     this.matchRoom = null;
@@ -922,6 +974,10 @@ export class Game {
       if (this.remote.count) this.remote.collideLocal(ctrl.state);
       this.drift.update(dt, ctrl, this.player.inVehicle);
       this.fuel.update(dt, ctrl);
+      if (this.matchRoom && (this.positionTimer = (this.positionTimer ?? SAVE_POSITION_EVERY) - dt) <= 0) {
+        this.positionTimer = SAVE_POSITION_EVERY;
+        this.#savePosition();
+      }
       if (this.player.inVehicle && !this.traveling) {
         const tunnel = map.tunnelAt?.(ctrl.state);
         if (tunnel) this.#enterTunnel(tunnel);

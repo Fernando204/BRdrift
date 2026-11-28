@@ -47,6 +47,7 @@ export class ApiClient {
   suspension(carId, lowering) { return this.request('POST', '/garage/suspension', { carId, lowering }); }
   fuelReport(carId, liters, odometerKm, keepalive = false) { return this.request('POST', '/fuel/report', { carId, liters, odometerKm }, keepalive); }
   fuelRefill(carId, currentLiters, liters) { return this.request('POST', '/fuel/refill', { carId, currentLiters, liters }); }
+  savePosition(position, keepalive = false) { return this.request('POST', '/position', position, keepalive); }
   taxiRates() { return this.request('GET', '/taxi/rates'); }
   taxiFare(routeMeters, straightMeters, durationMs) { return this.request('POST', '/taxi/fare', { routeMeters, straightMeters, durationMs }); }
   bankDrift(points, durationMs) { return this.request('POST', '/score/drift', { points, durationMs }); }
