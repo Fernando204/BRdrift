@@ -15,6 +15,8 @@ export const STATE_FLAGS = { BRAKE: 1, REVERSE: 2, LIGHTS_SHIFT: 2, IND_L: 16, I
 /**
  * Carros dos outros jogadores da sala: carrega o modelo (compartilhado), aplica a aparência
  * comprada, interpola as posições recebidas e mostra o nome acima do carro.
+ * Numa sala dá para ir de um mapa ao outro pelo túnel: só aparecem (no mundo, nos mapas e na
+ * colisão) os jogadores que estão no mesmo mapa que você.
  */
 export class RemotePlayers {
   constructor(scene, vehicles, camera, labelLayer) {
@@ -23,14 +25,45 @@ export class RemotePlayers {
     this.camera = camera;
     this.labelLayer = labelLayer;
     this.players = new Map();       // id -> jogador remoto
+    this.localMap = null;           // mapa em que você está
   }
 
   get count() { return this.players.size; }
 
-  async add({ id, name, look }) {
+  /** Quantos estão no mesmo mapa que você. */
+  get countHere() {
+    let n = 0;
+    for (const p of this.players.values()) if (this.#here(p)) n++;
+    return n;
+  }
+
+  #here(p) {
+    return !this.localMap || !p.map || p.map === this.localMap;
+  }
+
+  /** Você mudou de mapa (túnel): mostra só quem está nele. */
+  setLocalMap(map) {
+    this.localMap = map;
+    for (const p of this.players.values()) this.#refresh(p);
+  }
+
+  /** Outro jogador mudou de mapa. */
+  setMap(id, map) {
+    const p = this.players.get(id);
+    if (!p) return;
+    p.map = map;
+    this.#refresh(p);
+  }
+
+  #refresh(p) {
+    p.snapshots.length = 0;                   // posições do mapa antigo não valem mais
+    if (p.vehicle) p.vehicle.root.visible = this.#here(p);
+  }
+
+  async add({ id, name, look, map }) {
     if (this.players.has(id)) return;
     const p = {
-      id, name, look, vehicle: null, carId: null, loading: null, snapshots: [], color: playerColor(id),
+      id, name, look, map, vehicle: null, carId: null, loading: null, snapshots: [], color: playerColor(id),
       proxy: { state: { x: 0, z: 0, h: 0, vf: 0, steer: 0, pitch: 0, roll: 0, brake: false, reverse: false }, lightsMode: 0, indicatorLeftOn: false, indicatorRightOn: false },
       label: document.createElement('div'),
     };
@@ -63,12 +96,12 @@ export class RemotePlayers {
 
   /** Jogadores com posição conhecida, para os mapas: fn(estado {x, z, h}, nome, cor). */
   forEachOnMap(fn) {
-    for (const p of this.players.values()) if (p.snapshots.length) fn(p.proxy.state, p.name, p.color);
+    for (const p of this.players.values()) if (p.snapshots.length && this.#here(p)) fn(p.proxy.state, p.name, p.color);
   }
 
   pushState(id, values, flags) {
     const p = this.players.get(id);
-    if (!p || values.length < 9) return;
+    if (!p || values.length < 9 || !this.#here(p)) return;
     p.snapshots.push({ t: performance.now(), v: values, f: flags });
     if (p.snapshots.length > 20) p.snapshots.shift();
   }
@@ -85,6 +118,7 @@ export class RemotePlayers {
     p.vehicle = new Vehicle(gltf, VEHICLES[carId], { remote: true });
     p.carId = carId;
     p.vehicle.applyLook(p.look);
+    p.vehicle.root.visible = this.#here(p);
     this.scene.add(p.vehicle.root);
   }
 
@@ -101,7 +135,7 @@ export class RemotePlayers {
     const renderTime = performance.now() - INTERP_DELAY;
     for (const p of this.players.values()) {
       const snaps = p.snapshots;
-      if (!p.vehicle || !snaps.length) continue;
+      if (!p.vehicle || !snaps.length || !this.#here(p)) continue;
       while (snaps.length > 2 && snaps[1].t <= renderTime) snaps.shift();
       const a = snaps[0], b = snaps[1] || a;
       const span = b.t - a.t, k = span > 0 ? Math.min(1, Math.max(0, (renderTime - a.t) / span)) : 1;
@@ -134,7 +168,7 @@ export class RemotePlayers {
       _v.set(s.x, 2.0, s.z);
       const dist = _v.distanceTo(cam.position);
       _v.project(cam);
-      const show = visible && p.vehicle && p.snapshots.length && _v.z < 1 && dist < LABEL_RANGE;
+      const show = visible && p.vehicle && p.snapshots.length && this.#here(p) && _v.z < 1 && dist < LABEL_RANGE;
       if (!show) { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
       el.style.display = '';
       el.style.transform = `translate(${((_v.x + 1) / 2 * w).toFixed(1)}px, ${((1 - _v.y) / 2 * h).toFixed(1)}px) translate(-50%, -100%)`;
@@ -148,7 +182,7 @@ export class RemotePlayers {
    */
   collideLocal(state) {
     for (const p of this.players.values()) {
-      if (!p.vehicle || !p.snapshots.length) continue;
+      if (!p.vehicle || !p.snapshots.length || !this.#here(p)) continue;
       const o = p.proxy.state;
       for (const sa of [-1, 1]) for (const sb of [-1, 1]) {
         const ax = state.x + Math.sin(state.h) * CAR_HALF * sa, az = state.z + Math.cos(state.h) * CAR_HALF * sa;

@@ -1,0 +1,128 @@
+package br.com.cargame;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import br.com.cargame.auth.AuthSessionRepository;
+import br.com.cargame.auth.UserAccountRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketHttpHeaders;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
+
+/** Sala com dois mapas ligados pelo túnel: cada jogador só recebe a posição de quem está no mesmo mapa. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"spring.data.mongodb.uri=mongodb://localhost:27017/cargame_test", "spring.data.mongodb.database=cargame_test"})
+class MultiplayerMapTest {
+    @LocalServerPort int port;
+    @Autowired UserAccountRepository users;
+    @Autowired AuthSessionRepository sessions;
+    @Autowired ObjectMapper json;
+
+    private Client a, b;
+
+    @BeforeEach
+    void limpaBanco() {
+        users.deleteAll();
+        sessions.deleteAll();
+    }
+
+    @AfterEach
+    void fecha() throws Exception {
+        for (Client c : new Client[] {a, b}) if (c != null && c.session.isOpen()) c.session.close();
+    }
+
+    /** Cria uma conta de teste (senha aleatória) e devolve o cookie de sessão. */
+    private String register(String name) throws Exception {
+        String body = json.createObjectNode().put("username", name).put("password", UUID.randomUUID().toString()).toString();
+        HttpResponse<String> res = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/register"))
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, res.statusCode());
+        return res.headers().allValues("set-cookie").stream().filter(c -> c.startsWith("CG_SESSION=")).findFirst().orElseThrow().split(";")[0];
+    }
+
+    private final class Client extends TextWebSocketHandler {
+        final BlockingQueue<JsonNode> inbox = new LinkedBlockingQueue<>();
+        WebSocketSession session;
+
+        @Override
+        protected void handleTextMessage(WebSocketSession s, TextMessage message) throws Exception {
+            inbox.add(json.readTree(message.getPayload()));
+        }
+
+        void send(String text) throws Exception {
+            session.sendMessage(new TextMessage(text));
+        }
+
+        /** Próxima mensagem desse tipo (ignora as outras), ou null se não chegar no tempo. */
+        JsonNode next(String type, long millis) throws InterruptedException {
+            long end = System.currentTimeMillis() + millis;
+            for (long left; (left = end - System.currentTimeMillis()) > 0; ) {
+                JsonNode m = inbox.poll(left, TimeUnit.MILLISECONDS);
+                if (m != null && type.equals(m.path("t").asText())) return m;
+            }
+            return null;
+        }
+    }
+
+    private Client connect(String cookie) throws Exception {
+        Client c = new Client();
+        WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
+        headers.add("Cookie", cookie);
+        c.session = new StandardWebSocketClient().execute(c, headers, URI.create("ws://localhost:" + port + "/ws")).get(5, TimeUnit.SECONDS);
+        return c;
+    }
+
+    private static final String STATE = "{\"t\":\"s\",\"p\":[1,2,0,0,0,0,0,0,0],\"f\":0}";
+
+    @Test
+    void tunelLevaParaOutroMapaSemSairDaSala() throws Exception {
+        a = connect(register("Viajante1"));
+        b = connect(register("Viajante2"));
+        a.send("{\"t\":\"join\",\"room\":\"global\"}");
+        assertEquals("salto", a.next("welcome", 5000).path("room").path("map").asText());
+        b.send("{\"t\":\"join\",\"room\":\"global\"}");
+        JsonNode welcome = b.next("welcome", 5000);
+        assertEquals("salto", welcome.path("players").get(0).path("map").asText());
+        assertEquals("salto", a.next("join", 5000).path("player").path("map").asText());
+
+        // mesmo mapa: a posição chega
+        b.send(STATE);
+        assertEquals("s", a.next("s", 3000).path("t").asText());
+
+        // A atravessa o túnel: B fica sabendo e os dois param de receber a posição um do outro
+        a.send("{\"t\":\"map\",\"map\":\"praia\"}");
+        assertEquals("praia", b.next("map", 3000).path("map").asText());
+        b.send(STATE);
+        a.send(STATE);
+        assertNull(a.next("s", 600));
+        assertNull(b.next("s", 600));
+
+        // B também vai para a praia: voltam a se ver
+        b.send("{\"t\":\"map\",\"map\":\"praia\"}");
+        assertEquals("praia", a.next("map", 3000).path("map").asText());
+        b.send(STATE);
+        assertEquals("s", a.next("s", 3000).path("t").asText());
+
+        // o circuito não é ligado pelo túnel
+        a.send("{\"t\":\"map\",\"map\":\"circuito\"}");
+        assertEquals("invalid_map", a.next("error", 3000).path("code").asText());
+    }
+}

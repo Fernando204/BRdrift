@@ -112,6 +112,7 @@ export class Game {
     };
     this.mp.onState = (id, values, flags) => this.remote.pushState(id, values, flags);
     this.mp.onLook = (id, look) => this.remote.setLook(id, look);
+    this.mp.onMap = (id, map) => this.remote.setMap(id, map);
     this.mp.onDisconnect = message => {
       this.iface.toast(message);
       if (this.started) this.exitToMenu();
@@ -315,6 +316,7 @@ export class Game {
       throw err;
     }
     this.remote.clear();
+    this.remote.setLocalMap(welcome.room.map);
     try {
       await this.#startMatch(welcome.room.map, welcome.room, 'room');
     } catch (err) {
@@ -349,7 +351,8 @@ export class Game {
     if (this.taxi.active) return `Modo táxi · ${map}`;
     if (!this.matchRoom) return `Treino solo · ${map}`;
     const room = this.matchRoom.isPrivate ? `Sala "${this.matchRoom.name}"` : 'Sala global';
-    return `${room} · ${map} · ${this.remote.count + 1} jogador(es)`;
+    const here = this.remote.countHere + 1, all = this.remote.count + 1;
+    return `${room} · ${map} · ${here} jogador(es)` + (all > here ? ` aqui, ${all} na sala` : '');
   }
 
   #endMatch() {
@@ -376,12 +379,11 @@ export class Game {
   }
 
   /**
-   * Carro entrou no túnel: viaja para o outro mapa. Nas salas online o mapa é o da sala (o túnel fica
-   * fechado), e o táxi com passageiro precisa terminar a corrida antes.
+   * Carro entrou no túnel: viaja para o outro mapa (nas salas online também: a sala continua a mesma e
+   * você passa a ver quem está do outro lado). O táxi com passageiro precisa terminar a corrida antes.
    */
   #enterTunnel(tunnel) {
-    const reason = this.matchRoom ? 'Túnel fechado nas salas online: o mapa é o da sala'
-      : this.taxi.busy ? 'Termine a corrida antes de pegar o túnel' : null;
+    const reason = this.taxi.busy ? 'Termine a corrida antes de pegar o túnel' : null;
     if (!reason) return void this.travelTo(tunnel.to, tunnel);
     const s = this.controller.state, p = tunnel.world(0, 8);   // volta para a boca do túnel
     s.x = p.x, s.z = p.z;
@@ -420,6 +422,7 @@ export class Game {
       map.stations?.setPrice(this.fuel.price);
       this.taxi.onMapChanged();
       this.skidMarks.clear();
+      if (this.matchRoom) this.mp.announceMap(mapId), this.remote.setLocalMap(mapId);   // sala: avisa os outros
       await new Promise(r => setTimeout(r, Math.max(0, TRAVEL_MIN_MS - (performance.now() - t0))));
     } catch (err) {
       console.error(err);

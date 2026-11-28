@@ -17,6 +17,7 @@ export class MultiplayerClient {
     this.onPlayerLeave = null;   // (id)
     this.onState = null;         // (id, p, f)
     this.onLook = null;          // (id, look)
+    this.onMap = null;           // (id, map)   outro jogador atravessou o túnel
     this.onDisconnect = null;    // (motivo)
   }
 
@@ -72,6 +73,11 @@ export class MultiplayerClient {
     if (this.connected) this.#send({ t: 'look' });
   }
 
+  /** Atravessou o túnel: passa a ver (e ser visto por) quem está no outro mapa. */
+  announceMap(map) {
+    if (this.inRoom) this.#send({ t: 'map', map });
+  }
+
   /** Estado do carro: [x, z, h, vx, vz, esterço, arfagem, rolagem, vel. longitudinal] + flags. */
   sendState(now, s, flags) {
     if (!this.inRoom || now - this.lastSent < SEND_INTERVAL) return;
@@ -102,6 +108,7 @@ export class MultiplayerClient {
       case 'leave': this.onPlayerLeave?.(m.id); break;
       case 's': this.onState?.(m.id, m.p, m.f); break;
       case 'look': this.onLook?.(m.id, m.look); break;
+      case 'map': this.onMap?.(m.id, m.map); break;
       case 'kicked': this.kickedMessage = m.message; break;
       default: break;
     }

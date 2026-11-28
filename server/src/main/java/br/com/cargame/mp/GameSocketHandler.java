@@ -8,6 +8,8 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -18,16 +20,19 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 /**
  * Protocolo (JSON, campo "t"):
- *   cliente -> servidor: join {room, password?} · s {p:[números], f:int} · look · leave · ping
+ *   cliente -> servidor: join {room, password?} · s {p:[números], f:int} · map {map} · look · leave · ping
  *   servidor -> cliente: welcome {you, room, players} · join {player} · leave {id} · s {id, p, f}
- *                        · look {id, look} · error {code, message} · kicked {message} · pong
- * O servidor só repassa o estado de cada carro aos outros jogadores da sala; a aparência (carro,
+ *                        · map {id, map} · look {id, look} · error {code, message} · kicked {message} · pong
+ * O servidor só repassa o estado de cada carro aos outros jogadores da sala que estão no mesmo mapa
+ * (pelo túnel dá para ir de Salto de Pirapora à Enseada do Sol sem sair da sala); a aparência (carro,
  * pintura, altura) vem sempre do banco, então ninguém mostra uma pintura que não comprou.
  */
 @Component
 public class GameSocketHandler extends TextWebSocketHandler {
     private static final int MAX_STATE_VALUES = 12;
     private static final int MAX_MESSAGES_PER_SECOND = 40;
+    /** Mapas ligados pelo túnel: dentro de uma sala, dá para ir de um ao outro. */
+    private static final Set<String> TUNNEL_MAPS = Set.of("salto", "praia");
 
     private final RoomService rooms;
     private final ProfileService profiles;
@@ -69,6 +74,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
             switch (type) {
                 case "join" -> join(player, msg.path("room").asText(), msg.path("password").asText(null));
                 case "s" -> relayState(player, msg);
+                case "map" -> changeMap(player, msg.path("map").asText());
                 case "look" -> refreshLook(player);
                 case "leave" -> leave(player);
                 case "ping" -> player.send(obj("pong").toString());
@@ -96,6 +102,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         player.look(profiles.selectedLook(player.userId()));
         if (!room.add(player)) throw ApiException.badRequest("room_full", "A sala está cheia.");
         player.room(room);
+        player.map(room.map());                  // todo mundo entra no mapa da sala
         ObjectNode welcome = obj("welcome").put("you", player.userId());
         welcome.set("room", json.valueToTree(rooms.info(room, player.userId())));
         ArrayNode list = welcome.putArray("players");
@@ -117,7 +124,18 @@ public class GameSocketHandler extends TextWebSocketHandler {
             if (!Double.isFinite(d)) return;
             values.add(Math.round(d * 1000) / 1000.0);   // 1 mm de precisão basta e reduz o tráfego
         }
-        broadcast(room, player, out.toString());
+        String text = out.toString();
+        for (Player other : room.players()) if (other != player && Objects.equals(other.map(), player.map())) other.send(text);
+    }
+
+    /** Atravessou o túnel: a partir de agora vê (e é visto por) quem está no mesmo mapa. */
+    private void changeMap(Player player, String map) {
+        Room room = player.room();
+        if (room == null || map.equals(player.map())) return;
+        if (!TUNNEL_MAPS.contains(map) || !TUNNEL_MAPS.contains(player.map()))
+            throw ApiException.badRequest("invalid_map", "Esse mapa não é ligado pelo túnel.");
+        player.map(map);
+        broadcast(room, player, obj("map").put("id", player.userId()).put("map", map).toString());
     }
 
     /** Depois de passar na oficina ou trocar de carro: recarrega a aparência do banco e avisa a sala. */
@@ -144,7 +162,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
     }
 
     private ObjectNode describe(Player p) {
-        ObjectNode node = json.createObjectNode().put("id", p.userId()).put("name", p.username());
+        ObjectNode node = json.createObjectNode().put("id", p.userId()).put("name", p.username()).put("map", p.map());
         node.set("look", json.valueToTree(p.look()));
         return node;
     }

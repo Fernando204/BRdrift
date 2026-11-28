@@ -12,6 +12,7 @@ public class Player {
     private final WebSocketSession session;   // já decorado para envio seguro entre threads
     private volatile Look look;
     private volatile Room room;
+    private volatile String map;              // mapa em que o jogador está (muda ao atravessar o túnel)
     private long windowStart;
     private int messagesInWindow;
 
@@ -29,6 +30,8 @@ public class Player {
     public void look(Look look) { this.look = look; }
     public Room room() { return room; }
     public void room(Room room) { this.room = room; }
+    public String map() { return map; }
+    public void map(String map) { this.map = map; }
 
     public void send(String json) {
         if (!session.isOpen()) return;
