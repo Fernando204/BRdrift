@@ -30,7 +30,8 @@ export class Boating {
     const b = this.boat;
     if (!this.active || !b || b.speed > 2) return null;
     const s = b.state, fx = Math.sin(s.h), fz = Math.cos(s.h), coast = this.game.world.map.coast;
-    for (const k of [0, 2.6, -2.2]) {            // centro, proa e popa (o barco tem 7 m)
+    const half = b.kind.length / 2 - 0.9;
+    for (const k of [0, half, -half]) {            // centro, proa e popa
       const spot = coast.landingFor(s.x + fx * k, s.z + fz * k);
       if (spot) return spot;
     }

@@ -1,29 +1,82 @@
-import { Group, Mesh, BoxGeometry, CylinderGeometry, PlaneGeometry, MeshStandardMaterial, DoubleSide, Vector3 } from 'three';
+import { Group, Mesh, BoxGeometry, CylinderGeometry, PlaneGeometry, MeshStandardMaterial, DoubleSide, Vector3, Color } from 'three';
 
 /**
- * Barco de pesca do jogo "Maré Mansa" (mesmo modelo: casco de madeira com proa em cunha, cabine,
- * mastro e vela laranja) e a mesma física, no mar da Enseada do Sol:
+ * Barco da praia, com a física do jogo de pesca "Maré Mansa", no mar da Enseada do Sol:
  *  - empuxo do motor, arrasto da água e a quilha, que segura o deslize de lado;
  *  - as ondas empurram o barco ladeira abaixo e ele sobe, arfa e balança nelas (molas);
  *  - bate e desliza na areia rasa, no pier e nos costões.
- * Fica atracado ao lado da ponta do pier. Sem ninguém pilotando, boia parado (e, perto do lugar
+ * O modelo é a lancha (assets/models/boats/speedboat.glb, CC0 de tevy.dev, preparada por
+ * tools/import_boat.mjs): hélices giram com o motor, os motores de popa e o volante viram com o
+ * leme, a proa sobe quando ela plana e as luzes de navegação acendem à noite. Se o modelo não
+ * carregar, entra o barquinho de pesca do Maré Mansa (feito de caixas).
+ * Fica atracada ao lado da ponta do pier. Sem ninguém pilotando, boia parada (e, perto do lugar
  * de atracar, volta devagar para ele, com a corda amarrada).
  *
  * Rumo como o do carro: frente = (sin h, cos h); a proa do modelo aponta para +z.
  */
 const SPRING = { heave: 38, heaveDamp: 8, pitch: 28, pitchDamp: 6, roll: 26, rollDamp: 5 };
-const HULL_R = 1.35, HULL_OFFSET = 1.9;   // colisão: dois círculos (proa e popa)
 const MIN_DEPTH = 3;                      // m de água sob a quilha (antes disso, encalha na areia)
 
+/**
+ * Medidas e motor de cada barco. hullR/hullOffset: colisão em dois círculos (proa e popa);
+ * helm: onde o piloto fica de pé (coordenadas do modelo); ride: altura do modelo sobre a água.
+ */
+export const BOAT_KINDS = {
+  speedboat: { length: 8.8, beam: 2.6, hullR: 1.45, hullOffset: 2.7, thrust: 11, reverse: 4, helm: [-0.58, 0.18, -0.62], bow: [0, 0.95, 4.1], ride: -0.08, planing: true },
+  fishing: { length: 7, beam: 2.2, hullR: 1.35, hullOffset: 1.9, thrust: 7.5, reverse: 3.2, helm: [0.35, 0.55, -1.9], bow: [0, 0.75, 2.6], ride: 0.05, planing: false },
+};
+
 export class Boat {
-  constructor(coast, mooring) {
+  /** @param gltf modelo da lancha (ou null: barquinho de pesca) */
+  constructor(coast, mooring, gltf = null) {
     this.coast = coast;
+    this.kind = gltf ? BOAT_KINDS.speedboat : BOAT_KINDS.fishing;
     this.mooring = mooring;               // { x, z, h, rope: [ponto do pier] }
     this.state = { x: mooring.x, z: mooring.z, h: mooring.h, vx: 0, vz: 0, vf: 0, av: 0, y: 0.12, vy: 0, p: 0, pv: 0, r: 0, rv: 0 };
     this.piloted = false;
+    this.throttle = 0;
+    this.rudder = 0;
     this.root = new Group();
     this.model = new Group();
     this.model.rotation.order = 'YXZ';
+    if (gltf) this.#useModel(gltf.scene);
+    else this.#buildFishingBoat();
+    this.root.add(this.model);
+    // corda da proa até a estaca do pier (aparece com o barco atracado)
+    const k = this.kind, fx = Math.sin(mooring.h), fz = Math.cos(mooring.h);
+    const a = new Vector3(mooring.x + fx * k.bow[2], k.bow[1], mooring.z + fz * k.bow[2]), b = new Vector3(...mooring.rope);
+    this.rope = new Mesh(new CylinderGeometry(0.02, 0.02, a.distanceTo(b), 5), new MeshStandardMaterial({ color: 0xcdb98a, roughness: 1 }));
+    this.rope.position.copy(a).add(b).multiplyScalar(0.5);
+    this.rope.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), b.sub(a).normalize());
+  }
+
+  /** Lancha: peças animadas pelo nome e luzes de navegação. */
+  #useModel(scene) {
+    scene.position.y = this.kind.ride;
+    this.parts = {
+      props: ['propeller_L', 'propeller_R'].map(n => scene.getObjectByName(n)).filter(Boolean),
+      motors: ['outboard_L_tilt', 'outboard_R_tilt'].map(n => scene.getObjectByName(n)).filter(Boolean),
+      wheel: scene.getObjectByName('steering_wheel'),
+    };
+    this.lights = [];
+    scene.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = true;
+      const m = o.material;
+      if (m.transmission > 0) {         // vidro: transparente simples (a transmissão refaria a cidade inteira a cada quadro)
+        m.transmission = 0, m.transparent = true, m.opacity = 0.35, m.depthWrite = false;
+      }
+      if (['red', 'green', 'lamp'].includes(m.name) && !this.lights.includes(m)) {
+        m.emissive = new Color(m.name === 'red' ? 0xff2020 : m.name === 'green' ? 0x20ff40 : 0xfff4dc);
+        m.emissiveIntensity = 0;
+        this.lights.push(m);
+      }
+    });
+    this.model.add(scene);
+  }
+
+  /** Barquinho de pesca do Maré Mansa (reserva, se o modelo da lancha não carregar). */
+  #buildFishingBoat() {
     const wood = new MeshStandardMaterial({ color: 0x8a4b2a, roughness: 0.8 }), cream = new MeshStandardMaterial({ color: 0xf2e6cf, roughness: 0.7 });
     const hull = new Mesh(new BoxGeometry(2.2, 0.9, 5), wood);
     hull.position.y = 0.1;
@@ -36,18 +89,16 @@ export class Boat {
     const sail = new Mesh(new PlaneGeometry(2.2, 3), new MeshStandardMaterial({ color: 0xffb454, roughness: 0.9, side: DoubleSide }));
     sail.rotation.y = Math.PI / 2, sail.position.set(0, 2.7, -0.3);
     for (const m of [hull, bow, cab, mast, sail]) m.castShadow = m.receiveShadow = true, this.model.add(m);
-    this.root.add(this.model);
-    // corda da proa até a estaca do pier (aparece com o barco atracado)
-    const a = new Vector3(mooring.x + Math.sin(mooring.h) * 2.6, 0.75, mooring.z + Math.cos(mooring.h) * 2.6), b = new Vector3(...mooring.rope);
-    this.rope = new Mesh(new CylinderGeometry(0.02, 0.02, a.distanceTo(b), 5), new MeshStandardMaterial({ color: 0xcdb98a, roughness: 1 }));
-    this.rope.position.copy(a).add(b).multiplyScalar(0.5);
-    this.rope.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), b.sub(a).normalize());
+  }
+
+  setNight(night) {
+    for (const m of this.lights || []) m.emissiveIntensity = night ? 3 : 0;
   }
 
   get speed() { return Math.hypot(this.state.vx, this.state.vz); }
 
-  /** Lugar do timoneiro, atrás da cabine (coordenadas do modelo). */
-  get helm() { return [0.35, 0.55, -1.9]; }
+  /** Lugar do piloto, de pé atrás do volante (coordenadas do modelo). */
+  get helm() { return this.kind.helm; }
 
   /**
    * Um passo da física. T: acelerador (-1 ré, 0, 1 frente); S: leme (1 esquerda, -1 direita).
@@ -63,7 +114,7 @@ export class Boat {
     const hC = (hF + hB + hR + hL) / 4, slF = (hF - hB) / (2 * L), slS = (hR - hL) / (2 * W);
 
     // empuxo, arrasto da água, quilha (resiste ao deslize lateral) e empurrão das ondas
-    const thrust = T > 0 ? 7.5 : T < 0 ? (vf > 0.5 ? -6 : -3.2) : 0;
+    const k = this.kind, thrust = T > 0 ? k.thrust : T < 0 ? (vf > 0.5 ? -6 : -k.reverse) : 0;
     const af = thrust - (0.3 * vf + 0.016 * vf * Math.abs(vf)) - slF * 3, as = -vs * 2 - slS * 1.5;
     st.vx += (fx * af + sx * as) * dt;
     st.vz += (fz * af + sz * as) * dt;
@@ -85,7 +136,8 @@ export class Boat {
     // balanço: molas para subida/descida, arfagem e rolagem
     st.vy += ((hC + 0.05 - st.y) * SPRING.heave - st.vy * SPRING.heaveDamp) * dt;
     st.y += st.vy * dt;
-    const tp = -Math.atan(slF) * 0.9 - T * 0.025 * Math.min(1, Math.max(vf, 0) / 4);
+    let tp = -Math.atan(slF) * 0.9 - T * 0.025 * Math.min(1, Math.max(vf, 0) / 4);
+    if (k.planing) tp -= Math.min(0.08, Math.max(vf, 0) * 0.0055);   // lancha: a proa sobe quando ela plana
     st.pv += ((tp - st.p) * SPRING.pitch - st.pv * SPRING.pitchDamp) * dt;
     st.p += st.pv * dt;
     const tr = Math.max(-0.4, Math.min(0.4, Math.atan(slS) * 0.9 - st.av * Math.abs(vf) * 0.028 - vs * 0.01));
@@ -95,13 +147,26 @@ export class Boat {
     this.root.position.set(st.x, st.y, st.z);
     this.model.rotation.set(st.p, st.h, st.r);
     this.rope.visible = !this.piloted && dm < 1.2;
+    this.#animate(dt, T, S, vf);
+  }
+
+  /** Hélices giram com o motor; motores de popa e volante viram com o leme. */
+  #animate(dt, T, S, vf) {
+    const p = this.parts;
+    if (!p) return;
+    this.throttle += (T - this.throttle) * Math.min(1, dt * 3);
+    this.rudder += (S - this.rudder) * Math.min(1, dt * 4);
+    const spin = (this.throttle * 38 + vf * 1.5) * dt;
+    for (const prop of p.props) prop.rotation.z += spin;
+    for (const m of p.motors) m.rotation.y = -this.rudder * 0.35;
+    if (p.wheel) p.wheel.rotation.z = this.rudder * 1.6;
   }
 
   /** Bate e desliza: areia rasa, pier (deck e ponta) e costões (morros que entram no mar). */
   #collide(fx, fz) {
     const st = this.state, c = this.coast;
     for (const side of [1, -1]) {
-      const px = st.x + fx * HULL_OFFSET * side, pz = st.z + fz * HULL_OFFSET * side;
+      const { hullR: HULL_R, hullOffset } = this.kind, px = st.x + fx * hullOffset * side, pz = st.z + fz * hullOffset * side;
       // raso: precisa de MIN_DEPTH metros de mar
       const shore = c.shoreZ(px), depth = pz - shore;
       if (depth < MIN_DEPTH) {

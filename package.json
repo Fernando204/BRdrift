@@ -12,7 +12,8 @@
     "embed": "python tools/embed_assets.py",
     "city": "python tools/gerar_cidade.py",
     "assets": "npm run optimize:chevette && npm run optimize:mustang && npm run embed",
-    "optimize:mustang": "node tools/optimize_glb.mjs blender/export/mustang.glb assets/models/vehicles/mustang/mustang.glb"
+    "optimize:mustang": "node tools/optimize_glb.mjs blender/export/mustang.glb assets/models/vehicles/mustang/mustang.glb",
+    "import:boat": "node tools/import_boat.mjs blender/import/speedboat-v1-lod0.glb assets/models/boats/speedboat.glb"
   },
   "dependencies": {
     "three": "0.170.0"

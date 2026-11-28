@@ -28,6 +28,7 @@ const OBSTACLE_CELL = 32;
 const MINIMAP_SIZE = 2048;
 const key = (i, j) => i * 100003 + j;
 const EMPTY_LIST = [];
+const BOAT_MODEL = 'assets/models/boats/speedboat.glb';
 
 /**
  * Cidades: Salto de Pirapora (ruas reais do OpenStreetMap; construções/árvores geradas por
@@ -41,10 +42,15 @@ const EMPTY_LIST = [];
 export class CityMap {
   static async create(assets, config) {
     const data = await assets.loadJSON(config.data);
-    return new CityMap(data, config);
+    // mapa com mar: a lancha vem junto (se falhar, entra o barquinho feito de caixas)
+    const boat = data.litoral ? await assets.loadGLTF(BOAT_MODEL).catch(err => (console.warn(err), null)) : null;
+    const map = new CityMap(data, config, boat);
+    if (boat) map.assetUrls.push(BOAT_MODEL);
+    return map;
   }
 
-  constructor(D, config) {
+  constructor(D, config, boatModel = null) {
+    this.assetUrls = [];                    // modelos carregados com o mapa (liberados junto com ele)
     this.id = config.id;
     this.dataUrl = config.data;
     this.title = config.title || config.name;
@@ -69,7 +75,7 @@ export class CityMap {
     this.features = [];
     if (config.forest) this.features.push(this.forest = new ForestRing(this, config.forest));
     if (D.tunel || config.tunnel) this.features.push(this.tunnel = new Tunnel(this, D.tunel || config.tunnel));
-    if (D.litoral) this.features.push(this.coast = new Coast(this, D.litoral));
+    if (D.litoral) this.features.push(this.coast = new Coast(this, D.litoral, boatModel));
     this.#buildRoads(roads, D);
     // antes das construções: o terreno dos postos fica livre
     this.stations = new GasStations(this.group, D.postos || (config.id === 'salto' ? POSTOS : []));

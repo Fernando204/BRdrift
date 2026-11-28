@@ -970,7 +970,7 @@ export class Game {
     c.cockpitOffset = VEHICLES[this.vehicleId].cockpitCamera;
     c.onFoot = !this.player.inVehicle && !this.boating.active;
     c.forceChase = this.boating.active;           // barco: sempre a câmera de fora, mais afastada
-    if (this.boating.active) c.vehicleState = this.boating.state, c.chaseDistance = 12, c.chaseLookY = 1.8;
+    if (this.boating.active) c.vehicleState = this.boating.state, c.chaseDistance = 13, c.chaseLookY = 1.8;
     else c.chaseDistance = c.chaseLookY = undefined;
     c.playerBody = this.player.body;
     c.fpsYaw = this.player.firstPerson.yaw;

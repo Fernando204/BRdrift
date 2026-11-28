@@ -6,7 +6,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCanvasTexture, noiseFill } from '../../textures.js';
 import { SeaWater, SEA_Y } from './SeaWater.js';
-import { Boat } from './Boat.js';
+import { Boat, BOAT_KINDS } from './Boat.js';
 import { seededRandom } from '../../../utils/MathUtils.js';
 
 /**
@@ -22,8 +22,10 @@ const HEAD = { half: 8, depth: 9 };          // "T" no fim do pier
 const UMBRELLA_COLORS = [0xd93a2b, 0xf2c230, 0x2a7fd4, 0x2fa65a, 0xf07a26, 0xf2f2ee];
 
 export class Coast {
-  constructor(map, L) {
+  /** @param boatModel lancha (glTF) carregada com o mapa, ou null */
+  constructor(map, L, boatModel = null) {
     this.map = map;
+    this.boatModel = boatModel;
     this.shore = L.costa;
     this.orla = L.orla;
     this.pier = L.pier;
@@ -267,13 +269,13 @@ export class Coast {
     [...deck, ...posts, ...lampPosts, ...globes].forEach(gm => gm.dispose());
   }
 
-  /** Barco de pesca (Boat.js) atracado ao lado da ponta do pier, de proa para o mar. */
+  /** Lancha (Boat.js) atracada ao lado da ponta do pier, de proa para o mar. */
   #buildBoat(group) {
-    const p = this.pier;
+    const p = this.pier, kind = this.boatModel ? BOAT_KINDS.speedboat : BOAT_KINDS.fishing;
     this.vessel = new Boat(this, {
-      x: p.x + HEAD.half + 1.6, z: this.pierEnd - 4.6, h: 0,
+      x: p.x + HEAD.half + kind.beam / 2 + 0.45, z: this.pierEnd - kind.length / 2 - 0.2, h: 0,
       rope: [p.x + HEAD.half - 0.15, DECK_Y + 0.05, this.pierEnd - 0.4],
-    });
+    }, this.boatModel);
     group.add(this.vessel.root, this.vessel.rope);
     this.animated.push(this.vessel.root);
   }
@@ -438,6 +440,7 @@ export class Coast {
 
   setNight(night) {
     this.sea?.setNight(night);
+    this.vessel?.setNight(night);
     if (this.lantern) this.lantern.emissiveIntensity = night ? 3 : 0.2;
     if (this.lampMaterial) this.lampMaterial.emissiveIntensity = night ? 2.4 : 0.1;
     if (this.beam) this.beam.visible = night;

@@ -27,6 +27,7 @@ export class World {
       this.environment.scene.remove(previous.group);
       previous.dispose();
       if (previous.dataUrl) this.assets.release(previous.dataUrl);   // descarta também os dados JSON
+      for (const url of previous.assetUrls || []) this.assets.release(url);   // e os modelos (lancha da praia)
     }
     this.map = next;
     this.environment.scene.add(next.group);
