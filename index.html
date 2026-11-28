@@ -81,7 +81,7 @@
       <div class="mode-card">
         <div class="mode-icon solo" aria-hidden="true"></div>
         <div class="mode-text"><h3>Treino solo</h3><p class="muted"><span class="online-only">Sem outros jogadores, sem combustível e sem moedas: só para treinar.</span><span class="offline-only">Modo offline: nada é salvo.</span></p>
-          <div class="chips" id="solo-map"><button data-map="circuito" class="on">Circuito</button><button data-map="salto">Salto de Pirapora</button></div>
+          <div class="chips" id="solo-map"><button data-map="circuito" class="on">Circuito</button><button data-map="salto">Salto de Pirapora</button><button data-map="praia">Enseada do Sol</button></div>
         </div>
         <button class="btn" id="play-solo">Treinar</button>
       </div>
@@ -102,7 +102,7 @@
           <div class="form-grid">
             <label class="field"><span>Nome</span><input id="room-name" maxlength="24" placeholder="Racha da madrugada" required></label>
             <label class="field"><span>Senha</span><input id="room-pass" type="password" maxlength="32" autocomplete="new-password" required></label>
-            <label class="field"><span>Mapa</span><select id="room-map"><option value="salto">Salto de Pirapora</option><option value="circuito">Circuito</option></select></label>
+            <label class="field"><span>Mapa</span><select id="room-map"><option value="salto">Salto de Pirapora</option><option value="praia">Enseada do Sol</option><option value="circuito">Circuito</option></select></label>
           </div>
           <button class="btn-primary" type="submit">Criar e entrar</button>
         </form>
@@ -187,11 +187,15 @@
   <div class="loading" id="loading" hidden><div class="spinner" aria-hidden="true"></div><span id="loading-text">Carregando…</span></div>
 </div>
 <div id="toasts" aria-live="polite"></div>
+<div id="travel" hidden aria-live="polite">
+  <div class="travel-tunnel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="travel-text"><small id="travel-name">Túnel da Serra</small><b id="travel-to">Enseada do Sol</b><span class="travel-bar"><span></span></span></div>
+</div>
 <div id="tags" aria-hidden="true"></div>
 
 <!-- Painel durante o jogo -->
 <div id="hud">
-  <div id="top" class="p"><span class="mPista">Volta <span id="lap">1</span></span><span class="mCidade">📍 Salto de Pirapora · SP</span><b id="time">0:00.000</b><span class="mPista">Melhor: <span id="best">–</span></span><small class="mCidade osm">Ruas © colaboradores do OpenStreetMap</small></div>
+  <div id="top" class="p"><span class="mPista">Volta <span id="lap">1</span></span><span class="mCidade" id="city-name">📍 Salto de Pirapora · SP</span><b id="time">0:00.000</b><span class="mPista">Melhor: <span id="best">–</span></span><small class="mCidade osm" id="city-credit">Ruas © colaboradores do OpenStreetMap</small></div>
   <canvas id="mini" class="p" width="140" height="140"></canvas>
   <div id="sp" class="p"><canvas id="gg" width="340" height="170"></canvas></div>
   <div id="help" class="p">Q/E setas · H alerta · L faróis · N noite · Shift/Ctrl marchas · T manual · P cor · R pista</div>

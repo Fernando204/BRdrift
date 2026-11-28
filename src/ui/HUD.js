@@ -93,6 +93,7 @@ export class HUD {
 
   setMapMode(map) {
     document.body.classList.toggle('cidade', map.bodyClass === 'cidade');
+    if (map.title) $('city-name').textContent = '\u{1F4CD} ' + map.title, $('city-credit').textContent = map.credit || '';
   }
 
   setLap(lap) {

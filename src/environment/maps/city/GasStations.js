@@ -23,8 +23,9 @@ const TOTEM = { u: -12.2, v: 1.6 };
 const BRAND = 0x127c6a;                        // verde-petróleo genérico (sem marca real)
 
 export class GasStations {
-  constructor(parent) {
-    this.list = POSTOS.map(p => {
+  /** @param postos lista de postos do mapa (Salto: os reais, de postos.js; a praia traz o seu no JSON) */
+  constructor(parent, postos = POSTOS) {
+    this.list = postos.map(p => {
       const c = Math.cos(p.a), s = Math.sin(p.a);
       return { ...p, ux: c, uz: s, vx: -s, vz: c };
     });

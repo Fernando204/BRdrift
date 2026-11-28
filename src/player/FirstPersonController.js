@@ -124,8 +124,9 @@ export class FirstPersonController {
 
     body.vy -= FPS_CONFIG.gravity * dt;
     body.y += body.vy * dt;
-    if (body.y <= 0) {
-      body.y = 0;
+    const floor = map.surfaceHeight?.(body.x, body.z) ?? 0;   // deck do pier, calçadas...
+    if (body.y <= floor) {
+      body.y = floor;
       body.vy = 0;
       body.grounded = true;
     }

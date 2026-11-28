@@ -1,6 +1,6 @@
 # Chevette SL e Saveiro — jogo de carro 3D
 
-Jogo de drift online em Three.js com dois carros modelados no Blender (Chevrolet Chevette SL e VW Saveiro G7 Robust), dois mapas (um circuito e as ruas reais de Salto de Pirapora/SP com GPS), personagem que entra e sai do carro, partida no motor, câmbio manual/automático e modos de condução normal (com TC/ESC) e drift.
+Jogo de drift online em Three.js com dois carros modelados no Blender (Chevrolet Chevette SL e VW Saveiro G7 Robust), três mapas (um circuito, as ruas reais de Salto de Pirapora/SP com GPS e a Enseada do Sol, uma cidade de praia inventada, ligada a Salto por um túnel), personagem que entra e sai do carro, partida no motor, câmbio manual/automático e modos de condução normal (com TC/ESC) e drift.
 
 Com o servidor (pasta `server/`, Java + Spring Boot) o jogo tem conta, moedas, loja, oficina, ranking e multiplayer. Sem ele, dá para jogar offline (nada é salvo).
 
@@ -19,6 +19,8 @@ Com o servidor (pasta `server/`, Java + Spring Boot) o jogo tem conta, moedas, l
 - **Hodômetro:** embaixo do conta-giros, os km rodados com cada carro (contam em qualquer modo e ficam salvos na conta) e o parcial da partida.
 - **Postos:** os 7 postos de Salto de Pirapora que dava para localizar estão nos lugares reais (2 pelas coordenadas do OpenStreetMap, 5 estimados pelo endereço; ver `tools/gerar_postos.py`). Pare ao lado de uma bomba e desligue o motor: o frentista vem e completa o tanque, a **6 moedas o litro** (ou até onde as moedas dão). Ligar o motor ou "Parar de abastecer" encerra antes. Na reserva o GPS marca o posto mais perto; em pane seca, o guincho leva o carro até lá, e sem moedas o frentista dá 5 L de cortesia.
 - **Oficina:** escolha a cor e clique nas peças (150 moedas cada); pintar o carro inteiro custa a soma das peças com 10% de desconto. Baixar ou erguer a suspensão custa 30 moedas por centímetro alterado. A prévia aparece no carro antes de pagar.
+- **Floresta e túnel:** Salto de Pirapora é cercada por um anel de mata a ~3,1 km do centro; as ruas que saem da cidade terminam numa cancela no meio da floresta. Na saída leste (Rodovia João Guimarães) fica o **Túnel da Serra**: entrando nele de carro aparece a tela de carregamento e você sai pelo túnel do outro lado, na **Enseada do Sol** (e vice-versa). O túnel funciona no treino solo e no táxi (com passageiro, termine a corrida antes); nas salas online fica fechado, porque o mapa é o da sala.
+- **Enseada do Sol:** cidade litorânea fictícia (`tools/gerar_praia.py`): orla com calçadão, coqueiros, guarda-sóis e quiosques, ruas em grade até o pé da serra, um posto, morros com mata, farol na ponta da enseada e um pier de madeira com um barquinho amarrado (o pier é para ir a pé: desça do carro e suba pela rampa). Também dá para escolhê-la no treino solo e nas salas privadas.
 - **Salas:** a sala global (Salto de Pirapora, até 32 jogadores) é só entrar. Salas privadas têm nome, senha e mapa; cada jogador pode ter uma aberta, com até 8 pessoas, e ela fecha quando fica vazia.
 - **Ranking:** os 20 melhores drifts.
 
@@ -178,7 +180,10 @@ src/
     maps/
       maps.config.js       REGISTRO DE MAPAS
       TrackMap.js          circuito (voltas e recorde)
-      CityMap.js           Salto de Pirapora (ruas, prédios, árvores, minimapa)
+      CityMap.js           cidades (ruas, prédios, árvores, minimapa) e os extras de cada uma:
+      city/Forest.js       anel de mata e cancelas (Salto)
+      city/Tunnel.js       túnel entre os mapas (boca, tubo e morro)
+      city/Coast.js        mar, areia, pier, barco, coqueiros, morros e farol (praia)
       city/RoadNetwork.js  grafo de ruas, índice espacial e rotas A*
       city/GpsRoute.js     destino, linha da rota e marcador
   net/
@@ -210,6 +215,7 @@ tools/
   optimize_glb.mjs         compressão Meshopt sem alterar a hierarquia
   embed_assets.py          gera as cópias .js para file://
   gerar_cidade.py          GeoJSON para o JSON do mapa
+  gerar_praia.py           gera a Enseada do Sol (cidade de praia inventada)
 ```
 
 ### Como as peças se ligam
@@ -287,4 +293,4 @@ npm run assets
 
 ## Créditos
 
-Ruas de Salto de Pirapora: © colaboradores do OpenStreetMap (ODbL). Casas e prédios são genéricos.
+Ruas de Salto de Pirapora: © colaboradores do OpenStreetMap (ODbL). Casas e prédios são genéricos. A Enseada do Sol e as ruas dela são inventadas.

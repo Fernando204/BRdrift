@@ -35,7 +35,8 @@ import { DriftScoring } from '../systems/DriftScoring.js';
 import { Showroom } from '../environment/Showroom.js';
 import { Interface } from '../ui/Interface.js';
 
-const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora' };
+const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol' };
+const TRAVEL_MIN_MS = 1800;   // a tela do túnel fica pelo menos isso (dá tempo de ver a animação)
 
 /**
  * Orquestra o jogo: cria os sistemas, liga a interface às ações e define a ordem de atualização por quadro.
@@ -374,6 +375,65 @@ export class Game {
     this.vehicle.doorTarget = 0;
   }
 
+  /**
+   * Carro entrou no túnel: viaja para o outro mapa. Nas salas online o mapa é o da sala (o túnel fica
+   * fechado), e o táxi com passageiro precisa terminar a corrida antes.
+   */
+  #enterTunnel(tunnel) {
+    const reason = this.matchRoom ? 'Túnel fechado nas salas online: o mapa é o da sala'
+      : this.taxi.busy ? 'Termine a corrida antes de pegar o túnel' : null;
+    if (!reason) return void this.travelTo(tunnel.to, tunnel);
+    const s = this.controller.state, p = tunnel.world(0, 8);   // volta para a boca do túnel
+    s.x = p.x, s.z = p.z;
+    s.vx *= -0.2, s.vz *= -0.2;
+    this.hud.message(reason, 3);
+  }
+
+  /** Viagem pelo túnel: tela de carregamento, monta o outro mapa e o carro sai pelo túnel de lá, andando. */
+  async travelTo(mapId, tunnel) {
+    if (this.traveling || this.loadingMap) return;
+    this.traveling = true;
+    const ctrl = this.controller, speed = Math.min(Math.max(ctrl.state.vf, 4), 22), engine = ctrl.engineOn, gear = Math.max(ctrl.gear, 1);
+    const t0 = performance.now(), el = $('travel');
+    $('travel-name').textContent = tunnel?.name || 'Túnel';
+    $('travel-to').textContent = MAP_NAMES[mapId] || mapId;
+    el.hidden = false;
+    requestAnimationFrame(() => el.classList.add('on'));
+    this.paused = true;                         // congela a física enquanto a tela cobre tudo
+    this.input.releaseAll();
+    this.refuel.reset();
+    await this.fuel.flush();
+    await new Promise(r => setTimeout(r, 380));
+    try {
+      await this.selectMap(mapId);
+      const map = this.world.map, arrival = map.tunnelArrival?.();
+      if (arrival) {
+        const s = ctrl.state;
+        ctrl.resetMotion();
+        ctrl.gear = gear;                          // sai do túnel na mesma marcha, sem estourar o giro
+        s.x = arrival.x, s.z = arrival.z, s.h = arrival.h;
+        s.vx = Math.sin(s.h) * speed, s.vz = Math.cos(s.h) * speed, s.vf = speed;
+        this.cameraController.heading = s.h;
+      }
+      if (engine && !ctrl.engineOn) ctrl.engineOn = true;
+      this.fuel.setEnabled(this.mode !== 'solo' && !!map.stations);
+      map.stations?.setPrice(this.fuel.price);
+      this.taxi.onMapChanged();
+      this.skidMarks.clear();
+      await new Promise(r => setTimeout(r, Math.max(0, TRAVEL_MIN_MS - (performance.now() - t0))));
+    } catch (err) {
+      console.error(err);
+      this.iface.toast('Não foi possível atravessar o túnel.');
+    } finally {
+      this.paused = false;
+      this.loop.resetClock();
+      el.classList.remove('on');
+      setTimeout(() => { el.hidden = true; }, 380);
+      this.traveling = false;
+      this.hud.message('Bem-vindo a ' + (MAP_NAMES[this.world.mapId] || ''), 3);
+    }
+  }
+
   /** Volta ao menu principal (sai da sala, se estiver em uma). */
   exitToMenu() {
     this.#endMatch();
@@ -476,6 +536,7 @@ export class Game {
       return false;
     };
     input.onEscape = () => {
+      if (this.traveling) return;                 // atravessando o túnel
       if (this.vehicleCustomization.open) {
         this.vehicleCustomization.close();
         return;
@@ -842,6 +903,10 @@ export class Game {
       if (this.remote.count) this.remote.collideLocal(ctrl.state);
       this.drift.update(dt, ctrl, this.player.inVehicle);
       this.fuel.update(dt, ctrl);
+      if (this.player.inVehicle && !this.traveling) {
+        const tunnel = map.tunnelAt?.(ctrl.state);
+        if (tunnel) this.#enterTunnel(tunnel);
+      }
       monitor.end('physics');
       monitor.begin('world');
       if (!this.player.inVehicle) this.player.update(dt, this.input, map, ctrl.state, this.vehicles.config);

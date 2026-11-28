@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class RoomService {
     public static final String GLOBAL_ID = "global";
-    private static final Set<String> MAPS = Set.of("circuito", "salto");
+    private static final Set<String> MAPS = Set.of("circuito", "salto", "praia");
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final SecureRandom RANDOM = new SecureRandom();
 

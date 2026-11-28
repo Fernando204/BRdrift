@@ -13,7 +13,7 @@ export class Settings {
     this.night = !!saved.night;
     this.colorIndex = Number.isInteger(saved.pi) && saved.pi >= 0 && saved.pi < colorCount ? saved.pi : 0;
     this.volume = typeof saved.vol === 'number' ? clamp(saved.vol, 0, 1) : 0.7;
-    this.mapId = saved.mapa ? 'salto' : 'circuito';
+    this.mapId = ['circuito', 'salto', 'praia'].includes(saved.map) ? saved.map : saved.mapa ? 'salto' : 'circuito';
     this.vehicleId = typeof saved.car === 'string' ? saved.car : null;   // validado pelo Game
     // rebaixamento por carro, de 0 (original) a 1 (máximo do carro)
     this.lowering = {};
@@ -53,7 +53,8 @@ export class Settings {
       night: this.night,
       pi: this.colorIndex,
       vol: this.volume,
-      mapa: this.mapId === 'salto' ? 1 : 0,
+      mapa: this.mapId === 'circuito' ? 0 : 1,
+      map: this.mapId,
       car: this.vehicleId,
       low: this.lowering,
       drift: this.driftMode ? 1 : 0,

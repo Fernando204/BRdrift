@@ -87,6 +87,7 @@ export class PlayerController {
     const b = this.body;
     b.phase += b.speed * dt * 3.4;
     this.character.animateWalk(b.phase, b.speed, b.x, b.z, b.h);
+    this.character.root.position.y += b.y || 0;   // em cima do pier, pulando...
   }
 
   /** Esconde o personagem na visão de primeira pessoa (a câmera fica dentro da cabeça). */

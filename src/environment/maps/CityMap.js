@@ -1,7 +1,7 @@
 import { drawPlayers } from '../../ui/PlayerMarkers.js';
 import {
   Group, Mesh, BufferGeometry, Float32BufferAttribute, BufferAttribute, MeshStandardMaterial, DoubleSide,
-  BoxGeometry, ConeGeometry, CylinderGeometry, InstancedMesh, Matrix4, Quaternion, Vector3, Color,
+  BoxGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, InstancedMesh, Matrix4, Quaternion, Vector3, Color,
 } from 'three';
 import { createCanvasTexture, noiseFill } from '../textures.js';
 import { RoadNetwork } from './city/RoadNetwork.js';
@@ -11,6 +11,10 @@ import { seededRandom } from '../../utils/MathUtils.js';
 import { ChunkGrid } from './city/ChunkGrid.js';
 import { ShadowCasters } from './city/ShadowCasters.js';
 import { GasStations, LOT_Y } from './city/GasStations.js';
+import { POSTOS } from './city/postos.js';
+import { ForestRing } from './city/Forest.js';
+import { Tunnel } from './city/Tunnel.js';
+import { Coast } from './city/Coast.js';
 
 const WALLS = [
   ['#efe4cf', '#f3d9b8', '#e6ecef', '#f2e6a8', '#d9e8cf', '#f0d0c8', '#e2d4ef', '#fafafa'],   // casas
@@ -23,10 +27,16 @@ const SHADOW_RADIUS = 100;   // m: cobre a área de sombra (±35 m) mais a sombr
 const OBSTACLE_CELL = 32;
 const MINIMAP_SIZE = 2048;
 const key = (i, j) => i * 100003 + j;
+const EMPTY_LIST = [];
 
 /**
- * Salto de Pirapora: ruas reais (OpenStreetMap) e construções/árvores geradas por tools/gerar_cidade.py.
+ * Cidades: Salto de Pirapora (ruas reais do OpenStreetMap; construções/árvores geradas por
+ * tools/gerar_cidade.py) e Enseada do Sol (inventada, gerada por tools/gerar_praia.py).
  * Os dados (JSON) só são carregados quando o mapa é escolhido.
+ *
+ * Extras de cada mapa ("features"): floresta em volta, túnel para o outro mapa e o litoral (mar,
+ * areia, pier...). Cada um pode reservar área (construções e árvores geradas não entram), plantar
+ * árvores, criar malhas e obstáculos, mudar o piso, limitar a área jogável e desenhar nos mapas.
  */
 export class CityMap {
   static async create(assets, config) {
@@ -37,6 +47,9 @@ export class CityMap {
   constructor(D, config) {
     this.id = config.id;
     this.dataUrl = config.data;
+    this.title = config.title || config.name;
+    this.placeName = config.name;           // fora das ruas, o HUD mostra o nome da cidade
+    this.credit = config.attribution || '';
     this.fogFar = 620;
     this.groundScale = 4.2;
     this.bodyClass = 'cidade';
@@ -48,17 +61,27 @@ export class CityMap {
     this.rand = seededRandom(20240611);
     this.chunks = new ChunkGrid(CHUNK, this.group);
 
-    const roads = D.ruas.map(r => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10) }));
+    let roads = D.ruas.map(r => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10) }));
+    this.boundary = config.forest?.limit ?? null;   // raio da área jogável (cercada pela floresta)
+    this.roadEnds = [];
+    if (this.boundary) roads = clipRoads(roads, this.boundary, this.roadEnds);
     this.network = new RoadNetwork(roads, D.larguras);
+    this.features = [];
+    if (config.forest) this.features.push(this.forest = new ForestRing(this, config.forest));
+    if (D.tunel || config.tunnel) this.features.push(this.tunnel = new Tunnel(this, D.tunel || config.tunnel));
+    if (D.litoral) this.features.push(this.coast = new Coast(this, D.litoral));
     this.#buildRoads(roads, D);
-    this.stations = new GasStations(this.group);   // antes das construções: o terreno dos postos fica livre
+    // antes das construções: o terreno dos postos fica livre
+    this.stations = new GasStations(this.group, D.postos || (config.id === 'salto' ? POSTOS : []));
     this.#buildBuildingsAndTrees(D);
+    for (const f of this.features) f.build?.();
     this.#buildMinimap(roads, D.larguras);
     this.gps = new GpsRoute(this.network, this.names, this.group);
     this.streetLabel = '';
     this.streetTimer = 0;
     freezeStatic(this.group);   // ruas, prédios e árvores não se movem (a rota e o marcador do GPS são atualizados à parte)
     this.gps.unfreeze();
+    for (const f of this.features) f.unfreeze?.();   // barco, farol...
   }
 
   // ------------------------------------------------------------------ ruas e calçadas
@@ -150,6 +173,7 @@ export class CityMap {
     const slabGeo = new BoxGeometry(1, 1, 1); slabGeo.translate(0, 0.5, 0);
     // tronco sem tampas: o topo fica dentro da copa e a base no chão (as tampas nunca aparecem)
     const trunkGeo = new CylinderGeometry(0.25, 0.35, 3, 6, 1, true), crownGeo = new ConeGeometry(2.2, 7, 8);
+    const leafyGeo = new IcosahedronGeometry(2.7, 1); leafyGeo.scale(1, 1.15, 1);   // copa redonda (mata nativa)
     this.windowUniform = { value: 0 };
     const kinds = {
       body: [bodyGeo, createWindowMaterial(this.windowUniform)],
@@ -157,12 +181,13 @@ export class CityMap {
       slab: [slabGeo, new MeshStandardMaterial({ color: 0x8c8c88, roughness: 0.95 })],
       trunk: [trunkGeo, new MeshStandardMaterial({ color: 5913378, roughness: 1 })],
       crown: [crownGeo, new MeshStandardMaterial({ color: 16777215, roughness: 0.9 })],
+      leafy: [leafyGeo, new MeshStandardMaterial({ color: 16777215, roughness: 0.95, flatShading: true })],
     };
 
     const perChunk = new Map();     // chunk -> { tipo: [[matriz, cor], ...], trees: [[tronco, copa, cor], ...] }
     const listFor = (x, z) => {
       const chunk = this.chunks.at(x, z);
-      if (!perChunk.has(chunk)) perChunk.set(chunk, { body: [], roof: [], slab: [], trunk: [], crown: [], trees: [] });
+      if (!perChunk.has(chunk)) perChunk.set(chunk, { body: [], roof: [], slab: [], trunk: [], crown: [], leafy: [], trees: [] });
       return perChunk.get(chunk);
     };
     const m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), pos = new Vector3(), scale = new Vector3(), color = new Color();
@@ -170,18 +195,12 @@ export class CityMap {
 
     // construções: [x, z, ângulo*10 (graus), largura, profundidade, altura (dm), tipo, cor]
     this.buildingGrid = new Map();
-    const addRect = obstacle => {   // [x, z, cos, sin, meia largura, meia profundidade]
-      const [x, z] = obstacle, r = Math.hypot(obstacle[4], obstacle[5]) + 2;
-      for (let i = Math.floor((x - r) / OBSTACLE_CELL); i <= Math.floor((x + r) / OBSTACLE_CELL); i++)
-        for (let j = Math.floor((z - r) / OBSTACLE_CELL); j <= Math.floor((z + r) / OBSTACLE_CELL); j++) {
-          const hk = key(i, j);
-          this.buildingGrid.has(hk) ? this.buildingGrid.get(hk).push(obstacle) : this.buildingGrid.set(hk, [obstacle]);
-        }
-    };
+    const addRect = o => this.addObstacle(o);
+    const blocked = (x, z, r) => this.features.some(f => f.blocks?.(x, z, r));
     const B = D.construcoes;
     for (let k = 0; k < B.length; k += 8) {
       const x = B[k] / 10, z = B[k + 1] / 10, a = B[k + 2] / 10 * Math.PI / 180, w = B[k + 3] / 10, d = B[k + 4] / 10, h = B[k + 5] / 10, type = B[k + 6], c = B[k + 7];
-      if (this.stations.overlapsLot(x, z, w, d, a)) {   // o posto ocupa o lugar (o sorteio continua igual para as outras)
+      if (this.stations.overlapsLot(x, z, w, d, a) || blocked(x, z, Math.hypot(w, d) / 2)) {   // o lugar é de um posto ou de um extra (o sorteio continua igual para as outras)
         if (type === 0) this.rand();
         continue;
       }
@@ -194,23 +213,24 @@ export class CityMap {
     }
     for (const o of this.stations.rects) addRect(o);   // ilhas de bombas e lojas dos postos
 
-    // árvores: [x, z, escala*100]
+    // árvores: [x, z, escala*100] dos dados e as dos extras (floresta: [x, z, escala, copa redonda])
     this.treeGrid = new Map();
+    const plant = (x, z, s, round) => {
+      scale.set(s, s, s);
+      const trunk = m.compose(pos.set(x, 1.5 * s, z), noRotation, scale).clone();
+      const crown = m.compose(pos.set(x, (round ? 5.2 : 5.5) * s, z), noRotation, scale).clone();
+      const tint = round ? color.setHSL(0.24 + this.rand() * 0.1, 0.42, 0.14 + this.rand() * 0.1) : color.setHSL(0.27 + this.rand() * 0.08, 0.45, 0.18 + this.rand() * 0.12);
+      listFor(x, z).trees.push([trunk, crown, tint.getHex(), round]);
+      this.addCircle([x, z, 0.4 * s]);
+    };
     const A = D.arvores;
     for (let k = 0; k < A.length; k += 3) {
       const x = A[k] / 10, z = A[k + 1] / 10, s = A[k + 2] / 100;
-      if (this.stations.lotAt(x, z, 2.5)) { this.rand(), this.rand(); continue; }
-      scale.set(s, s, s);
-      const trunk = m.compose(pos.set(x, 1.5 * s, z), noRotation, scale).clone();
-      const crown = m.compose(pos.set(x, 5.5 * s, z), noRotation, scale).clone();
-      listFor(x, z).trees.push([trunk, crown, color.setHSL(0.27 + this.rand() * 0.08, 0.45, 0.18 + this.rand() * 0.12).getHex()]);
-      const hk = key(Math.floor(x / OBSTACLE_CELL), Math.floor(z / OBSTACLE_CELL)), t = [x, z, 0.4 * s];
-      this.treeGrid.has(hk) ? this.treeGrid.get(hk).push(t) : this.treeGrid.set(hk, [t]);
+      if (this.stations.lotAt(x, z, 2.5) || blocked(x, z, 2)) { this.rand(), this.rand(); continue; }
+      plant(x, z, s, false);
     }
-    for (const t of this.stations.circles) {   // totens dos postos
-      const hk = key(Math.floor(t[0] / OBSTACLE_CELL), Math.floor(t[1] / OBSTACLE_CELL));
-      this.treeGrid.has(hk) ? this.treeGrid.get(hk).push(t) : this.treeGrid.set(hk, [t]);
-    }
+    for (const f of this.features) for (const [x, z, s, round] of f.trees?.() || []) plant(x, z, s, round);
+    for (const t of this.stations.circles) this.addCircle(t);   // totens dos postos
 
     // Uma malha instanciada por tipo e por chunk; geometrias e materiais são compartilhados.
     // Árvores em ordem embaralhada (fixa): "menos densidade" no LOD distante mostra um subconjunto espalhado.
@@ -218,7 +238,7 @@ export class CityMap {
     for (const [chunk, bl] of perChunk) {
       const trees = bl.trees;
       for (let i = trees.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [trees[i], trees[j]] = [trees[j], trees[i]]; }
-      for (const [trunk, crown, c] of trees) bl.trunk.push([trunk, null]), bl.crown.push([crown, c]);
+      for (const [trunk, crown, c, round] of trees) bl.trunk.push([trunk, null]), bl[round ? 'leafy' : 'crown'].push([crown, c]);
       for (const [name, [geo, mat]] of Object.entries(kinds)) {
         const list = bl[name];
         if (!list.length) continue;
@@ -238,7 +258,7 @@ export class CityMap {
         mesh.computeBoundingSphere();
         chunk.group.add(mesh);
         if (name === 'trunk') chunk.detail.push(mesh);
-        if (name === 'crown') chunk.thinned.push([mesh, list.length]);
+        if (name === 'crown' || name === 'leafy') chunk.thinned.push([mesh, list.length]);
       }
     }
     const casterKinds = {};
@@ -249,6 +269,22 @@ export class CityMap {
     this.shadowCasters = new ShadowCasters(casterKinds, this.group, SHADOW_RADIUS);
   }
 
+  /** Obstáculo retangular girado [x, z, cos, sin, meia largura, meia profundidade] (construções, postos, extras). */
+  addObstacle(o) {
+    const [x, z] = o, r = Math.hypot(o[4], o[5]) + 2;
+    for (let i = Math.floor((x - r) / OBSTACLE_CELL); i <= Math.floor((x + r) / OBSTACLE_CELL); i++)
+      for (let j = Math.floor((z - r) / OBSTACLE_CELL); j <= Math.floor((z + r) / OBSTACLE_CELL); j++) {
+        const hk = key(i, j);
+        this.buildingGrid.has(hk) ? this.buildingGrid.get(hk).push(o) : this.buildingGrid.set(hk, [o]);
+      }
+  }
+
+  /** Obstáculo circular [x, z, raio] (árvores, postes, totens). */
+  addCircle(t) {
+    const hk = key(Math.floor(t[0] / OBSTACLE_CELL), Math.floor(t[1] / OBSTACLE_CELL));
+    this.treeGrid.has(hk) ? this.treeGrid.get(hk).push(t) : this.treeGrid.set(hk, [t]);
+  }
+
   /**
    * Chamado a cada quadro: visibilidade/LOD das regiões (pela posição da câmera) e objetos que
    * projetam sombra (pela posição do jogador, que é o centro da área de sombra do sol).
@@ -256,6 +292,18 @@ export class CityMap {
   updateView(camera, focus) {
     this.chunks.update(camera.position.x, camera.position.z);
     this.shadowCasters.update(focus.x, focus.z);
+    const t = performance.now() / 1000;
+    for (const f of this.features) f.update?.(t, camera);
+  }
+
+  /** Túnel em que o carro entrou (para viajar ao outro mapa), ou null. */
+  tunnelAt(state) {
+    return this.tunnel?.contains(state) ? this.tunnel : null;
+  }
+
+  /** Onde o carro aparece ao chegar pelo túnel (saindo dele), ou null se o mapa não tem túnel. */
+  tunnelArrival() {
+    return this.tunnel ? this.tunnel.arrival() : null;
   }
 
   /** Distâncias de visão e de LOD, densidade distante e sombras (opções gráficas). */
@@ -273,6 +321,7 @@ export class CityMap {
     this.miniCanvas.width = this.miniCanvas.height = MS;
     const g = this.miniCanvas.getContext('2d');
     g.fillStyle = 'rgba(20,32,20,.55)', g.fillRect(0, 0, MS, MS), g.lineCap = g.lineJoin = 'round';
+    for (const f of this.features) f.drawMap?.(g, (x, z) => [X(x), X(z)], k);
     for (const r of roads.slice().sort((a, b) => b.c - a.c)) {
       g.strokeStyle = r.c === 7 ? 'rgba(190,150,100,.8)' : r.c <= 1 ? '#ffd84a' : r.c === 2 ? '#ffffff' : 'rgba(255,255,255,.75)';
       g.lineWidth = Math.max(1.2, halfWidths[r.c] * 2 * k * 1.6);
@@ -280,6 +329,7 @@ export class CityMap {
       for (let i = 0; i < r.P.length; i += 2) i ? g.lineTo(X(r.P[i]), X(r.P[i + 1])) : g.moveTo(X(r.P[i]), X(r.P[i + 1]));
       g.stroke();
     }
+    for (const f of this.features) f.drawMapTop?.(g, (x, z) => [X(x), X(z)], k);
   }
 
   // ------------------------------------------------------------------ consultas usadas pela física e pelo jogador
@@ -293,14 +343,20 @@ export class CityMap {
     out.onRoad = edge < 0.4;                      // mesmo critério de RoadNetwork.isOnRoad
     out.height = groundHeight(edge, this.sidewalkWidth);
     if (!out.onRoad && this.stations.lotAt(state.x, state.z)) out.onRoad = true, out.height = Math.max(out.height, LOT_Y);   // piso do posto
+    for (const f of this.features) f.surface?.(state.x, state.z, out);
     return out;
   }
 
   /** Altura do piso em (x, z): asfalto e calçada são desenhados um pouco acima do gramado. */
   surfaceHeight(x, z) {
-    const p = this.network.nearest(x, z), h = groundHeight(p ? p[0] - p[2][4] : Infinity, this.sidewalkWidth);
-    return h < LOT_Y && this.stations.lotAt(x, z) ? LOT_Y : h;
+    const p = this.network.nearest(x, z), edge = p ? p[0] - p[2][4] : Infinity, h = groundHeight(edge, this.sidewalkWidth);
+    const out = this.#surface;
+    out.onRoad = edge < 0.4, out.height = h < LOT_Y && this.stations.lotAt(x, z) ? LOT_Y : h;
+    for (const f of this.features) f.surface?.(x, z, out);
+    return out.height;
   }
+
+  #surface = { onRoad: false, height: 0, distance: 0 };
 
   /** Árvores nas 9 células em volta do ponto (sem criar arrays a cada chamada). */
   forEachObstacleNear(x, z, fn) {
@@ -315,9 +371,8 @@ export class CityMap {
   /** Círculo (carro ou pessoa) contra as construções (retângulos girados). */
   collideBody(body) {
     const R = 1.05;
-    const list = this.buildingGrid.get(key(Math.floor(body.x / OBSTACLE_CELL), Math.floor(body.z / OBSTACLE_CELL)));
-    if (!list) return;
-    for (const o of list) {
+    const list = this.buildingGrid.get(key(Math.floor(body.x / OBSTACLE_CELL), Math.floor(body.z / OBSTACLE_CELL))) || EMPTY_LIST;
+    for (const o of list) {   // sem construções por perto a lista é vazia, mas o limite do mapa vale igual
       const dx = body.x - o[0], dz = body.z - o[1], lx = dx * o[2] + dz * o[3], lz = -dx * o[3] + dz * o[2];
       if (Math.abs(lx) > o[4] + R || Math.abs(lz) > o[5] + R) continue;
       const cx = Math.max(-o[4], Math.min(o[4], lx)), cz = Math.max(-o[5], Math.min(o[5], lz));
@@ -348,6 +403,15 @@ export class CityMap {
     const L = this.half - 8;
     if (Math.abs(body.x) > L) body.x = Math.sign(body.x) * L, body.vx *= -0.3;
     if (Math.abs(body.z) > L) body.z = Math.sign(body.z) * L, body.vz *= -0.3;
+    if (this.boundary) {   // círculo da floresta
+      const r = Math.hypot(body.x, body.z), R = this.boundary - 1;
+      if (r > R) {
+        const nx = body.x / r, nz = body.z / r, vn = body.vx * nx + body.vz * nz;
+        body.x = nx * R, body.z = nz * R;
+        if (vn > 0) body.vx -= 1.3 * vn * nx, body.vz -= 1.3 * vn * nz;
+      }
+    }
+    for (const f of this.features) f.limit?.(body);
   }
 
   /** Largada no centro da cidade, ou rua mais próxima (tecla "voltar à rua"), no sentido em que o carro estava. */
@@ -371,7 +435,7 @@ export class CityMap {
     if ((this.streetTimer -= 1) > 0) return this.streetLabel;
     this.streetTimer = 15;
     const p = this.network.nearest(x, z);
-    this.streetLabel = (p && p[0] < p[2][4] + 12 && this.names[p[2][5]]) || 'Salto de Pirapora';
+    this.streetLabel = (p && p[0] < p[2][4] + 12 && this.names[p[2][5]]) || this.placeName;
     return this.streetLabel;
   }
 
@@ -413,6 +477,7 @@ export class CityMap {
   drawFullMap(g, project, scale, focus, remote) {
     const out = [0, 0], P = (x, z) => project(x, z, out);
     g.lineCap = g.lineJoin = 'round';
+    for (const f of this.features) f.drawMap?.(g, (x, z) => { const p = project(x, z, out); return [p[0], p[1]]; }, scale);
     for (const r of this.network.roads.slice().sort((a, b) => b.c - a.c)) {
       g.strokeStyle = r.c === 7 ? '#8a7458' : r.c <= 1 ? '#f2c94c' : r.c === 2 ? '#ffffff' : '#c9cdd2';
       g.lineWidth = Math.max(r.c <= 2 ? 2 : 1, this.network.halfWidths[r.c] * 2 * scale);
@@ -423,6 +488,7 @@ export class CityMap {
       }
       g.stroke();
     }
+    for (const f of this.features) f.drawMapTop?.(g, (x, z) => { const p = project(x, z, out); return [p[0], p[1]]; }, scale);
     this.gps.drawOn(g, P, Math.max(4, 3 * scale));
     this.stations.drawIcons(g, P, 16);
     const dest = this.gps.destination;
@@ -443,6 +509,7 @@ export class CityMap {
   setNight(night) {
     this.windowUniform.value = night ? 1 : 0;
     this.stations.setNight(night);
+    for (const f of this.features) f.setNight?.(night);
   }
 
   dispose() {
@@ -451,6 +518,40 @@ export class CityMap {
     this.miniCanvas.width = this.miniCanvas.height = 0;   // libera o bitmap do minimapa
     this.network = this.buildingGrid = this.treeGrid = this.miniCanvas = null;
   }
+}
+
+// ---------------------------------------------------------------------- recorte das ruas
+/**
+ * Corta as vias no círculo de raio R (fora dele é floresta). Cada ponto onde uma via sai do círculo
+ * vai para `ends` ({ x, z, dx, dz, c, n }), para pôr uma cancela ali.
+ */
+function clipRoads(roads, R, ends) {
+  const out = [], R2 = R * R, inside = (x, z) => x * x + z * z <= R2;
+  const cross = (px, pz, qx, qz) => {   // t em que |p + t(q - p)| = R
+    const dx = qx - px, dz = qz - pz, a = dx * dx + dz * dz, b = 2 * (px * dx + pz * dz), c = px * px + pz * pz - R2;
+    const s = Math.sqrt(Math.max(0, b * b - 4 * a * c)), t1 = (-b - s) / (2 * a), t2 = (-b + s) / (2 * a);
+    return t1 >= 0 && t1 <= 1 ? t1 : t2;
+  };
+  for (const r of roads) {
+    const P = r.P;
+    let run = inside(P[0], P[1]) ? [P[0], P[1]] : [];
+    for (let k = 2; k < P.length; k += 2) {
+      const px = P[k - 2], pz = P[k - 1], x = P[k], z = P[k + 1], a = inside(px, pz), b = inside(x, z);
+      if (a && b) { run.push(x, z); continue; }
+      if (a === b) continue;
+      const t = cross(px, pz, x, z), cx = px + (x - px) * t, cz = pz + (z - pz) * t;
+      if (a) {
+        run.push(cx, cz);
+        ends.push({ x: cx, z: cz, dx: x - px, dz: z - pz, c: r.c, n: r.n });
+        if (run.length >= 4) out.push({ ...r, P: run });
+        run = [];
+      } else {
+        run = [cx, cz, x, z];
+      }
+    }
+    if (run.length >= 4) out.push({ ...r, P: run });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------- geometria das vias

@@ -69,12 +69,31 @@ export class TaxiMode {
     this.shown = '';
   }
 
+  /** Com passageiro no carro (ou entrando) o táxi não pode sair do mapa. */
+  get busy() {
+    return this.active && (this.state === 'ride' || this.state === 'boarding');
+  }
+
+  /** O carro foi para outro mapa (túnel): quem esperava fica; os próximos passageiros aparecem lá. */
+  onMapChanged() {
+    if (!this.active) return;
+    this.#removePassenger();
+    this.ride = null;
+    this.markers.pickup.visible = false;
+    const gps = this.map?.gps;
+    if (gps) gps.autoClear = false, gps.beam.visible = true;
+    this.state = 'spawn';
+    this.timer = 2.5;
+    this.#panel('Modo táxi', 'Procurando um passageiro\u2026');
+  }
+
   update(dt) {
     if (!this.active || !this.available) return;
     const g = this.game, ctrl = g.controller, s = ctrl.state, inCar = g.player.inVehicle;
     const speed = ctrl.speedMs;
     this.markers.pickup.rotation.y += dt * 1.5;
     this.markers.sign.position.y = 2.25 + Math.sin(performance.now() / 300) * 0.08;
+    if (!this.passenger && this.state !== 'spawn') this.state = 'spawn', this.timer = 1;   // sem passageiro (troca de mapa): procura outro
     switch (this.state) {
       case 'spawn':
         if ((this.timer -= dt) <= 0) this.#spawnPassenger(s);
