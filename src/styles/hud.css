@@ -19,6 +19,9 @@
 #editMode{position:fixed;left:225px;top:calc(116px + env(safe-area-inset-top,0px));border:1px solid rgba(255,255,255,.2);color:#fff;font-size:13px;cursor:pointer;padding:6px 12px;font-family:inherit}
 #editMode[aria-pressed="true"]{border-color:rgba(255,255,255,.6);background:rgba(12,16,24,.82)}
 #diag{position:fixed;z-index:50;left:12px;top:calc(160px + env(safe-area-inset-top,0px));margin:0;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.62);color:#d8ffd8;font:11px/1.45 ui-monospace,Consolas,monospace;white-space:pre;pointer-events:none}
+#fade{position:fixed;inset:0;z-index:90;background:#000;opacity:0;pointer-events:none}
+#fade.on{animation:fadeflash .65s ease-out}
+@keyframes fadeflash{0%{opacity:.9}100%{opacity:0}}
 #travel{position:fixed;inset:0;z-index:100;background:radial-gradient(ellipse at 50% 58%,#1a1712 0%,#070605 55%,#000 100%);opacity:0;transition:opacity .35s;overflow:hidden;font-family:system-ui,sans-serif;color:#fff}
 #travel[hidden]{display:none}
 #travel.on{opacity:1}

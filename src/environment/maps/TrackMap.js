@@ -26,6 +26,7 @@ export class TrackMap {
 
   constructor() {
     this.id = 'circuito';
+    this.returnHint = 'volte para a pista';   // aviso de fim do mapa (Boundary)
     this.fogFar = 700;
     this.groundScale = 1;
     this.bodyClass = '';
@@ -184,7 +185,12 @@ export class TrackMap {
     for (const t of this.trees) fn(t);
   }
 
-  /** Depois do passo: se o carro foi longe demais (> 160 m), puxa de volta para perto da pista. */
+  /** Longe demais da pista: o jogo leva o jogador de volta para trás (Boundary). */
+  isOutside(x, z) {
+    return this.#localDistance(x, z) > 150;
+  }
+
+  /** Rede de segurança: se o carro passou de 160 m da pista, puxa de volta para perto dela. */
   collideVehicle(state, surface) {
     if (surface.distance <= 160) return;
     const p = this.points[this.index], dx = p.x - state.x, dz = p.z - state.z, d = Math.hypot(dx, dz);

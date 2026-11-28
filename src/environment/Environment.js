@@ -6,6 +6,7 @@ import { createCanvasTexture } from './textures.js';
 import { SUN_DIRECTION } from '../utils/Constants.js';
 
 const DAY = { fog: 13229292, fogNear: 150, envIntensity: 0.9, sky: 1 };
+export const SEA_CLIP_SAMPLES = 145;   // linha da costa amostrada (recorte do gramado no mar)
 const NIGHT = { fog: 659488, fogNear: 40, fogFar: 320, envIntensity: 0.18, sky: 0.06 };
 
 /** Cena 3D base: céu em gradiente, mapa de reflexos, neblina e o gramado infinito. */
@@ -37,6 +38,25 @@ export class Environment {
       }
     }, 400, 400);
     this.ground = new Mesh(new PlaneGeometry(2e3, 2e3), new MeshStandardMaterial({ map: this.groundTexture, roughness: 1 }));
+    // recorte do mar: na praia o gramado não existe depois da linha d'água (senão aparece nos vales das ondas)
+    this.seaClip = { on: { value: 0 }, x0: { value: 0 }, dx: { value: 1 }, shore: { value: new Float32Array(SEA_CLIP_SAMPLES) } };
+    this.ground.material.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, { uSeaClip: this.seaClip.on, uSeaX0: this.seaClip.x0, uSeaDx: this.seaClip.dx, uSeaShore: this.seaClip.shore });
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvGroundXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+varying vec2 vGroundXZ;
+uniform float uSeaClip, uSeaX0, uSeaDx;
+uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
+        .replace('void main() {', `void main() {
+  if (uSeaClip > 0.5) {
+    float f = clamp((vGroundXZ.x - uSeaX0) / uSeaDx, 0.0, ${(SEA_CLIP_SAMPLES - 1.001).toFixed(3)});
+    int i = int(f);
+    if (vGroundXZ.y > mix(uSeaShore[i], uSeaShore[i + 1], fract(f)) + 6.0) discard;
+  }`);
+    };
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.receiveShadow = true;
     this.ground.renderOrder = 1;       // depois de ruas e prédios (menos sobreposição de pixels)
@@ -51,6 +71,13 @@ export class Environment {
   setGroundScale(scale) {
     this.ground.scale.setScalar(scale);
     this.groundTexture.repeat.set(400 * scale, 400 * scale);
+  }
+
+  /** Mapa com mar: { x0, dx, values } (z da linha d'água a cada dx metros a partir de x0); null desliga. */
+  setSeaClip(clip) {
+    const c = this.seaClip, ok = clip && clip.values.length === SEA_CLIP_SAMPLES;
+    c.on.value = ok ? 1 : 0;
+    if (ok) c.x0.value = clip.x0, c.dx.value = clip.dx, c.shore.value.set(clip.values);
   }
 
   setMapFogFar(far) {

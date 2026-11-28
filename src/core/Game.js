@@ -31,6 +31,7 @@ import { RemotePlayers, STATE_FLAGS } from '../multiplayer/RemotePlayers.js';
 import { TaxiMode } from '../systems/TaxiMode.js';
 import { FuelSystem } from '../systems/FuelSystem.js';
 import { Refueling } from '../systems/Refueling.js';
+import { Boundary } from '../systems/Boundary.js';
 import { DriftScoring } from '../systems/DriftScoring.js';
 import { Showroom } from '../environment/Showroom.js';
 import { Interface } from '../ui/Interface.js';
@@ -97,6 +98,7 @@ export class Game {
     this.mode = null;                          // solo | room | taxi (partida em andamento)
     this.fuel = new FuelSystem(this);
     this.refuel = new Refueling(this);
+    this.boundary = new Boundary(this);         // fim do mapa: leva de volta para trás (sem parede invisível)
     this.fuel.onEmpty = () => this.hud.message('Pane seca! Acabou o combustível: chame o guincho', 5);
     this.fuel.onReserve = () => this.hud.message(this.refuel.guideToNearest()
       ? 'Combustível na reserva: o GPS mostra o posto mais perto' : 'Combustível na reserva: procure um posto', 4);
@@ -913,6 +915,7 @@ export class Game {
       monitor.end('physics');
       monitor.begin('world');
       if (!this.player.inVehicle) this.player.update(dt, this.input, map, ctrl.state, this.vehicles.config);
+      this.boundary.update(dt);
       ctrl.updateEngine(dt);
       const extra = (this.refuel.filling ? 128 : 0) | (this.#needsTow() ? 256 : 0);
       this.hud.updateActions(this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 10), this.availableActionsBuilder);

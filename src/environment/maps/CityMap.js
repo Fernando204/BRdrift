@@ -403,8 +403,8 @@ export class CityMap {
     const L = this.half - 8;
     if (Math.abs(body.x) > L) body.x = Math.sign(body.x) * L, body.vx *= -0.3;
     if (Math.abs(body.z) > L) body.z = Math.sign(body.z) * L, body.vz *= -0.3;
-    if (this.boundary) {   // círculo da floresta
-      const r = Math.hypot(body.x, body.z), R = this.boundary - 1;
+    if (this.boundary) {   // círculo da floresta (rede de segurança: antes disso o jogador já volta, ver isOutside)
+      const r = Math.hypot(body.x, body.z), R = this.boundary + 30;
       if (r > R) {
         const nx = body.x / r, nz = body.z / r, vn = body.vx * nx + body.vz * nz;
         body.x = nx * R, body.z = nz * R;
@@ -412,6 +412,18 @@ export class CityMap {
       }
     }
     for (const f of this.features) f.limit?.(body);
+  }
+
+  /**
+   * Fora da área jogável? Em vez de parede invisível, o jogo leva quem sai de volta para trás
+   * (Boundary): além da floresta, das bordas do mapa ou do que cada extra define (mar, serra...).
+   */
+  isOutside(x, z, onFoot = false) {
+    const L = this.half - 12;
+    if (Math.abs(x) > L || Math.abs(z) > L) return true;
+    if (this.boundary && x * x + z * z > (this.boundary + 4) ** 2) return true;
+    for (const f of this.features) if (f.isOutside?.(x, z, onFoot)) return true;
+    return false;
   }
 
   /** Largada no centro da cidade, ou rua mais próxima (tecla "voltar à rua"), no sentido em que o carro estava. */

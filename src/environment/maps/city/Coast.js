@@ -1,10 +1,11 @@
 import {
   Group, Mesh, InstancedMesh, BufferGeometry, Float32BufferAttribute, PlaneGeometry, BoxGeometry, CylinderGeometry,
   ConeGeometry, SphereGeometry, IcosahedronGeometry, MeshStandardMaterial, MeshBasicMaterial, DoubleSide, Color,
-  Matrix4, Quaternion, Vector3, Vector2, Euler, AdditiveBlending, NoColorSpace,
+  Matrix4, Quaternion, Vector3, Euler, AdditiveBlending,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCanvasTexture, noiseFill } from '../../textures.js';
+import { SeaWater, SEA_Y } from './SeaWater.js';
 import { seededRandom } from '../../../utils/MathUtils.js';
 
 /**
@@ -13,7 +14,7 @@ import { seededRandom } from '../../../utils/MathUtils.js';
  * e o farol na ponta da enseada. Também define o piso (areia, rampa e deck do pier) e os limites da
  * área jogável (a cidade, a estrada da serra e, a pé, o pier sobre o mar).
  */
-export const SEA_Y = 0.12;
+export { SEA_Y };
 const SAND_Y = 0.03, PROMENADE_Y = 0.045;
 const DECK_Y = 1.15, RAMP = 7;
 const HEAD = { half: 8, depth: 9 };          // "T" no fim do pier
@@ -93,34 +94,31 @@ export class Coast {
   }
 
   /**
-   * Área jogável: a cidade (entre os morros e o mar), a estrada da serra até o túnel e, a pé, o pier.
-   * O carro não passa dos frades na entrada do pier.
+   * Fora da área jogável? Na água (o carro assim que molha as rodas; a pé, depois de entrar um pouco),
+   * além das pontas da cidade ou fora do corredor da estrada da serra. O pier é área jogável (a pé);
+   * quem cai dele na água também volta. O jogo leva o jogador de volta para trás (Boundary).
    */
+  isOutside(x, z, onFoot) {
+    const L = this.lim;
+    if (this.#onPier(x, z)) return false;
+    if (z - this.shoreZ(x) > (onFoot ? 4 : 1.5)) return true;
+    if (z < L.zNorte) return nearestOnPolyline(L.serra, x, z).d > L.serraMeia + 6;
+    return Math.abs(x) > L.x + 6;
+  }
+
+  /** Rede de segurança bem além da área jogável (normalmente quem sai já foi levado de volta antes). */
   limit(b) {
-    const L = this.lim, p = this.pier;
-    if (this.#onPier(b.x, b.z) && b.z > this.shoreZ(b.x) - 2) {
-      const head = b.z > this.pierEnd - HEAD.depth, half = (head ? HEAD.half : p.largura / 2) - 0.35;
-      const nx = Math.max(p.x - half, Math.min(p.x + half, b.x));
-      if (nx !== b.x) b.x = nx, b.vx = 0;
-      if (b.z > this.pierEnd - 0.35) b.z = this.pierEnd - 0.35, b.vz = Math.min(0, b.vz);
-      return;
-    }
-    if (b.z < L.zNorte) {   // serra: só o corredor da estrada
+    const L = this.lim, M = 40;
+    if (Math.abs(b.x) > L.x + M) b.x = Math.sign(b.x) * (L.x + M), b.vx = 0;
+    if (b.z < L.zNorte - M) {
       const q = nearestOnPolyline(L.serra, b.x, b.z);
-      if (q.d > L.serraMeia) {
-        if (b.z > L.zNorte - 15 && Math.abs(b.x - q.x) > L.serraMeia) {
-          b.z = L.zNorte, b.vz = Math.max(0, b.vz);
-        } else {
-          const k = L.serraMeia / q.d;
-          b.x = q.x + (b.x - q.x) * k, b.z = q.z + (b.z - q.z) * k;
-          b.vx *= 0.3, b.vz *= 0.3;
-        }
+      if (q.d > L.serraMeia + M) {
+        const k = (L.serraMeia + M) / q.d;
+        b.x = q.x + (b.x - q.x) * k, b.z = q.z + (b.z - q.z) * k, b.vx = b.vz = 0;
       }
-    } else if (Math.abs(b.x) > L.x) {
-      b.x = Math.sign(b.x) * L.x, b.vx *= -0.3;
     }
-    const water = this.shoreZ(b.x) - 1.5;   // a beira do mar
-    if (b.z > water && !(this.#onPier(b.x, b.z))) b.z = water, b.vz = Math.min(0, b.vz);
+    const water = this.shoreZ(b.x) + this.pier.comprimento + 60;   // além da ponta do pier (quem cai dele volta pelo Boundary)
+    if (b.z > water) b.z = water, b.vz = Math.min(0, b.vz);
   }
 
   // ------------------------------------------------------------------ construção
@@ -142,44 +140,22 @@ export class Coast {
   }
 
   #buildSea(group) {
+    // mar até o horizonte, a partir da linha d'água (as ondas de perto ficam na grade do SeaWater)
     const far = 6000, pts = [[-7000, this.shore[0][1]], ...this.shore, [7000, this.shore[this.shore.length - 1][1]]];
-    const pos = [], uv = [], idx = [];
-    for (const [x, z] of pts) {
-      pos.push(x, SEA_Y, z - 1.2, x, SEA_Y, far);
-      uv.push(x / 60, (z - 1.2) / 60, x / 60, far / 60);
-    }
+    const pos = [], idx = [];
+    for (const [x, z] of pts) pos.push(x, 0, z - 1.2, x, 0, far);
     for (let i = 0; i < pts.length - 1; i++) {
       const n0 = i * 2, f0 = n0 + 1, n1 = n0 + 2, f1 = n0 + 3;
       idx.push(n0, f0, n1, n1, f0, f1);
     }
     const geo = new BufferGeometry();
     geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
     geo.setIndex(idx);
-    geo.computeVertexNormals();
-    const waves = createCanvasTexture(256, 256, drawWaveNormals);
-    waves.colorSpace = NoColorSpace;
-    this.water = new MeshStandardMaterial({
-      color: 0x1d6f8e, roughness: 0.1, metalness: 0.05, normalMap: waves, normalScale: new Vector2(0.3, 0.3), envMapIntensity: 1.1,
-    });
-    const sea = new Mesh(geo, this.water);
-    sea.receiveShadow = true;
-    group.add(sea);
-
-    // espuma na beira: vai e volta com as ondas
-    const foamTex = createCanvasTexture(256, 64, (c, w, h) => {
-      c.clearRect(0, 0, w, h);
-      const rand = seededRandom(5);
-      for (let i = 0; i < 900; i++) {
-        const y = rand() * h, a = Math.max(0, 1 - Math.abs(y - h * 0.45) / (h * 0.5));
-        c.fillStyle = `rgba(255,255,255,${(0.25 + rand() * 0.6) * a})`;
-        c.fillRect(rand() * w, y, 3 + rand() * 14, 1.5 + rand() * 2);
-      }
-    }, 1, 1);
-    this.foam = new MeshStandardMaterial({ map: foamTex, transparent: true, depthWrite: false, roughness: 0.9, opacity: 0.8 });
-    const foam = new Mesh(stripAlong(this.shore, x => this.shoreZ(x) - 1.4, x => this.shoreZ(x) + 3.2, SEA_Y + 0.012, 1 / 14), this.foam);
-    foam.renderOrder = 3;
-    group.add(foam);
+    this.sea = new SeaWater(x => this.shoreZ(x), geo);
+    this.map.seaClip = this.sea.clip;                 // o gramado some depois da linha d'água
+    const bed = new Mesh(geo.clone().translate(0, -1.6, 0), new MeshStandardMaterial({ color: 0x3a5550, roughness: 1 }));   // fundo do mar
+    group.add(bed, this.sea.far, this.sea.near);
+    this.animated.push(this.sea.near);
   }
 
   #buildSand(group) {
@@ -455,21 +431,21 @@ export class Coast {
   }
 
   // ------------------------------------------------------------------ animação e noite
-  update(t) {
-    if (this.water) this.water.normalMap.offset.set(t * 0.011, t * 0.019);
-    if (this.foam) {
-      this.foam.opacity = 0.55 + 0.3 * Math.sin(t * 0.9);
-      this.foam.map.offset.set(t * 0.004, Math.sin(t * 0.9) * 0.12);
-    }
-    if (this.boat) {
-      this.boat.position.y = this.boatBase + Math.sin(t * 1.15) * 0.07;
-      this.boat.rotation.z = Math.sin(t * 0.9) * 0.05;
-      this.boat.rotation.x = Math.sin(t * 0.7 + 1) * 0.025;
+  update(t, camera) {
+    this.sea?.update(t, camera);
+    if (this.boat) {   // boia nas mesmas ondas do shader: altura no meio, inclinação pela proa/popa e pelos bordos
+      const b = this.boat.position, sea = this.sea, L = 2.2, B = 0.75;
+      const hF = sea.heightAt(b.x, b.z + L, t), hB = sea.heightAt(b.x, b.z - L, t);
+      const hR = sea.heightAt(b.x + B, b.z, t), hL = sea.heightAt(b.x - B, b.z, t);
+      b.y = (hF + hB + hR + hL) / 4 + 0.18 + Math.sin(t * 1.7) * 0.015;
+      this.boat.rotation.x = -Math.atan2(hF - hB, 2 * L);
+      this.boat.rotation.z = Math.atan2(hR - hL, 2 * B) + Math.sin(t * 0.9) * 0.015;
     }
     if (this.beam?.visible) this.beam.rotation.y = t * 0.8;
   }
 
   setNight(night) {
+    this.sea?.setNight(night);
     if (this.lantern) this.lantern.emissiveIntensity = night ? 3 : 0.2;
     if (this.lampMaterial) this.lampMaterial.emissiveIntensity = night ? 2.4 : 0.1;
     if (this.beam) this.beam.visible = night;
@@ -507,21 +483,6 @@ export class Coast {
 }
 
 // ---------------------------------------------------------------------- geometria
-/** Faixa entre duas curvas z(x) ao longo dos x da polilinha, numa altura fixa (UV: x e a largura). */
-function stripAlong(list, zNear, zFar, y, uScale) {
-  const pos = [], uv = [], idx = [];
-  list.forEach(([x], i) => {
-    pos.push(x, y, zNear(x), x, y, zFar(x));
-    uv.push(x * uScale, 0, x * uScale, 1);
-    if (i) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
-  });
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
 
 /** Ajusta as UV de uma caixa para "metros" (textura de 1 m repetindo). */
 function uvMeters(geo, su, sv) {
@@ -584,23 +545,3 @@ function nearestOnPolyline(P, x, z) {
   return best;
 }
 
-/** Mapa de normais de ondas (repete sem emenda): soma de senos com períodos inteiros. */
-function drawWaveNormals(c, w, h) {
-  const img = c.createImageData(w, h), rand = seededRandom(77);
-  const waves = Array.from({ length: 9 }, () => ({
-    kx: Math.round((rand() - 0.5) * 10), ky: Math.round(1 + rand() * 7), a: 0.4 + rand() * 0.8, p: rand() * Math.PI * 2,
-  }));
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let gx = 0, gy = 0;
-    for (const v of waves) {
-      const ph = 2 * Math.PI * (v.kx * x / w + v.ky * y / h) + v.p, c2 = Math.cos(ph) * v.a;
-      gx += c2 * v.kx, gy += c2 * v.ky;
-    }
-    const nx = -gx * 0.045, ny = -gy * 0.045, nz = 1, l = Math.hypot(nx, ny, nz), i = (y * w + x) * 4;
-    img.data[i] = (nx / l * 0.5 + 0.5) * 255;
-    img.data[i + 1] = (ny / l * 0.5 + 0.5) * 255;
-    img.data[i + 2] = (nz / l * 0.5 + 0.5) * 255;
-    img.data[i + 3] = 255;
-  }
-  c.putImageData(img, 0, 0);
-}
