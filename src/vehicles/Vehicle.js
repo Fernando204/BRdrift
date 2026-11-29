@@ -1,11 +1,13 @@
-import { Group, Mesh, Vector3, Quaternion, Color, SpotLight, DoubleSide, Float32BufferAttribute, BufferAttribute } from 'three';
+import { Group, Mesh, Vector3, Quaternion, Color, SpotLight, DoubleSide, Float32BufferAttribute, BufferAttribute, Box3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
+import { wheelLibrary } from './WheelLibrary.js';
 
 const KEEP_ATTRIBUTES = ['position', 'normal', 'uv'];
 const UP = new Vector3(0, 1, 0);
 const _q = new Quaternion();
 const _center = new Vector3();
+const _size = new Vector3();
 
 /**
  * Parte visual de um veículo: monta o modelo glTF (rodas, volante e porta móveis; o resto é
@@ -60,7 +62,14 @@ export class Vehicle {
       // arfagem ao frear/acelerar) e as rodas continuam apoiadas no chão, sem afundar no asfalto
       this.root.add(pivot);
       pivot.add(wheel);
-      this.wheels[slot] = { pivot, wheel, front: slot[0] === 'f' };
+      this.wheels[slot] = { pivot, wheel, original: wheel, custom: null, front: slot[0] === 'f' };
+    }
+    // medidas do pneu original (raio, largura e centro no eixo), para encaixar rodas de outros modelos
+    this.root.updateMatrixWorld(true);
+    for (const w of Object.values(this.wheels)) {
+      const box = new Box3().setFromObject(w.wheel);
+      box.getSize(_size);
+      w.fit = { radius: Math.max(_size.y, _size.z) / 2, width: _size.x, cx: box.getCenter(_center).x - w.pivot.position.x };
     }
     this.steeringWheel = scene.getObjectByName(cfg.steeringWheel);
     this.steeringRest = this.steeringWheel.quaternion.clone();
@@ -133,8 +142,9 @@ export class Vehicle {
 
   /**
    * Peças do body-kit: ficam fora da fusão de malhas (aparecem e somem conforme o que o jogador
-   * instalou), assim como as originais que elas substituem. A pintura de cada peça é própria e copia
-   * a cor da peça indicada em paintFrom; os refletores não acendem junto com as lanternas.
+   * instalou), assim como as originais que elas substituem. A pintura de cada peça é própria: a cor
+   * salva com o id da peça ou, sem ela, a da peça indicada em paintFrom; os refletores não acendem
+   * junto com as lanternas.
    */
   #prepareBodyKit() {
     const { bodyKit = {}, paintMaterial, lights } = this.config;
@@ -254,14 +264,65 @@ export class Vehicle {
       for (const m of part.paintMaterials) m.color.set(hex);
     }
     this.setBodyKit(look?.kit, colors);
+    this.setWheels(look?.wheels);
     this.setRideHeight((look?.lowering || 0) * (this.config.suspension?.maxDrop ?? 0));
+  }
+
+  /**
+   * Rodas: id de um modelo da biblioteca (rodas.glb) ou null para as originais. A biblioteca é baixada
+   * na primeira vez que alguém usa uma roda trocada; até lá o carro fica com as originais.
+   */
+  setWheels(id) {
+    this.wheelsWanted = id || null;
+    if (!id) return this.#mountWheels(null, null);
+    const design = wheelLibrary.design(id);
+    if (design) return this.#mountWheels(id, design);
+    wheelLibrary.load().then(() => {
+      if (!this.disposed && this.wheelsWanted === id) this.#mountWheels(id, wheelLibrary.design(id));
+    }).catch(err => console.warn('Rodas: não foi possível carregar a biblioteca', err));
+  }
+
+  /**
+   * Troca as 4 rodas: a roda do modelo é redimensionada para o raio e a largura do pneu original,
+   * centralizada no mesmo lugar e espelhada no lado direito (x negativo). Gira e esterça como a original.
+   */
+  #mountWheels(id, design) {
+    if (this.wheelsMounted === (design ? id : null)) return;
+    this.wheelsMounted = design ? id : null;
+    for (const w of Object.values(this.wheels)) {
+      if (w.custom) {
+        w.custom.traverse(o => { if (o.isMesh) o.material.dispose(); });
+        w.custom.removeFromParent();
+        w.custom = null;
+      }
+      w.original.visible = !design;
+      w.wheel = w.original;
+      if (!design) continue;
+      const box = design.box, size = box.getSize(_size), c = box.getCenter(new Vector3());
+      const radius = Math.max(size.y, size.z) / 2, sr = w.fit.radius / radius, sx = w.fit.width / size.x;
+      const mirror = w.pivot.position.x >= 0 ? 1 : -1;   // modelo = roda esquerda (+x); lado direito: espelha
+      const model = design.node.clone(true);
+      model.position.set(w.fit.cx - c.x * sx * mirror, -c.y * sr, -c.z * sr);
+      model.rotation.set(0, 0, 0);
+      model.scale.set(sx * mirror, sr, sr);
+      const holder = new Group();
+      holder.add(model);
+      holder.rotation.x = w.original.rotation.x;
+      holder.traverse(o => {
+        o.layers.set(RENDER_LAYERS.VEHICLE);
+        if (o.isMesh) o.material = o.material.clone();   // materiais próprios (o dispose do carro não afeta a biblioteca)
+      });
+      w.pivot.add(holder);
+      w.custom = w.wheel = holder;
+    }
+    this.root.updateMatrixWorld(true);
   }
 
   /**
    * Mostra as peças do body-kit instaladas (e esconde as originais que elas substituem); as que não
    * estão na lista voltam a ser as originais.
    * @param installed ids das peças (ex.: ['aerofolio', 'saias'])
-   * @param colors    cores das peças pintáveis, para o kit copiar a cor de paintFrom
+   * @param colors    cores salvas: a da peça do kit (pelo id) ou, sem ela, a de paintFrom
    */
   setBodyKit(installed = [], colors = {}) {
     const on = new Set(installed || []), hidden = new Set();
@@ -270,7 +331,7 @@ export class Vehicle {
       for (const object of piece.objects) object.visible = visible;
       if (visible) piece.replaces.forEach(o => hidden.add(o));
       const host = this.customizableParts.find(p => p.objectName === piece.paintFrom);
-      const hex = colors[piece.paintFrom] || host?.originalColor;
+      const hex = colors[piece.id] || colors[piece.paintFrom] || host?.originalColor;   // cor própria ou a da peça de origem
       if (hex) for (const m of piece.paintMaterials) m.color.set(hex);
     }
     for (const piece of this.bodyKit) for (const object of piece.replaces) object.visible = !hidden.has(object);
@@ -329,6 +390,7 @@ export class Vehicle {
 
   /** Libera só o que é deste carro (geometrias fundidas e materiais copiados); o modelo carregado fica. */
   dispose() {
+    this.disposed = true;
     const materials = new Set();
     this.root.traverse(o => {
       if (o.material) for (const m of [].concat(o.material)) materials.add(m);

@@ -28,7 +28,8 @@ export const VEHICLES = {
 
     /**
      * Body-kit (preço e nome no catálogo do servidor): objetos do modelo que aparecem quando a peça está
-     * instalada, peças originais que somem no lugar dela e de qual peça pintável ela copia a cor.
+     * instalada, peças originais que somem no lugar dela e de qual peça pintável ela copia a cor enquanto
+     * não for pintada (a cor própria fica salva com o id da peça).
      */
     bodyKit: {
       aerofolio: { objects: ['Kit_Aerofolio'], paintFrom: 'Tampa_Porta_Malas' },

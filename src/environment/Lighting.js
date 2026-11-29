@@ -1,5 +1,7 @@
-import { DirectionalLight } from 'three';
+import { DirectionalLight, Color } from 'three';
 import { RENDER_LAYERS, GRAPHICS_PRESETS } from '../utils/Constants.js';
+
+const SUN = new Color(16773596), MOON = new Color(9086207), DAWN = new Color(0xffa766);
 
 /** Sol com sombras. A área de sombra acompanha o jogador para manter a nitidez perto dele. */
 export class Lighting {
@@ -17,8 +19,13 @@ export class Lighting {
   }
 
   setNight(night) {
-    this.sun.intensity = night ? 0.15 : 2.6;
-    this.sun.color.set(night ? 9086207 : 16773596);
+    this.setDaylight(night ? 0 : 1, 0);
+  }
+
+  /** Luz do ciclo de dia e noite: lua fraca e azulada (0) até o sol pleno (1), alaranjado no nascer/pôr. */
+  setDaylight(light, tint) {
+    this.sun.intensity = 0.15 + (2.6 - 0.15) * light;
+    this.sun.color.lerpColors(MOON, SUN, light).lerp(DAWN, tint * light * 0.8);
   }
 
   /** 'off' desliga a sombra do sol; 'low' | 'medium' | 'high' definem a resolução do mapa de sombra. */

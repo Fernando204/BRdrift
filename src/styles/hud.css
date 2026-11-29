@@ -3,6 +3,7 @@
 #top{position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top,0px));font-variant-numeric:tabular-nums;line-height:1.5;font-size:14px}
 #top b{font-size:22px;display:block}
 #top .osm{display:block;font-size:10px;opacity:.6}
+#clock:not([hidden]){display:block;font-size:13px;opacity:.9}
 #mini{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px));width:140px;height:140px;padding:0}
 #sp{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));padding:6px}
 #gg{display:block;width:340px;height:170px}

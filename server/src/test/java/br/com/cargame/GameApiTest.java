@@ -112,6 +112,44 @@ class GameApiTest {
     }
 
     @Test
+    void rodasDeOutroCarroEEsportivasCompradasUmaVezPorCarro() throws Exception {
+        Cookie c = register("Rodas1");
+        mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cars[0].wheels").isEmpty());
+        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.wheels.length()").value(8))
+                .andExpect(jsonPath("$.wheels[2].fromCar").value("mustang"));
+        giveCoins("Rodas1", 2000);
+        // rodas do Mustang no Chevette: 600
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"wheels\":\"mustang\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(600)).andExpect(jsonPath("$.profile.coins").value(1400))
+                .andExpect(jsonPath("$.profile.cars[0].wheels").value("mustang"));
+        // esportiva 5 raios: 700; depois voltar à do Mustang (já comprada) e às originais: grátis
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"wheels\":\"cinco_raios\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(700)).andExpect(jsonPath("$.profile.coins").value(700));
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"wheels\":\"mustang\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0));
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"wheels\":null}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0)).andExpect(jsonPath("$.profile.coins").value(700))
+                .andExpect(jsonPath("$.profile.cars[0].wheels").isEmpty())
+                .andExpect(jsonPath("$.profile.cars[0].wheelsOwned.length()").value(2));
+        // a roda original do próprio carro não é cobrada (é a original)
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"wheels\":\"chevette\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0)).andExpect(jsonPath("$.profile.cars[0].wheels").isEmpty());
+        // sem moedas para a multirraios (900); roda que não existe
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"wheels\":\"multirraios\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("insufficient_coins"));
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"wheels\":\"quadrada\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("unknown_wheel"));
+    }
+
+    @Test
     void bodyKitCompraCadaPecaUmaVezEVoltaAoOriginalDeGraca() throws Exception {
         Cookie c = register("Tunador1");
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
@@ -140,6 +178,22 @@ class GameApiTest {
                         .content("{\"carId\":\"chevette\",\"installed\":[\"aerofolio\",\"parachoque_dianteiro\"]}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(600)).andExpect(jsonPath("$.profile.coins").value(550))
                 .andExpect(jsonPath("$.profile.cars[0].kit[1]").value("parachoque_dianteiro"));
+        // pintar uma peça do kit: 150 (sem cor própria ela tem a cor da carroceria)
+        mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"colors\":{\"aerofolio\":\"#151618\",\"saias\":\"#e7e7e3\"}}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(150)).andExpect(jsonPath("$.profile.coins").value(400))
+                .andExpect(jsonPath("$.profile.cars[0].colors.aerofolio").value("#151618"));
+        // só pinta peça do kit já comprada
+        mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"colors\":{\"parachoque_traseiro\":\"#151618\"}}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("kit_not_owned"));
+        // carro inteiro com 2 peças do kit instaladas: (11 + 2) x 150 - 10% = 1755
+        giveCoins("Tunador1", 2000);
+        mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"fullColor\":\"#1f4fb5\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(1755))
+                .andExpect(jsonPath("$.profile.cars[0].colors.aerofolio").value("#1f4fb5"))
+                .andExpect(jsonPath("$.profile.cars[0].colors.parachoque_dianteiro").value("#1f4fb5"));
         // peça que não existe para o carro, ou carro que não tem body-kit
         mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"chevette\",\"installed\":[\"turbo\"]}"))

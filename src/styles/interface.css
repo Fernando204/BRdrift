@@ -137,6 +137,7 @@
 .part .kbox{width:16px;height:16px;border-radius:4px;flex:none;border:2px solid rgba(255,255,255,.3);display:grid;place-items:center;font-size:11px;line-height:1}
 .part.on .kbox{background:var(--ui-accent);border-color:var(--ui-accent)}
 .part.on .kbox::after{content:'✓';color:#fff}
+.part .kbox.radio{border-radius:50%}
 .part .powned{font-size:11px;color:var(--ui-muted)}
 #garage-kit-original{margin-bottom:4px}
 .check{display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid var(--ui-line)}

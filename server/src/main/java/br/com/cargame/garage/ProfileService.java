@@ -22,8 +22,12 @@ public class ProfileService {
     }
 
     /** Aparência de um carro: o que os outros jogadores precisam para desenhá-lo. */
-    /** kit: peças do body-kit instaladas; kitOwned: as já compradas (instaladas ou guardadas). */
-    public record Look(String carId, Map<String, String> colors, double lowering, List<String> kit, List<String> kitOwned) {}
+    /**
+     * kit: peças do body-kit instaladas; kitOwned: as já compradas (instaladas ou guardadas);
+     * wheels: rodas instaladas (null: originais); wheelsOwned: rodas já compradas para o carro.
+     */
+    public record Look(String carId, Map<String, String> colors, double lowering, List<String> kit, List<String> kitOwned,
+                       String wheels, List<String> wheelsOwned) {}
 
     /** fuel: litros no tanque de cada carro da garagem; odometer: km rodados com cada um; position: onde parou no modo online. */
     public record Profile(String username, long coins, String selectedCar, boolean needsStarter,
@@ -40,8 +44,9 @@ public class ProfileService {
     /** Aparência do carro selecionado (usada nas salas multiplayer). */
     public Look selectedLook(String userId) {
         UserAccount u = user(userId);
-        if (u.getSelectedCar() == null) return new Look("chevette", Map.of(), 0, List.of(), List.of());
-        return u.car(u.getSelectedCar()).map(ProfileService::look).orElse(new Look(u.getSelectedCar(), Map.of(), 0, List.of(), List.of()));
+        if (u.getSelectedCar() == null) return new Look("chevette", Map.of(), 0, List.of(), List.of(), null, List.of());
+        return u.car(u.getSelectedCar()).map(ProfileService::look)
+                .orElse(new Look(u.getSelectedCar(), Map.of(), 0, List.of(), List.of(), null, List.of()));
     }
 
     public String username(String userId) {
@@ -50,7 +55,7 @@ public class ProfileService {
 
     static Look look(OwnedCar car) {
         return new Look(car.getCarId(), new LinkedHashMap<>(car.getColors()), car.getLowering(),
-                List.copyOf(car.getKit()), List.copyOf(car.getKitOwned()));
+                List.copyOf(car.getKit()), List.copyOf(car.getKitOwned()), car.getWheels(), List.copyOf(car.getWheelsOwned()));
     }
 
     UserAccount user(String userId) {

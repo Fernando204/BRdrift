@@ -5,7 +5,7 @@ const PALETTE = ['#e9e9e6', '#151618', '#a7abae', '#6b6e72', '#b01522', '#f28c28
 
 /**
  * Oficina: escolhe uma cor e clica nas peças (ou pinta o carro inteiro com desconto), instala ou tira
- * peças do body-kit, ajusta a altura e paga. Tudo aparece na hora no carro do estúdio; "Desfazer" ou
+ * peças do body-kit, troca as rodas, ajusta a altura e paga. Tudo aparece na hora no carro do estúdio; "Desfazer" ou
  * sair sem confirmar volta ao que foi pago.
  */
 export class Garage {
@@ -17,6 +17,7 @@ export class Garage {
     this.full = false;
     this.lowering = 0;
     this.kit = [];              // peças do body-kit que ficarão instaladas (prévia)
+    this.wheels = null;         // rodas escolhidas (null: originais)
 
     const palette = $('garage-palette');
     for (const c of PALETTE) {
@@ -55,6 +56,12 @@ export class Garage {
       const b = e.target.closest('[data-kit]');
       if (b) this.#toggleKit(b.dataset.kit);
     });
+    $('garage-wheels').addEventListener('click', e => {
+      const b = e.target.closest('[data-wheel]');
+      if (!b) return;
+      this.wheels = b.dataset.wheel || null;
+      this.#preview();
+    });
     $('garage-kit-original').addEventListener('click', () => {
       this.kit = [];
       this.#preview();
@@ -81,6 +88,7 @@ export class Garage {
     this.full = false;
     this.lowering = this.look.lowering || 0;
     this.kit = [...(this.look.kit || [])];
+    this.wheels = this.look.wheels || null;
     this.render();
   }
 
@@ -100,13 +108,13 @@ export class Garage {
   #wanted() {
     const car = this.session.carInfo(this.carId);
     if (!car) return {};
-    if (this.full) return Object.fromEntries(car.parts.map(p => [p.id, this.color]));
+    if (this.full) return Object.fromEntries([...car.parts.map(p => p.id), ...this.kit].map(id => [id, this.color]));
     return this.pending;
   }
 
   #preview() {
     const look = this.look;
-    this.game.vehicle?.applyLook({ colors: { ...look.colors, ...this.#wanted() }, lowering: this.lowering, kit: this.kit });
+    this.game.vehicle?.applyLook({ colors: { ...look.colors, ...this.#wanted() }, lowering: this.lowering, kit: this.kit, wheels: this.wheels });
     this.render();
   }
 
@@ -114,8 +122,10 @@ export class Garage {
   #toggleKit(id) {
     const car = this.session.carInfo(this.carId);
     const on = new Set(this.kit);
-    if (on.has(id)) on.delete(id);
-    else {
+    if (on.has(id)) {
+      on.delete(id);
+      delete this.pending[id];   // a peça saiu: não pinta
+    } else {
       on.add(id);
       for (const part of this.#replacedBy([id])) delete this.pending[part];   // a peça original some: não pinta
     }
@@ -129,6 +139,10 @@ export class Garage {
     return new Set(kit.flatMap(id => defs[id]?.replaces || []));
   }
 
+  #wheelsChanged() {
+    return (this.look.wheels || null) !== this.wheels;
+  }
+
   #kitChanged() {
     const now = this.look.kit || [];
     return now.length !== this.kit.length || this.kit.some(id => !now.includes(id));
@@ -136,10 +150,11 @@ export class Garage {
 
   #costs() {
     const s = this.session, look = this.look;
-    const paint = s.paintCost(this.carId, look.colors, this.full ? {} : this.pending, this.full ? this.color : null);
+    const paint = s.paintCost(this.carId, look.colors, this.full ? {} : this.pending, this.full ? this.color : null, this.kit);
     const height = s.suspensionCost(this.carId, look.lowering || 0, this.lowering);
     const kit = s.kitCost(this.carId, look.kitOwned || [], this.kit);
-    return { paint, height, kit, total: paint + height + kit };
+    const wheels = s.wheelCost(this.carId, look.wheelsOwned || [], this.wheels);
+    return { paint, height, kit, wheels, total: paint + height + kit + wheels };
   }
 
   #renderPalette() {
@@ -157,17 +172,21 @@ export class Garage {
     $('paint-note').textContent = this.full ? 'carro inteiro' : '';
     $('full-paint').checked = this.full;
     this.#renderPalette();
+    // peças pintáveis: as do carro (menos as originais trocadas pelo kit) e as do body-kit instaladas
     const wanted = this.#wanted(), replaced = this.#replacedBy(this.kit);
-    $('garage-parts').innerHTML = car.parts.filter(p => !replaced.has(p.id)).map(p => {
-      const current = look.colors[p.id] || p.defaultColor || car.defaultColor;
+    const paintable = [...car.parts.filter(p => !replaced.has(p.id)), ...(car.bodyKit || []).filter(k => this.kit.includes(k.id))];
+    const preview = { ...look.colors, ...wanted };   // peça do kit sem cor própria acompanha a de origem
+    $('garage-parts').innerHTML = paintable.map(p => {
+      const current = s.colorOf(this.carId, p.id, look.colors);
       const next = wanted[p.id];
       const changed = next && next.toLowerCase() !== current.toLowerCase();
       return `<button type="button" class="part${changed ? ' changed' : ''}" data-part="${p.id}">` +
-        `<span class="dot" style="background:${next || current}"></span><span class="pname">${p.name}</span>` +
+        `<span class="dot" style="background:${s.colorOf(this.carId, p.id, preview)}"></span><span class="pname">${p.name}</span>` +
         (changed && !this.full ? `<span class="pcost">${price}</span>` : '') + '</button>';
     }).join('');
 
     this.#renderKit(car, look);
+    this.#renderWheels(look);
 
     const maxCm = car.maxDropCm, cm = Math.round(this.lowering * maxCm);
     $('garage-height').value = Math.round(this.lowering * 100);
@@ -177,10 +196,12 @@ export class Garage {
     const { paint, height, total } = this.#costs(), lines = [];
     if (paint) lines.push([this.full ? 'Pintura completa (−10%)' : `Pintura (${Object.keys(this.pending).length} peça(s))`, paint]);
     lines.push(...this.#kitLines(car, look));
+    if (this.#wheelsChanged()) lines.push(this.#wheelLine(look));
     if (height) lines.push([`Suspensão (${cm ? '−' + cm + ' cm' : 'original'})`, height]);
     $('cart-lines').innerHTML = lines.map(([t, v]) => `<div><span>${t}</span><span>${v}</span></div>`).join('') || '<div><span>Nenhuma alteração</span></div>';
     $('garage-total').textContent = total;
-    $('garage-confirm').disabled = (!paint && !height && !this.#heightChanged() && !this.#kitChanged()) || total > s.coins;
+    const changed = paint || height || this.#heightChanged() || this.#kitChanged() || this.#wheelsChanged();
+    $('garage-confirm').disabled = !changed || total > s.coins;
     $('garage-error').textContent = total > s.coins ? `Faltam ${total - s.coins} moedas.` : '';
     this.iface.setCaption(cfg?.name);
   }
@@ -197,6 +218,26 @@ export class Garage {
         `<span class="kbox"></span><span class="pname">${k.name}<br><span class="muted small">${on ? 'Instalada' : 'Original'}</span></span>${status}</button>`;
     }).join('');
     $('garage-kit-original').disabled = !this.kit.length;
+  }
+
+  /** Rodas: "Original" e as que podem ir no carro, com o preço ou "comprada". */
+  #renderWheels(look) {
+    const list = this.session.wheelsFor(this.carId), owned = look.wheelsOwned || [], paid = look.wheels || null;
+    $('garage-wheels-section').hidden = !list.length;
+    const item = (id, name, status) => {
+      const on = this.wheels === id, changed = on && id !== paid;
+      return `<button type="button" class="part${on ? ' on' : ''}${changed ? ' changed' : ''}" data-wheel="${id || ''}" aria-pressed="${on}">` +
+        `<span class="kbox radio"></span><span class="pname">${name}</span>${status}</button>`;
+    };
+    $('garage-wheels').innerHTML = item(null, 'Original', '') + list.map(w =>
+      item(w.id, w.name, owned.includes(w.id) ? '<span class="powned">comprada</span>' : `<span class="pcost">${w.price}</span>`)).join('');
+  }
+
+  #wheelLine(look) {
+    if (!this.wheels) return ['Rodas: voltar às originais', 0];
+    const w = this.session.wheelsFor(this.carId).find(w => w.id === this.wheels);
+    const owned = (look.wheelsOwned || []).includes(this.wheels);
+    return owned ? [`Rodas: ${w?.name} (já compradas)`, 0] : [`Rodas: ${w?.name}`, w?.price ?? 0];
   }
 
   /** Linhas do carrinho para o body-kit: peças novas (com preço), recolocadas e tiradas (grátis). */
@@ -226,6 +267,11 @@ export class Garage {
       let spent = 0;
       if (this.#kitChanged()) {
         const r = await api.bodyKit(carId, this.kit);
+        this.session.set(r.profile);
+        spent += r.cost;
+      }
+      if (this.#wheelsChanged()) {
+        const r = await api.wheels(carId, this.wheels);
         this.session.set(r.profile);
         spent += r.cost;
       }

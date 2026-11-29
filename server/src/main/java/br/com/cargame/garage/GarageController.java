@@ -29,17 +29,18 @@ public class GarageController {
         this.fuel = props.fuel();
     }
 
-    public record CatalogResponse(List<CarCatalog.Car> cars, int paintPartPrice, double fullPaintDiscount,
+    public record CatalogResponse(List<CarCatalog.Car> cars, List<CarCatalog.Wheel> wheels, int paintPartPrice, double fullPaintDiscount,
                                   int suspensionPricePerCm, double coinsPerPoint, double fuelPricePerLiter) {}
     public record CarRequest(String carId) {}
     public record PaintRequest(String carId, Map<String, String> colors, String fullColor) {}
     public record SuspensionRequest(String carId, double lowering) {}
     public record BodyKitRequest(String carId, List<String> installed) {}
+    public record WheelsRequest(String carId, String wheels) {}
     public record Result(Profile profile, long cost) {}
 
     @GetMapping("/catalog")
     public CatalogResponse catalog() {
-        return new CatalogResponse(catalog.all(), economy.paintPartPrice(), economy.fullPaintDiscount(),
+        return new CatalogResponse(catalog.all(), catalog.wheels(), economy.paintPartPrice(), economy.fullPaintDiscount(),
                 economy.suspensionPricePerCm(), economy.coinsPerPoint(), fuel.pricePerLiter());
     }
 
@@ -71,6 +72,13 @@ public class GarageController {
     @PostMapping("/garage/bodykit")
     public Result bodyKit(@CurrentUser String userId, @RequestBody BodyKitRequest body) {
         long cost = garage.bodyKit(userId, body.carId(), body.installed());
+        return new Result(profiles.profile(userId), cost);
+    }
+
+    /** Rodas: wheels é o id da roda (null: voltar às originais). */
+    @PostMapping("/garage/wheels")
+    public Result wheels(@CurrentUser String userId, @RequestBody WheelsRequest body) {
+        long cost = garage.wheels(userId, body.carId(), body.wheels());
         return new Result(profiles.profile(userId), cost);
     }
 

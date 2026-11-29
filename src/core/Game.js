@@ -35,6 +35,8 @@ import { Boundary } from '../systems/Boundary.js';
 import { Boating } from '../systems/Boating.js';
 import { DriftScoring } from '../systems/DriftScoring.js';
 import { Showroom } from '../environment/Showroom.js';
+import { hourAt, daylight, clockText } from '../environment/DayCycle.js';
+import { wheelLibrary } from '../vehicles/WheelLibrary.js';
 import { Interface } from '../ui/Interface.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol' };
@@ -66,6 +68,7 @@ export class Game {
     if (VEHICLES[this.settings.vehicleId]) this.vehicleId = this.settings.vehicleId;
     this.settings.vehicleId = this.vehicleId;
     this.assets = new AssetManager();
+    wheelLibrary.init(this.assets);   // rodas trocadas (oficina), baixadas só quando alguém usa
     this.renderer = new Renderer();
     this.environment = new Environment(this.renderer.renderer);
     this.scene = this.environment.scene;
@@ -392,6 +395,7 @@ export class Game {
     }
     this.matchRoom = room;
     this.mode = mode;
+    this.#useDayCycle(!!room);
     this.showroom.release(this.scene);
     this.#spawnVehicle(false);
     this.start();
@@ -415,7 +419,9 @@ export class Game {
     if (this.matchRoom) this.#savePosition();   // online: guarda onde parou
     this.mp.leave();
     this.remote.clear();
+    const online = !!this.matchRoom;
     this.matchRoom = null;
+    if (online) this.#useDayCycle(false);
     if (this.taxi.active) this.taxi.stop();
     this.refuel.reset();
     this.boating.reset();
@@ -738,8 +744,10 @@ export class Game {
     this.menu.refresh();
   }
 
+  /** Dia ou noite escolhidos pelo jogador (no modo online vale o ciclo do servidor e a escolha só fica guardada). */
   setNight(night) {
     this.settings.night = night;
+    if (this.matchRoom) return;
     this.environment.setNight(night);
     this.lighting.setNight(night);
     this.world.map?.setNight(night);
@@ -748,7 +756,40 @@ export class Game {
   }
 
   toggleNight() {
+    if (this.matchRoom) return this.hud.message('No modo online o dia e a noite seguem o relógio do servidor', 2.5);
     this.setNight(!this.settings.night);
+  }
+
+  /**
+   * Modo online: hora do dia pelo relógio do servidor, igual para todos, num ciclo de 20 minutos.
+   * O céu, a neblina e o sol mudam aos poucos; janelas, postes e faróis acendem ao escurecer.
+   */
+  #updateDayCycle() {
+    const hour = hourAt(this.mp.serverNow()), d = daylight(hour);
+    this.environment.setDaylight(d.light, d.tint, d.sun, d.glow);
+    this.lighting.setDaylight(d.light, d.tint);
+    const night = this.environment.night, ctrl = this.controller;
+    if (night !== this.cycleNight) {
+      const first = this.cycleNight === undefined;
+      this.cycleNight = night;
+      this.world.map?.setNight(night);
+      this.applyWorldDetail();
+      if (ctrl && night && !ctrl.lightsMode) ctrl.lightsMode = 1, this.cycleLights = true;   // escureceu: faróis
+      else if (ctrl && !night && !first && this.cycleLights && ctrl.lightsMode === 1) ctrl.lightsMode = 0;   // amanheceu
+      if (!night) this.cycleLights = false;
+    }
+    const text = clockText(hour);
+    if (text !== this.clockShown) this.clockShown = text, this.hud.setClock(text);
+  }
+
+  /** Liga (sala online) ou desliga o ciclo de dia e noite; fora dele volta o dia/noite escolhido. */
+  #useDayCycle(on) {
+    this.cycleNight = undefined;
+    this.cycleLights = false;
+    this.clockShown = null;
+    if (on) this.#updateDayCycle();
+    else this.hud.setClock(null), this.setNight(this.settings.night);
+    this.menu.refresh();
   }
 
   /** Rebaixamento do carro atual: fração de 0 (original) a 1 (máximo permitido para o carro). */
@@ -953,6 +994,7 @@ export class Game {
     if (!map) return;
     if (bench?.running) dt = bench.fixedDt;
     monitor.frameStart(now);
+    if (this.matchRoom && this.started) this.#updateDayCycle();
     if (!this.started) {   // menus: só o estúdio com o carro (o cenário do jogo nem é desenhado)
       this.showroom.update(dt);
       monitor.begin('render');

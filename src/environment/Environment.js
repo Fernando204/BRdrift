@@ -4,10 +4,15 @@ import {
 } from 'three';
 import { createCanvasTexture } from './textures.js';
 import { SUN_DIRECTION } from '../utils/Constants.js';
+import { NIGHT_BELOW } from './DayCycle.js';
 
 const DAY = { fog: 13229292, fogNear: 150, envIntensity: 0.9, sky: 1 };
 export const SEA_CLIP_SAMPLES = 145;   // linha da costa amostrada (recorte do gramado no mar)
 const NIGHT = { fog: 659488, fogNear: 40, fogFar: 320, envIntensity: 0.18, sky: 0.06 };
+/** Nascer/pôr do sol: horizonte alaranjado, alto do céu azul-arroxeado e neblina quente. */
+const DUSK = { horizon: new Color(0xff9a5c), zenith: new Color(0x4b5a94), fog: new Color(0xc98d6e) };
+const DEFAULT_SUN = new Vector3(...SUN_DIRECTION).normalize();
+const _fogDay = new Color(DAY.fog), _fogNight = new Color(NIGHT.fog), _c = new Color(), _warm = new Color();
 
 /** Cena 3D base: céu em gradiente, mapa de reflexos, neblina e o gramado infinito. */
 export class Environment {
@@ -18,6 +23,7 @@ export class Environment {
 
     this.sky = createSkyDome(900, this.sunDirection, false);
     this.sky.renderOrder = 2;          // desenhado depois dos opacos: só os pixels de fundo são pintados
+    this.skyDayColors = this.sky.geometry.attributes.color.array.slice();   // cores do dia (base do ciclo)
     this.scene.add(this.sky);
 
     // reflexos do ambiente: renderiza um céu pequeno uma única vez e descarta o gerador
@@ -63,6 +69,8 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
     this.scene.add(this.ground);
 
     this.night = false;
+    this.daylight = 1;
+    this.painted = null;               // { light, tint, glow } do último céu pintado
     this.mapFogFar = 700;
     this.renderDistance = null;
   }
@@ -90,14 +98,49 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
     this.#applyFog();
   }
 
+  /** Dia ou noite fixos (escolha do jogador fora do modo online). */
   setNight(night) {
-    this.night = night;
-    const p = night ? NIGHT : DAY;
-    this.scene.environmentIntensity = p.envIntensity;
-    this.scene.fog.color.set(p.fog);
-    this.scene.fog.near = p.fogNear;
-    this.sky.material.color.setScalar(p.sky);
+    this.setDaylight(night ? 0 : 1, 0, DEFAULT_SUN, DEFAULT_SUN);
+  }
+
+  /**
+   * Luz contínua do ciclo de dia e noite (o modo online usa o relógio do servidor).
+   * @param light 0 (noite) a 1 (dia)
+   * @param tint  0 a 1: laranja do nascer/pôr do sol
+   * @param sun   direção da luz principal (sol de dia, lua de noite), copiada para sunDirection
+   * @param glow  direção do sol de verdade, para o brilho alaranjado do céu
+   */
+  setDaylight(light, tint, sun, glow = sun) {
+    this.daylight = light;
+    this.night = light < NIGHT_BELOW;
+    this.sunDirection.set(sun[0] ?? sun.x, sun[1] ?? sun.y, sun[2] ?? sun.z).normalize();
+    this.scene.environmentIntensity = NIGHT.envIntensity + (DAY.envIntensity - NIGHT.envIntensity) * light;
+    const fog = this.scene.fog;
+    fog.color.lerpColors(_fogNight, _fogDay, light).lerp(DUSK.fog, tint * (0.25 + 0.5 * light));
+    fog.near = NIGHT.fogNear + (DAY.fogNear - NIGHT.fogNear) * light;
+    this.sky.material.color.setScalar(1);
+    this.#paintSky(light, tint, glow[0] ?? glow.x, glow[2] ?? glow.z);
     this.#applyFog();
+  }
+
+  /** Cores do céu (por vértice): o céu do dia escurece à noite e ganha laranja do lado do sol no crepúsculo. */
+  #paintSky(light, tint, gx, gz) {
+    const p = this.painted;
+    if (p && Math.abs(p.light - light) < 0.004 && Math.abs(p.tint - tint) < 0.004 && Math.abs(p.gx - gx) < 0.02) return;
+    this.painted = { light, tint, gx };
+    const geo = this.sky.geometry, pos = geo.attributes.position, col = geo.attributes.color, base = this.skyDayColors;
+    const r = geo.parameters.radius, k = NIGHT.sky + (1 - NIGHT.sky) * light, gl = Math.hypot(gx, gz) || 1;
+    for (let i = 0; i < pos.count; i++) {
+      _c.setRGB(base[i * 3] * k, base[i * 3 + 1] * k, base[i * 3 + 2] * k);
+      const h = pos.getY(i) / r;
+      if (tint > 0.001 && h > -0.05) {
+        const up = Math.max(h, 0), facing = Math.max((pos.getX(i) * gx + pos.getZ(i) * gz) / (r * gl), 0);
+        _warm.lerpColors(DUSK.horizon, DUSK.zenith, Math.pow(up, 0.6)).multiplyScalar(0.25 + 0.75 * light);
+        _c.lerp(_warm, Math.min(1, tint * (0.35 + 0.65 * facing) * Math.pow(1 - up, 1.2)));
+      }
+      col.setXYZ(i, _c.r, _c.g, _c.b);
+    }
+    col.needsUpdate = true;
   }
 
   /** O céu acompanha a câmera para nunca ser alcançado. */
@@ -106,7 +149,7 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
   }
 
   #applyFog() {
-    this.scene.fog.far = this.renderDistance ?? (this.night ? NIGHT.fogFar : this.mapFogFar);
+    this.scene.fog.far = this.renderDistance ?? NIGHT.fogFar + (this.mapFogFar - NIGHT.fogFar) * this.daylight;
   }
 }
 

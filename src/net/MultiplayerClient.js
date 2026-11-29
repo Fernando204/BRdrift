@@ -12,6 +12,7 @@ export class MultiplayerClient {
     this.lastSent = 0;
     this.pending = null;         // { resolve, reject } do join em andamento
     this.state = [];             // reaproveitado a cada envio
+    this.clockOffset = 0;        // relógio do servidor − relógio local (welcome e pong trazem a hora do servidor)
     // eventos (o Game/RemotePlayers preenchem)
     this.onPlayerJoin = null;    // ({id, name, look})
     this.onPlayerLeave = null;   // (id)
@@ -23,6 +24,9 @@ export class MultiplayerClient {
 
   get connected() { return this.ws?.readyState === WebSocket.OPEN; }
   get inRoom() { return this.connected && !!this.room; }
+
+  /** Hora do servidor agora (ms desde 1970): a mesma para todos os jogadores (ciclo de dia e noite). */
+  serverNow() { return Date.now() + this.clockOffset; }
 
   connect() {
     if (this.connected) return Promise.resolve();
@@ -96,6 +100,7 @@ export class MultiplayerClient {
     try { m = JSON.parse(text); } catch { return; }
     switch (m.t) {
       case 'welcome':
+        if (m.time) this.clockOffset = m.time - Date.now();
         this.room = m.room;
         this.you = m.you;
         this.pending?.resolve(m);
@@ -110,6 +115,7 @@ export class MultiplayerClient {
       case 'look': this.onLook?.(m.id, m.look); break;
       case 'map': this.onMap?.(m.id, m.map); break;
       case 'kicked': this.kickedMessage = m.message; break;
+      case 'pong': if (m.time) this.clockOffset = m.time - Date.now(); break;
       default: break;
     }
   }

@@ -21,10 +21,10 @@
         { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro", "defaultColor": "#242424" }
       ],
       "bodyKit": [
-        { "id": "aerofolio", "name": "Aerofólio", "price": 450 },
-        { "id": "parachoque_dianteiro", "name": "Para-choque dianteiro esportivo", "price": 600 },
-        { "id": "parachoque_traseiro", "name": "Para-choque traseiro com difusor", "price": 550 },
-        { "id": "saias", "name": "Saias laterais", "price": 400 }
+        { "id": "aerofolio", "name": "Aerofólio", "price": 450, "paintFrom": "Tampa_Porta_Malas" },
+        { "id": "parachoque_dianteiro", "name": "Para-choque dianteiro esportivo", "price": 600, "paintFrom": "Carroceria" },
+        { "id": "parachoque_traseiro", "name": "Para-choque traseiro com difusor", "price": 550, "paintFrom": "Carroceria" },
+        { "id": "saias", "name": "Saias laterais", "price": 400, "paintFrom": "Carroceria" }
       ],
       "starter": true
     },
@@ -68,5 +68,15 @@
         { "id": "Tampa_Porta_Malas", "name": "Tampa do porta-malas" }
       ]
     }
+  ],
+  "wheels": [
+    { "id": "chevette", "name": "Aço do Chevette", "price": 300, "fromCar": "chevette" },
+    { "id": "saveiro", "name": "Liga leve da Saveiro", "price": 450, "fromCar": "saveiro" },
+    { "id": "mustang", "name": "Cromada do Mustang", "price": 600, "fromCar": "mustang" },
+    { "id": "cinco_raios", "name": "Esportiva 5 raios", "price": 700 },
+    { "id": "raios_duplos", "name": "Raios duplos grafite", "price": 800 },
+    { "id": "turbofan", "name": "Turbofan", "price": 750 },
+    { "id": "tala_funda", "name": "Tala funda", "price": 850 },
+    { "id": "multirraios", "name": "Multirraios dourada", "price": 900 }
   ]
 }

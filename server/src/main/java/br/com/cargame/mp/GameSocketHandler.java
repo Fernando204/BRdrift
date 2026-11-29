@@ -21,8 +21,8 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 /**
  * Protocolo (JSON, campo "t"):
  *   cliente -> servidor: join {room, password?} · s {p:[números], f:int} · map {map} · look · leave · ping
- *   servidor -> cliente: welcome {you, room, players} · join {player} · leave {id} · s {id, p, f}
- *                        · map {id, map} · look {id, look} · error {code, message} · kicked {message} · pong
+ *   servidor -> cliente: welcome {you, time, room, players} · join {player} · leave {id} · s {id, p, f}
+ *                        · map {id, map} · look {id, look} · error {code, message} · kicked {message} · pong {time}
  * O servidor só repassa o estado de cada carro aos outros jogadores da sala que estão no mesmo mapa
  * (pelo túnel dá para ir de Salto de Pirapora à Enseada do Sol sem sair da sala); a aparência (carro,
  * pintura, altura) vem sempre do banco, então ninguém mostra uma pintura que não comprou.
@@ -77,7 +77,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 case "map" -> changeMap(player, msg.path("map").asText());
                 case "look" -> refreshLook(player);
                 case "leave" -> leave(player);
-                case "ping" -> player.send(obj("pong").toString());
+                case "ping" -> player.send(obj("pong").put("time", System.currentTimeMillis()).toString());
                 default -> { }
             }
         } catch (ApiException e) {
@@ -103,7 +103,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
         if (!room.add(player)) throw ApiException.badRequest("room_full", "A sala está cheia.");
         player.room(room);
         player.map(room.map());                  // todo mundo entra no mapa da sala
-        ObjectNode welcome = obj("welcome").put("you", player.userId());
+        // time: relógio do servidor (ms), para o ciclo de dia e noite ser igual para todos
+        ObjectNode welcome = obj("welcome").put("you", player.userId()).put("time", System.currentTimeMillis());
         welcome.set("room", json.valueToTree(rooms.info(room, player.userId())));
         ArrayNode list = welcome.putArray("players");
         for (Player other : room.players()) if (other != player) list.add(describe(other));

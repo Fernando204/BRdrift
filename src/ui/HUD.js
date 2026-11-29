@@ -69,6 +69,13 @@ export class HUD {
     $('hud-coins').textContent = coins.toLocaleString('pt-BR');
   }
 
+  /** Hora do jogo no modo online ("18:42"); null esconde. */
+  setClock(text) {
+    const el = $('clock');
+    el.hidden = !text;
+    if (text) el.textContent = '\u{1F552} ' + text;
+  }
+
   message(text, seconds = 3) {
     const el = $('msg');
     el.textContent = text;

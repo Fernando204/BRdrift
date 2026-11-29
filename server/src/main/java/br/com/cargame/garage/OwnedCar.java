@@ -27,6 +27,12 @@ public class OwnedCar {
     /** Peças do body-kit já compradas (tirar e recolocar não cobra de novo). */
     private List<String> kitOwned = new ArrayList<>();
 
+    /** Rodas instaladas (id do catálogo; null: as originais do carro). */
+    private String wheels;
+
+    /** Rodas já compradas para este carro (trocar entre elas não cobra de novo). */
+    private List<String> wheelsOwned = new ArrayList<>();
+
     protected OwnedCar() {}
 
     public OwnedCar(String carId) {
@@ -44,4 +50,7 @@ public class OwnedCar {
     public List<String> getKit() { return kit == null ? (kit = new ArrayList<>()) : kit; }
     public void setKit(List<String> kit) { this.kit = new ArrayList<>(kit); }
     public List<String> getKitOwned() { return kitOwned == null ? (kitOwned = new ArrayList<>()) : kitOwned; }
+    public String getWheels() { return wheels; }
+    public void setWheels(String wheels) { this.wheels = wheels; }
+    public List<String> getWheelsOwned() { return wheelsOwned == null ? (wheelsOwned = new ArrayList<>()) : wheelsOwned; }
 }

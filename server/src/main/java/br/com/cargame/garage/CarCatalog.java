@@ -17,8 +17,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class CarCatalog {
     public record Part(String id, String name, String defaultColor) {}
-    /** Peça do body-kit: comprada uma vez, depois pode ser tirada e recolocada de graça. */
-    public record KitPart(String id, String name, int price) {}
+    /**
+     * Peça do body-kit: comprada uma vez, depois pode ser tirada e recolocada de graça. Pode ser pintada
+     * (a cor fica em colors com o id da peça); sem cor própria, usa a cor da peça paintFrom.
+     */
+    public record KitPart(String id, String name, int price, String paintFrom) {}
     /**
      * starter: pode ser escolhido de graça no primeiro acesso (os outros só na loja); tankLiters: tanque do carro real;
      * bodyKit: peças à venda para o carro (os ids são os de bodyKit em vehicles.config.js).
@@ -35,21 +38,39 @@ public class CarCatalog {
             return parts.stream().filter(p -> p.id().equals(partId)).findFirst()
                     .map(p -> p.defaultColor() != null ? p.defaultColor() : defaultColor).orElse(defaultColor);
         }
+        /** Cor que a peça (ou peça do body-kit) tem agora, com as cores salvas do jogador. */
+        public String colorOf(String id, Map<String, String> colors) {
+            String saved = colors.get(id);
+            if (saved != null) return saved;
+            return kitPart(id).filter(k -> k.paintFrom() != null).map(k -> colorOf(k.paintFrom(), colors)).orElseGet(() -> defaultColorOf(id));
+        }
         public boolean hasPart(String partId) {
             return parts.stream().anyMatch(p -> p.id().equals(partId));
         }
     }
-    private record File(List<Car> cars) {}
+    /**
+     * Roda à venda para qualquer carro (modelo em assets/models/wheels/rodas.glb, nó "Roda_<id>"); fromCar: é a
+     * roda original desse carro (para ele não está à venda: é a "Original").
+     */
+    public record Wheel(String id, String name, int price, String fromCar) {}
+    private record File(List<Car> cars, List<Wheel> wheels) {}
 
     private final Map<String, Car> cars = new LinkedHashMap<>();
+    private final Map<String, Wheel> wheels = new LinkedHashMap<>();
 
     public CarCatalog(ObjectMapper json) throws IOException {
         try (InputStream in = getClass().getResourceAsStream("/catalog.json")) {
-            for (Car car : json.readValue(in, File.class).cars()) cars.put(car.id(), car);
+            File file = json.readValue(in, File.class);
+            for (Car car : file.cars()) cars.put(car.id(), car);
+            if (file.wheels() != null) for (Wheel w : file.wheels()) wheels.put(w.id(), w);
         }
     }
 
     public List<Car> all() { return List.copyOf(cars.values()); }
+
+    public List<Wheel> wheels() { return List.copyOf(wheels.values()); }
+
+    public Optional<Wheel> wheel(String id) { return Optional.ofNullable(id == null ? null : wheels.get(id)); }
 
     public Car get(String carId) {
         Car car = carId == null ? null : cars.get(carId);

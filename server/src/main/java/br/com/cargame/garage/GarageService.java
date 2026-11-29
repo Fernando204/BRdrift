@@ -63,14 +63,17 @@ public class GarageService {
         users.save(user);
     }
 
-    /** Preço de pintar as peças pedidas (as que já têm a cor pedida não são cobradas). */
-    public long paintCost(CarCatalog.Car car, Map<String, String> current, Map<String, String> requested, String fullColor) {
+    /**
+     * Preço de pintar as peças pedidas (as que já têm a cor pedida não são cobradas). O carro inteiro
+     * inclui as peças do body-kit instaladas.
+     */
+    public long paintCost(CarCatalog.Car car, Map<String, String> current, Map<String, String> requested, String fullColor, List<String> kit) {
         if (fullColor != null) {
-            long sum = (long) car.parts().size() * economy.paintPartPrice();
+            long sum = (long) (car.parts().size() + kit.size()) * economy.paintPartPrice();
             return Math.round(sum * (1 - economy.fullPaintDiscount()));
         }
         long changed = requested.entrySet().stream()
-                .filter(e -> !e.getValue().equalsIgnoreCase(current.getOrDefault(e.getKey(), car.defaultColorOf(e.getKey()))))
+                .filter(e -> !e.getValue().equalsIgnoreCase(car.colorOf(e.getKey(), current)))
                 .count();
         return changed * economy.paintPartPrice();
     }
@@ -84,13 +87,18 @@ public class GarageService {
         if (fullColor != null && !HEX.matcher(fullColor).matches()) throw ApiException.badRequest("invalid_color", "Cor inválida.");
         if (fullColor == null && wanted.isEmpty()) throw ApiException.badRequest("nothing_to_paint", "Escolha ao menos uma peça.");
         for (var e : wanted.entrySet()) {
-            if (!car.hasPart(e.getKey())) throw ApiException.badRequest("unknown_part", "Peça desconhecida: " + e.getKey());
+            boolean kitPart = car.kitPart(e.getKey()).isPresent();
+            if (!car.hasPart(e.getKey()) && !kitPart) throw ApiException.badRequest("unknown_part", "Peça desconhecida: " + e.getKey());
+            if (kitPart && !owned.getKitOwned().contains(e.getKey()))
+                throw ApiException.badRequest("kit_not_owned", "Compre a peça do body-kit antes de pintar.");
             if (e.getValue() == null || !HEX.matcher(e.getValue()).matches()) throw ApiException.badRequest("invalid_color", "Cor inválida.");
         }
-        long cost = paintCost(car, colors, wanted, fullColor);
+        long cost = paintCost(car, colors, wanted, fullColor, owned.getKit());
         charge(user, cost);
-        if (fullColor != null) car.parts().forEach(p -> colors.put(p.id(), fullColor.toLowerCase()));
-        else wanted.forEach((part, hex) -> colors.put(part, hex.toLowerCase()));
+        if (fullColor != null) {
+            car.parts().forEach(p -> colors.put(p.id(), fullColor.toLowerCase()));
+            owned.getKit().forEach(id -> colors.put(id, fullColor.toLowerCase()));
+        } else wanted.forEach((part, hex) -> colors.put(part, hex.toLowerCase()));
         users.save(user);
         return cost;
     }
@@ -117,6 +125,26 @@ public class GarageService {
         charge(user, cost);
         for (String id : wanted) if (!owned.getKitOwned().contains(id)) owned.getKitOwned().add(id);
         owned.setKit(List.copyOf(wanted));
+        users.save(user);
+        return cost;
+    }
+
+    /**
+     * Rodas: wheelId é a roda que fica no carro (null ou a original do próprio carro: volta às originais, grátis).
+     * Cada roda é cobrada uma vez por carro; trocar entre rodas já compradas é de graça.
+     */
+    public long wheels(String userId, String carId, String wheelId) {
+        CarCatalog.Car car = catalog.get(carId);
+        String id = wheelId == null || wheelId.isBlank() ? null : wheelId;
+        CarCatalog.Wheel wheel = id == null ? null
+                : catalog.wheel(id).orElseThrow(() -> ApiException.badRequest("unknown_wheel", "Roda desconhecida: " + wheelId));
+        if (wheel != null && carId.equals(wheel.fromCar())) wheel = null;   // a original do próprio carro
+        UserAccount user = profiles.user(userId);
+        OwnedCar owned = owned(user, carId);
+        long cost = wheel == null || owned.getWheelsOwned().contains(wheel.id()) ? 0 : wheel.price();
+        charge(user, cost);
+        if (wheel != null && !owned.getWheelsOwned().contains(wheel.id())) owned.getWheelsOwned().add(wheel.id());
+        owned.setWheels(wheel == null ? null : wheel.id());
         users.save(user);
         return cost;
     }

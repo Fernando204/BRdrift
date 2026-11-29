@@ -1,6 +1,7 @@
 package br.com.cargame;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import br.com.cargame.auth.AuthSessionRepository;
@@ -101,6 +102,8 @@ class MultiplayerMapTest {
         b.send("{\"t\":\"join\",\"room\":\"global\"}");
         JsonNode welcome = b.next("welcome", 5000);
         assertEquals("salto", welcome.path("players").get(0).path("map").asText());
+        // relógio do servidor para o ciclo de dia e noite (igual para todos)
+        assertTrue(Math.abs(welcome.path("time").asLong() - System.currentTimeMillis()) < 60_000);
         assertEquals("salto", a.next("join", 5000).path("player").path("map").asText());
 
         // mesmo mapa: a posição chega

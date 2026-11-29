@@ -19,7 +19,9 @@ Com o servidor (pasta `server/`, Java + Spring Boot) o jogo tem conta, moedas, l
 - **Hodômetro:** embaixo do conta-giros, os km rodados com cada carro (contam em qualquer modo e ficam salvos na conta) e o parcial da partida.
 - **Postos:** os 7 postos de Salto de Pirapora que dava para localizar estão nos lugares reais (2 pelas coordenadas do OpenStreetMap, 5 estimados pelo endereço; ver `tools/gerar_postos.py`). Pare ao lado de uma bomba e desligue o motor: o frentista vem e completa o tanque, a **6 moedas o litro** (ou até onde as moedas dão). Ligar o motor ou "Parar de abastecer" encerra antes. Na reserva o GPS marca o posto mais perto; em pane seca, o guincho leva o carro até lá, e sem moedas o frentista dá 5 L de cortesia.
 - **Oficina:** escolha a cor e clique nas peças (150 moedas cada); pintar o carro inteiro custa a soma das peças com 10% de desconto. Baixar ou erguer a suspensão custa 30 moedas por centímetro alterado. A prévia aparece no carro antes de pagar.
-- **Body-kit (Chevette):** na Oficina, a seção Body-kit vende cada peça separada: aerofólio (450), para-choque dianteiro esportivo com faróis de neblina (600), para-choque traseiro com difusor (550) e saias laterais (400). Cada peça é paga uma vez; depois dá para tirar (volta a peça original) e recolocar de graça, uma a uma ou tudo com "Voltar ao original". As peças pintadas ficam da cor da carroceria (o aerofólio, da cor da tampa do porta-malas). Os outros jogadores veem o kit no modo online.
+- **Body-kit (Chevette):** na Oficina, a seção Body-kit vende cada peça separada: aerofólio (450), para-choque dianteiro esportivo com faróis de neblina (600), para-choque traseiro com difusor (550) e saias laterais (400). Cada peça é paga uma vez; depois dá para tirar (volta a peça original) e recolocar de graça, uma a uma ou tudo com "Voltar ao original". Instalada, a peça vem da cor da carroceria (o aerofólio, da cor da tampa do porta-malas) e entra na lista de pintura para pintar como as outras (150 moedas; o carro inteiro inclui as peças do kit instaladas). Os outros jogadores veem o kit no modo online.
+- **Rodas (todos os carros):** na Oficina, a seção Rodas troca as 4 rodas pelas de outro carro do jogo (aço do Chevette 300, liga leve da Saveiro 450, cromada do Mustang 600) ou por um modelo esportivo: 5 raios prata (700), turbofan (750), raios duplos grafite (800), tala funda com lábio polido e rebites (850) e multirraios dourada com lábio polido (900). A roda se ajusta ao tamanho do pneu original de cada carro. Cada roda é paga uma vez por carro; trocar entre as compradas e voltar à original é de graça. Os modelos ficam em `assets/models/wheels/rodas.glb` (baixado só quando alguém usa uma roda trocada).
+- **Dia e noite online:** nas salas online o dia inteiro dura **20 minutos** (1 hora do jogo = 50 s) e segue o relógio do servidor, então é a mesma hora para todos. O sol nasce às 6 h e cruza o céu (as sombras mudam), o céu fica alaranjado no amanhecer (5h–6h30) e no entardecer (18h–19h30), e à noite as janelas e os postes acendem e os faróis ligam sozinhos (e desligam ao amanhecer, se foram ligados pelo ciclo). A hora aparece no alto da tela. Online não dá para trocar dia/noite (a tecla N e a opção Horário só valem no treino solo, no táxi e offline).
 - **Floresta e túnel:** Salto de Pirapora é cercada por um anel de mata a ~3,1 km do centro; as ruas que saem da cidade terminam numa cancela no meio da floresta. Na saída leste (Rodovia João Guimarães) fica o **Túnel da Serra**: entrando nele de carro aparece a tela de carregamento e você sai pelo túnel do outro lado, na **Enseada do Sol** (e vice-versa). O túnel funciona em todos os modos da cidade: no treino solo, no táxi (com passageiro, termine a corrida antes) e nas salas online, onde você continua na mesma sala e passa a ver só quem está no mesmo mapa (o servidor só repassa a posição entre jogadores do mesmo mapa).
 - **Enseada do Sol:** cidade litorânea fictícia (`tools/gerar_praia.py`): orla com calçadão, coqueiros, guarda-sóis e quiosques, ruas em grade até o pé da serra, um posto, morros com mata, farol na ponta da enseada e um pier de madeira (para ir a pé: desça do carro e suba pela rampa).
 - **Lancha:** na ponta do pier fica atracada uma lancha com dois motores de popa (modelo `assets/models/boats/speedboat.glb`), com a física do jogo de pesca "Maré Mansa": motor, arrasto, quilha, ondas empurrando e balanço; a proa sobe quando ela plana, as hélices giram e os motores e o volante viram com o leme, e as luzes de navegação acendem à noite. A pé, perto dela, aparece "Entrar no barco"; pilote com as teclas de acelerar/frear (motor) e de virar (leme), até ~36 nós. Para descer, encoste no pier ou encalhe na areia. Ela bate no pier, nos costões e no raso; mar adentro demais, volta para trás como em terra.
@@ -46,7 +48,7 @@ Os controles podem ser trocados em **Menu → Controles**. Os padrões são:
 | Shift / Ctrl | marchas |
 | T | manual/automático |
 | B | modo normal/drift |
-| N | dia/noite |
+| N | dia/noite (fora do modo online, onde vale o ciclo de 20 min) |
 | P | pintura (só offline; online é na Oficina) |
 | R | voltar à pista/rua |
 | Esc | menu |
@@ -74,8 +76,9 @@ npm run dev
 | `npm run build` | compila `src/main.js` em `dist/game.js` (minificado, com source map) |
 | `npm run dev` | compila a cada alteração e serve na porta 8765 |
 | `npm run optimize:chevette` | comprime `blender/export/chevette.glb` em `assets/models/vehicles/chevette/chevette.glb` |
+| `npm run optimize:rodas` | comprime `blender/export/rodas.glb` (biblioteca de rodas) em `assets/models/wheels/rodas.glb` |
 | `npm run embed` | gera as cópias `*.js` dos assets, usadas no modo `file://` |
-| `npm run assets` | executa `optimize:chevette` e depois `embed` |
+| `npm run assets` | executa `optimize:chevette`, `optimize:mustang`, `optimize:rodas` e depois `embed` |
 | `npm run city` | regera o mapa da cidade a partir de `data/export.geojson` |
 
 ## Servidor
@@ -134,11 +137,12 @@ Preços e limites ficam em `server/src/main/resources/application.yml` (`game.ec
 | `POST /api/auth/register`, `/api/auth/login` | cria conta / entra (`{username, password}`); devolve o perfil e grava o cookie `CG_SESSION` |
 | `POST /api/auth/logout` | encerra a sessão |
 | `GET /api/me` | perfil: moedas, carro em uso, carros com cores e altura, recordes |
-| `GET /api/catalog` | carros, peças e preços |
+| `GET /api/catalog` | carros, peças, body-kit, rodas (`wheels`) e preços |
 | `POST /api/garage/starter` | escolhe o carro inicial (`{carId}`) |
 | `POST /api/shop/buy`, `/api/garage/select` | compra / usa um carro (`{carId}`) |
 | `POST /api/garage/paint` | pinta peças (`{carId, colors: {peça: "#rrggbb"}}`) ou o carro inteiro (`{carId, fullColor}`) |
 | `POST /api/garage/suspension` | altura (`{carId, lowering: 0..1}`) |
+| `POST /api/garage/wheels` | rodas do carro (`{carId, wheels: "mustang"}`; `null` = originais). Só cobra a roda ainda não comprada para esse carro |
 | `POST /api/garage/bodykit` | peças do body-kit que ficam no carro (`{carId, installed: ["aerofolio", ...]}`; lista vazia = tudo original). Só cobra as peças ainda não compradas |
 | `POST /api/score/drift` | registra um drift (`{points, durationMs}`) e paga as moedas |
 | `POST /api/position` | grava onde o jogador está no modo online (`{map, carX, carZ, carH, onFoot, x, z, h}`); volta no perfil em `position` |
@@ -173,7 +177,8 @@ src/
     DriftScoring.js        pontos e combo de drift
   vehicles/
     vehicles.config.js     REGISTRO DE VEÍCULOS (modelo, peças, luzes, física, som)
-    Vehicle.js             parte visual: monta o glTF, funde malhas estáticas, anima rodas/porta/luzes
+    Vehicle.js             parte visual: monta o glTF, funde malhas estáticas, anima rodas/porta/luzes, body-kit e rodas trocadas
+    WheelLibrary.js        biblioteca de rodas (rodas.glb), carregada sob demanda e compartilhada
     VehicleController.js   estado do motorista: marcha, motor, faróis, setas, modo
   player/
     Character.js           personagem (malhas simples)
@@ -181,6 +186,7 @@ src/
   environment/
     Environment.js         céu, neblina, reflexos, gramado
     Lighting.js            sol e sombras
+    DayCycle.js            ciclo de dia e noite online (20 min, pelo relógio do servidor)
     World.js               mapa ativo: carrega sob demanda e descarta o anterior
     textures.js            texturas de canvas
     Showroom.js            estúdio dos menus (o carro girando, separado do cenário)
@@ -202,7 +208,7 @@ src/
     RemotePlayers.js       carros dos outros jogadores (interpolação, nomes, colisão)
   ui/
     Interface.js           telas: login, carro inicial, menu (Jogar, Oficina, Loja, Ranking), pausa
-    Garage.js              oficina: pintura por peça/inteira, body-kit e suspensão, com prévia e carrinho
+    Garage.js              oficina: pintura por peça/inteira, body-kit, rodas e suspensão, com prévia e carrinho
     Menu.js                opções e controles
     ...                    HUD, mostradores, mapa do GPS, botões de toque
   utils/                   constantes, matemática, helpers (DOM, storage, dispose)
@@ -211,12 +217,15 @@ server/                    back-end Spring Boot (pacote br.com.cargame: auth, ga
 assets/
   models/vehicles/chevette/chevette.glb      modelos otimizados usados pelo jogo
   models/vehicles/saveiro/saveiro.glb
+  models/wheels/rodas.glb                    biblioteca de rodas (as dos carros e as esportivas)
   maps/salto_de_pirapora/salto_de_pirapora.json
   (cada um com uma cópia .js, usada só no modo file://)
 blender/
   chevette.blend           arquivo de trabalho do Chevette
   saveiro.blend            arquivo de trabalho da Saveiro (coleções Saveiro_G7 e Estudio)
   export/chevette.glb      exportação original do Blender (fonte do modelo otimizado)
+  rodas.blend              biblioteca de rodas: um Empty "Roda_<id>" por modelo (roda esquerda, face de fora em +X)
+  scripts/rodas_esportivas.py  modela as rodas esportivas (rodar com rodas.blend aberto)
   backups/                 versões anteriores do .blend
 data/export.geojson        ruas do OpenStreetMap (fonte do mapa da cidade)
 tools/
@@ -276,6 +285,12 @@ Nenhum outro arquivo precisa mudar: física, câmera, porta, luzes e colisões l
    - `gps`, opcional, para ter o mapa em tela cheia.
 2. **Dados.** Se o mapa usa dados externos, coloque-os em `assets/maps/<id>/` e carregue com `assets.loadJSON(config.data)`. Depois rode `npm run embed`.
 3. **Registro.** Registre o mapa em `src/environment/maps/maps.config.js`. Para aparecer no menu, adicione o botão em `#o-map` (`index.html`) e o id em `Menu`/`Settings`.
+
+## Adicionar uma roda
+
+1. Em `blender/rodas.blend`, crie um Empty `Roda_<id>` com as malhas da roda como filhas: roda do lado esquerdo do carro, eixo no X, face de fora virada para +X, cubo na origem (o tamanho não importa: no jogo ela é ajustada ao pneu de cada carro). As esportivas são geradas por `blender/scripts/rodas_esportivas.py`.
+2. Exporte o glTF binário para `blender/export/rodas.glb` e rode `npm run optimize:rodas` e `npm run embed`.
+3. Coloque a roda em `wheels` no `server/src/main/resources/catalog.json` (`{id, name, price}`; `fromCar` se for a original de um carro).
 
 ## Atualizar o modelo do Chevette
 

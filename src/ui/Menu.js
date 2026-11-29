@@ -92,6 +92,8 @@ export class Menu {
     toggle('o-dm', v => (v === 1) === s.driftMode);
     toggle('o-gb', v => (v === 1) === s.manualGearbox);
     toggle('o-nt', v => (v === 1) === s.night);
+    $('o-nt-row').hidden = !!this.game.matchRoom;        // online: o ciclo do servidor decide
+    $('o-nt-online').hidden = !this.game.matchRoom;
     toggle('o-quality', v => v === ['low', 'medium', 'high'].indexOf(s.graphicsQuality));
     toggle('o-diag', v => (v === 1) === s.diagnostics);
     toggle('o-shadow', v => SHADOW_LEVELS[v] === s.shadowQuality);
