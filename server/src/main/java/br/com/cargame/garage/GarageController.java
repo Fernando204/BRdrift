@@ -34,6 +34,7 @@ public class GarageController {
     public record CarRequest(String carId) {}
     public record PaintRequest(String carId, Map<String, String> colors, String fullColor) {}
     public record SuspensionRequest(String carId, double lowering) {}
+    public record BodyKitRequest(String carId, List<String> installed) {}
     public record Result(Profile profile, long cost) {}
 
     @GetMapping("/catalog")
@@ -63,6 +64,13 @@ public class GarageController {
     @PostMapping("/garage/paint")
     public Result paint(@CurrentUser String userId, @RequestBody PaintRequest body) {
         long cost = garage.paint(userId, body.carId(), body.colors(), body.fullColor());
+        return new Result(profiles.profile(userId), cost);
+    }
+
+    /** Body-kit: installed é a lista de peças que devem ficar no carro (vazia: tudo original). */
+    @PostMapping("/garage/bodykit")
+    public Result bodyKit(@CurrentUser String userId, @RequestBody BodyKitRequest body) {
+        long cost = garage.bodyKit(userId, body.carId(), body.installed());
         return new Result(profiles.profile(userId), cost);
     }
 

@@ -112,6 +112,47 @@ class GameApiTest {
     }
 
     @Test
+    void bodyKitCompraCadaPecaUmaVezEVoltaAoOriginalDeGraca() throws Exception {
+        Cookie c = register("Tunador1");
+        mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cars[0].kit.length()").value(0));
+        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.cars[0].bodyKit.length()").value(4))
+                .andExpect(jsonPath("$.cars[1].bodyKit.length()").value(0));
+        // sem moedas não instala
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"installed\":[\"aerofolio\"]}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("insufficient_coins"));
+        giveCoins("Tunador1", 2000);
+        // aerofólio (450) + saias (400)
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"installed\":[\"aerofolio\",\"saias\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(850)).andExpect(jsonPath("$.profile.coins").value(1150))
+                .andExpect(jsonPath("$.profile.cars[0].kit.length()").value(2))
+                .andExpect(jsonPath("$.profile.cars[0].kitOwned.length()").value(2));
+        // voltar tudo ao original: grátis, as peças continuam compradas
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"installed\":[]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0)).andExpect(jsonPath("$.profile.coins").value(1150))
+                .andExpect(jsonPath("$.profile.cars[0].kit.length()").value(0))
+                .andExpect(jsonPath("$.profile.cars[0].kitOwned.length()").value(2));
+        // recolocar o aerofólio é grátis; o para-choque dianteiro novo cobra 600
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"installed\":[\"aerofolio\",\"parachoque_dianteiro\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(600)).andExpect(jsonPath("$.profile.coins").value(550))
+                .andExpect(jsonPath("$.profile.cars[0].kit[1]").value("parachoque_dianteiro"));
+        // peça que não existe para o carro, ou carro que não tem body-kit
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"installed\":[\"turbo\"]}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("unknown_kit_part"));
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"saveiro\",\"installed\":[\"aerofolio\"]}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("unknown_kit_part"));
+        mvc.perform(post("/api/garage/bodykit").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"installed\":[]}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void driftViraMoedasComLimites() throws Exception {
         Cookie c = register("Piloto5");
         mvc.perform(post("/api/score/drift").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"points\":5000,\"durationMs\":8000}"))

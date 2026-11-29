@@ -35,7 +35,7 @@ export class Session {
   }
 
   look(carId) {
-    return this.profile?.cars.find(c => c.carId === carId) || { carId, colors: {}, lowering: 0 };
+    return this.profile?.cars.find(c => c.carId === carId) || { carId, colors: {}, lowering: 0, kit: [], kitOwned: [] };
   }
 
   carInfo(carId) {
@@ -54,6 +54,12 @@ export class Session {
       if (hex.toLowerCase() !== now.toLowerCase()) changed++;
     }
     return changed * price;
+  }
+
+  /** Mesma regra do servidor: só as peças do body-kit ainda não compradas são cobradas. */
+  kitCost(carId, owned, wanted) {
+    const kit = this.carInfo(carId)?.bodyKit || [];
+    return wanted.reduce((sum, id) => sum + (owned.includes(id) ? 0 : kit.find(k => k.id === id)?.price ?? 0), 0);
   }
 
   suspensionCost(carId, from, to) {

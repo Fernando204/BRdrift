@@ -45,6 +45,7 @@ export class ApiClient {
   buyCar(carId) { return this.request('POST', '/shop/buy', { carId }); }
   paint(carId, colors, fullColor) { return this.request('POST', '/garage/paint', { carId, colors, fullColor }); }
   suspension(carId, lowering) { return this.request('POST', '/garage/suspension', { carId, lowering }); }
+  bodyKit(carId, installed) { return this.request('POST', '/garage/bodykit', { carId, installed }); }
   fuelReport(carId, liters, odometerKm, keepalive = false) { return this.request('POST', '/fuel/report', { carId, liters, odometerKm }, keepalive); }
   fuelRefill(carId, currentLiters, liters) { return this.request('POST', '/fuel/refill', { carId, currentLiters, liters }); }
   savePosition(position, keepalive = false) { return this.request('POST', '/position', position, keepalive); }

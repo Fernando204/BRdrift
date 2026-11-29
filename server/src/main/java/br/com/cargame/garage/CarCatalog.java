@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,8 +17,20 @@ import org.springframework.stereotype.Component;
 @Component
 public class CarCatalog {
     public record Part(String id, String name, String defaultColor) {}
-    /** starter: pode ser escolhido de graça no primeiro acesso (os outros só na loja); tankLiters: tanque do carro real. */
-    public record Car(String id, String name, int price, boolean starter, String defaultColor, int maxDropCm, double tankLiters, List<Part> parts) {
+    /** Peça do body-kit: comprada uma vez, depois pode ser tirada e recolocada de graça. */
+    public record KitPart(String id, String name, int price) {}
+    /**
+     * starter: pode ser escolhido de graça no primeiro acesso (os outros só na loja); tankLiters: tanque do carro real;
+     * bodyKit: peças à venda para o carro (os ids são os de bodyKit em vehicles.config.js).
+     */
+    public record Car(String id, String name, int price, boolean starter, String defaultColor, int maxDropCm, double tankLiters,
+                      List<Part> parts, List<KitPart> bodyKit) {
+        public Car {
+            bodyKit = bodyKit == null ? List.of() : List.copyOf(bodyKit);
+        }
+        public Optional<KitPart> kitPart(String id) {
+            return bodyKit.stream().filter(k -> k.id().equals(id)).findFirst();
+        }
         public String defaultColorOf(String partId) {
             return parts.stream().filter(p -> p.id().equals(partId)).findFirst()
                     .map(p -> p.defaultColor() != null ? p.defaultColor() : defaultColor).orElse(defaultColor);

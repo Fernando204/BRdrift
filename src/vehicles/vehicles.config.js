@@ -26,6 +26,17 @@ export const VEHICLES = {
       { objectName: 'Para_Choque_Traseiro', name: 'Para-choque traseiro', materialName: 'Borracha_Preta', originalColor: '#242424', categories: ['trim'] },
     ],
 
+    /**
+     * Body-kit (preço e nome no catálogo do servidor): objetos do modelo que aparecem quando a peça está
+     * instalada, peças originais que somem no lugar dela e de qual peça pintável ela copia a cor.
+     */
+    bodyKit: {
+      aerofolio: { objects: ['Kit_Aerofolio'], paintFrom: 'Tampa_Porta_Malas' },
+      parachoque_dianteiro: { objects: ['Kit_Para_Choque_Dianteiro'], replaces: ['Para_Choque_Dianteiro', 'Saia_Dianteira'], paintFrom: 'Carroceria' },
+      parachoque_traseiro: { objects: ['Kit_Para_Choque_Traseiro'], replaces: ['Para_Choque_Traseiro'], paintFrom: 'Carroceria' },
+      saias: { objects: ['Kit_Saia_Lateral_Esquerda', 'Kit_Saia_Lateral_Direita'], paintFrom: 'Carroceria' },
+    },
+
     /** Objetos do modelo que se movem separadamente do resto (não entram na fusão de malhas). */
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
@@ -41,10 +52,10 @@ export const VEHICLES = {
       /** Ponto ao lado da porta (x lateral, z) onde o jogador aparece ao sair e pode interagir. */
       standPoint: [1.3, 0.15],
       parts: [
-        'Porta_Esquerda', 'Vidro_Porta_Esquerdo', 'Vidro_Quebra_Vento_Esquerdo', 'Borracha_Janela_Porta_Esquerdo_mesh',
-        'Divisor_Quebra_Vento_Esquerdo_mesh', 'Macaneta_Esquerda', 'Macaneta_Esquerda_Base', 'Friso_Porta_Esquerdo',
+        'Porta_Esquerda', 'Vidro_Porta_Esquerdo', 'Vidro_Quebra_Vento_Esquerdo', 'Borracha_Janela_Porta_Esquerdo',
+        'Divisor_Quebra_Vento_Esquerdo', 'Macaneta_Esquerda', 'Macaneta_Esquerda_Base', 'Friso_Porta_Esquerdo',
         'Forro_Porta_Esquerdo', 'Forro_Porta_Esquerdo_Tecido', 'Apoio_Braco_Esquerdo', 'Retrovisor_Esquerdo_Base',
-        'Retrovisor_Esquerdo_Carcaca', 'Retrovisor_Esquerdo_Espelho', 'Emblema_Lateral_Esquerdo_mesh',
+        'Retrovisor_Esquerdo_Carcaca', 'Retrovisor_Esquerdo_Espelho', 'Emblema_Lateral_Esquerdo',
       ],
     },
 

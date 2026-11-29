@@ -1,6 +1,8 @@
 package br.com.cargame.garage;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Carro na garagem de um jogador (embutido no documento do usuário), com a pintura de cada peça e o rebaixamento. */
@@ -19,6 +21,12 @@ public class OwnedCar {
     /** Hodômetro: km rodados com este carro (só aumenta). */
     private double odometer;
 
+    /** Peças do body-kit instaladas agora (as que não estão aqui ficam com a peça original). */
+    private List<String> kit = new ArrayList<>();
+
+    /** Peças do body-kit já compradas (tirar e recolocar não cobra de novo). */
+    private List<String> kitOwned = new ArrayList<>();
+
     protected OwnedCar() {}
 
     public OwnedCar(String carId) {
@@ -33,4 +41,7 @@ public class OwnedCar {
     public void setFuel(Double fuel) { this.fuel = fuel; }
     public double getOdometer() { return odometer; }
     public void setOdometer(double odometer) { this.odometer = odometer; }
+    public List<String> getKit() { return kit == null ? (kit = new ArrayList<>()) : kit; }
+    public void setKit(List<String> kit) { this.kit = new ArrayList<>(kit); }
+    public List<String> getKitOwned() { return kitOwned == null ? (kitOwned = new ArrayList<>()) : kitOwned; }
 }

@@ -35,6 +35,7 @@ export class Vehicle {
 
     this.#setupMovingParts();
     this.#prepareCustomizableParts();
+    this.#prepareBodyKit();
     this.#mergeStaticMeshes();
     this.#setupHeadlights();
     this.root.traverse(o => o.layers.set(RENDER_LAYERS.VEHICLE));
@@ -130,6 +131,43 @@ export class Vehicle {
     }
   }
 
+  /**
+   * Peças do body-kit: ficam fora da fusão de malhas (aparecem e somem conforme o que o jogador
+   * instalou), assim como as originais que elas substituem. A pintura de cada peça é própria e copia
+   * a cor da peça indicada em paintFrom; os refletores não acendem junto com as lanternas.
+   */
+  #prepareBodyKit() {
+    const { bodyKit = {}, paintMaterial, lights } = this.config;
+    this.bodyKit = [];
+    const find = name => {
+      const object = this.model.getObjectByName(name);
+      if (!object) console.warn(`Objeto do body-kit não encontrado no modelo: "${name}".`);
+      return object;
+    };
+    for (const [id, def] of Object.entries(bodyKit)) {
+      const objects = def.objects.map(find).filter(Boolean);
+      const replaces = (def.replaces || []).map(find).filter(Boolean);
+      const paintMaterials = [];
+      for (const object of objects) {
+        object.visible = false;
+        object.traverse(mesh => {
+          if (!mesh.isMesh) return;
+          mesh.userData.bodyKit = id;
+          const own = m => {
+            if (m.name !== paintMaterial && m.name !== lights.tail) return m;
+            const copy = m.clone();
+            if (m.name === paintMaterial) paintMaterials.push(copy);
+            return copy;
+          };
+          mesh.material = Array.isArray(mesh.material) ? mesh.material.map(own) : own(mesh.material);
+        });
+      }
+      for (const object of replaces) object.traverse(o => { if (o.isMesh) o.userData.bodyKit = id; });
+      if (objects.length) this.bodyKit.push({ id, objects, replaces, paintMaterials, paintFrom: def.paintFrom });
+      this.paintMaterials.push(...paintMaterials);
+    }
+  }
+
   /** Funde todas as malhas estáticas que usam o mesmo material numa só (menos chamadas de desenho). */
   #mergeStaticMeshes() {
     const scene = this.model, lights = this.config.lights;
@@ -137,7 +175,7 @@ export class Vehicle {
     const byMaterial = new Map(), merged = [], indicatorSides = {};
     scene.traverse(mesh => {
       if (!mesh.isMesh || isMoving(mesh)) return;
-      if (mesh.userData.customizablePart) return;
+      if (mesh.userData.customizablePart || mesh.userData.bodyKit) return;
       const geo = toFloatGeometry(mesh.geometry);
       geo.applyMatrix4(mesh.matrixWorld);
       if (mesh.matrixWorld.determinant() < 0) flipWinding(geo);
@@ -205,8 +243,9 @@ export class Vehicle {
   }
 
   /**
-   * Aparência vinda do servidor: cor de cada peça (peças sem cor salva usam a original) e altura.
-   * @param look { colors: {peça: '#rrggbb'}, lowering: 0..1 }
+   * Aparência vinda do servidor: cor de cada peça (peças sem cor salva usam a original), body-kit
+   * instalado e altura.
+   * @param look { colors: {peça: '#rrggbb'}, kit: ['aerofolio', ...], lowering: 0..1 }
    */
   applyLook(look) {
     const colors = look?.colors || {};
@@ -214,7 +253,27 @@ export class Vehicle {
       const hex = colors[part.objectName] || part.originalColor;
       for (const m of part.paintMaterials) m.color.set(hex);
     }
+    this.setBodyKit(look?.kit, colors);
     this.setRideHeight((look?.lowering || 0) * (this.config.suspension?.maxDrop ?? 0));
+  }
+
+  /**
+   * Mostra as peças do body-kit instaladas (e esconde as originais que elas substituem); as que não
+   * estão na lista voltam a ser as originais.
+   * @param installed ids das peças (ex.: ['aerofolio', 'saias'])
+   * @param colors    cores das peças pintáveis, para o kit copiar a cor de paintFrom
+   */
+  setBodyKit(installed = [], colors = {}) {
+    const on = new Set(installed || []), hidden = new Set();
+    for (const piece of this.bodyKit) {
+      const visible = on.has(piece.id);
+      for (const object of piece.objects) object.visible = visible;
+      if (visible) piece.replaces.forEach(o => hidden.add(o));
+      const host = this.customizableParts.find(p => p.objectName === piece.paintFrom);
+      const hex = colors[piece.paintFrom] || host?.originalColor;
+      if (hex) for (const m of piece.paintMaterials) m.color.set(hex);
+    }
+    for (const piece of this.bodyKit) for (const object of piece.replaces) object.visible = !hidden.has(object);
   }
 
   /** Cor atual de uma peça personalizável (para a oficina). */

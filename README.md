@@ -19,6 +19,7 @@ Com o servidor (pasta `server/`, Java + Spring Boot) o jogo tem conta, moedas, l
 - **Hodômetro:** embaixo do conta-giros, os km rodados com cada carro (contam em qualquer modo e ficam salvos na conta) e o parcial da partida.
 - **Postos:** os 7 postos de Salto de Pirapora que dava para localizar estão nos lugares reais (2 pelas coordenadas do OpenStreetMap, 5 estimados pelo endereço; ver `tools/gerar_postos.py`). Pare ao lado de uma bomba e desligue o motor: o frentista vem e completa o tanque, a **6 moedas o litro** (ou até onde as moedas dão). Ligar o motor ou "Parar de abastecer" encerra antes. Na reserva o GPS marca o posto mais perto; em pane seca, o guincho leva o carro até lá, e sem moedas o frentista dá 5 L de cortesia.
 - **Oficina:** escolha a cor e clique nas peças (150 moedas cada); pintar o carro inteiro custa a soma das peças com 10% de desconto. Baixar ou erguer a suspensão custa 30 moedas por centímetro alterado. A prévia aparece no carro antes de pagar.
+- **Body-kit (Chevette):** na Oficina, a seção Body-kit vende cada peça separada: aerofólio (450), para-choque dianteiro esportivo com faróis de neblina (600), para-choque traseiro com difusor (550) e saias laterais (400). Cada peça é paga uma vez; depois dá para tirar (volta a peça original) e recolocar de graça, uma a uma ou tudo com "Voltar ao original". As peças pintadas ficam da cor da carroceria (o aerofólio, da cor da tampa do porta-malas). Os outros jogadores veem o kit no modo online.
 - **Floresta e túnel:** Salto de Pirapora é cercada por um anel de mata a ~3,1 km do centro; as ruas que saem da cidade terminam numa cancela no meio da floresta. Na saída leste (Rodovia João Guimarães) fica o **Túnel da Serra**: entrando nele de carro aparece a tela de carregamento e você sai pelo túnel do outro lado, na **Enseada do Sol** (e vice-versa). O túnel funciona em todos os modos da cidade: no treino solo, no táxi (com passageiro, termine a corrida antes) e nas salas online, onde você continua na mesma sala e passa a ver só quem está no mesmo mapa (o servidor só repassa a posição entre jogadores do mesmo mapa).
 - **Enseada do Sol:** cidade litorânea fictícia (`tools/gerar_praia.py`): orla com calçadão, coqueiros, guarda-sóis e quiosques, ruas em grade até o pé da serra, um posto, morros com mata, farol na ponta da enseada e um pier de madeira (para ir a pé: desça do carro e suba pela rampa).
 - **Lancha:** na ponta do pier fica atracada uma lancha com dois motores de popa (modelo `assets/models/boats/speedboat.glb`), com a física do jogo de pesca "Maré Mansa": motor, arrasto, quilha, ondas empurrando e balanço; a proa sobe quando ela plana, as hélices giram e os motores e o volante viram com o leme, e as luzes de navegação acendem à noite. A pé, perto dela, aparece "Entrar no barco"; pilote com as teclas de acelerar/frear (motor) e de virar (leme), até ~36 nós. Para descer, encoste no pier ou encalhe na areia. Ela bate no pier, nos costões e no raso; mar adentro demais, volta para trás como em terra.
@@ -138,6 +139,7 @@ Preços e limites ficam em `server/src/main/resources/application.yml` (`game.ec
 | `POST /api/shop/buy`, `/api/garage/select` | compra / usa um carro (`{carId}`) |
 | `POST /api/garage/paint` | pinta peças (`{carId, colors: {peça: "#rrggbb"}}`) ou o carro inteiro (`{carId, fullColor}`) |
 | `POST /api/garage/suspension` | altura (`{carId, lowering: 0..1}`) |
+| `POST /api/garage/bodykit` | peças do body-kit que ficam no carro (`{carId, installed: ["aerofolio", ...]}`; lista vazia = tudo original). Só cobra as peças ainda não compradas |
 | `POST /api/score/drift` | registra um drift (`{points, durationMs}`) e paga as moedas |
 | `POST /api/position` | grava onde o jogador está no modo online (`{map, carX, carZ, carH, onFoot, x, z, h}`); volta no perfil em `position` |
 | `POST /api/fuel/report` | informa quanto resta no tanque e o hodômetro (`{carId, liters, odometerKm}`); o nível só desce e o hodômetro só sobe |
@@ -200,7 +202,7 @@ src/
     RemotePlayers.js       carros dos outros jogadores (interpolação, nomes, colisão)
   ui/
     Interface.js           telas: login, carro inicial, menu (Jogar, Oficina, Loja, Ranking), pausa
-    Garage.js              oficina: pintura por peça/inteira e suspensão, com prévia e carrinho
+    Garage.js              oficina: pintura por peça/inteira, body-kit e suspensão, com prévia e carrinho
     Menu.js                opções e controles
     ...                    HUD, mostradores, mapa do GPS, botões de toque
   utils/                   constantes, matemática, helpers (DOM, storage, dispose)
@@ -256,7 +258,8 @@ Os objetos passados a cada quadro são reaproveitados, para não alocar memória
    - `bodyHalfSize` e `tireContacts`;
    - `physics`: massa, entre-eixos, relações de marcha, torque etc.;
    - `sound`;
-   - `suspension.maxDrop`: quanto o carro pode ser rebaixado (Menu → Opções → Rebaixamento), medido entre o topo do pneu e a caixa de roda.
+   - `suspension.maxDrop`: quanto o carro pode ser rebaixado (Menu → Opções → Rebaixamento), medido entre o topo do pneu e a caixa de roda;
+   - `bodyKit` (opcional): para cada peça, os objetos do modelo que aparecem quando ela está instalada (`objects`), as peças originais que somem no lugar dela (`replaces`) e de qual peça pintável ela copia a cor (`paintFrom`). Nome e preço ficam em `server/src/main/resources/catalog.json` (`bodyKit`, com os mesmos ids).
 4. **Uso.** O carro aparece sozinho em Menu → Carro (um botão por entrada do registro). A troca carrega o modelo sob demanda, mantém o carro no mesmo lugar e o jogador sentado, e libera o modelo anterior da memória. A escolha fica salva (`opts.car`). Na exportação do Blender, selecione só a coleção do carro, sem estúdio, luzes ou câmeras.
 5. **Build.** Rode `npm run build`.
 

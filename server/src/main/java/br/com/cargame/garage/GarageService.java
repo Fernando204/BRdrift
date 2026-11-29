@@ -4,7 +4,11 @@ import br.com.cargame.auth.UserAccount;
 import br.com.cargame.auth.UserAccountRepository;
 import br.com.cargame.common.ApiException;
 import br.com.cargame.config.GameProperties;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
@@ -87,6 +91,32 @@ public class GarageService {
         charge(user, cost);
         if (fullColor != null) car.parts().forEach(p -> colors.put(p.id(), fullColor.toLowerCase()));
         else wanted.forEach((part, hex) -> colors.put(part, hex.toLowerCase()));
+        users.save(user);
+        return cost;
+    }
+
+    /** Preço de deixar o carro com as peças pedidas: só as que ainda não foram compradas. */
+    public long bodyKitCost(CarCatalog.Car car, List<String> owned, Collection<String> wanted) {
+        return wanted.stream().filter(id -> !owned.contains(id))
+                .mapToLong(id -> car.kitPart(id).map(CarCatalog.KitPart::price).orElse(0)).sum();
+    }
+
+    /**
+     * Body-kit: o jogador manda a lista de peças que quer instaladas. Peça nova é cobrada (uma vez só);
+     * tirar (voltar para a original) e recolocar uma peça já comprada é de graça.
+     */
+    public long bodyKit(String userId, String carId, List<String> installed) {
+        if (installed == null) throw ApiException.badRequest("invalid_kit", "Lista de peças inválida.");
+        CarCatalog.Car car = catalog.get(carId);
+        Set<String> wanted = new LinkedHashSet<>(installed);
+        for (String id : wanted)
+            if (id == null || car.kitPart(id).isEmpty()) throw ApiException.badRequest("unknown_kit_part", "Peça do body-kit desconhecida: " + id);
+        UserAccount user = profiles.user(userId);
+        OwnedCar owned = owned(user, carId);
+        long cost = bodyKitCost(car, owned.getKitOwned(), wanted);
+        charge(user, cost);
+        for (String id : wanted) if (!owned.getKitOwned().contains(id)) owned.getKitOwned().add(id);
+        owned.setKit(List.copyOf(wanted));
         users.save(user);
         return cost;
     }

@@ -4,8 +4,9 @@ import { VEHICLES } from '../vehicles/vehicles.config.js';
 const PALETTE = ['#e9e9e6', '#151618', '#a7abae', '#6b6e72', '#b01522', '#f28c28', '#f2b705', '#2e8b57', '#1f4fb5', '#5b2a86', '#00a3a3', '#ff4fa3'];
 
 /**
- * Oficina: escolhe uma cor e clica nas peças (ou pinta o carro inteiro com desconto), ajusta a altura
- * e paga. Tudo aparece na hora no carro do estúdio; "Desfazer" ou sair sem confirmar volta ao que foi pago.
+ * Oficina: escolhe uma cor e clica nas peças (ou pinta o carro inteiro com desconto), instala ou tira
+ * peças do body-kit, ajusta a altura e paga. Tudo aparece na hora no carro do estúdio; "Desfazer" ou
+ * sair sem confirmar volta ao que foi pago.
  */
 export class Garage {
   constructor(game, iface) {
@@ -15,6 +16,7 @@ export class Garage {
     this.pending = {};          // peça -> cor escolhida (ainda não paga)
     this.full = false;
     this.lowering = 0;
+    this.kit = [];              // peças do body-kit que ficarão instaladas (prévia)
 
     const palette = $('garage-palette');
     for (const c of PALETTE) {
@@ -49,6 +51,14 @@ export class Garage {
       this.full = e.target.checked;
       this.#preview();
     });
+    $('garage-kit').addEventListener('click', e => {
+      const b = e.target.closest('[data-kit]');
+      if (b) this.#toggleKit(b.dataset.kit);
+    });
+    $('garage-kit-original').addEventListener('click', () => {
+      this.kit = [];
+      this.#preview();
+    });
     $('garage-height').addEventListener('input', e => {
       this.lowering = +e.target.value / 100;
       this.#preview();
@@ -70,6 +80,7 @@ export class Garage {
     this.pending = {};
     this.full = false;
     this.lowering = this.look.lowering || 0;
+    this.kit = [...(this.look.kit || [])];
     this.render();
   }
 
@@ -95,15 +106,40 @@ export class Garage {
 
   #preview() {
     const look = this.look;
-    this.game.vehicle?.applyLook({ colors: { ...look.colors, ...this.#wanted() }, lowering: this.lowering });
+    this.game.vehicle?.applyLook({ colors: { ...look.colors, ...this.#wanted() }, lowering: this.lowering, kit: this.kit });
     this.render();
+  }
+
+  /** Instala ou tira uma peça do body-kit (na ordem do catálogo). */
+  #toggleKit(id) {
+    const car = this.session.carInfo(this.carId);
+    const on = new Set(this.kit);
+    if (on.has(id)) on.delete(id);
+    else {
+      on.add(id);
+      for (const part of this.#replacedBy([id])) delete this.pending[part];   // a peça original some: não pinta
+    }
+    this.kit = (car?.bodyKit || []).map(k => k.id).filter(k => on.has(k));
+    this.#preview();
+  }
+
+  /** Peças pintáveis originais que somem com as peças do kit indicadas. */
+  #replacedBy(kit) {
+    const defs = VEHICLES[this.carId]?.bodyKit || {};
+    return new Set(kit.flatMap(id => defs[id]?.replaces || []));
+  }
+
+  #kitChanged() {
+    const now = this.look.kit || [];
+    return now.length !== this.kit.length || this.kit.some(id => !now.includes(id));
   }
 
   #costs() {
     const s = this.session, look = this.look;
     const paint = s.paintCost(this.carId, look.colors, this.full ? {} : this.pending, this.full ? this.color : null);
     const height = s.suspensionCost(this.carId, look.lowering || 0, this.lowering);
-    return { paint, height, total: paint + height };
+    const kit = s.kitCost(this.carId, look.kitOwned || [], this.kit);
+    return { paint, height, kit, total: paint + height + kit };
   }
 
   #renderPalette() {
@@ -121,8 +157,8 @@ export class Garage {
     $('paint-note').textContent = this.full ? 'carro inteiro' : '';
     $('full-paint').checked = this.full;
     this.#renderPalette();
-    const wanted = this.#wanted();
-    $('garage-parts').innerHTML = car.parts.map(p => {
+    const wanted = this.#wanted(), replaced = this.#replacedBy(this.kit);
+    $('garage-parts').innerHTML = car.parts.filter(p => !replaced.has(p.id)).map(p => {
       const current = look.colors[p.id] || p.defaultColor || car.defaultColor;
       const next = wanted[p.id];
       const changed = next && next.toLowerCase() !== current.toLowerCase();
@@ -131,6 +167,8 @@ export class Garage {
         (changed && !this.full ? `<span class="pcost">${price}</span>` : '') + '</button>';
     }).join('');
 
+    this.#renderKit(car, look);
+
     const maxCm = car.maxDropCm, cm = Math.round(this.lowering * maxCm);
     $('garage-height').value = Math.round(this.lowering * 100);
     $('garage-height-value').value = cm ? `−${cm} cm` : 'Original';
@@ -138,12 +176,42 @@ export class Garage {
 
     const { paint, height, total } = this.#costs(), lines = [];
     if (paint) lines.push([this.full ? 'Pintura completa (−10%)' : `Pintura (${Object.keys(this.pending).length} peça(s))`, paint]);
+    lines.push(...this.#kitLines(car, look));
     if (height) lines.push([`Suspensão (${cm ? '−' + cm + ' cm' : 'original'})`, height]);
     $('cart-lines').innerHTML = lines.map(([t, v]) => `<div><span>${t}</span><span>${v}</span></div>`).join('') || '<div><span>Nenhuma alteração</span></div>';
     $('garage-total').textContent = total;
-    $('garage-confirm').disabled = (!paint && !height && !this.#heightChanged()) || total > s.coins;
+    $('garage-confirm').disabled = (!paint && !height && !this.#heightChanged() && !this.#kitChanged()) || total > s.coins;
     $('garage-error').textContent = total > s.coins ? `Faltam ${total - s.coins} moedas.` : '';
     this.iface.setCaption(cfg?.name);
+  }
+
+  /** Lista do body-kit: instalada ou original (na prévia) e o preço, ou "comprada" se já foi paga. */
+  #renderKit(car, look) {
+    const kit = car.bodyKit || [], owned = look.kitOwned || [], paid = look.kit || [];
+    $('garage-kit-section').hidden = !kit.length;
+    if (!kit.length) return;
+    $('garage-kit').innerHTML = kit.map(k => {
+      const on = this.kit.includes(k.id), changed = on !== paid.includes(k.id);
+      const status = owned.includes(k.id) ? '<span class="powned">comprada</span>' : `<span class="pcost">${k.price}</span>`;
+      return `<button type="button" class="part${on ? ' on' : ''}${changed ? ' changed' : ''}" data-kit="${k.id}" aria-pressed="${on}">` +
+        `<span class="kbox"></span><span class="pname">${k.name}<br><span class="muted small">${on ? 'Instalada' : 'Original'}</span></span>${status}</button>`;
+    }).join('');
+    $('garage-kit-original').disabled = !this.kit.length;
+  }
+
+  /** Linhas do carrinho para o body-kit: peças novas (com preço), recolocadas e tiradas (grátis). */
+  #kitLines(car, look) {
+    const owned = look.kitOwned || [], paid = look.kit || [];
+    const name = id => car.bodyKit.find(k => k.id === id)?.name || id;
+    const lines = [];
+    for (const id of this.kit) {
+      if (paid.includes(id)) continue;
+      const price = car.bodyKit.find(k => k.id === id)?.price ?? 0;
+      lines.push(owned.includes(id) ? [`Recolocar ${name(id)} (já comprada)`, 0] : [`Body-kit: ${name(id)}`, price]);
+    }
+    const removed = paid.filter(id => !this.kit.includes(id));
+    if (removed.length) lines.push([this.kit.length ? `Voltar ao original: ${removed.map(name).join(', ')}` : 'Body-kit: voltar ao original', 0]);
+    return lines;
   }
 
   #heightChanged() {
@@ -156,6 +224,11 @@ export class Garage {
     $('garage-confirm').disabled = true;
     try {
       let spent = 0;
+      if (this.#kitChanged()) {
+        const r = await api.bodyKit(carId, this.kit);
+        this.session.set(r.profile);
+        spent += r.cost;
+      }
       if (paint) {
         const r = this.full ? await api.paint(carId, null, this.color) : await api.paint(carId, this.pending, null);
         this.session.set(r.profile);
