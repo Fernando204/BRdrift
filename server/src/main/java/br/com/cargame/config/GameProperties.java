@@ -4,7 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** Configurações do jogo (application.yml, prefixo "game"). */
 @ConfigurationProperties(prefix = "game")
-public record GameProperties(String staticDir, Session session, Economy economy, Rooms rooms, Taxi taxi, Fuel fuel) {
+public record GameProperties(String staticDir, Session session, Economy economy, Rooms rooms, Taxi taxi, Fuel fuel, Fishing fishing) {
 
     public record Session(String cookieName, int days) {}
 
@@ -24,4 +24,7 @@ public record GameProperties(String staticDir, Session session, Economy economy,
 
     /** Combustível: preço do litro, nível de um carro recém-chegado e a "cortesia" em pane seca sem moedas. */
     public record Fuel(double pricePerLiter, double startFraction, double courtesyLiters) {}
+
+    /** Pesca: quantos peixes cabem na caixa térmica. */
+    public record Fishing(int boxSize) {}
 }

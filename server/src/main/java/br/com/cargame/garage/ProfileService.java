@@ -4,6 +4,7 @@ import br.com.cargame.auth.SavedPosition;
 import br.com.cargame.auth.UserAccount;
 import br.com.cargame.auth.UserAccountRepository;
 import br.com.cargame.common.ApiException;
+import br.com.cargame.fish.CaughtFish;
 import br.com.cargame.fuel.FuelService;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,24 +22,28 @@ public class ProfileService {
         this.fuel = fuel;
     }
 
-    /** Aparência de um carro: o que os outros jogadores precisam para desenhá-lo. */
     /**
+     * Aparência de um carro: o que os outros jogadores precisam para desenhá-lo.
      * kit: peças do body-kit instaladas; kitOwned: as já compradas (instaladas ou guardadas);
      * wheels: rodas instaladas (null: originais); wheelsOwned: rodas já compradas para o carro.
      */
     public record Look(String carId, Map<String, String> colors, double lowering, List<String> kit, List<String> kitOwned,
                        String wheels, List<String> wheelsOwned) {}
 
-    /** fuel: litros no tanque de cada carro da garagem; odometer: km rodados com cada um; position: onde parou no modo online. */
+    /**
+     * fuel: litros no tanque de cada carro da garagem; odometer: km rodados com cada um; position: onde parou
+     * no modo online; fishBox: peixes na caixa térmica.
+     */
     public record Profile(String username, long coins, String selectedCar, boolean needsStarter,
                           List<Look> cars, long bestDrift, long totalDriftPoints, Map<String, Double> fuel,
-                          Map<String, Double> odometer, SavedPosition position) {}
+                          Map<String, Double> odometer, SavedPosition position, List<CaughtFish> fishBox) {}
 
     public Profile profile(String userId) {
         UserAccount u = user(userId);
         List<Look> owned = u.getCars().stream().map(ProfileService::look).toList();
         return new Profile(u.getUsername(), u.getCoins(), u.getSelectedCar(), owned.isEmpty(), owned,
-                u.getBestDrift(), u.getTotalDriftPoints(), fuel.levels(u), fuel.odometers(u), u.getLastPosition());
+                u.getBestDrift(), u.getTotalDriftPoints(), fuel.levels(u), fuel.odometers(u), u.getLastPosition(),
+                List.copyOf(u.getFishBox()));
     }
 
     /** Aparência do carro selecionado (usada nas salas multiplayer). */

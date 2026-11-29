@@ -1,5 +1,6 @@
 package br.com.cargame;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
@@ -9,6 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.com.cargame.auth.AuthSessionRepository;
 import br.com.cargame.auth.UserAccount;
 import br.com.cargame.auth.UserAccountRepository;
+import br.com.cargame.fish.CaughtFish;
+import br.com.cargame.fish.FishBite;
+import java.time.Instant;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -109,6 +113,59 @@ class GameApiTest {
         mvc.perform(post("/api/garage/suspension").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"saveiro\",\"lowering\":0.5}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(270)).andExpect(jsonPath("$.profile.coins").value(230));
+    }
+
+    @Test
+    void pescaSoPegaOPeixeSorteadoNaHoraCertaEVendeNaPeixaria() throws Exception {
+        Cookie c = register("Pescador1");
+        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.fish.length()").value(9)).andExpect(jsonPath("$.fishBoxSize").value(10));
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.fishBox.length()").value(0));
+        // sem lançar não tem o que fisgar
+        mvc.perform(post("/api/fish/hook").cookie(c)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("no_bite"));
+        var cast = mvc.perform(post("/api/fish/cast").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"distance\":220}"))
+                .andExpect(status().isOk()).andReturn();
+        long wait = Long.parseLong(cast.getResponse().getContentAsString().replaceAll("\\D", ""));
+        assertTrue(wait >= 3000 && wait <= 12000, "espera " + wait);
+        // antes da mordida não fisga; lançar de novo na hora também não
+        mvc.perform(post("/api/fish/hook").cookie(c)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("too_early"));
+        mvc.perform(post("/api/fish/cast").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"distance\":220}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("too_fast"));
+        // o peixe morde (o teste adianta o relógio da mordida)
+        var u = users.findByUsernameKey("pescador1").orElseThrow();
+        var bite = u.getFishBite();
+        u.setFishBite(new FishBite(bite.species(), bite.weightKg(), Instant.now().minusSeconds(1), null));
+        users.save(u);
+        mvc.perform(post("/api/fish/hook").cookie(c)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.species").value(bite.species())).andExpect(jsonPath("$.weightKg").value(bite.weightKg()));
+        mvc.perform(post("/api/fish/land").cookie(c)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("too_early"));
+        u = users.findByUsernameKey("pescador1").orElseThrow();
+        bite = u.getFishBite();
+        u.setFishBite(new FishBite(bite.species(), bite.weightKg(), bite.biteAt(), Instant.now().minusSeconds(5)));
+        users.save(u);
+        mvc.perform(post("/api/fish/land").cookie(c)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.fish.species").value(bite.species()))
+                .andExpect(jsonPath("$.profile.fishBox.length()").value(1));
+        mvc.perform(post("/api/fish/land").cookie(c)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("no_fish"));
+        // caixa cheia: não lança
+        u = users.findByUsernameKey("pescador1").orElseThrow();
+        u.getFishBox().clear();
+        for (int i = 0; i < 10; i++) u.getFishBox().add(new CaughtFish("p" + i, i == 0 ? "robalo" : "sardinha", i == 0 ? 2.0 : 0.1, Instant.now()));
+        u.setLastCastAt(null);
+        users.save(u);
+        mvc.perform(post("/api/fish/cast").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"distance\":30}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("box_full"));
+        // vende o robalo (2 kg x 15 = 30) e uma sardinha (0,1 kg x 14 = 1,4 -> 1)
+        long before = users.findByUsernameKey("pescador1").orElseThrow().getCoins();
+        mvc.perform(post("/api/fish/sell").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[\"p0\",\"p1\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.coins").value(31))
+                .andExpect(jsonPath("$.profile.coins").value(before + 31)).andExpect(jsonPath("$.profile.fishBox.length()").value(8));
+        mvc.perform(post("/api/fish/sell").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[\"p0\"]}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("fish_not_found"));
+        // soltar abre espaço
+        mvc.perform(post("/api/fish/release").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[\"p2\",\"p3\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fishBox.length()").value(6));
+        mvc.perform(post("/api/fish/cast").contentType(MediaType.APPLICATION_JSON).content("{\"distance\":30}"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

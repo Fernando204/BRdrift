@@ -69,6 +69,17 @@
       ]
     }
   ],
+  "fish": [
+    { "id": "sardinha", "name": "Sardinha", "minKg": 0.05, "maxKg": 0.25, "pricePerKg": 14, "rarity": 30, "minDistance": 0, "fight": 0.4 },
+    { "id": "tainha", "name": "Tainha", "minKg": 0.6, "maxKg": 3.5, "pricePerKg": 9, "rarity": 24, "minDistance": 0, "fight": 0.8 },
+    { "id": "corvina", "name": "Corvina", "minKg": 0.5, "maxKg": 4, "pricePerKg": 10, "rarity": 20, "minDistance": 20, "fight": 0.9 },
+    { "id": "robalo", "name": "Robalo", "minKg": 1, "maxKg": 9, "pricePerKg": 15, "rarity": 9, "minDistance": 40, "fight": 1.2 },
+    { "id": "pescada", "name": "Pescada-amarela", "minKg": 1, "maxKg": 7, "pricePerKg": 11, "rarity": 14, "minDistance": 60, "fight": 1.0 },
+    { "id": "anchova", "name": "Anchova", "minKg": 1, "maxKg": 6, "pricePerKg": 13, "rarity": 12, "minDistance": 100, "fight": 1.3 },
+    { "id": "garoupa", "name": "Garoupa", "minKg": 3, "maxKg": 25, "pricePerKg": 16, "rarity": 4, "minDistance": 120, "fight": 1.5 },
+    { "id": "bonito", "name": "Bonito", "minKg": 2, "maxKg": 9, "pricePerKg": 11, "rarity": 9, "minDistance": 150, "fight": 1.4 },
+    { "id": "dourado", "name": "Dourado", "minKg": 4, "maxKg": 18, "pricePerKg": 14, "rarity": 4, "minDistance": 190, "fight": 1.6 }
+  ],
   "wheels": [
     { "id": "chevette", "name": "Aço do Chevette", "price": 300, "fromCar": "chevette" },
     { "id": "saveiro", "name": "Liga leve da Saveiro", "price": 450, "fromCar": "saveiro" },

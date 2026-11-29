@@ -50,6 +50,11 @@ export class ApiClient {
   fuelReport(carId, liters, odometerKm, keepalive = false) { return this.request('POST', '/fuel/report', { carId, liters, odometerKm }, keepalive); }
   fuelRefill(carId, currentLiters, liters) { return this.request('POST', '/fuel/refill', { carId, currentLiters, liters }); }
   savePosition(position, keepalive = false) { return this.request('POST', '/position', position, keepalive); }
+  fishCast(distance) { return this.request('POST', '/fish/cast', { distance }); }
+  fishHook() { return this.request('POST', '/fish/hook'); }
+  fishLand() { return this.request('POST', '/fish/land'); }
+  fishRelease(ids) { return this.request('POST', '/fish/release', { ids }); }
+  fishSell(ids) { return this.request('POST', '/fish/sell', { ids }); }
   taxiRates() { return this.request('GET', '/taxi/rates'); }
   taxiFare(routeMeters, straightMeters, durationMs) { return this.request('POST', '/taxi/fare', { routeMeters, straightMeters, durationMs }); }
   bankDrift(points, durationMs) { return this.request('POST', '/score/drift', { points, durationMs }); }

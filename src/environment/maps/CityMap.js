@@ -12,6 +12,7 @@ import { ChunkGrid } from './city/ChunkGrid.js';
 import { ShadowCasters } from './city/ShadowCasters.js';
 import { GasStations, LOT_Y } from './city/GasStations.js';
 import { POSTOS } from './city/postos.js';
+import { FishMarket } from './city/FishMarket.js';
 import { ForestRing } from './city/Forest.js';
 import { Tunnel } from './city/Tunnel.js';
 import { Coast } from './city/Coast.js';
@@ -76,6 +77,7 @@ export class CityMap {
     if (config.forest) this.features.push(this.forest = new ForestRing(this, config.forest));
     if (D.tunel || config.tunnel) this.features.push(this.tunnel = new Tunnel(this, D.tunel || config.tunnel));
     if (D.litoral) this.features.push(this.coast = new Coast(this, D.litoral, boatModel));
+    if (D.litoral) this.features.push(this.fishMarket = new FishMarket(this, D.postos || []));   // peixaria (lugar sorteado)
     this.#buildRoads(roads, D);
     // antes das construções: o terreno dos postos fica livre
     this.stations = new GasStations(this.group, D.postos || (config.id === 'salto' ? POSTOS : []));

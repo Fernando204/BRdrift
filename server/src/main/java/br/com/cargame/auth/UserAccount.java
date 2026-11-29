@@ -1,5 +1,7 @@
 package br.com.cargame.auth;
 
+import br.com.cargame.fish.CaughtFish;
+import br.com.cargame.fish.FishBite;
 import br.com.cargame.garage.OwnedCar;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -40,6 +42,11 @@ public class UserAccount {
     private Instant lastTaxiAt;
     /** Onde estava no modo online ao sair (null: nunca jogou online). */
     private SavedPosition lastPosition;
+    /** Caixa térmica: peixes pescados ainda não vendidos (limite em game.fishing.box-size). */
+    private List<CaughtFish> fishBox = new ArrayList<>();
+    /** Linha na água (peixe sorteado ao lançar); null: nada na linha. */
+    private FishBite fishBite;
+    private Instant lastCastAt;
     private Instant createdAt = Instant.now();
 
     /** Carros da garagem, na ordem em que foram conseguidos. */
@@ -78,6 +85,11 @@ public class UserAccount {
     public void setLastTaxiAt(Instant lastTaxiAt) { this.lastTaxiAt = lastTaxiAt; }
     public SavedPosition getLastPosition() { return lastPosition; }
     public void setLastPosition(SavedPosition lastPosition) { this.lastPosition = lastPosition; }
+    public List<CaughtFish> getFishBox() { return fishBox == null ? (fishBox = new ArrayList<>()) : fishBox; }
+    public FishBite getFishBite() { return fishBite; }
+    public void setFishBite(FishBite fishBite) { this.fishBite = fishBite; }
+    public Instant getLastCastAt() { return lastCastAt; }
+    public void setLastCastAt(Instant lastCastAt) { this.lastCastAt = lastCastAt; }
 
     public List<OwnedCar> getCars() { return cars; }
 

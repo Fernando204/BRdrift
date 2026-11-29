@@ -2,6 +2,7 @@ package br.com.cargame.garage;
 
 import br.com.cargame.auth.CurrentUser;
 import br.com.cargame.config.GameProperties;
+import br.com.cargame.fish.FishCatalog;
 import br.com.cargame.garage.ProfileService.Profile;
 import java.util.List;
 import java.util.Map;
@@ -20,17 +21,22 @@ public class GarageController {
     private final CarCatalog catalog;
     private final GameProperties.Economy economy;
     private final GameProperties.Fuel fuel;
+    private final FishCatalog fishCatalog;
+    private final int fishBoxSize;
 
-    public GarageController(GarageService garage, ProfileService profiles, CarCatalog catalog, GameProperties props) {
+    public GarageController(GarageService garage, ProfileService profiles, CarCatalog catalog, FishCatalog fishCatalog, GameProperties props) {
         this.garage = garage;
         this.profiles = profiles;
         this.catalog = catalog;
         this.economy = props.economy();
         this.fuel = props.fuel();
+        this.fishCatalog = fishCatalog;
+        this.fishBoxSize = props.fishing().boxSize();
     }
 
     public record CatalogResponse(List<CarCatalog.Car> cars, List<CarCatalog.Wheel> wheels, int paintPartPrice, double fullPaintDiscount,
-                                  int suspensionPricePerCm, double coinsPerPoint, double fuelPricePerLiter) {}
+                                  int suspensionPricePerCm, double coinsPerPoint, double fuelPricePerLiter,
+                                  List<FishCatalog.Species> fish, int fishBoxSize) {}
     public record CarRequest(String carId) {}
     public record PaintRequest(String carId, Map<String, String> colors, String fullColor) {}
     public record SuspensionRequest(String carId, double lowering) {}
@@ -41,7 +47,8 @@ public class GarageController {
     @GetMapping("/catalog")
     public CatalogResponse catalog() {
         return new CatalogResponse(catalog.all(), catalog.wheels(), economy.paintPartPrice(), economy.fullPaintDiscount(),
-                economy.suspensionPricePerCm(), economy.coinsPerPoint(), fuel.pricePerLiter());
+                economy.suspensionPricePerCm(), economy.coinsPerPoint(), fuel.pricePerLiter(),
+                fishCatalog.all(), fishBoxSize);
     }
 
     @PostMapping("/garage/starter")

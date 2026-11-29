@@ -217,6 +217,28 @@
   <div id="drift" class="drift" hidden><div class="drift-points" id="drift-points">0</div><div class="drift-combo"><span id="drift-combo">x1</span><i><b id="drift-bar"></b></i></div><div class="drift-label">DRIFT</div></div>
   <div id="hud-coins" class="hud-coins coins" hidden>0</div>
   <div id="barco" class="p" hidden><div class="barco-tag">BARCO</div><b id="barco-speed">0 nós</b><span id="barco-sub"></span></div>
+  <div id="pesca" class="p" hidden>
+    <div class="pesca-tag">PESCA</div>
+    <div id="pesca-title"></div>
+    <div id="pesca-sub"></div>
+    <div id="pesca-bars" hidden>
+      <div class="pbar"><span>Linha</span><div><i id="pesca-tension"></i></div></div>
+      <div class="pbar"><span>Peixe</span><div><i id="pesca-progress"></i></div></div>
+      <button id="pesca-puxar" type="button">Puxar (segure)</button>
+    </div>
+  </div>
+  <button id="peixes" class="p" type="button" hidden title="Caixa térmica">🐟 0/10</button>
+  <div id="caixa" class="ui" hidden>
+    <div class="caixa-card" role="dialog" aria-labelledby="caixa-title">
+      <div class="caixa-head"><b id="caixa-title">Peixaria</b><span id="caixa-count" class="muted small"></span><button id="caixa-close" type="button" aria-label="Fechar">✕</button></div>
+      <p id="caixa-fala" class="caixa-fala"></p>
+      <p id="caixa-hint" class="muted small"></p>
+      <label class="caixa-all"><input type="checkbox" id="caixa-all"> Selecionar todos</label>
+      <div id="caixa-list"></div>
+      <div class="caixa-foot"><span>Total <b class="coins" id="caixa-total">0</b></span><button id="caixa-release" class="btn" type="button">Soltar</button><button id="caixa-sell" class="btn-primary" type="button">Vender</button></div>
+      <p id="caixa-error" class="form-error" role="alert"></p>
+    </div>
+  </div>
   <div id="posto" class="p" hidden><div class="posto-tag">POSTO</div><div id="posto-title"></div><div id="posto-sub"></div></div>
   <div id="taxi" class="p" hidden><div class="taxi-tag">TÁXI</div><div id="taxi-title"></div><div id="taxi-sub"></div></div>
   <div id="msg"></div>

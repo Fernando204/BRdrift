@@ -33,6 +33,8 @@ import { FuelSystem } from '../systems/FuelSystem.js';
 import { Refueling } from '../systems/Refueling.js';
 import { Boundary } from '../systems/Boundary.js';
 import { Boating } from '../systems/Boating.js';
+import { Fishing } from '../systems/Fishing.js';
+import { FishShop } from '../systems/FishShop.js';
 import { DriftScoring } from '../systems/DriftScoring.js';
 import { Showroom } from '../environment/Showroom.js';
 import { hourAt, daylight, clockText } from '../environment/DayCycle.js';
@@ -105,6 +107,8 @@ export class Game {
     this.fuel = new FuelSystem(this);
     this.refuel = new Refueling(this);
     this.boating = new Boating(this);           // barco de pesca da praia
+    this.fishing = new Fishing(this);           // pesca no barco
+    this.fishShop = new FishShop(this);         // caixa térmica e peixaria
     this.boundary = new Boundary(this);         // fim do mapa: leva de volta para trás (sem parede invisível)
     this.fuel.onEmpty = () => this.hud.message('Pane seca! Acabou o combustível: chame o guincho', 5);
     this.fuel.onReserve = () => this.hud.message(this.refuel.guideToNearest()
@@ -424,6 +428,8 @@ export class Game {
     if (online) this.#useDayCycle(false);
     if (this.taxi.active) this.taxi.stop();
     this.refuel.reset();
+    this.fishing.reset();
+    this.fishShop.reset();
     this.boating.reset();
     this.fuel.setEnabled(false);
     this.mode = null;
@@ -468,6 +474,8 @@ export class Game {
     this.paused = true;                         // congela a física enquanto a tela cobre tudo
     this.input.releaseAll();
     this.refuel.reset();
+    this.fishing.reset();
+    this.fishShop.reset();
     this.boating.reset();
     await this.fuel.flush();
     await new Promise(r => setTimeout(r, 380));
@@ -592,6 +600,10 @@ export class Game {
     const input = this.input;
     input.isPlaying = () => this.playing;
     input.interceptor = (code, e) => {
+      if (this.fishShop.open) {                 // tela da peixaria/caixa: Esc fecha, o resto não mexe no jogo
+        if (code === 'Escape') e.preventDefault(), this.fishShop.close();
+        return true;
+      }
       if (this.gpsMap.open) {
         if (code === 'Escape' || input.bindings.map.includes(code)) e.preventDefault(), this.gpsMap.hide();
         return true;
@@ -626,6 +638,7 @@ export class Game {
     input.on('night', () => this.toggleNight());
     input.on('cam', () => this.cameraController.toggleMode());
     input.on('reset', () => this.#spawnVehicle(true));
+    input.on('pesca', () => this.fishing.press());   // no barco: lança, recolhe, fisga
     input.on('map', () => { if (!this.vehicleCustomization.open) this.gpsMap.show(this.focus); });
     input.on('paint', () => this.#freePaint());
     input.on('up', () => { if (this.player.inVehicle) ctrl().shiftUp(); });
@@ -892,7 +905,7 @@ export class Game {
     this.keyLabelsVersion = (this.keyLabelsVersion + 1) & 0xffff;
     const k = a => this.input.label(a), city = !!this.world.map?.gps;
     if (this.boating?.active) {
-      this.hud.setHelp(k('accel') + '/' + k('brake') + ' motor · ' + k('left') + '/' + k('right') + ' leme · ' + k('acao') + ' descer (encostado no pier ou na areia) · ' + k('map') + ' mapa · Esc menu');
+      this.hud.setHelp(k('accel') + '/' + k('brake') + ' motor · ' + k('left') + '/' + k('right') + ' leme · ' + k('pesca') + ' pescar (barco parado) · ' + k('acao') + ' descer (encostado no pier ou na areia) · ' + k('map') + ' mapa · Esc menu');
       return;
     }
     const customize = this.player && !this.player.inVehicle
@@ -959,6 +972,8 @@ export class Game {
     else if (id === 'guincho') this.refuel.tow();
     else if (id === 'barco') this.boating.board();
     else if (id === 'descer') this.boating.leave();
+    else if (id === 'pescar') this.fishing.press();
+    else if (id === 'vender') this.fishShop.show('sell');
     else if (id === 'parar') this.refuel.stopFilling();
   }
 
@@ -970,9 +985,13 @@ export class Game {
 
   #availableActions() {
     const key = this.input.label('acao');
-    if (this.boating.active) return [['descer', this.boating.landing() ? 'Descer do barco' : 'Encoste para descer', key]];
+    if (this.boating.active) {
+      const fish = this.fishing.action();
+      return [['descer', this.boating.landing() ? 'Descer do barco' : 'Encoste para descer', key], ...(fish ? [fish] : [])];
+    }
     const list = this.player.availableActions(this.vehicle, this.controller, a => this.input.label(a));
     if (this.boating.canBoard()) list.unshift(['barco', 'Entrar no barco', key]);
+    if (this.fishShop.canSell()) list.unshift(['vender', 'Vender peixes', key]);
     if (this.refuel.filling) list.push(['parar', 'Parar de abastecer', '']);
     if (this.#needsTow()) list.push(['guincho', 'Chamar guincho', '']);
     return list;
@@ -1003,13 +1022,13 @@ export class Game {
       monitor.frameEnd();
       return;
     }
-    const exploring = !this.player.inVehicle && !this.boating.active && this.started && !this.paused && !this.gpsMap.open;
+    const exploring = !this.player.inVehicle && !this.boating.active && this.started && !this.paused && !this.gpsMap.open && !this.fishShop.open;
     this.vehicleCustomization.setActive(exploring);
     this.player.firstPerson.setEnabled(exploring && !this.vehicleCustomization.open);
     const showEdit = exploring && !this.session.loggedIn;   // online, a pintura é paga na oficina
     if (showEdit !== this.exploringShown) this.exploringShown = showEdit, this.editModeButton.hidden = !showEdit;
 
-    if (this.playing && !this.gpsMap.open) {
+    if (this.playing && !this.gpsMap.open && !this.fishShop.open) {
       monitor.begin('physics');
       this.#stepPhysics(dt, map);
       if (bench?.running) bench.afterPhysics();
@@ -1028,11 +1047,14 @@ export class Game {
       monitor.begin('world');
       if (!this.player.inVehicle && !this.boating.active) this.player.update(dt, this.input, map, ctrl.state, this.vehicles.config);
       this.boating.update(dt);
+      this.fishing.update(dt);
+      this.fishShop.update(dt);
       this.boundary.update(dt);
       ctrl.updateEngine(dt);
       const extra = (this.refuel.filling ? 128 : 0) | (this.#needsTow() ? 256 : 0) | (this.boating.canBoard() ? 512 : 0)
         | (this.boating.active ? 1024 : 0) | (this.boating.landing() ? 2048 : 0);
-      this.hud.updateActions(this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 12), this.availableActionsBuilder);
+      const fishKey = this.boating.active ? (this.fishing.action()?.[1] || '') : this.fishShop.canSell() ? 'vender' : '';
+      this.hud.updateActions((this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 12)) + '|' + fishKey, this.availableActionsBuilder);
       const focus = this.focus;
       if (map.gps) map.gps.update(focus, dt), this.hud.setDestination(map.gps);
       this.taxi.update(dt);
@@ -1081,7 +1103,7 @@ export class Game {
     map.updateView?.(this.cameraController.camera, focus);
     this.lighting.follow(focus.x, focus.z);
     this.remote.updateLabels(this.playing && !this.gpsMap.open);
-    if (this.playing && !this.gpsMap.open) monitor.end('world');
+    if (this.playing && !this.gpsMap.open && !this.fishShop.open) monitor.end('world');
     monitor.begin('render');
     monitor.beginGpu();
     this.renderer.render(this.scene, this.cameraController.camera);
