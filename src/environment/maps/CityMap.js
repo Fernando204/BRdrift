@@ -16,7 +16,7 @@ import { FishMarket } from './city/FishMarket.js';
 import { ForestRing } from './city/Forest.js';
 import { Tunnel } from './city/Tunnel.js';
 import { Coast } from './city/Coast.js';
-import { CLUB_LAYOUT } from '../ClubManager.js';
+import { CLUB_LAYOUT, CLUB_LOT_Y, clubBlocks, clubLotAt, clubWorldPoint } from '../ClubManager.js';
 
 const WALLS = [
   ['#efe4cf', '#f3d9b8', '#e6ecef', '#f2e6a8', '#d9e8cf', '#f0d0c8', '#e2d4ef', '#fafafa'],   // casas
@@ -208,10 +208,7 @@ export class CityMap {
     const addRect = o => this.addObstacle(o);
     const clubLayout = this.clubLayout;
     const blocked = (x, z, r) => {
-      if (clubLayout) {
-        const dx = x - clubLayout.x, dz = z - clubLayout.z;
-        if (Math.hypot(dx, dz) < clubLayout.removalRadius + r) return true;
-      }
+      if (clubLayout && clubBlocks(x, z, r)) return true;   // terreno da boate (prédio + estacionamento) livre
       return this.features.some(f => f.blocks?.(x, z, r));
     };
     const B = D.construcoes;
@@ -229,13 +226,10 @@ export class CityMap {
       addRect([x, z, Math.cos(a), Math.sin(a), w / 2, d / 2]);
     }
     if (clubLayout) {
+      // o referencial do obstáculo (cos a, sin a) com a = -rotação é o mesmo do grupo girado da boate
       const c = Math.cos(clubLayout.rotation), s = Math.sin(clubLayout.rotation);
-      const building = (lx, lz) => ({
-        x: clubLayout.x + lx * c + lz * s,
-        z: clubLayout.z - lx * s + lz * c,
-      });
-      const main = building(0, clubLayout.buildingLocalZ);
-      addRect([main.x, main.z, c, s, 16, 12]);
+      const main = clubWorldPoint(0, clubLayout.buildingLocalZ);
+      addRect([main.x, main.z, c, -s, 16, 12]);
     }
     for (const o of this.stations.rects) addRect(o);   // ilhas de bombas e lojas dos postos
 
@@ -369,6 +363,7 @@ export class CityMap {
     out.onRoad = edge < 0.4;                      // mesmo critério de RoadNetwork.isOnRoad
     out.height = groundHeight(edge, this.sidewalkWidth);
     if (!out.onRoad && this.stations.lotAt(state.x, state.z)) out.onRoad = true, out.height = Math.max(out.height, LOT_Y);   // piso do posto
+    if (!out.onRoad && this.clubLayout && clubLotAt(state.x, state.z)) out.onRoad = true, out.height = Math.max(out.height, CLUB_LOT_Y);   // estacionamento da boate
     for (const f of this.features) f.surface?.(state.x, state.z, out);
     return out;
   }
@@ -378,6 +373,7 @@ export class CityMap {
     const p = this.network.nearest(x, z), edge = p ? p[0] - p[2][4] : Infinity, h = groundHeight(edge, this.sidewalkWidth);
     const out = this.#surface;
     out.onRoad = edge < 0.4, out.height = h < LOT_Y && this.stations.lotAt(x, z) ? LOT_Y : h;
+    if (this.clubLayout && h < CLUB_LOT_Y && clubLotAt(x, z)) out.height = CLUB_LOT_Y;
     for (const f of this.features) f.surface?.(x, z, out);
     return out.height;
   }

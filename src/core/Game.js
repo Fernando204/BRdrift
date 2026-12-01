@@ -42,7 +42,7 @@ import { wheelLibrary } from '../vehicles/WheelLibrary.js';
 import { Interface } from '../ui/Interface.js';
 import { characterLibrary } from '../characters/CharacterLibrary.js';
 import { characterManager } from '../characters/CharacterManager.js';
-import { ClubManager } from '../environment/ClubManager.js';
+import { ClubManager, CLUB_HEADING_TO_BUILDING, clubWorldPoint } from '../environment/ClubManager.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol' };
 const TRAVEL_MIN_MS = 1800;
@@ -200,6 +200,7 @@ export class Game {
   /** Posição seguida pela câmera, minimapa, GPS e sombras (o carro ou o jogador a pé). */
   get focus() {
     if (this.boating?.active) return this.boating.state;
+    if (this.club?.active && this.club.savedExterior) return this.club.savedExterior;   // dentro da boate o mapa/GPS seguem a porta, não as coordenadas do salão
     return this.player.focus(this.controller ? this.controller.state : ORIGIN);
   }
 
@@ -742,10 +743,10 @@ export class Game {
     if (!ctrl) return;
     this.world.map.spawn(ctrl.state, nearCurrent);
     if (this.world.mapId === 'salto' && new URLSearchParams(location.search).get('debug') === 'club') {
-      const c = Math.cos(2.497), s = Math.sin(2.497);
-      ctrl.state.x = 270 + 3 * s;
-      ctrl.state.z = -1005 + 3 * c;
-      ctrl.state.h = -0.65;
+      const spot = clubWorldPoint(0, -3);   // no estacionamento, de frente para a porta
+      ctrl.state.x = spot.x;
+      ctrl.state.z = spot.z;
+      ctrl.state.h = CLUB_HEADING_TO_BUILDING;
       ctrl.resetMotion();
     }
     ctrl.resetMotion();
@@ -765,7 +766,7 @@ export class Game {
     this.loadingMap = true;
     try {
       const map = await this.world.setMap(id);
-      this.club.setMap(id);
+      this.club.setMap(id, map);
       this.environment.setRenderDistance(this.settings.renderDistance);
       this.applyWorldDetail();
       this.settings.mapId = id;
@@ -781,10 +782,9 @@ export class Game {
       this.#resetLaps(map.gps ? '' : '0:00.000');
       this.#spawnVehicle(false);
       if (id === 'salto' && new URLSearchParams(location.search).get('debug') === 'club') {
-        const c = Math.cos(2.497), s = Math.sin(2.497);
-        const door = { x: 270 + 3 * s, z: -1005 + 3 * c };
-        if (this.controller?.state) Object.assign(this.controller.state, { x: door.x, z: door.z, h: -0.65, vx: 0, vz: 0 });
-        if (this.cameraController) this.cameraController.heading = -0.65;
+        const door = clubWorldPoint(0, -3);
+        if (this.controller?.state) Object.assign(this.controller.state, { x: door.x, z: door.z, h: CLUB_HEADING_TO_BUILDING, vx: 0, vz: 0 });
+        if (this.cameraController) this.cameraController.heading = CLUB_HEADING_TO_BUILDING;
       }
       this.updateHelp();
       this.prewarmShaders();

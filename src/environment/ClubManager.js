@@ -1,21 +1,28 @@
 import {
   AmbientLight, BoxGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry,
-  DoubleSide, Group, HemisphereLight, Mesh, MeshStandardMaterial,
+  AdditiveBlending, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PlaneGeometry, PointLight, Scene, SpotLight, SRGBColorSpace,
 } from 'three';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { seededRandom } from '../utils/MathUtils.js';
 
+/**
+ * Terreno da boate na Rua Sorocaba. O referencial local tem origem na borda do terreno voltada para a rua
+ * (0,6 m depois da calçada da rua); +z local aponta para a rua, -z para o fundo do terreno.
+ * Estacionamento: z de -12 a 0. Prédio: z de -36 a -12.
+ */
 export const CLUB_LAYOUT = Object.freeze({
-  x: 270,
-  z: -1005,
-  rotation: 2.497,
+  x: 233.6,
+  z: -991.0,
+  rotation: 0.509,
   buildingLocalZ: -24,
   doorLocalZ: -11.8,
-  removalRadius: 46,
+  lot: Object.freeze({ u0: -17, u1: 17, v0: -12, v1: 0 }),
+  footprint: Object.freeze({ u0: -17, u1: 17, v0: -37, v1: 0.6 }),
 });
+export const CLUB_LOT_Y = 0.03;   // piso do estacionamento (igual ao dos postos)
 
-function clubWorldPoint(localX, localZ) {
+export function clubWorldPoint(localX, localZ) {
   const c = Math.cos(CLUB_LAYOUT.rotation), s = Math.sin(CLUB_LAYOUT.rotation);
   return {
     x: CLUB_LAYOUT.x + localX * c + localZ * s,
@@ -23,8 +30,33 @@ function clubWorldPoint(localX, localZ) {
   };
 }
 
-const EXTERIOR_DOOR = { ...clubWorldPoint(0, CLUB_LAYOUT.doorLocalZ), h: -0.65 };
-const INTERIOR_SPAWN = { x: 0, z: -11.2, h: 0 };
+export function clubToLocal(x, z) {
+  const c = Math.cos(CLUB_LAYOUT.rotation), s = Math.sin(CLUB_LAYOUT.rotation);
+  const dx = x - CLUB_LAYOUT.x, dz = z - CLUB_LAYOUT.z;
+  return { u: dx * c - dz * s, v: dx * s + dz * c };
+}
+
+/** Rumo (como o do carro/jogador) de quem olha para o fundo do terreno, ou seja, para o prédio. */
+export const CLUB_HEADING_TO_BUILDING = Math.atan2(-Math.sin(CLUB_LAYOUT.rotation), -Math.cos(CLUB_LAYOUT.rotation));
+
+function inRect(r, u, v, m) {
+  return u > r.u0 - m && u < r.u1 + m && v > r.v0 - m && v < r.v1 + m;
+}
+
+/** Ponto (com margem) sobre o piso do estacionamento. */
+export function clubLotAt(x, z, margin = 0) {
+  const { u, v } = clubToLocal(x, z);
+  return inRect(CLUB_LAYOUT.lot, u, v, margin);
+}
+
+/** Terreno inteiro (prédio + estacionamento) com margem: casas e árvores genéricas não podem ficar aqui. */
+export function clubBlocks(x, z, margin = 0) {
+  const { u, v } = clubToLocal(x, z);
+  return inRect(CLUB_LAYOUT.footprint, u, v, margin);
+}
+
+const EXTERIOR_DOOR = { ...clubWorldPoint(0, CLUB_LAYOUT.doorLocalZ + 1.5) };
+const INTERIOR_SPAWN = { x: 0, z: -11.2, h: 0 };   // de frente para o salão (+z)
 
 /**
  * Boate do Guto: exterior, estacionamento, interior independente e transicao de entrada/saida.
@@ -45,36 +77,47 @@ export class ClubManager {
     this.signMaterials = [];
     this.parked = new Group();
     this.exterior.add(this.parked);
+    this.registeredMaps = new WeakSet();
     this.sessionSeed = (Date.now() ^ 0x4755544f) >>> 0;
     this.rand = seededRandom(this.sessionSeed);
     this.scene = this.#buildInterior();
+    this.interiorLights = [];
+    this.scene.traverse(object => { if (object.isPointLight) this.interiorLights.push(object); });
     this.#buildExterior();
     this.externalScene.add(this.exterior);
     this.exterior.visible = false;
+    this.#planParkedVehicles();
     this.#loadParkedVehicles();
   }
 
-  setMap(mapId) {
+  setMap(mapId, map) {
     this.visible = mapId === 'salto';
     this.exterior.visible = this.visible && !this.active;
+    // carros estacionados são sólidos: registra como obstáculos do mapa (uma vez por instância do mapa)
+    if (this.visible && map?.addObstacle && !this.registeredMaps.has(map)) {
+      this.registeredMaps.add(map);
+      const c = Math.cos(CLUB_LAYOUT.rotation), s = Math.sin(CLUB_LAYOUT.rotation);
+      for (const car of this.parkedPlan) {
+        const p = clubWorldPoint(car.x, car.z);
+        map.addObstacle([p.x, p.z, c, -s, car.half[0], car.half[1]]);
+      }
+    }
   }
 
   setNight(night) {
     this.night = night;
-    for (const light of this.exteriorLights) light.visible = night;
+    for (const glow of this.exteriorLights) glow.visible = night;   // brilhos no chão (sem luzes reais: não pesam na cidade)
     for (const material of this.signMaterials) {
       material.emissiveIntensity = night ? 4 : 0.05;
       material.color.set(night ? 0xff3b91 : 0x4a162d);
-      material.needsUpdate = true;
     }
-    this.parked.visible = night;
   }
 
   update(dt, player) {
     if (!this.visible) return;
     if (this.active) {
       this.nearDoor = Math.abs(player.body.x) <= 3.2 && player.body.z < -11.8 && player.body.z > -13.1;
-      this.#animateInterior(dt);
+      this.#animateInterior();
       return;
     }
     const dx = player.body.x - EXTERIOR_DOOR.x;
@@ -164,19 +207,19 @@ export class ClubManager {
       new MeshStandardMaterial({ color: 0x08090d, roughness: 0.2, metalness: 0.7 }));
     this.#box(this.exterior, [6.4, 0.35, 5.6], [0, 7.1, -9.8],
       new MeshStandardMaterial({ color: 0x25152b, roughness: 0.25, metalness: 0.5 }));
-    this.#box(this.exterior, [4.2, 5.3, 0.18], [-1.15, 2.65, -11.82],
+    this.#box(this.exterior, [4.2, 4.4, 0.18], [-1.15, 2.2, -11.82],
       new MeshStandardMaterial({ color: 0x07080c, metalness: 0.35, roughness: 0.12 }));
-    this.#box(this.exterior, [4.2, 5.3, 0.18], [1.15, 2.65, -11.82],
+    this.#box(this.exterior, [4.2, 4.4, 0.18], [1.15, 2.2, -11.82],
       new MeshStandardMaterial({ color: 0x07080c, metalness: 0.35, roughness: 0.12 }));
 
     const sign = this.#textMesh('GUTO', 2048, 512, '#ff4fa3', '#160711', 82);
-    sign.position.set(0, 6.05, -11.72);
+    sign.position.set(0, 6.15, -11.72);
     sign.scale.set(7.2, 1.8, 1);
     this.exterior.add(sign);
     if (sign.material) this.signMaterials.push(sign.material);
 
     const secondary = this.#textMesh('BOATE  \u2022  NIGHTCLUB', 1024, 128, '#d6ecff', '#08090d', 48);
-    secondary.position.set(0, 4.35, -11.71);
+    secondary.position.set(0, 4.8, -11.71);
     secondary.scale.set(5.2, 0.65, 1);
     this.exterior.add(secondary);
 
@@ -186,40 +229,57 @@ export class ClubManager {
       this.#box(this.exterior, [3.4, 3.7, 0.12], [x, 4.2, -11.87], glass);
     }
 
-    // Pavimento, vagas e divisorias.
-    const asphalt = new MeshStandardMaterial({ color: 0x34343a, roughness: 0.92 });
-    const pavement = new Mesh(new BoxGeometry(34, 0.12, 18), asphalt);
-    pavement.position.set(0, 0.06, -6);
-    pavement.receiveShadow = true;
-    this.exterior.add(pavement);
-    const lineMat = new MeshStandardMaterial({ color: 0xe0dcae, emissive: 0x7d7856, emissiveIntensity: 0.08, roughness: 0.7 });
-    for (let i = -3; i <= 3; i++) {
-      this.#box(this.exterior, [0.12, 0.025, 12], [i * 4.5, 0.14, -6], lineMat);
-    }
-    this.#box(this.exterior, [32, 0.025, 0.12], [0, 0.14, -14.5], lineMat);
+    // Piso do estacionamento rente ao chão (a física usa CLUB_LOT_Y) e vagas pintadas, sem z-fighting.
+    const lot = CLUB_LAYOUT.lot;
+    const flat = (w, d, x, y, z, material) => {
+      const mesh = new Mesh(new PlaneGeometry(w, d), material);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, y, z);
+      mesh.receiveShadow = true;
+      this.exterior.add(mesh);
+      return mesh;
+    };
+    const offset = f => ({ polygonOffset: true, polygonOffsetFactor: f, polygonOffsetUnits: f });
+    flat(lot.u1 - lot.u0, lot.v1 - lot.v0, 0, CLUB_LOT_Y, (lot.v0 + lot.v1) / 2,
+      new MeshStandardMaterial({ color: 0x34343a, roughness: 0.92, ...offset(-1) }));
+    const lineMat = new MeshStandardMaterial({ color: 0xe0dcae, emissive: 0x7d7856, emissiveIntensity: 0.08, roughness: 0.7, ...offset(-2) });
+    for (let i = -3; i <= 3; i++) flat(0.12, 9, i * 4.5, CLUB_LOT_Y + 0.004, -6, lineMat);
 
-    // Calçada e luminarias.
-    const sidewalk = new MeshStandardMaterial({ color: 0xb7b2a5, roughness: 0.9 });
-    this.#box(this.exterior, [36, 0.16, 2.2], [0, 0.1, 3.8], sidewalk);
+    // Postes na frente do terreno e brilhos no chão (luzes falsas: nenhuma PointLight no mapa da cidade).
+    const glowAt = (x, z, radius, color, opacity) => {
+      const glow = new Mesh(new CircleGeometry(radius, 24), new MeshBasicMaterial({
+        color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, ...offset(-3),
+      }));
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.set(x, CLUB_LOT_Y + 0.008, z);
+      this.exteriorLights.push(glow);
+      this.exterior.add(glow);
+    };
+    const poleMat = new MeshStandardMaterial({ color: 0x22222a, metalness: 0.8, roughness: 0.25 });
+    const headMat = new MeshStandardMaterial({ color: 0xffc2dd, emissive: 0xff9bc6, emissiveIntensity: 2.5 });
     for (const x of [-13, -6.5, 6.5, 13]) {
-      const bulb = new PointLight(0xff9bc6, 18, 12, 2);
-      bulb.position.set(x, 2.8, 3.2);
-      this.exteriorLights.push(bulb);
-      this.exterior.add(bulb);
-      this.#box(this.exterior, [0.12, 2.8, 0.12], [x, 1.4, 3.2],
-        new MeshStandardMaterial({ color: 0x22222a, metalness: 0.8, roughness: 0.25 }));
+      this.#box(this.exterior, [0.12, 2.8, 0.12], [x, 1.4, -0.8], poleMat);
+      this.#box(this.exterior, [0.34, 0.14, 0.34], [x, 2.85, -0.8], headMat);
+      glowAt(x, -1.5, 5, 0xff5aa8, 0.2);
     }
-    for (const x of [-12, -4, 4, 12]) {
-      const bulb = new PointLight(0x72aaff, 12, 10, 2);
-      bulb.position.set(x, 4.2, -11);
-      this.exteriorLights.push(bulb);
-      this.exterior.add(bulb);
-    }
+    for (const x of [-12, -4, 4, 12]) glowAt(x, -9.5, 3.4, 0x4a88ff, 0.16);
     this.setNight(this.night);
   }
 
-  async #loadParkedVehicles() {
+  /** Sorteia (sem esperar os modelos) quais carros ficam em quais vagas, para já registrar a colisão. */
+  #planParkedVehicles() {
     const ids = Object.keys(VEHICLES).filter(id => VEHICLES[id]?.model);
+    // vagas entre as faixas pintadas (faixas em múltiplos de 4,5); as do meio ficam livres para chegar à porta
+    const bays = [-11.25, -6.75, 6.75, 11.25].sort(() => this.rand() - 0.5).slice(0, 2 + Math.floor(this.rand() * 3));
+    this.parkedPlan = bays.map((x, index) => {
+      const id = ids[(Math.floor(this.rand() * ids.length) + index) % ids.length];
+      const config = VEHICLES[id];
+      return { id, x, z: -6, half: config.bodyHalfSize || [0.9, 2.1], paint: config.colors[Math.floor(this.rand() * config.colors.length)] };
+    });
+  }
+
+  async #loadParkedVehicles() {
+    const ids = [...new Set(this.parkedPlan.map(car => car.id))];
     await Promise.all(ids.map(async id => {
       try { await this.assets.loadGLTF(VEHICLES[id].model); } catch (err) { console.warn(`Veiculo da boate nao carregou: ${id}`, err); }
     }));
@@ -228,31 +288,20 @@ export class ClubManager {
 
   #spawnParkedVehicles() {
     this.parked.clear();
-    const ids = Object.keys(VEHICLES).filter(id => VEHICLES[id]?.model);
-    const count = 3 + Math.floor(this.rand() * 4);
-    const slots = [-12, -8, -4, 0, 4, 8, 12].sort(() => this.rand() - 0.5).slice(0, count);
-    const used = new Set();
-    slots.forEach((slot, index) => {
-      let id = ids[Math.floor(this.rand() * ids.length)];
-      if (used.size < ids.length) {
-        let guard = 0;
-        while (used.has(id) && guard++ < ids.length) id = ids[(ids.indexOf(id) + 1) % ids.length];
-      }
-      used.add(id);
-      const url = VEHICLES[id].model;
-      this.assets.cache.get(url)?.then(asset => {
+    for (const plan of this.parkedPlan) {
+      const config = VEHICLES[plan.id];
+      this.assets.cache.get(config.model)?.then(asset => {
         if (!asset?.scene) return;
         const car = asset.scene.clone(true);
-        car.rotation.y = Math.PI;
-        car.position.set(slot, 0.12, -6);
-        const paint = VEHICLES[id].colors[Math.floor(this.rand() * VEHICLES[id].colors.length)];
+        car.rotation.y = Math.PI;                       // de frente para o prédio
+        car.position.set(plan.x, CLUB_LOT_Y, plan.z);
         car.traverse(object => {
           if (!object.isMesh) return;
           const mats = Array.isArray(object.material) ? object.material : [object.material];
           for (let i = 0; i < mats.length; i++) {
-            if (mats[i]?.name === VEHICLES[id].paintMaterial) {
+            if (mats[i]?.name === config.paintMaterial) {
               const painted = mats[i].clone();
-              painted.color.set(paint);
+              painted.color.set(plan.paint);
               mats[i] = painted;
             }
           }
@@ -260,7 +309,7 @@ export class ClubManager {
         });
         this.parked.add(car);
       }).catch(err => console.warn('Veiculo estacionado nao disponivel', err));
-    });
+    }
   }
 
   #buildInterior() {
@@ -419,21 +468,45 @@ export class ClubManager {
     return mesh;
   }
 
-  #animateInterior(dt) {
-    // Os LEDs ja sao emissivos; a animacao fica limitada a alguns materiais importantes.
-    this.scene.traverse(object => {
-      if (object.isPointLight) {
-        object.intensity = 24 + Math.sin(performance.now() * 0.001 + object.position.x) * 3;
-      }
-    });
+  #animateInterior() {
+    // Os LEDs ja sao emissivos; so as luzes de ponto pulsam (lista guardada, sem percorrer a cena a cada quadro).
+    const t = performance.now() * 0.001;
+    for (const light of this.interiorLights) light.intensity = 24 + Math.sin(t + light.position.x) * 3;
   }
 }
 
+// Sólidos do interior [centro x, centro z, meia largura x, meia profundidade z]: balcão da recepção, bar, palco,
+// caixas de som, sofás e mesas do VIP e paredes dos banheiros.
+const INTERIOR_SOLIDS = [
+  [0, -8.4, 2.6, 0.5],
+  [-13.5, 1, 4.6, 0.85],
+  [0, 10.8, 8, 2.5],
+  [-6.8, 11.3, 0.9, 0.75], [6.8, 11.3, 0.9, 0.75],
+  [13.2, 1.8, 3.75, 0.6], [13.2, 5.8, 3.75, 0.6],
+  [10.2, 3.7, 0.55, 0.55], [15.8, 3.7, 0.55, 0.55],
+  [-17.8, -8.5, 0.1, 3.5], [-14.9, -12, 2.9, 0.1],
+];
+const BODY_R = 0.4;
+
 const CLUB_INTERIOR_MAP = {
-  half: 18,
+  // sem `half`: o controle a pé limitaria o jogador a (half - 8) e ele nunca chegaria à saída
   surfaceHeight: () => 0,
   isOutside: () => false,
+  forEachObstacleNear() {},
   collideBody(body) {
+    for (const [cx, cz, hx, hz] of INTERIOR_SOLIDS) {
+      const px = Math.max(cx - hx, Math.min(cx + hx, body.x)), pz = Math.max(cz - hz, Math.min(cz + hz, body.z));
+      const dx = body.x - px, dz = body.z - pz, d = Math.hypot(dx, dz);
+      if (d >= BODY_R) continue;
+      if (d > 1e-4) {
+        body.x = px + dx / d * BODY_R;
+        body.z = pz + dz / d * BODY_R;
+      } else {
+        const ox = hx + BODY_R - Math.abs(body.x - cx), oz = hz + BODY_R - Math.abs(body.z - cz);
+        if (ox < oz) body.x += (Math.sign(body.x - cx) || 1) * ox;
+        else body.z += (Math.sign(body.z - cz) || 1) * oz;
+      }
+    }
     body.x = Math.max(-17.8, Math.min(17.8, body.x));
     body.z = Math.max(-12.8, Math.min(12.8, body.z));
   },
