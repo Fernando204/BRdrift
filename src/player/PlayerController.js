@@ -15,7 +15,7 @@ export class PlayerController {
     this.scene = scene;
     this.inVehicle = true;
     this.body = { x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, vy: 0, r: 0, speed: 0, phase: 0, grounded: true };
-    this.character = new Character(Appearance.fromSeed('jogador'), { npc: false });
+    this.character = new Character(Appearance.player('jogador'), { npc: false });
     this.character.alwaysNear = true;
     this.firstPerson = new FirstPersonController(canvas);
     this.firstPerson.bindMouse();
@@ -26,7 +26,7 @@ export class PlayerController {
 
   /** Aparência a partir do nome da conta: os outros jogadores calculam a mesma a partir do seu nome. */
   setIdentity(name) {
-    this.character.setLook(Appearance.fromSeed(name || 'jogador'));
+    this.character.setLook(Appearance.player(name || 'jogador'));
   }
 
   /** Posição que o minimapa, o GPS, a câmera e as sombras devem seguir. */

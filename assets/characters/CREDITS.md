@@ -21,6 +21,18 @@ licença que vieram neles. Os `.glb` desta pasta são gerados por `tools/build_c
 - separa só os 16 clipes usados pelo jogo, sem trilhas de escala e de translação (exceto a pelve), e mede a
   velocidade de cada clipe de locomoção na versão com *root motion* do mesmo pacote.
 
+## Modelo do jogador
+
+| Arquivo | Origem | Licença |
+|---|---|---|
+| `player/dj.glb` | "The DJ", gerado no **Ara 3D Gen** (character generator) e fornecido pelo dono do projeto (original em `blender/import/player/The_DJ.glb`) | definida pelos termos do Ara 3D Gen para quem gerou o modelo — confira antes de publicar o jogo |
+
+`tools/build_player_model.mjs` (`npm run player`) reduz o arquivo de 11,1 MB para 2,4 MB: mantém só os morph
+targets de piscar (de 34), remove dentes e língua, compacta as malhas, simplifica a corrente, cria um LOD
+(~25%) e reduz as texturas. As animações do jogo são passadas para o esqueleto dele (padrão Mixamo) ao
+carregar, em `src/characters/Retarget.js`. Ele é o modelo de **todos os jogadores** (você e os outros online);
+os NPCs continuam com os corpos da Quaternius.
+
 ## Por que esses pacotes
 
 Comparação feita em dezembro de 2026, procurando humanoides gratuitos, com esqueleto e animações

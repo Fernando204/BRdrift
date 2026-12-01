@@ -118,14 +118,21 @@ export class CharacterModel {
     this.scene = scene;
     this.bones = {};
     this.meshes = { body0: [], body1: [], hair: [], detail: [] };
-    const base = body.scene.getObjectByName('Body').material;
-    this.bodyMaterial = acquireBodyMaterial(base, look);
+    // modelo próprio (jogador): materiais do arquivo; corpos-base: um material por aparência (roupas por região)
+    this.custom = !!body.custom;
+    this.bodyMaterial = this.custom ? null : acquireBodyMaterial(body.scene.getObjectByName('Body').material, look);
+    this.morphs = [];
 
     const remove = [];
     scene.traverse(o => {
       if (o.isBone) this.bones[o.name] = o;
       if (!o.isMesh) return;
       const name = o.name;
+      if (this.custom) {
+        (name.startsWith('PlayerLOD') ? this.meshes.body1 : this.meshes.body0).push(o);
+        if (o.morphTargetDictionary && 'eyeBlinkLeft' in o.morphTargetDictionary) this.morphs.push(o);
+        return;
+      }
       if (name.startsWith('Body_LOD1')) {
         o.material = this.bodyMaterial;
         this.meshes.body1.push(o);
@@ -145,6 +152,8 @@ export class CharacterModel {
       }
     });
     for (const o of remove) o.removeFromParent();
+    // nomes de ossos usados pelo código (Quaternius) → ossos deste esqueleto
+    if (body.alias) for (const [from, to] of Object.entries(body.alias)) if (this.bones[to]) this.bones[from] = this.bones[to];
     // um esqueleto só para o personagem inteiro (corpo, LOD, cabelo, olhos): as matrizes dos ossos são
     // calculadas e enviadas à GPU uma vez, e não uma vez por malha
     const skeleton = this.meshes.body0[0]?.skeleton;
@@ -162,6 +171,14 @@ export class CharacterModel {
   }
 
   get height() { return this.body.height; }
+
+  /** Olhos fechados (0..1), se o modelo tiver os morph targets de piscar. */
+  setBlink(w) {
+    for (const o of this.morphs) {
+      const d = o.morphTargetDictionary;
+      o.morphTargetInfluences[d.eyeBlinkLeft] = o.morphTargetInfluences[d.eyeBlinkRight] = w;
+    }
+  }
 
   /**
    * 0 = perto (completo) · 1 = média distância (sem olhos/sobrancelhas) · 2 = longe (corpo simplificado,
@@ -229,7 +246,7 @@ export class CharacterModel {
 
   dispose() {
     this.scene.removeFromParent();
-    releaseBodyMaterial(this.look);
+    if (!this.custom) releaseBodyMaterial(this.look);
     // geometrias e texturas são da biblioteca (compartilhadas): não são liberadas aqui
   }
 }

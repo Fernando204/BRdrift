@@ -62,6 +62,7 @@ export class Character {
 
   #build() {
     if (this.disposed || this.model) return;
+    if (!characterLibrary.has(this.look.body)) this.look = { ...this.look, body: 'male' };   // modelo do jogador não carregou
     this.model = new CharacterModel(this.look);
     this.model.scene.scale.setScalar(this.look.scale);
     this.model.scene.rotation.y = this.yaw;
@@ -415,6 +416,17 @@ export class Character {
     this.#restorePose();
     a.update(animDt);
     if (!near) return;
+    // piscar (modelos com morph targets de olhos): a cada 2–6 s, uma piscada de 0,16 s
+    if (this.model.morphs.length) {
+      this.blinkIn = (this.blinkIn ?? 1 + Math.random() * 3) - animDt;
+      let w = 0.12;
+      if (this.blinkIn < 0) {
+        const k = -this.blinkIn / 0.16;
+        if (k < 1) w = 0.12 + 0.88 * Math.sin(k * Math.PI);
+        else this.blinkIn = 2 + Math.random() * 4;
+      }
+      this.model.setBlink(w);
+    }
     this.#savePose();
     this.root.updateWorldMatrix(true, true);
     // sentado: pés nos pedais/assoalho e, ao volante, tronco inclinado e mãos no aro

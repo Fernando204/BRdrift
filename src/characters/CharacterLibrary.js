@@ -1,5 +1,6 @@
 import { AnimationMixer, Sphere, Vector3, VectorKeyframeTrack } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { retargetClips, MIXAMO_MAP } from './Retarget.js';
 
 /**
  * Biblioteca dos personagens 3D: carrega UMA vez os corpos (masculino e feminino) e a biblioteca de
@@ -13,6 +14,8 @@ export const CHARACTER_FILES = {
   male: 'assets/characters/base/male.glb',
   female: 'assets/characters/base/female.glb',
   animations: 'assets/characters/animations/humanoid.glb',
+  /** Modelo dos jogadores ("The DJ"), preparado por tools/build_player_model.mjs. */
+  player: 'assets/characters/player/dj.glb',
 };
 
 /** Nomes curtos usados no jogo → clipes da Universal Animation Library. */
@@ -55,13 +58,15 @@ class Library {
   load() {
     if (this.loading) return this.loading;
     this.loading = (async () => {
-      const [male, female, anim] = await Promise.all([
+      const [male, female, anim, player] = await Promise.all([
         this.assets.loadGLTF(CHARACTER_FILES.male),
         this.assets.loadGLTF(CHARACTER_FILES.female),
         this.assets.loadGLTF(CHARACTER_FILES.animations),
+        this.assets.loadGLTF(CHARACTER_FILES.player).catch(err => { console.warn('Modelo do jogador não carregou:', err); return null; }),
       ]);
       this.speeds = anim.userData?.clipSpeeds || {};
       for (const [id, gltf] of [['male', male], ['female', female]]) this.bodies[id] = this.#prepare(gltf, anim.animations);
+      if (player) this.bodies.dj = this.#preparePlayer(player);
       this.ready = true;
     })();
     this.loading.catch(err => { console.error('Personagens 3D não carregaram:', err); this.loading = null; });
@@ -100,6 +105,32 @@ class Library {
     return body;
   }
 
+  /**
+   * Modelo dos jogadores (esqueleto padrão Mixamo): as animações do jogo são passadas para o esqueleto
+   * dele uma vez, aqui (Retarget.js). `alias` traduz os nomes de ossos usados no código (Quaternius).
+   */
+  #preparePlayer(gltf) {
+    const scene = gltf.scene, base = this.bodies.male;
+    const clips = retargetClips(cloneSkinned(scene), cloneSkinned(base.scene), base.clips);
+    scene.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      o.receiveShadow = true;
+      if (o.isSkinnedMesh) o.boundingSphere = CULL_SPHERE.clone();
+    });
+    const top = scene.getObjectByName('HeadTop_End');
+    scene.updateMatrixWorld(true);
+    const height = top ? top.getWorldPosition(new Vector3()).y : 1.78;
+    const body = { scene, extras: { height }, clips, height, alias: MIXAMO_MAP, custom: true };
+    const seated = this.#measure(body, clips.drive);
+    body.seatPelvis = seated.pelvis;
+    body.seatShoulders = seated.shoulders;
+    body.standPelvis = this.#measure(body, clips.idle).pelvis;
+    const bone = n => scene.getObjectByName(MIXAMO_MAP[n]);
+    body.armLength = bone('lowerarm_l').position.length() + bone('hand_l').position.length();
+    return body;
+  }
+
   /** Pelve e meio dos ombros (espaço do personagem, escala 1) no primeiro quadro de um clipe. */
   #measure(body, clip) {
     const copy = cloneSkinned(body.scene);
@@ -107,11 +138,16 @@ class Library {
     if (clip) mixer.clipAction(clip).play();
     mixer.update(0);
     copy.updateMatrixWorld(true);
-    const at = n => copy.getObjectByName(n)?.getWorldPosition(new Vector3()) ?? new Vector3(0, 1, 0);
+    const at = n => copy.getObjectByName(body.alias?.[n] ?? n)?.getWorldPosition(new Vector3()) ?? new Vector3(0, 1, 0);
     return { pelvis: at('pelvis'), shoulders: at('upperarm_l').add(at('upperarm_r')).multiplyScalar(0.5) };
   }
 
   /** Cópia independente (esqueleto próprio; geometria, texturas e clipes compartilhados). */
+  /** Há modelo para este corpo? (o do jogador pode não ter carregado) */
+  has(bodyId) {
+    return !!this.bodies[bodyId];
+  }
+
   instantiate(bodyId) {
     const body = this.bodies[bodyId] || this.bodies.male;
     const scene = cloneSkinned(body.scene);

@@ -87,7 +87,7 @@ export class RemotePlayers {
       proxy: { state: { x: 0, z: 0, h: 0, vf: 0, steer: 0, pitch: 0, roll: 0, brake: false, reverse: false }, lightsMode: 0, indicatorLeftOn: false, indicatorRightOn: false },
       foot: { x: 0, y: 0, z: 0, h: 0, speed: 0, air: false },   // personagem a pé (interpolado)
       onFoot: undefined,
-      character: new Character(Appearance.fromSeed(name), { npc: false }),
+      character: new Character(Appearance.player(name), { npc: false }),
       label: document.createElement('div'),
     };
     p.label.className = 'player-tag';

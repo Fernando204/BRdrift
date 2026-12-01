@@ -68,6 +68,13 @@ export const Appearance = {
   fromSeed(seed, overrides) {
     return build(rng(hashString(seed)), overrides);
   },
+  /**
+   * Jogadores (você e os outros jogadores online): o modelo próprio do jogador ("The DJ"). Os campos da
+   * aparência pelo nome ficam como reserva, caso o modelo não carregue.
+   */
+  player(name) {
+    return { ...build(rng(hashString(name)), { body: 'male' }), body: 'dj', scale: 1, walkStyle: 'normal' };
+  },
   /** Chave curta usada para reaproveitar materiais idênticos. */
   key(look) {
     return [look.body, look.skin, look.shirt, look.pants, look.shoes, look.longSleeves ? 1 : 0, look.shorts ? 1 : 0].join('|');
