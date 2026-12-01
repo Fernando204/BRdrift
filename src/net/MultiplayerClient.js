@@ -1,8 +1,11 @@
 /**
  * Conexão WebSocket do multiplayer (/ws, autenticada pelo cookie de login).
- * Envia o estado do carro ~12 vezes por segundo e repassa ao jogo o que chega dos outros jogadores.
+ * Envia o estado do jogador (carro e, a pé, o personagem) ~12 vezes por segundo enquanto algo muda;
+ * parado, só 2 vezes por segundo (o suficiente para quem entra na sala te ver). Repassa ao jogo o que
+ * chega dos outros jogadores.
  */
 const SEND_INTERVAL = 1000 / 12;
+const IDLE_INTERVAL = 500;
 
 export class MultiplayerClient {
   constructor() {
@@ -11,7 +14,8 @@ export class MultiplayerClient {
     this.you = null;
     this.lastSent = 0;
     this.pending = null;         // { resolve, reject } do join em andamento
-    this.state = [];             // reaproveitado a cada envio
+    this.state = [];             // último estado enviado (reaproveitado)
+    this.lastFlags = -1;
     this.clockOffset = 0;        // relógio do servidor − relógio local (welcome e pong trazem a hora do servidor)
     // eventos (o Game/RemotePlayers preenchem)
     this.onPlayerJoin = null;    // ({id, name, look})
@@ -82,13 +86,27 @@ export class MultiplayerClient {
     if (this.inRoom) this.#send({ t: 'map', map });
   }
 
-  /** Estado do carro: [x, z, h, vx, vz, esterço, arfagem, rolagem, vel. longitudinal] + flags. */
-  sendState(now, s, flags) {
-    if (!this.inRoom || now - this.lastSent < SEND_INTERVAL) return;
+  /**
+   * Estado: dirigindo, [x, z, h, vx, vz, esterço, arfagem, rolagem, vel. longitudinal]; a pé,
+   * [carro x, z, h, personagem x, z, y, direção, velocidade] + flags (bits, ver STATE_FLAGS).
+   */
+  sendState(now, values, flags) {
+    const elapsed = now - this.lastSent;
+    if (!this.inRoom || elapsed < SEND_INTERVAL) return;
+    if (elapsed < IDLE_INTERVAL && flags === this.lastFlags && !this.#changed(values)) return;   // nada mudou
     this.lastSent = now;
+    this.lastFlags = flags;
     const p = this.state;
-    p[0] = s.x; p[1] = s.z; p[2] = s.h; p[3] = s.vx; p[4] = s.vz; p[5] = s.steer; p[6] = s.pitch; p[7] = s.roll; p[8] = s.vf;
+    p.length = values.length;
+    for (let i = 0; i < values.length; i++) p[i] = values[i];
     this.ws.send(JSON.stringify({ t: 's', p, f: flags }));
+  }
+
+  #changed(values) {
+    const p = this.state;
+    if (p.length !== values.length) return true;
+    for (let i = 0; i < values.length; i++) if (Math.abs(p[i] - values[i]) > 0.004) return true;
+    return false;
   }
 
   #send(obj) {

@@ -40,6 +40,8 @@ import { Showroom } from '../environment/Showroom.js';
 import { hourAt, daylight, clockText } from '../environment/DayCycle.js';
 import { wheelLibrary } from '../vehicles/WheelLibrary.js';
 import { Interface } from '../ui/Interface.js';
+import { characterLibrary } from '../characters/CharacterLibrary.js';
+import { characterManager } from '../characters/CharacterManager.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol' };
 const TRAVEL_MIN_MS = 1800;
@@ -71,6 +73,7 @@ export class Game {
     this.settings.vehicleId = this.vehicleId;
     this.assets = new AssetManager();
     wheelLibrary.init(this.assets);   // rodas trocadas (oficina), baixadas só quando alguém usa
+    characterLibrary.init(this.assets);   // personagens 3D (jogador, outros jogadores e NPCs): uma carga só
     this.renderer = new Renderer();
     this.environment = new Environment(this.renderer.renderer);
     this.scene = this.environment.scene;
@@ -91,6 +94,7 @@ export class Game {
     this.diagnostics.setVisible(this.settings.diagnostics);
     this.benchmark = Benchmark.fromUrl();
     this.loop = new GameLoop((dt, now) => this.frame(dt, now));
+    this.netValues = [];                        // estado enviado à sala (reaproveitado)
 
     // jogo online: conta e economia (REST), salas (WebSocket), pontuação de drift e estúdio dos menus
     this.api = new ApiClient();
@@ -201,6 +205,7 @@ export class Game {
     this.hud.setDriveModeButton(this.settings.driftMode);
     this.setNight(this.settings.night);
     this.iface.loading('Carregando\u2026');
+    characterLibrary.load();                 // em paralelo com o mapa e o carro
     try {
       await this.selectMap(this.settings.mapId, { initial: true });
     } catch (err) {
@@ -252,6 +257,7 @@ export class Game {
     this.iface.setOffline(false);
     if (!this.session.catalog) this.session.catalog = await this.api.catalog();
     this.session.set(profile);
+    this.player.setIdentity(profile.username);   // aparência do personagem: a mesma que os outros calculam pelo nome
     this.setEditMode(false, true);   // online, a pintura é feita (e paga) na oficina
     if (profile.needsStarter) return this.iface.show('starter');
     await this.#useProfileCar();
@@ -292,6 +298,7 @@ export class Game {
 
   enterOffline() {
     this.session.offline = true;
+    this.player.setIdentity(null);
     this.iface.setOffline(true);
     $('chip-name').textContent = 'Modo offline';
     $('chip-avatar').textContent = '?';
@@ -378,7 +385,7 @@ export class Game {
       const b = this.player.body;
       b.x = p.x, b.z = p.z, b.h = p.h, b.vx = b.vz = b.vy = 0;
       b.y = map.surfaceHeight?.(p.x, p.z) ?? 0;
-      this.player.character.standIn(this.scene, b.x, b.z, b.h);
+      this.player.character.standIn(this.scene, b.x, b.z, b.h, b.y);
       this.player.firstPerson.reset(b.h);
       this.cameraController.heading = b.h;
     } else {
@@ -442,7 +449,7 @@ export class Game {
     this.audio.suspend();
     this.vehicleCustomization.close();
     if (this.player.firstPerson.pointerLocked) this.player.firstPerson.exitPointerLock();
-    if (!this.player.inVehicle) this.player.enter(this.vehicle, this.controller);
+    if (!this.player.inVehicle) this.player.enter(this.vehicle, this.controller, false);
     this.controller.stopEngine();
     this.controller.resetMotion();
     this.vehicle.doorTarget = 0;
@@ -532,11 +539,34 @@ export class Game {
     }
   }
 
-  /** Bits do estado enviado à sala (freio, ré, faróis, setas, motor). */
+  /**
+   * Bits do estado enviado à sala: freio, ré, faróis, setas, motor, porta aberta e, do personagem,
+   * a pé / no ar / escondido (no barco, que não é sincronizado).
+   */
   #stateFlags(ctrl) {
-    const s = ctrl.state;
+    const s = ctrl.state, onFoot = !this.player.inVehicle;
     return (s.brake ? STATE_FLAGS.BRAKE : 0) | (s.reverse ? STATE_FLAGS.REVERSE : 0) | (ctrl.lightsMode << STATE_FLAGS.LIGHTS_SHIFT)
-      | (ctrl.indicators & 1 ? STATE_FLAGS.IND_L : 0) | (ctrl.indicators & 2 ? STATE_FLAGS.IND_R : 0) | (ctrl.engineOn ? STATE_FLAGS.ENGINE : 0);
+      | (ctrl.indicators & 1 ? STATE_FLAGS.IND_L : 0) | (ctrl.indicators & 2 ? STATE_FLAGS.IND_R : 0) | (ctrl.engineOn ? STATE_FLAGS.ENGINE : 0)
+      | (onFoot ? STATE_FLAGS.ON_FOOT : 0) | (onFoot && !this.player.body.grounded ? STATE_FLAGS.AIR : 0)
+      | (this.vehicle?.doorTarget ? STATE_FLAGS.DOOR : 0) | (this.boating.active ? STATE_FLAGS.HIDDEN : 0);
+  }
+
+  /**
+   * Valores enviados à sala. Dirigindo (9): [x, z, h, vx, vz, esterço, arfagem, rolagem, vel. longitudinal].
+   * A pé (8): o carro estacionado [x, z, h] + o personagem [x, z, y, direção do corpo, velocidade com sinal].
+   */
+  #netState(ctrl) {
+    const s = ctrl.state, v = this.netValues;
+    v[0] = s.x; v[1] = s.z; v[2] = s.h;
+    if (this.player.inVehicle || this.boating.active) {
+      v.length = 9;
+      v[3] = s.vx; v[4] = s.vz; v[5] = s.steer; v[6] = s.pitch; v[7] = s.roll; v[8] = s.vf;
+    } else {
+      const b = this.player.body, c = this.player.character;
+      v.length = 8;
+      v[3] = b.x; v[4] = b.z; v[5] = b.y || 0; v[6] = c.netYaw; v[7] = c.netSpeed;
+    }
+    return v;
   }
 
   /** Liga o carro recém-carregado ao jogo (câmbio, mensagens, cor, marcas de pneu, posição, banco). */
@@ -575,14 +605,14 @@ export class Game {
     const keep = st ? { x: st.x, z: st.z, h: st.h } : null;
     this.iface.loading('Carregando ' + VEHICLES[id].name + '\u2026');
     try {
-      this.player.character.root.removeFromParent();   // o personagem não pode ser descartado junto com o carro antigo
+      this.player.character.detach();   // o personagem não pode ser descartado junto com o carro antigo
       this.taxi.detachPassenger();
       await this.vehicles.spawn(id);
       this.vehicleId = id;
       this.settings.vehicleId = id;
       this.#setupVehicle(keep);
       if (this.started) this.fuel.useCar(id, this.vehicles.config);   // cada carro tem o seu tanque
-      if (!this.player.inVehicle) this.player.character.standIn(this.scene, this.player.body.x, this.player.body.z, this.player.body.h);
+      if (!this.player.inVehicle) this.player.character.standIn(this.scene, this.player.body.x, this.player.body.z, this.player.body.h, this.player.body.y);
       if (!this.started) this.showroom.show(this.vehicle);
       this.saveSettings();
       this.menu.refresh();
@@ -666,7 +696,7 @@ export class Game {
     this.hud.showCoins(this.session.loggedIn && this.mode !== 'solo' ? this.session.coins : null);
     this.drift.reset();
     this.audio.init();
-    this.player.exit(this.vehicle, this.controller, this.world.map);
+    this.player.exit(this.vehicle, this.controller, this.world.map, false);
     this.player.firstPerson.reset(this.player.body.h);
     this.player.firstPerson.setEnabled(true);
     this.cameraController.heading = this.player.body.h;
@@ -858,6 +888,7 @@ export class Game {
     }
     this.environment.setRenderDistance(s.renderDistance);
     this.cameraController.setRenderDistance(s.renderDistance);
+    characterManager.setViewDistance(s.renderDistance);
     this.resize();
     this.applyWorldDetail();
   }
@@ -1016,6 +1047,7 @@ export class Game {
     if (this.matchRoom && this.started) this.#updateDayCycle();
     if (!this.started) {   // menus: só o estúdio com o carro (o cenário do jogo nem é desenhado)
       this.showroom.update(dt);
+      characterManager.update(dt, this.showroom.camera);   // motorista no carro do estúdio
       monitor.begin('render');
       this.showroom.render(this.renderer.renderer);
       monitor.end('render');
@@ -1045,7 +1077,10 @@ export class Game {
       }
       monitor.end('physics');
       monitor.begin('world');
-      if (!this.player.inVehicle && !this.boating.active) this.player.update(dt, this.input, map, ctrl.state, this.vehicles.config);
+      if (!this.player.inVehicle && !this.boating.active) {
+        this.player.update(dt, this.input, map, ctrl.state, this.vehicles.config);
+        if (this.remote.count) this.remote.collideBody(this.player.body);   // carros parados e pessoas da sala
+      }
       this.boating.update(dt);
       this.fishing.update(dt);
       this.fishShop.update(dt);
@@ -1072,7 +1107,10 @@ export class Game {
 
     if (vehicle) {
       vehicle.update(dt, ctrl);
-      this.player.setVisible(this.boating.active || !(this.cameraController.mode === CameraMode.COCKPIT && this.started && !this.paused));
+      // 1ª pessoa (a pé ou no carro): a câmera fica na cabeça, então o personagem local só projeta sombra
+      const firstPerson = !this.boating.active && this.cameraController.mode === CameraMode.COCKPIT && this.started && !this.paused;
+      this.player.setView(firstPerson ? 'shadow' : 'full');
+      this.player.tick(dt);
       this.hud.setCarPanel(this.player.inVehicle || !this.started);   // painel do carro só dentro dele
       ctrl.updateIndicators(dt);
       this.hud.setSignals(ctrl);
@@ -1081,7 +1119,7 @@ export class Game {
     this.remote.update(dt);
     // mapa do GPS aberto: redesenha 10x por segundo para os outros jogadores andarem nele
     if (this.gpsMap.open && this.remote.count && (this.gpsRedraw = (this.gpsRedraw || 0) - dt) <= 0) this.gpsRedraw = 0.1, this.gpsMap.draw();
-    if (this.mp.inRoom && ctrl) this.mp.sendState(now, ctrl.state, this.#stateFlags(ctrl));
+    if (this.mp.inRoom && ctrl) this.mp.sendState(now, this.#netState(ctrl), this.#stateFlags(ctrl));
 
     const c = this.cameraContext;
     c.menuOpen = !this.playing;
@@ -1097,6 +1135,7 @@ export class Game {
     c.fpsPitch = this.player.firstPerson.pitch;
     c.fpsEye = this.player.firstPerson.getCameraPosition(this.player.body);
     this.cameraController.update(dt, c);
+    characterManager.update(dt, this.cameraController.camera);   // animações, LOD, mãos no volante
     this.vehicleCustomization.update(dt);
     const focus = this.focus;
     this.environment.followCamera(this.cameraController.camera);

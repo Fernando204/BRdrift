@@ -1,22 +1,39 @@
 import { Vector3 } from 'three';
 import { Vehicle } from '../vehicles/Vehicle.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
+import { Character } from '../characters/Character.js';
+import { Appearance } from '../characters/Appearance.js';
+import { CollisionSystem } from '../systems/CollisionSystem.js';
 import { angleDiff } from '../utils/MathUtils.js';
 
 const INTERP_DELAY = 120;      // ms: desenha os outros um pouco no passado para interpolar entre dois estados
 const LABEL_RANGE = 160;       // m: nomes só aparecem perto
 const CAR_RADIUS = 1.0;        // colisão simples: dois círculos por carro (frente e traseira)
 const CAR_HALF = 1.05;
+const PERSON_RADIUS = 0.32;
 const _v = new Vector3();
 
-/** Flags do estado enviadas pela rede (bits). */
-export const STATE_FLAGS = { BRAKE: 1, REVERSE: 2, LIGHTS_SHIFT: 2, IND_L: 16, IND_R: 32, ENGINE: 64 };
+/**
+ * Flags do estado enviadas pela rede (bits).
+ * ON_FOOT: o jogador está a pé (o pacote traz também o personagem); AIR: pulando; DOOR: porta do
+ * motorista aberta; HIDDEN: personagem fora do alcance da sincronização (pilotando o barco).
+ */
+export const STATE_FLAGS = {
+  BRAKE: 1, REVERSE: 2, LIGHTS_SHIFT: 2, IND_L: 16, IND_R: 32, ENGINE: 64,
+  ON_FOOT: 128, AIR: 256, DOOR: 512, HIDDEN: 1024,
+};
 
 /**
- * Carros dos outros jogadores da sala: carrega o modelo (compartilhado), aplica a aparência
- * comprada, interpola as posições recebidas e mostra o nome acima do carro.
- * Numa sala dá para ir de um mapa ao outro pelo túnel: só aparecem (no mundo, nos mapas e na
- * colisão) os jogadores que estão no mesmo mapa que você.
+ * Os outros jogadores da sala: carro (modelo compartilhado, aparência comprada) e personagem 3D
+ * (aparência calculada pelo nome, igual em todos os clientes). Os estados recebidos são interpolados
+ * (desenhados 120 ms no passado, entre dois pacotes), então nada teleporta nem treme.
+ *
+ * Dirigindo, o personagem aparece sentado ao volante (mãos acompanhando o volante). Ao sair, toca a
+ * animação de levantar e sair pela porta; a pé, anda/corre/pula com as animações que correspondem à
+ * velocidade recebida; ao entrar, senta e volta para dentro do carro.
+ *
+ * Numa sala dá para ir de um mapa ao outro pelo túnel: só aparecem (no mundo, nos mapas e na colisão)
+ * os jogadores que estão no mesmo mapa que você.
  */
 export class RemotePlayers {
   constructor(scene, vehicles, camera, labelLayer) {
@@ -57,7 +74,10 @@ export class RemotePlayers {
 
   #refresh(p) {
     p.snapshots.length = 0;                   // posições do mapa antigo não valem mais
-    if (p.vehicle) p.vehicle.root.visible = this.#here(p);
+    const here = this.#here(p);
+    if (p.vehicle) p.vehicle.root.visible = here;
+    p.character.root.visible = here;
+    p.onFoot = undefined;                     // reposiciona o personagem no próximo pacote
   }
 
   async add({ id, name, look, map }) {
@@ -65,6 +85,9 @@ export class RemotePlayers {
     const p = {
       id, name, look, map, vehicle: null, carId: null, loading: null, snapshots: [], color: playerColor(id),
       proxy: { state: { x: 0, z: 0, h: 0, vf: 0, steer: 0, pitch: 0, roll: 0, brake: false, reverse: false }, lightsMode: 0, indicatorLeftOn: false, indicatorRightOn: false },
+      foot: { x: 0, y: 0, z: 0, h: 0, speed: 0, air: false },   // personagem a pé (interpolado)
+      onFoot: undefined,
+      character: new Character(Appearance.fromSeed(name), { npc: false }),
       label: document.createElement('div'),
     };
     p.label.className = 'player-tag';
@@ -79,6 +102,7 @@ export class RemotePlayers {
     if (!p) return;
     this.players.delete(id);
     p.label.remove();
+    p.character.dispose();
     this.#unloadCar(p);
   }
 
@@ -94,14 +118,14 @@ export class RemotePlayers {
     else p.vehicle?.applyLook(look);
   }
 
-  /** Jogadores com posição conhecida, para os mapas: fn(estado {x, z, h}, nome, cor). */
+  /** Jogadores com posição conhecida, para os mapas: fn(estado {x, z, h}, nome, cor). A pé, a posição da pessoa. */
   forEachOnMap(fn) {
-    for (const p of this.players.values()) if (p.snapshots.length && this.#here(p)) fn(p.proxy.state, p.name, p.color);
+    for (const p of this.players.values()) if (p.snapshots.length && this.#here(p)) fn(p.onFoot ? p.foot : p.proxy.state, p.name, p.color);
   }
 
   pushState(id, values, flags) {
     const p = this.players.get(id);
-    if (!p || values.length < 9 || !this.#here(p)) return;
+    if (!p || values.length < 8 || !this.#here(p)) return;
     p.snapshots.push({ t: performance.now(), v: values, f: flags });
     if (p.snapshots.length > 20) p.snapshots.shift();
   }
@@ -120,17 +144,19 @@ export class RemotePlayers {
     p.vehicle.applyLook(p.look);
     p.vehicle.root.visible = this.#here(p);
     this.scene.add(p.vehicle.root);
+    if (p.onFoot === false) p.character.sitIn(p.vehicle, 'driver');
   }
 
   #unloadCar(p) {
     if (!p.vehicle) return;
+    if (p.character.seat?.vehicle === p.vehicle || p.character.transition?.vehicle === p.vehicle) p.character.detach();
     p.vehicle.dispose();
     this.vehicles.releaseModel(p.carId);
     p.vehicle = null;
     p.carId = null;
   }
 
-  /** Interpola cada carro entre os dois estados que cercam o instante (agora − 120 ms). */
+  /** Interpola cada jogador entre os dois estados que cercam o instante (agora − 120 ms). */
   update(dt) {
     const renderTime = performance.now() - INTERP_DELAY;
     for (const p of this.players.values()) {
@@ -139,33 +165,67 @@ export class RemotePlayers {
       while (snaps.length > 2 && snaps[1].t <= renderTime) snaps.shift();
       const a = snaps[0], b = snaps[1] || a;
       const span = b.t - a.t, k = span > 0 ? Math.min(1, Math.max(0, (renderTime - a.t) / span)) : 1;
-      const s = p.proxy.state, A = a.v, B = b.v;
+      const s = p.proxy.state, A = a.v, B = b.v, f = b.f;
+      const footA = !!(a.f & STATE_FLAGS.ON_FOOT), footB = !!(f & STATE_FLAGS.ON_FOOT);
+      // carro (a pé, ele está estacionado: só posição e direção)
       s.x = A[0] + (B[0] - A[0]) * k;
       s.z = A[1] + (B[1] - A[1]) * k;
       s.h = A[2] + angleDiff(B[2], A[2]) * k;
-      s.steer = A[5] + (B[5] - A[5]) * k;
-      s.pitch = A[6] + (B[6] - A[6]) * k;
-      s.roll = A[7] + (B[7] - A[7]) * k;
-      s.vf = A[8] + (B[8] - A[8]) * k;
+      const car = (i, v, foot) => (foot ? 0 : v[i]);
+      s.steer = car(5, A, footA) + (car(5, B, footB) - car(5, A, footA)) * k;
+      s.pitch = car(6, A, footA) + (car(6, B, footB) - car(6, A, footA)) * k;
+      s.roll = car(7, A, footA) + (car(7, B, footB) - car(7, A, footA)) * k;
+      s.vf = car(8, A, footA) + (car(8, B, footB) - car(8, A, footA)) * k;
       const gy = this.groundAt ? this.groundAt(s.x, s.z) : 0;
       s.groundY = s.groundY === undefined ? gy : s.groundY + (gy - s.groundY) * Math.min(1, dt * 15);
-      const f = b.f;
       s.brake = !!(f & STATE_FLAGS.BRAKE);
       s.reverse = !!(f & STATE_FLAGS.REVERSE);
       p.proxy.lightsMode = (f >> STATE_FLAGS.LIGHTS_SHIFT) & 3;
       const blink = (performance.now() % 660) < 330;
       p.proxy.indicatorLeftOn = blink && !!(f & STATE_FLAGS.IND_L);
       p.proxy.indicatorRightOn = blink && !!(f & STATE_FLAGS.IND_R);
+      p.vehicle.doorTarget = f & STATE_FLAGS.DOOR ? 1 : 0;
       p.vehicle.update(dt, p.proxy);
+      this.#updateCharacter(p, A, B, footA, footB, k, f);
     }
   }
 
-  /** Nomes acima dos carros (posição projetada na tela). */
+  /** Personagem: sentado ao volante ou a pé (posição, direção e velocidade interpoladas). */
+  #updateCharacter(p, A, B, footA, footB, k, f) {
+    const c = p.character, foot = p.foot;
+    c.root.visible = !(f & STATE_FLAGS.HIDDEN);
+    if (footB) {
+      const from = footA ? A : B;
+      foot.x = from[3] + (B[3] - from[3]) * k;
+      foot.z = from[4] + (B[4] - from[4]) * k;
+      foot.y = from[5] + (B[5] - from[5]) * k;
+      foot.h = from[6] + angleDiff(B[6], from[6]) * k;
+      foot.speed = from[7] + (B[7] - from[7]) * k;
+      foot.air = !!(f & STATE_FLAGS.AIR);
+    }
+    if (footB !== p.onFoot) {
+      const first = p.onFoot === undefined;
+      p.onFoot = footB;
+      if (footB) {
+        // saiu do carro: levanta e sai pela porta (sem animação se acabou de aparecer)
+        if (!first && c.seat) c.exitVehicle(this.scene, foot.x, foot.y, foot.z, foot.h);
+        else c.standIn(this.scene, foot.x, foot.z, foot.h, foot.y);
+      } else if (first || !c.root.parent) {
+        c.sitIn(p.vehicle, 'driver');
+      } else {
+        c.enterVehicle(p.vehicle, 'driver', this.scene);   // entrou: senta e fecha a porta
+      }
+    }
+    if (footB) c.setNetState(foot.x, foot.y, foot.z, foot.h, foot.speed, foot.air);
+  }
+
+  /** Nomes acima dos carros, ou da cabeça de quem está a pé (posição projetada na tela). */
   updateLabels(visible) {
     const cam = this.camera, w = innerWidth, h = innerHeight;
     for (const p of this.players.values()) {
-      const s = p.proxy.state, el = p.label;
-      _v.set(s.x, 2.0, s.z);
+      const el = p.label;
+      if (p.onFoot) _v.set(p.foot.x, p.foot.y + p.character.height + 0.35, p.foot.z);
+      else _v.set(p.proxy.state.x, 2.0, p.proxy.state.z);
       const dist = _v.distanceTo(cam.position);
       _v.project(cam);
       const show = visible && p.vehicle && p.snapshots.length && this.#here(p) && _v.z < 1 && dist < LABEL_RANGE;
@@ -177,27 +237,50 @@ export class RemotePlayers {
   }
 
   /**
-   * Colisão simples entre o seu carro e os dos outros: cada carro vira dois círculos (frente e traseira).
+   * Colisão simples entre o seu carro e os dos outros: cada carro vira dois círculos (frente e traseira);
+   * quem está a pé é um círculo pequeno (o carro para em vez de atravessar a pessoa).
    * Só o seu carro é empurrado (cada cliente cuida do próprio), perdendo velocidade na direção do impacto.
    */
   collideLocal(state) {
     for (const p of this.players.values()) {
       if (!p.vehicle || !p.snapshots.length || !this.#here(p)) continue;
       const o = p.proxy.state;
-      for (const sa of [-1, 1]) for (const sb of [-1, 1]) {
+      for (const sa of [-1, 1]) {
         const ax = state.x + Math.sin(state.h) * CAR_HALF * sa, az = state.z + Math.cos(state.h) * CAR_HALF * sa;
-        const bx = o.x + Math.sin(o.h) * CAR_HALF * sb, bz = o.z + Math.cos(o.h) * CAR_HALF * sb;
-        let dx = ax - bx, dz = az - bz;
-        const d = Math.hypot(dx, dz), min = CAR_RADIUS * 2;
-        if (d >= min || d < 1e-4) continue;
-        dx /= d, dz /= d;
-        state.x += dx * (min - d);
-        state.z += dz * (min - d);
-        const vn = state.vx * dx + state.vz * dz;
-        if (vn < 0) state.vx -= 1.4 * vn * dx, state.vz -= 1.4 * vn * dz, state.vx *= 0.85, state.vz *= 0.85;
+        for (const sb of [-1, 1]) {
+          pushCircle(state, ax, az, o.x + Math.sin(o.h) * CAR_HALF * sb, o.z + Math.cos(o.h) * CAR_HALF * sb, CAR_RADIUS * 2);
+        }
+        if (p.onFoot) pushCircle(state, ax, az, p.foot.x, p.foot.z, CAR_RADIUS + PERSON_RADIUS);
       }
     }
   }
+
+  /** Você a pé: não atravessa os carros (parados) nem as pessoas da sala. */
+  collideBody(body) {
+    for (const p of this.players.values()) {
+      if (!p.vehicle || !p.snapshots.length || !this.#here(p)) continue;
+      CollisionSystem.circleVsVehicle(body, PERSON_RADIUS, p.proxy.state, VEHICLES[p.carId].bodyHalfSize);
+      if (!p.onFoot) continue;
+      let dx = body.x - p.foot.x, dz = body.z - p.foot.z;
+      const d = Math.hypot(dx, dz), min = PERSON_RADIUS * 2;
+      if (d >= min || d < 1e-4) continue;
+      dx /= d, dz /= d;
+      body.x += dx * (min - d);
+      body.z += dz * (min - d);
+    }
+  }
+}
+
+/** Empurra o carro (state) para fora de um círculo: o ponto (ax, az) do carro contra (bx, bz). */
+function pushCircle(state, ax, az, bx, bz, min) {
+  let dx = ax - bx, dz = az - bz;
+  const d = Math.hypot(dx, dz);
+  if (d >= min || d < 1e-4) return;
+  dx /= d, dz /= d;
+  state.x += dx * (min - d);
+  state.z += dz * (min - d);
+  const vn = state.vx * dx + state.vz * dz;
+  if (vn < 0) state.vx -= 1.4 * vn * dx, state.vz -= 1.4 * vn * dz, state.vx *= 0.85, state.vz *= 0.85;
 }
 
 /** Cor fixa e bem visível para cada jogador (a partir do id), evitando o vermelho do próprio jogador. */

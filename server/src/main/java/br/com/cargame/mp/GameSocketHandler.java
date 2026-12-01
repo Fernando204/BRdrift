@@ -23,6 +23,9 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  *   cliente -> servidor: join {room, password?} · s {p:[números], f:int} · map {map} · look · leave · ping
  *   servidor -> cliente: welcome {you, time, room, players} · join {player} · leave {id} · s {id, p, f}
  *                        · map {id, map} · look {id, look} · error {code, message} · kicked {message} · pong {time}
+ * Estado "s": 9 números dirigindo (carro) ou 8 a pé (carro estacionado + personagem: posição, direção do
+ * corpo e velocidade); os bits de f dizem se está a pé, no ar, com a porta aberta etc. O servidor não
+ * interpreta os números, só limita a quantidade e arredonda.
  * O servidor só repassa o estado de cada carro aos outros jogadores da sala que estão no mesmo mapa
  * (pelo túnel dá para ir de Salto de Pirapora à Enseada do Sol sem sair da sala); a aparência (carro,
  * pintura, altura) vem sempre do banco, então ninguém mostra uma pintura que não comprou.

@@ -1,20 +1,32 @@
-import { Character } from './Character.js';
+import { Character } from '../characters/Character.js';
+import { Appearance } from '../characters/Appearance.js';
 import { FirstPersonController } from './FirstPersonController.js';
 
 const INTERACT_DISTANCE = 1.8;
+const DOOR_CLOSE_DELAY = 1.7;      // s: a porta fecha depois que o personagem senta
 
 /**
  * O jogador: sentado no carro ou a pé. Cuida de abrir/fechar a porta, entrar, sair e andar.
+ * O movimento a pé continua em primeira pessoa (FirstPersonController); o personagem 3D acompanha o
+ * corpo físico e é o que os outros jogadores veem (localmente ele só projeta sombra na visão em 1ª pessoa).
  */
 export class PlayerController {
   constructor(scene, canvas) {
     this.scene = scene;
     this.inVehicle = true;
     this.body = { x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, vy: 0, r: 0, speed: 0, phase: 0, grounded: true };
-    this.character = new Character();
+    this.character = new Character(Appearance.fromSeed('jogador'), { npc: false });
+    this.character.alwaysNear = true;
     this.firstPerson = new FirstPersonController(canvas);
     this.firstPerson.bindMouse();
     this.onMessage = null;
+    this.doorTimer = 0;
+    this.doorVehicle = null;
+  }
+
+  /** Aparência a partir do nome da conta: os outros jogadores calculam a mesma a partir do seu nome. */
+  setIdentity(name) {
+    this.character.setLook(Appearance.fromSeed(name || 'jogador'));
   }
 
   /** Posição que o minimapa, o GPS, a câmera e as sombras devem seguir. */
@@ -27,31 +39,43 @@ export class PlayerController {
     return { x: vs.x + lx * c + lz * s, z: vs.z - lx * s + lz * c };
   }
 
+  /** Sentado no banco do motorista, sem animação (carro recém-carregado, fim de partida). */
   sitIn(vehicle) {
-    this.character.sitIn(vehicle.model, vehicle.config.driverSeat);
+    this.character.sitIn(vehicle, 'driver');
   }
 
-  enter(vehicle, ctrl) {
+  enter(vehicle, ctrl, animate = true) {
     this.inVehicle = true;
-    vehicle.doorTarget = 0;
     ctrl.stopEngine();
-    this.body.speed = 0;
-    this.sitIn(vehicle);
+    this.body.speed = this.body.vx = this.body.vz = 0;
+    if (animate && this.character.root.parent) {
+      this.character.enterVehicle(vehicle, 'driver', this.scene);
+      this.doorVehicle = vehicle;
+      this.doorTimer = DOOR_CLOSE_DELAY;       // senta primeiro, depois fecha a porta
+      vehicle.doorTarget = 1;
+    } else {
+      vehicle.doorTarget = 0;
+      this.sitIn(vehicle);
+    }
   }
 
   /** Só sai com o carro (quase) parado; desliga o motor e abre a porta. */
-  exit(vehicle, ctrl, map) {
+  exit(vehicle, ctrl, map, animate = true) {
     if (ctrl.speedMs > 1.2) {
       this.onMessage?.('Pare o carro para sair', 1.5);
       return false;
     }
     ctrl.stopEngine();
     this.inVehicle = false;
+    this.doorTimer = 0;
     vehicle.doorTarget = 1;
     const p = this.#standPoint(ctrl.state, vehicle.config);
-    Object.assign(this.body, { x: p.x, z: p.z, h: ctrl.state.h, y: 0, vy: 0, grounded: true, speed: 0 });
+    Object.assign(this.body, { x: p.x, z: p.z, h: ctrl.state.h, y: 0, vx: 0, vz: 0, vy: 0, grounded: true, speed: 0 });
     this.firstPerson.resolveSafeSpawnPoint(this.body, p, map, ctrl.state, vehicle.config);
-    this.character.standIn(this.scene, this.body.x, this.body.z, this.body.h);
+    this.body.y = map.surfaceHeight?.(this.body.x, this.body.z) ?? 0;
+    const b = this.body;
+    if (animate && this.character.seat) this.character.exitVehicle(this.scene, b.x, b.y, b.z, b.h);
+    else this.character.standIn(this.scene, b.x, b.z, b.h, b.y);
     return true;
   }
 
@@ -81,17 +105,22 @@ export class PlayerController {
       : [['abrir', 'Abrir porta', keyLabel('acao')]];
   }
 
-  /** Movimento a pé (W/S andam, A/D giram, Espaço corre) e colisões. */
+  /** Movimento a pé (WASD relativo à câmera, Espaço pula, corrida) e colisões; o personagem 3D acompanha. */
   update(dt, input, map, vehicleState, vehicleConfig) {
     this.firstPerson.update(dt, input, map, vehicleState, vehicleConfig, this.body);
-    const b = this.body;
-    b.phase += b.speed * dt * 3.4;
-    this.character.animateWalk(b.phase, b.speed, b.x, b.z, b.h);
-    this.character.root.position.y += b.y || 0;   // em cima do pier, pulando...
+    this.character.follow(this.body, this.firstPerson.yaw);
   }
 
-  /** Esconde o personagem na visão de primeira pessoa (a câmera fica dentro da cabeça). */
-  setVisible(visible) {
-    this.character.root.visible = visible;
+  /** Todo quadro: fecha a porta depois de sentar. */
+  tick(dt) {
+    if (this.doorTimer > 0 && (this.doorTimer -= dt) <= 0 && this.inVehicle && this.doorVehicle) this.doorVehicle.doorTarget = 0;
+  }
+
+  /**
+   * Como o personagem local aparece: full (câmera de fora) ou shadow (1ª pessoa: a câmera fica na
+   * cabeça; só a sombra aparece). Só muda a cópia local: os outros jogadores desenham o seu personagem completo.
+   */
+  setView(mode) {
+    this.character.setMode(mode);
   }
 }

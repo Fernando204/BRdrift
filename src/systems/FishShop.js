@@ -1,5 +1,6 @@
-import { MeshStandardMaterial, Mesh, CylinderGeometry, BoxGeometry } from 'three';
-import { Character } from '../player/Character.js';
+import { MeshStandardMaterial, Mesh, CylinderGeometry, BoxGeometry, Vector3 } from 'three';
+import { Character } from '../characters/Character.js';
+import { Appearance } from '../characters/Appearance.js';
 import { $ } from '../utils/Helpers.js';
 import { fishPrice, kgText } from './FishRules.js';
 
@@ -101,18 +102,19 @@ export class FishShop {
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     s.heading += diff * Math.min(1, dt * 4);
     s.phase += dt;
-    s.char.animateWalk(0, 0, s.x, s.z, s.heading);
-    s.char.armR.rotation.x = this.open && this.mode === 'sell' ? -0.9 + Math.sin(s.phase * 3) * 0.15 : 0;
+    s.char.moveTo(s.x, s.z, s.heading, 0);
+    s.char.setIdleClip(near ? 'talk' : 'idle');          // gesticula falando com quem chega
+    s.char.setPose(this.open && this.mode === 'sell' ? 'pickUp' : null);   // pesando/embalando o peixe
   }
 
   #spawn(m) {
-    const char = new Character({ skin: 0xc68e62, hair: 0x2b1d14, shirt: 0x355f86, pants: 0x2c3340 });
-    // avental de borracha amarelo e touca branca
-    const apron = new Mesh(new BoxGeometry(0.42, 0.62, 0.03), new MeshStandardMaterial({ color: 0xf2b630, roughness: 0.55 }));
-    apron.position.set(0, 1.0, 0.14);
-    const cap = new Mesh(new CylinderGeometry(0.13, 0.14, 0.1, 14), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }));
-    cap.position.y = 1.8;
-    char.root.add(apron, cap);
+    const look = Appearance.fromSeed('peixeiro', { body: 'male', shirt: 0x355f86, pants: 0x2c3340, shoes: 0xf2f2f0, longSleeves: false, shorts: false });
+    const char = new Character(look);
+    // avental de borracha amarelo (preso ao tronco) e touca branca (presa à cabeça)
+    const apron = new Mesh(new BoxGeometry(0.4, 0.62, 0.02), new MeshStandardMaterial({ color: 0xf2b630, roughness: 0.55 }));
+    char.attach('spine_01', apron, new Vector3(0, 1.0, 0.16));
+    const cap = new Mesh(new CylinderGeometry(0.105, 0.112, 0.09, 14), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }));
+    char.attach('Head', cap, new Vector3(0, 1.77, -0.01));
     char.standIn(this.game.scene, m.seller.x, m.seller.z, m.seller.h);
     this.seller = { char, market: m, x: m.seller.x, z: m.seller.z, heading: m.seller.h, phase: 0 };
   }

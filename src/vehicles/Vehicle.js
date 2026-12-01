@@ -90,7 +90,30 @@ export class Vehicle {
       if (o.material && /Vidro/.test(o.material.name)) o.renderOrder = 2;
     });
     scene.updateMatrixWorld(true);
-    this.movingParts = new Set([this.steeringWheel, this.door, ...Object.values(this.wheels).map(w => w.pivot)]);
+    // porta do passageiro: espelho da do motorista (mesmas peças com "Direita/Direito" no nome), se o
+    // modelo tiver todas; abre quando alguém entra ou sai pelo lado do carona (passageiro do táxi)
+    this.passengerDoor = null;
+    const mirrored = cfg.door.parts.map(n => n.replace(/Esquerd([ao])/g, 'Direit$1'));
+    if (mirrored.some((n, i) => n !== cfg.door.parts[i]) && scene.getObjectByName(mirrored[0])) {
+      const door = new Group();
+      door.position.set(-cfg.door.hinge[0], cfg.door.hinge[1], cfg.door.hinge[2]);
+      scene.add(door);
+      scene.updateMatrixWorld(true);
+      for (const name of mirrored) {
+        const part = scene.getObjectByName(name);
+        if (part) door.attach(part);
+      }
+      door.traverse(o => {
+        if (!o.isMesh) return;
+        o.castShadow = o.receiveShadow = true;
+        if (o.material && /Vidro/.test(o.material.name)) o.renderOrder = 2;
+      });
+      scene.updateMatrixWorld(true);
+      this.passengerDoor = door;
+    }
+    this.passengerDoorAngle = 0;
+    this.passengerDoorTarget = 0;
+    this.movingParts = new Set([this.steeringWheel, this.door, ...(this.passengerDoor ? [this.passengerDoor] : []), ...Object.values(this.wheels).map(w => w.pivot)]);
   }
 
   #prepareCustomizableParts() {
@@ -348,6 +371,10 @@ export class Vehicle {
     const s = ctrl.state;
     this.doorAngle += (this.doorTarget - this.doorAngle) * Math.min(1, dt * 5);
     this.door.rotation.y = this.config.door.openAngle * this.doorAngle;
+    if (this.passengerDoor) {
+      this.passengerDoorAngle += (this.passengerDoorTarget - this.passengerDoorAngle) * Math.min(1, dt * 5);
+      this.passengerDoor.rotation.y = -this.config.door.openAngle * this.passengerDoorAngle;
+    }
 
     this.root.position.set(s.x, s.groundY || 0, s.z);    // altura do piso (asfalto acima do gramado)
     this.root.rotation.y = s.h;
@@ -391,6 +418,8 @@ export class Vehicle {
   /** Libera só o que é deste carro (geometrias fundidas e materiais copiados); o modelo carregado fica. */
   dispose() {
     this.disposed = true;
+    // personagens sentados usam materiais compartilhados com os outros: saem antes de liberar o carro
+    for (const o of [...this.model.children]) if (o.userData.isCharacter) o.removeFromParent();
     const materials = new Set();
     this.root.traverse(o => {
       if (o.material) for (const m of [].concat(o.material)) materials.add(m);

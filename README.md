@@ -28,6 +28,8 @@ Com o servidor (pasta `server/`, Java + Spring Boot) o jogo tem conta, moedas, l
 - **Pesca:** no barco, quase parado, aparece "Pescar" (**Espaço**). A vara lança a boia para o lado direito; depois de 3 a 12 s o peixe morde (a boia afunda) e é preciso fisgar na hora (Espaço de novo). Na briga, segure Espaço (ou o botão "Puxar") para recolher a linha e solte quando o peixe correr, senão a linha arrebenta; se ficar solto demais, o peixe escapa. Quanto mais longe da areia, maiores e mais raros os peixes: sardinha e tainha na beira; corvina, robalo e pescada-amarela no meio; anchova, garoupa, bonito e dourado mar adentro (pesos e preços em `catalog.json`, lista `fish`). Online, quem sorteia o peixe e confere os tempos é o servidor.
 - **Caixa térmica:** os peixes pescados nas salas online e no táxi vão para a caixa térmica da conta, com limite de **10 peixes** (`game.fishing.box-size`); cheia, não dá para lançar. O botão 🐟 no canto da tela mostra a caixa e permite soltar peixes. No treino solo e offline o peixe é solto depois de pescado.
 - **Peixaria:** fica numa rua sorteada da Enseada do Sol (sorteio com semente fixa: o mesmo lugar para todos; ícone azul com um peixe no minimapa e no mapa). A pé, perto do peixeiro, atrás do balcão, aparece "Vender peixes": a tela mostra os peixes da caixa, você marca quais vender e recebe **peso × preço do kg** de cada um (de 9 a 16 moedas o kg, conforme a espécie). No treino solo a peixaria não compra.
+- **Personagens 3D:** o jogador, os outros jogadores e os NPCs (passageiros do táxi, frentistas, peixeiro) são humanoides com esqueleto e animações (parado, caminhar, trotar, correr, pular, entrar e sair do carro, dirigir com as mãos no volante, sentar de passageiro, conversar, abastecer). Cada NPC tem corpo, tom de pele, cabelo e roupas sorteados; a aparência de cada jogador vem do nome da conta, então todo mundo vê o mesmo personagem. A pé a câmera continua em primeira pessoa (o seu personagem só aparece na sombra e com a câmera de fora, tecla C).
+- **Online a pé:** nas salas você vê os outros jogadores sentados ao volante, saindo do carro (a porta abre), andando, correndo e pulando, e entrando de novo. Não dá para atravessar os carros nem as pessoas da sala.
 - **Painel do carro:** os mostradores (giro, velocidade, combustível, hodômetro) e as setas só aparecem com o jogador dentro do carro.
 - **Fim do mapa:** não há parede invisível. Quem sai da área jogável (de carro ou a pé: além da floresta, na água da praia, fora da estrada da serra ou longe demais da pista no circuito) é levado de volta para trás, a um ponto por onde passou há pouco, virado para dentro.
 - **Mar:** ondas de Gerstner num shader (inspirado no jogo de pesca "Maré Mansa"), com reflexo do céu e do sol, cor pela profundidade, espuma nas cristas e ondas mansas na praia: elas perdem altura chegando na areia, viram faixas de espuma e a água sobe e desce na areia. O barquinho boia nas mesmas ondas.
@@ -81,6 +83,7 @@ npm run dev
 | `npm run optimize:chevette` | comprime `blender/export/chevette.glb` em `assets/models/vehicles/chevette/chevette.glb` |
 | `npm run optimize:rodas` | comprime `blender/export/rodas.glb` (biblioteca de rodas) em `assets/models/wheels/rodas.glb` |
 | `npm run embed` | gera as cópias `*.js` dos assets, usadas no modo `file://` |
+| `npm run characters` | gera os personagens 3D (`assets/characters/`) a partir dos pacotes em `blender/import/characters/` e depois roda `embed` |
 | `npm run assets` | executa `optimize:chevette`, `optimize:mustang`, `optimize:rodas` e depois `embed` |
 | `npm run city` | regera o mapa da cidade a partir de `data/export.geojson` |
 
@@ -190,8 +193,15 @@ src/
     Vehicle.js             parte visual: monta o glTF, funde malhas estáticas, anima rodas/porta/luzes, body-kit e rodas trocadas
     WheelLibrary.js        biblioteca de rodas (rodas.glb), carregada sob demanda e compartilhada
     VehicleController.js   estado do motorista: marcha, motor, faróis, setas, modo
+  characters/              personagens 3D (jogador, outros jogadores, NPCs)
+    Character.js           o personagem no jogo: andar, virar, entrar/sair do carro, sentar, gestos, IK
+    CharacterAnimator.js   máquina de estados de animação (crossfade, locomoção pela velocidade real)
+    CharacterModel.js      cópia do modelo com a aparência (1 material por regiões de roupa), LOD, acessórios
+    CharacterLibrary.js    carrega uma vez os corpos e as animações (assets/characters)
+    CharacterManager.js    atualiza todos por quadro: LOD e frequência de animação pela distância
+    CharacterIK.js         IK de dois ossos (mãos no volante, pés nos pedais, aceno) e olhar
+    Appearance.js          aparência aleatória (NPCs) ou pelo nome (jogadores)
   player/
-    Character.js           personagem (malhas simples)
     PlayerController.js    andar, abrir porta, entrar e sair
   environment/
     Environment.js         céu, neblina, reflexos, gramado
@@ -216,7 +226,7 @@ src/
     Session.js             perfil, catálogo e cálculo de preços (espelho do servidor)
     MultiplayerClient.js   WebSocket das salas
   multiplayer/
-    RemotePlayers.js       carros dos outros jogadores (interpolação, nomes, colisão)
+    RemotePlayers.js       outros jogadores: carro e personagem (interpolação, nomes, colisão)
   ui/
     Interface.js           telas: login, carro inicial, menu (Jogar, Oficina, Loja, Ranking), pausa
     Garage.js              oficina: pintura por peça/inteira, body-kit, rodas e suspensão, com prévia e carrinho
@@ -229,12 +239,16 @@ assets/
   models/vehicles/chevette/chevette.glb      modelos otimizados usados pelo jogo
   models/vehicles/saveiro/saveiro.glb
   models/wheels/rodas.glb                    biblioteca de rodas (as dos carros e as esportivas)
+  characters/base/male.glb, female.glb       corpos dos personagens (gerados por tools/build_characters.mjs)
+  characters/animations/humanoid.glb         animações compartilhadas (mesmo esqueleto)
+  characters/CREDITS.md                      origem, licença (CC0) e por que esses modelos
   maps/salto_de_pirapora/salto_de_pirapora.json
   (cada um com uma cópia .js, usada só no modo file://)
 blender/
   chevette.blend           arquivo de trabalho do Chevette
   saveiro.blend            arquivo de trabalho da Saveiro (coleções Saveiro_G7 e Estudio)
   export/chevette.glb      exportação original do Blender (fonte do modelo otimizado)
+  import/characters/       pacotes CC0 da Quaternius (só os arquivos usados), fonte dos personagens
   rodas.blend              biblioteca de rodas: um Empty "Roda_<id>" por modelo (roda esquerda, face de fora em +X)
   scripts/rodas_esportivas.py  modela as rodas esportivas (rodar com rodas.blend aberto)
   backups/                 versões anteriores do .blend
@@ -242,6 +256,7 @@ data/export.geojson        ruas do OpenStreetMap (fonte do mapa da cidade)
 tools/
   optimize_glb.mjs         compressão Meshopt sem alterar a hierarquia
   embed_assets.py          gera as cópias .js para file://
+  build_characters.mjs     roupas, cabelos, LOD, texturas e animações dos personagens (npm run characters)
   gerar_cidade.py          GeoJSON para o JSON do mapa
   gerar_praia.py           gera a Enseada do Sol (cidade de praia inventada)
 ```
@@ -321,6 +336,7 @@ npm run assets
 - **Efeitos:** fumaça e marcas de pneu usam pools e buffers circulares fixos.
 - **Renderização em passadas:** o mapa de sombra é desenhado numa passada 0 (câmera-sonda com todas as camadas), depois o cenário e, por último, o carro (camada `VEHICLE`). Isso evita que a *transmission* das lentes redesenhe a cidade a cada quadro. As camadas estão em `RENDER_LAYERS` (`src/utils/Constants.js`).
 - **Cidade em regiões de 400 m** (`city/ChunkGrid.js`): o que fica além da neblina total não é desenhado, e no LOD distante somem troncos e faixas. Só as instâncias num raio de 100 m do jogador entram no mapa de sombra (`city/ShadowCasters.js`).
+- **Personagens:** um só modelo de cada corpo e uma só biblioteca de animações na memória (cada personagem é uma cópia leve, com esqueleto próprio e geometria/texturas compartilhadas). Corpo, LOD e cabelo de cada um usam o mesmo esqueleto; o corpo é uma chamada de desenho (as roupas são regiões de um material só). Pela distância: olhos e sobrancelhas só até 18 m, corpo simplificado além de 45 m, nada além de 170 m (ou da distância de visão); a animação roda todo quadro até 35 m, a cada 2–4 quadros mais longe e a cada 6 fora da tela. A sombra vem sempre do corpo simplificado. Não há instancing: o Three.js não instancia malhas com esqueleto. Números em [docs/desempenho/03-personagens.md](docs/desempenho/03-personagens.md).
 - **Opções gráficas** (Menu → Opções): predefinições Baixa/Média/Alta em `GRAPHICS_PRESETS` (`src/utils/Constants.js`), mais ajustes de sombras, resolução e distância.
 - **Diagnóstico:** `F3` (ou Opções → Painel de desempenho) mostra FPS, tempos de CPU/GPU, gargalo, draw calls, triângulos e memória.
 - **Benchmark reproduzível:** abra `index.html?bench=salto`, `?bench=salto&noite=1` ou `?bench=circuito`.
@@ -328,4 +344,4 @@ npm run assets
 
 ## Créditos
 
-Ruas de Salto de Pirapora: © colaboradores do OpenStreetMap (ODbL). Casas e prédios são genéricos. A Enseada do Sol e as ruas dela são inventadas. Lancha: "Speedboat" de tevy.dev (CC0), com as texturas convertidas por `tools/import_boat.mjs` (`npm run import:boat`).
+Ruas de Salto de Pirapora: © colaboradores do OpenStreetMap (ODbL). Casas e prédios são genéricos. A Enseada do Sol e as ruas dela são inventadas. Lancha: "Speedboat" de tevy.dev (CC0), com as texturas convertidas por `tools/import_boat.mjs` (`npm run import:boat`). Personagens e animações: Universal Base Characters e Universal Animation Library, de Quaternius (CC0) — detalhes em [assets/characters/CREDITS.md](assets/characters/CREDITS.md).

@@ -1,5 +1,6 @@
-import { Mesh, BoxGeometry, CylinderGeometry, MeshStandardMaterial } from 'three';
-import { Character } from '../player/Character.js';
+import { Mesh, Vector3, BoxGeometry, CylinderGeometry, MeshStandardMaterial } from 'three';
+import { Character } from '../characters/Character.js';
+import { Appearance } from '../characters/Appearance.js';
 import { GasStations, ISLANDS } from '../environment/maps/city/GasStations.js';
 import { angleDiff } from '../utils/MathUtils.js';
 import { $ } from '../utils/Helpers.js';
@@ -17,9 +18,7 @@ const FILL_RATE = 2.5;            // L/s (acelerado: uma bomba de verdade faz ~0
 const WALK_SPEED = 1.6;           // m/s
 const COURTESY = 5;               // litros que o frentista dá em pane seca sem moedas (igual ao servidor)
 const BAYS = GasStations.bays();
-const SKINS = [0xf1c27d, 0xd8a07a, 0xc68642, 0x8d5524, 0xe0ac69];
-const HAIRS = [0x2a1c12, 0x1b1b1b, 0x6b4423, 0x8a8a8a];
-const pick = a => a[(Math.random() * a.length) | 0];
+const UNIFORM = { shirt: 0x127c6a, pants: 0x2a2f3b, shoes: 0x1b1b1b, longSleeves: false, shorts: false, beard: false };
 const liters = v => v.toFixed(1).replace('.', ',');
 
 export class Refueling {
@@ -98,18 +97,21 @@ export class Refueling {
   #spawnCrew(st, station) {
     const homes = [[-3.95, ISLANDS[0]], [3.95, ISLANDS[1]]];
     const members = homes.map(([u, v]) => {
-      const char = new Character({ skin: pick(SKINS), hair: pick(HAIRS), shirt: 0x127c6a, pants: 0x2a2f3b });
-      // boné e bico da bomba (na mão direita, só aparece abastecendo)
+      const look = Appearance.random(UNIFORM);          // uniforme do posto; rosto, cabelo e corpo variam
+      const char = new Character(look);
+      // boné (preso à cabeça) e bico da bomba (na mão direita, só aparece abastecendo)
       const capMat = new MeshStandardMaterial({ color: 0x127c6a, roughness: 0.7 });
-      const cap = new Mesh(new CylinderGeometry(0.135, 0.14, 0.08, 14), capMat);
-      cap.position.y = 1.79;
-      const visor = new Mesh(new BoxGeometry(0.2, 0.02, 0.12), capMat);
-      visor.position.set(0, 1.765, 0.15);
-      const nozzle = new Mesh(new BoxGeometry(0.06, 0.07, 0.26), new MeshStandardMaterial({ color: 0x23272d, roughness: 0.5 }));
-      nozzle.position.set(0, -0.62, 0.12);
+      const top = (look.body === 'male' ? 1.81 : 1.767) - 0.04;   // topo da cabeça do modelo, na pose de referência
+      const cap = new Mesh(new CylinderGeometry(0.1, 0.118, 0.085, 16), capMat);
+      const visor = new Mesh(new BoxGeometry(0.19, 0.012, 0.11), capMat);
+      visor.position.set(0, -0.035, 0.13);
+      cap.add(visor);
+      char.attach('Head', cap, new Vector3(0, top, -0.005));
+      // no espaço do osso da mão: y aponta para os dedos
+      const nozzle = new Mesh(new BoxGeometry(0.05, 0.26, 0.06), new MeshStandardMaterial({ color: 0x23272d, roughness: 0.5 }));
+      nozzle.position.set(0, 0.1, 0.03);
       nozzle.visible = false;
-      char.root.add(cap, visor);
-      char.armR.add(nozzle);
+      char.attach('hand_r', nozzle);
       const p = st.toWorld(station, u, v), h = st.heading(station, 0, -1);
       char.standIn(this.game.scene, p.x, p.z, h);
       return { char, nozzle, x: p.x, z: p.z, heading: h, home: { x: p.x, z: p.z, h }, target: null, face: 0, arrived: true, filling: false, phase: 0 };
@@ -124,10 +126,10 @@ export class Refueling {
       const step = Math.min(d, WALK_SPEED * dt);
       a.x += dx / d * step, a.z += dz / d * step;
       a.heading = Math.atan2(dx, dz);
-      a.phase += dt * 9;
       a.arrived = false;
       a.nozzle.visible = false;
-      a.char.animateWalk(a.phase, WALK_SPEED, a.x, a.z, a.heading);
+      a.char.setPose(null);
+      a.char.moveTo(a.x, a.z, a.heading, d > 0.3 ? WALK_SPEED : WALK_SPEED * d / 0.3);
       return;
     }
     a.arrived = true;
@@ -135,8 +137,8 @@ export class Refueling {
     const car = this.game.controller.state;
     if (!a.target && Math.hypot(car.x - a.x, car.z - a.z) < 25) face = Math.atan2(car.x - a.x, car.z - a.z);   // olha para quem chega
     a.heading += angleDiff(face, a.heading) * Math.min(1, dt * 4);
-    a.char.animateWalk(0, 0, a.x, a.z, a.heading);
-    if (a.filling) a.char.armR.rotation.x = -1.2;
+    a.char.moveTo(a.x, a.z, a.heading, 0);
+    a.char.setPose(a.filling ? 'interact' : null);      // braço estendido segurando o bico na boca do tanque
     a.nozzle.visible = a.filling;
   }
 

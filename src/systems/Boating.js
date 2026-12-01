@@ -43,13 +43,8 @@ export class Boating {
     const g = this.game, b = this.boat, c = g.player.character;
     this.active = true;
     b.piloted = true;
-    b.model.add(c.root);                     // de pé no leme, olhando para a proa
-    c.root.position.fromArray(b.helm);
-    c.root.rotation.set(0, 0, 0);
-    c.root.scale.setScalar(1);
-    c.legL.rotation.set(0, 0, 0), c.legR.rotation.set(0, 0, 0);
-    c.armL.rotation.set(-0.35, 0, 0), c.armR.rotation.set(-0.9, 0, 0.1);
-    g.player.setVisible(true);
+    c.standIn(b.model, b.helm[0], b.helm[2], 0, b.helm[1]);   // de pé no leme, olhando para a proa
+    g.player.setView('full');
     g.player.firstPerson.setEnabled(false);
     if (g.player.firstPerson.pointerLocked) g.player.firstPerson.exitPointerLock();
     this.savedZoom = g.cameraController.zoom;
@@ -72,7 +67,7 @@ export class Boating {
     b.piloted = false;
     body.x = at.x, body.z = at.z, body.y = at.y, body.vx = body.vz = body.vy = 0;
     body.h = Math.atan2(at.x - b.state.x, at.z - b.state.z);
-    g.player.character.standIn(g.scene, body.x, body.z, body.h);
+    g.player.character.standIn(g.scene, body.x, body.z, body.h, body.y);
     g.player.firstPerson.reset?.(body.h);
     g.player.firstPerson.setEnabled(true);
     g.cameraController.zoom = this.savedZoom ?? g.cameraController.zoom;
