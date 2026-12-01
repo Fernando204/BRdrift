@@ -5,26 +5,29 @@ import {
 import { createCanvasTexture } from './textures.js';
 import { SUN_DIRECTION } from '../utils/Constants.js';
 import { NIGHT_BELOW } from './DayCycle.js';
+import { Sky } from './Sky.js';
 
-const DAY = { fog: 13229292, fogNear: 150, envIntensity: 0.9, sky: 1 };
+const DAY = { fog: 13229292, fogNear: 150, envIntensity: 0.9 };
 export const SEA_CLIP_SAMPLES = 145;   // linha da costa amostrada (recorte do gramado no mar)
-const NIGHT = { fog: 659488, fogNear: 40, fogFar: 320, envIntensity: 0.18, sky: 0.06 };
+const NIGHT = { fog: 659488, fogNear: 40, fogFar: 320, envIntensity: 0.18 };
 /** Nascer/pôr do sol: horizonte alaranjado, alto do céu azul-arroxeado e neblina quente. */
-const DUSK = { horizon: new Color(0xff9a5c), zenith: new Color(0x4b5a94), fog: new Color(0xc98d6e) };
+const DUSK_FOG = new Color(0xc98d6e);
 const DEFAULT_SUN = new Vector3(...SUN_DIRECTION).normalize();
-const _fogDay = new Color(DAY.fog), _fogNight = new Color(NIGHT.fog), _c = new Color(), _warm = new Color();
+/** Noite fixa (fora do modo online): lua crescente quase cheia, a meia altura, do lado oposto ao sol do dia. */
+const OFFLINE_MOON = new Vector3(-0.55, 0.5, -0.45).normalize(), OFFLINE_MOON_PHASE = 0.4;
+const _fogDay = new Color(DAY.fog), _fogNight = new Color(NIGHT.fog);
+const _sun = new Vector3(), _moon = new Vector3(), _below = new Vector3();
 
-/** Cena 3D base: céu em gradiente, mapa de reflexos, neblina e o gramado infinito. */
+/** Cena 3D base: céu (sol, lua, estrelas e nuvens), mapa de reflexos, neblina e o gramado infinito. */
 export class Environment {
   constructor(renderer) {
     this.scene = new Scene();
     this.scene.fog = new Fog(DAY.fog, DAY.fogNear, 700);
     this.sunDirection = new Vector3(...SUN_DIRECTION).normalize();
 
-    this.sky = createSkyDome(900, this.sunDirection, false);
-    this.sky.renderOrder = 2;          // desenhado depois dos opacos: só os pixels de fundo são pintados
-    this.skyDayColors = this.sky.geometry.attributes.color.array.slice();   // cores do dia (base do ciclo)
-    this.scene.add(this.sky);
+    this.sky = new Sky(900);           // sol, lua, estrelas e nuvens num único shader
+    this.sky.mesh.renderOrder = 2;     // desenhado depois dos opacos: só os pixels de fundo são pintados
+    this.scene.add(this.sky.mesh);
 
     // reflexos do ambiente: renderiza um céu pequeno uma única vez e descarta o gerador
     const envScene = new Scene();
@@ -70,7 +73,7 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
 
     this.night = false;
     this.daylight = 1;
-    this.painted = null;               // { light, tint, glow } do último céu pintado
+    this.moonPhase = OFFLINE_MOON_PHASE;
     this.mapFogFar = 700;
     this.renderDistance = null;
   }
@@ -100,7 +103,8 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
 
   /** Dia ou noite fixos (escolha do jogador fora do modo online). */
   setNight(night) {
-    this.setDaylight(night ? 0 : 1, 0, DEFAULT_SUN, DEFAULT_SUN);
+    if (night) this.setDaylight(0, 0, OFFLINE_MOON, _below.copy(OFFLINE_MOON).negate(), OFFLINE_MOON_PHASE);
+    else this.setDaylight(1, 0, DEFAULT_SUN, DEFAULT_SUN, OFFLINE_MOON_PHASE);
   }
 
   /**
@@ -108,52 +112,38 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
    * @param light 0 (noite) a 1 (dia)
    * @param tint  0 a 1: laranja do nascer/pôr do sol
    * @param sun   direção da luz principal (sol de dia, lua de noite), copiada para sunDirection
-   * @param glow  direção do sol de verdade, para o brilho alaranjado do céu
+   * @param glow  direção do sol de verdade (abaixo do horizonte à noite): disco do sol, brilho alaranjado
+   *              do céu e, do lado oposto, a lua
+   * @param moonPhase fase da lua: 0 nova, 0,5 cheia
    */
-  setDaylight(light, tint, sun, glow = sun) {
+  setDaylight(light, tint, sun, glow = sun, moonPhase = this.moonPhase) {
     this.daylight = light;
     this.night = light < NIGHT_BELOW;
+    this.moonPhase = moonPhase;
     this.sunDirection.set(sun[0] ?? sun.x, sun[1] ?? sun.y, sun[2] ?? sun.z).normalize();
     this.scene.environmentIntensity = NIGHT.envIntensity + (DAY.envIntensity - NIGHT.envIntensity) * light;
     const fog = this.scene.fog;
-    fog.color.lerpColors(_fogNight, _fogDay, light).lerp(DUSK.fog, tint * (0.25 + 0.5 * light));
+    fog.color.lerpColors(_fogNight, _fogDay, light).lerp(DUSK_FOG, tint * (0.25 + 0.5 * light));
     fog.near = NIGHT.fogNear + (DAY.fogNear - NIGHT.fogNear) * light;
-    this.sky.material.color.setScalar(1);
-    this.#paintSky(light, tint, glow[0] ?? glow.x, glow[2] ?? glow.z);
+    _sun.set(glow[0] ?? glow.x, glow[1] ?? glow.y, glow[2] ?? glow.z).normalize();
+    _moon.copy(_sun).negate();                       // a lua fica do lado oposto ao sol
+    this.sky.set(light, tint, _sun, _moon, moonPhase);
     this.#applyFog();
   }
 
-  /** Cores do céu (por vértice): o céu do dia escurece à noite e ganha laranja do lado do sol no crepúsculo. */
-  #paintSky(light, tint, gx, gz) {
-    const p = this.painted;
-    if (p && Math.abs(p.light - light) < 0.004 && Math.abs(p.tint - tint) < 0.004 && Math.abs(p.gx - gx) < 0.02) return;
-    this.painted = { light, tint, gx };
-    const geo = this.sky.geometry, pos = geo.attributes.position, col = geo.attributes.color, base = this.skyDayColors;
-    const r = geo.parameters.radius, k = NIGHT.sky + (1 - NIGHT.sky) * light, gl = Math.hypot(gx, gz) || 1;
-    for (let i = 0; i < pos.count; i++) {
-      _c.setRGB(base[i * 3] * k, base[i * 3 + 1] * k, base[i * 3 + 2] * k);
-      const h = pos.getY(i) / r;
-      if (tint > 0.001 && h > -0.05) {
-        const up = Math.max(h, 0), facing = Math.max((pos.getX(i) * gx + pos.getZ(i) * gz) / (r * gl), 0);
-        _warm.lerpColors(DUSK.horizon, DUSK.zenith, Math.pow(up, 0.6)).multiplyScalar(0.25 + 0.75 * light);
-        _c.lerp(_warm, Math.min(1, tint * (0.35 + 0.65 * facing) * Math.pow(1 - up, 1.2)));
-      }
-      col.setXYZ(i, _c.r, _c.g, _c.b);
-    }
-    col.needsUpdate = true;
-  }
-
-  /** O céu acompanha a câmera para nunca ser alcançado. */
-  followCamera(camera) {
-    this.sky.position.copy(camera.position);
+  /** O céu acompanha a câmera para nunca ser alcançado; dt anima nuvens e estrelas. */
+  followCamera(camera, dt = 0) {
+    this.sky.update(camera, dt);
   }
 
   #applyFog() {
-    this.scene.fog.far = this.renderDistance ?? NIGHT.fogFar + (this.mapFogFar - NIGHT.fogFar) * this.daylight;
+    const fog = this.scene.fog;
+    fog.far = this.renderDistance ?? NIGHT.fogFar + (this.mapFogFar - NIGHT.fogFar) * this.daylight;
+    this.sky.setFog(fog.color, fog.far);
   }
 }
 
-/** Esfera com gradiente de cor nos vértices (horizonte claro, zênite azul) e, opcionalmente, o sol. */
+/** Céu simples dos reflexos (renderizado uma vez): gradiente nos vértices e, opcionalmente, o sol. */
 function createSkyDome(radius, sunDirection, withSun) {
   const geo = new SphereGeometry(radius, 32, 16);
   const pos = geo.attributes.position;

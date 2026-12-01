@@ -37,7 +37,7 @@ import { Fishing } from '../systems/Fishing.js';
 import { FishShop } from '../systems/FishShop.js';
 import { DriftScoring } from '../systems/DriftScoring.js';
 import { Showroom } from '../environment/Showroom.js';
-import { hourAt, daylight, clockText } from '../environment/DayCycle.js';
+import { hourAt, daylight, clockText, moonPhase } from '../environment/DayCycle.js';
 import { wheelLibrary } from '../vehicles/WheelLibrary.js';
 import { Interface } from '../ui/Interface.js';
 import { characterLibrary } from '../characters/CharacterLibrary.js';
@@ -808,8 +808,8 @@ export class Game {
    * O céu, a neblina e o sol mudam aos poucos; janelas, postes e faróis acendem ao escurecer.
    */
   #updateDayCycle() {
-    const hour = hourAt(this.mp.serverNow()), d = daylight(hour);
-    this.environment.setDaylight(d.light, d.tint, d.sun, d.glow);
+    const now = this.mp.serverNow(), hour = hourAt(now), d = daylight(hour);
+    this.environment.setDaylight(d.light, d.tint, d.sun, d.glow, moonPhase(now));
     this.lighting.setDaylight(d.light, d.tint);
     const night = this.environment.night, ctrl = this.controller;
     if (night !== this.cycleNight) {
@@ -1138,7 +1138,7 @@ export class Game {
     characterManager.update(dt, this.cameraController.camera);   // animações, LOD, mãos no volante
     this.vehicleCustomization.update(dt);
     const focus = this.focus;
-    this.environment.followCamera(this.cameraController.camera);
+    this.environment.followCamera(this.cameraController.camera, dt);
     map.updateView?.(this.cameraController.camera, focus);
     this.lighting.follow(focus.x, focus.z);
     this.remote.updateLabels(this.playing && !this.gpsMap.open);

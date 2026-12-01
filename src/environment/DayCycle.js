@@ -32,19 +32,31 @@ const smooth = (a, b, x) => {
  *   light: 0 (noite) a 1 (dia pleno);
  *   tint:  0 a 1, quanto do laranja do nascer/pôr do sol;
  *   sun:   [x, y, z] direção (normalizada) da luz principal: o sol cruza o céu de leste a oeste
- *          durante o dia e à noite vira a lua, parada no alto;
- *   glow:  direção (horizontal) do sol de verdade, para o brilho alaranjado no céu.
+ *          durante o dia e à noite vira a lua, do lado oposto;
+ *   glow:  direção (normalizada) do sol de verdade, que continua a volta abaixo do horizonte à noite:
+ *          posição do disco do sol e do brilho alaranjado no céu (a lua fica no lado oposto).
  */
 export function daylight(hour) {
   const light = smooth(SUNRISE[0], SUNRISE[1], hour) * (1 - smooth(SUNSET[0], SUNSET[1], hour));
   const bell = (center, width) => Math.exp(-(((hour - center) / width) ** 2));
   const tint = Math.min(1, bell(6, 0.9) + bell(18.6, 0.9));
-  // sol: nasce às 6 h a leste (+x), meio-dia no alto, se põe às 18 h a oeste; nunca rente ao chão
-  // (sombras infinitas); à noite a luz vem da lua
-  const a = Math.PI * Math.min(Math.max((hour - 6) / 12, 0), 1);
-  const sun = [Math.cos(a), Math.max(Math.sin(a), 0.18) * 1.3, 0.45];
-  const moon = [-0.35, 1, -0.3];
-  const dir = sun.map((v, i) => moon[i] + (v - moon[i]) * light);
-  const len = Math.hypot(...dir);
-  return { light, tint, sun: dir.map(v => v / len), glow: [Math.cos(a), 0, 0.45] };
+  // sol: nasce às 6 h a leste (+x), meio-dia no alto, se põe às 18 h a oeste
+  const a = Math.PI * (hour - 6) / 12;
+  const glow = normalize([Math.cos(a), Math.sin(a) * 1.3, 0.45]);
+  // luz: nunca rente ao chão (sombras infinitas); à noite vem da lua, oposta ao sol
+  const sun = [glow[0], Math.max(glow[1], 0.23), glow[2]];
+  const moon = [-glow[0], Math.max(-glow[1], 0.45), -glow[2]];
+  const dir = normalize(sun.map((v, i) => moon[i] + (v - moon[i]) * light));
+  return { light, tint, sun: dir, glow };
+}
+
+/** Fase da lua (0 nova, 0,5 cheia) num instante do servidor: um ciclo de fases a cada 8 dias do jogo. */
+export function moonPhase(serverMs) {
+  const days = serverMs / DAY_CYCLE_MS;
+  return ((days / 8) % 1 + 1) % 1;
+}
+
+function normalize(v) {
+  const len = Math.hypot(...v) || 1;
+  return v.map(x => x / len);
 }
