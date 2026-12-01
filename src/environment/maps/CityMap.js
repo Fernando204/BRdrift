@@ -16,6 +16,7 @@ import { FishMarket } from './city/FishMarket.js';
 import { ForestRing } from './city/Forest.js';
 import { Tunnel } from './city/Tunnel.js';
 import { Coast } from './city/Coast.js';
+import { CLUB_LAYOUT } from '../ClubManager.js';
 
 const WALLS = [
   ['#efe4cf', '#f3d9b8', '#e6ecef', '#f2e6a8', '#d9e8cf', '#f0d0c8', '#e2d4ef', '#fafafa'],   // casas
@@ -60,6 +61,7 @@ export class CityMap {
     this.fogFar = 620;
     this.groundScale = 4.2;
     this.bodyClass = 'cidade';
+    this.clubLayout = config.id === 'salto' ? CLUB_LAYOUT : null;
     this.half = D.meia;
     this.sidewalkWidth = D.calcada;
     this.names = D.nomes;
@@ -204,7 +206,14 @@ export class CityMap {
     // construções: [x, z, ângulo*10 (graus), largura, profundidade, altura (dm), tipo, cor]
     this.buildingGrid = new Map();
     const addRect = o => this.addObstacle(o);
-    const blocked = (x, z, r) => this.features.some(f => f.blocks?.(x, z, r));
+    const clubLayout = this.clubLayout;
+    const blocked = (x, z, r) => {
+      if (clubLayout) {
+        const dx = x - clubLayout.x, dz = z - clubLayout.z;
+        if (Math.hypot(dx, dz) < clubLayout.removalRadius + r) return true;
+      }
+      return this.features.some(f => f.blocks?.(x, z, r));
+    };
     const B = D.construcoes;
     for (let k = 0; k < B.length; k += 8) {
       const x = B[k] / 10, z = B[k + 1] / 10, a = B[k + 2] / 10 * Math.PI / 180, w = B[k + 3] / 10, d = B[k + 4] / 10, h = B[k + 5] / 10, type = B[k + 6], c = B[k + 7];
@@ -218,6 +227,15 @@ export class CityMap {
       if (type === 0) bl.roof.push([m.compose(pos.set(x, h, z), q, scale.set(w * 1.1, 1.5 + this.rand() * 0.8, d * 1.1)).clone(), ROOF_TILES[c]]);
       else bl.slab.push([m.compose(pos.set(x, h, z), q, scale.set(w + 0.3, 0.35, d + 0.3)).clone(), null]);
       addRect([x, z, Math.cos(a), Math.sin(a), w / 2, d / 2]);
+    }
+    if (clubLayout) {
+      const c = Math.cos(clubLayout.rotation), s = Math.sin(clubLayout.rotation);
+      const building = (lx, lz) => ({
+        x: clubLayout.x + lx * c + lz * s,
+        z: clubLayout.z - lx * s + lz * c,
+      });
+      const main = building(0, clubLayout.buildingLocalZ);
+      addRect([main.x, main.z, c, s, 16, 12]);
     }
     for (const o of this.stations.rects) addRect(o);   // ilhas de bombas e lojas dos postos
 

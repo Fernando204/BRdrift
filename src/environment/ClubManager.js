@@ -6,9 +6,24 @@ import {
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { seededRandom } from '../utils/MathUtils.js';
 
-const CLUB_X = 260;
-const CLUB_Z = -1040;
-const EXTERIOR_DOOR = { x: CLUB_X, z: CLUB_Z + 25, h: 0 };
+export const CLUB_LAYOUT = Object.freeze({
+  x: 270,
+  z: -1005,
+  rotation: 2.497,
+  buildingLocalZ: -24,
+  doorLocalZ: -11.8,
+  removalRadius: 46,
+});
+
+function clubWorldPoint(localX, localZ) {
+  const c = Math.cos(CLUB_LAYOUT.rotation), s = Math.sin(CLUB_LAYOUT.rotation);
+  return {
+    x: CLUB_LAYOUT.x + localX * c + localZ * s,
+    z: CLUB_LAYOUT.z - localX * s + localZ * c,
+  };
+}
+
+const EXTERIOR_DOOR = { ...clubWorldPoint(0, CLUB_LAYOUT.doorLocalZ), h: -0.65 };
 const INTERIOR_SPAWN = { x: 0, z: -11.2, h: 0 };
 
 /**
@@ -124,11 +139,14 @@ export class ClubManager {
   }
 
   #buildExterior() {
+    this.exterior.position.set(CLUB_LAYOUT.x, 0, CLUB_LAYOUT.z);
+    this.exterior.rotation.y = CLUB_LAYOUT.rotation;
+
     const building = new Mesh(
       new BoxGeometry(32, 8.5, 24),
       new MeshStandardMaterial({ color: 0x17151d, roughness: 0.34, metalness: 0.58 }),
     );
-    building.position.set(CLUB_X, 4.25, CLUB_Z);
+    building.position.set(0, 4.25, CLUB_LAYOUT.buildingLocalZ);
     building.receiveShadow = true;
     building.castShadow = true;
     this.exterior.add(building);
@@ -137,63 +155,63 @@ export class ClubManager {
       new BoxGeometry(32.4, 0.18, 24.4),
       new MeshStandardMaterial({ color: 0x9c1748, emissive: 0xff174f, emissiveIntensity: 0.1, roughness: 0.25 }),
     );
-    band.position.set(CLUB_X, 7.3, CLUB_Z);
+    band.position.set(0, 7.3, CLUB_LAYOUT.buildingLocalZ);
     this.exterior.add(band);
     this.signMaterials.push(band.material);
 
     // Paredes laterais, entrada dupla e toldo.
-    this.#box(this.exterior, [10.5, 3.2, 0.25], [CLUB_X, 3.2, CLUB_Z + 12.05],
+    this.#box(this.exterior, [10.5, 3.2, 0.25], [0, 3.2, -12.05],
       new MeshStandardMaterial({ color: 0x08090d, roughness: 0.2, metalness: 0.7 }));
-    this.#box(this.exterior, [6.4, 0.35, 5.6], [CLUB_X, 7.1, CLUB_Z + 14.2],
+    this.#box(this.exterior, [6.4, 0.35, 5.6], [0, 7.1, -9.8],
       new MeshStandardMaterial({ color: 0x25152b, roughness: 0.25, metalness: 0.5 }));
-    this.#box(this.exterior, [4.2, 5.3, 0.18], [CLUB_X - 1.15, 2.65, CLUB_Z + 12.18],
+    this.#box(this.exterior, [4.2, 5.3, 0.18], [-1.15, 2.65, -11.82],
       new MeshStandardMaterial({ color: 0x07080c, metalness: 0.35, roughness: 0.12 }));
-    this.#box(this.exterior, [4.2, 5.3, 0.18], [CLUB_X + 1.15, 2.65, CLUB_Z + 12.18],
+    this.#box(this.exterior, [4.2, 5.3, 0.18], [1.15, 2.65, -11.82],
       new MeshStandardMaterial({ color: 0x07080c, metalness: 0.35, roughness: 0.12 }));
 
     const sign = this.#textMesh('GUTO', 2048, 512, '#ff4fa3', '#160711', 82);
-    sign.position.set(CLUB_X, 6.05, CLUB_Z + 12.28);
+    sign.position.set(0, 6.05, -11.72);
     sign.scale.set(7.2, 1.8, 1);
     this.exterior.add(sign);
     if (sign.material) this.signMaterials.push(sign.material);
 
     const secondary = this.#textMesh('BOATE  \u2022  NIGHTCLUB', 1024, 128, '#d6ecff', '#08090d', 48);
-    secondary.position.set(CLUB_X, 4.35, CLUB_Z + 12.29);
+    secondary.position.set(0, 4.35, -11.71);
     secondary.scale.set(5.2, 0.65, 1);
     this.exterior.add(secondary);
 
     // Janelas espelhadas.
     const glass = new MeshStandardMaterial({ color: 0x07131d, emissive: 0x07131d, emissiveIntensity: 0.12, roughness: 0.08, metalness: 0.95 });
-    for (const x of [CLUB_X - 12.5, CLUB_X - 7.7, CLUB_X + 7.7, CLUB_X + 12.5]) {
-      this.#box(this.exterior, [3.4, 3.7, 0.12], [x, 4.2, CLUB_Z + 12.13], glass);
+    for (const x of [-12.5, -7.7, 7.7, 12.5]) {
+      this.#box(this.exterior, [3.4, 3.7, 0.12], [x, 4.2, -11.87], glass);
     }
 
     // Pavimento, vagas e divisorias.
     const asphalt = new MeshStandardMaterial({ color: 0x34343a, roughness: 0.92 });
     const pavement = new Mesh(new BoxGeometry(34, 0.12, 18), asphalt);
-    pavement.position.set(CLUB_X, 0.06, CLUB_Z + 21);
+    pavement.position.set(0, 0.06, -6);
     pavement.receiveShadow = true;
     this.exterior.add(pavement);
     const lineMat = new MeshStandardMaterial({ color: 0xe0dcae, emissive: 0x7d7856, emissiveIntensity: 0.08, roughness: 0.7 });
     for (let i = -3; i <= 3; i++) {
-      this.#box(this.exterior, [0.12, 0.025, 12], [CLUB_X + i * 4.5, 0.14, CLUB_Z + 21], lineMat);
+      this.#box(this.exterior, [0.12, 0.025, 12], [i * 4.5, 0.14, -6], lineMat);
     }
-    this.#box(this.exterior, [32, 0.025, 0.12], [CLUB_X, 0.14, CLUB_Z + 15], lineMat);
+    this.#box(this.exterior, [32, 0.025, 0.12], [0, 0.14, -14.5], lineMat);
 
     // Calçada e luminarias.
     const sidewalk = new MeshStandardMaterial({ color: 0xb7b2a5, roughness: 0.9 });
-    this.#box(this.exterior, [36, 0.16, 2.2], [CLUB_X, 0.1, CLUB_Z + 13], sidewalk);
-    for (const x of [CLUB_X - 13, CLUB_X - 6.5, CLUB_X + 6.5, CLUB_X + 13]) {
+    this.#box(this.exterior, [36, 0.16, 2.2], [0, 0.1, 3.8], sidewalk);
+    for (const x of [-13, -6.5, 6.5, 13]) {
       const bulb = new PointLight(0xff9bc6, 18, 12, 2);
-      bulb.position.set(x, 2.8, CLUB_Z + 13.8);
+      bulb.position.set(x, 2.8, 3.2);
       this.exteriorLights.push(bulb);
       this.exterior.add(bulb);
-      this.#box(this.exterior, [0.12, 2.8, 0.12], [x, 1.4, CLUB_Z + 13.8],
+      this.#box(this.exterior, [0.12, 2.8, 0.12], [x, 1.4, 3.2],
         new MeshStandardMaterial({ color: 0x22222a, metalness: 0.8, roughness: 0.25 }));
     }
-    for (const x of [CLUB_X - 12, CLUB_X - 4, CLUB_X + 4, CLUB_X + 12]) {
+    for (const x of [-12, -4, 4, 12]) {
       const bulb = new PointLight(0x72aaff, 12, 10, 2);
-      bulb.position.set(x, 4.2, CLUB_Z + 28);
+      bulb.position.set(x, 4.2, -11);
       this.exteriorLights.push(bulb);
       this.exterior.add(bulb);
     }
@@ -226,7 +244,7 @@ export class ClubManager {
         if (!asset?.scene) return;
         const car = asset.scene.clone(true);
         car.rotation.y = Math.PI;
-        car.position.set(CLUB_X + slot, 0.12, CLUB_Z + 21);
+        car.position.set(slot, 0.12, -6);
         const paint = VEHICLES[id].colors[Math.floor(this.rand() * VEHICLES[id].colors.length)];
         car.traverse(object => {
           if (!object.isMesh) return;

@@ -741,6 +741,13 @@ export class Game {
     const ctrl = this.controller;
     if (!ctrl) return;
     this.world.map.spawn(ctrl.state, nearCurrent);
+    if (this.world.mapId === 'salto' && new URLSearchParams(location.search).get('debug') === 'club') {
+      const c = Math.cos(2.497), s = Math.sin(2.497);
+      ctrl.state.x = 270 + 3 * s;
+      ctrl.state.z = -1005 + 3 * c;
+      ctrl.state.h = -0.65;
+      ctrl.resetMotion();
+    }
     ctrl.resetMotion();
     this.cameraController.heading = ctrl.state.h;
   }
@@ -773,6 +780,12 @@ export class Game {
       this.skidMarks.clear();
       this.#resetLaps(map.gps ? '' : '0:00.000');
       this.#spawnVehicle(false);
+      if (id === 'salto' && new URLSearchParams(location.search).get('debug') === 'club') {
+        const c = Math.cos(2.497), s = Math.sin(2.497);
+        const door = { x: 270 + 3 * s, z: -1005 + 3 * c };
+        if (this.controller?.state) Object.assign(this.controller.state, { x: door.x, z: door.z, h: -0.65, vx: 0, vz: 0 });
+        if (this.cameraController) this.cameraController.heading = -0.65;
+      }
       this.updateHelp();
       this.prewarmShaders();
       if (!initial) this.saveSettings(), this.menu.refresh();
