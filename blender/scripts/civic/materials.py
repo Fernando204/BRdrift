@@ -92,7 +92,7 @@ def build_all(tex_dir=None):
     principled('Plastico_Preto', (0.018, 0.018, 0.02), rough=0.55)
     principled('Plastico_Texturizado', (0.03, 0.03, 0.032), rough=0.85)
     principled('Borracha', (0.012, 0.012, 0.012), rough=0.9)
-    principled('Vidro', (0.10, 0.13, 0.13), rough=0.03, alpha=0.32, spec=0.8)
+    principled('Vidro', (0.035, 0.055, 0.05), rough=0.02, alpha=0.58, spec=1.0)      # verde-escuro (fotos: vidro escuro e espelhado)
     principled('Vidro_Faixa_Preta', (0.01, 0.01, 0.012), rough=0.25)
     principled('Cromado', (0.90, 0.90, 0.92), rough=0.07, metal=1.0)
     principled('Aluminio', (0.78, 0.79, 0.80), rough=0.28, metal=1.0)

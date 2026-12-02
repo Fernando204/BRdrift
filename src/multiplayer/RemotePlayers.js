@@ -37,6 +37,7 @@ export const STATE_FLAGS = {
 export class RemotePlayers {
   constructor(scene, vehicles, camera, labelLayer) {
     this.scene = scene;
+    this.clubScene = null;
     this.vehicles = vehicles;       // VehicleSystem (modelos com contagem de uso)
     this.camera = camera;
     this.labelLayer = labelLayer;
@@ -61,6 +62,15 @@ export class RemotePlayers {
     return !this.localMap || !p.map || p.map === this.localMap;
   }
 
+  setClubScene(scene) {
+    this.clubScene = scene;
+    for (const p of this.players.values()) this.#refresh(p);
+  }
+
+  #sceneFor(p) {
+    return p.map === 'club' ? this.clubScene : this.scene;
+  }
+
   /** Você mudou de mapa (túnel): mostra só quem está nele. */
   setLocalMap(map) {
     this.localMap = map;
@@ -78,8 +88,10 @@ export class RemotePlayers {
   #refresh(p) {
     p.snapshots.length = 0;                   // posições do mapa antigo não valem mais
     const here = this.#here(p);
-    if (p.vehicle) p.vehicle.root.visible = here && !p.passengerDriverId;
-    p.character.root.visible = here;
+    const scene = this.#sceneFor(p);
+    if (scene && p.character.root.parent !== scene) scene.add(p.character.root);
+    if (p.vehicle) p.vehicle.root.visible = here && p.map !== 'club' && !p.passengerDriverId;
+    p.character.root.visible = here && !!scene;
     p.onFoot = undefined;                     // reposiciona o personagem no próximo pacote
   }
 
@@ -292,7 +304,8 @@ export class RemotePlayers {
 
   /** Personagem: sentado ao volante ou a pé (posição, direção e velocidade interpoladas). */
   #updateCharacter(p, A, B, footA, footB, k, f) {
-    const c = p.character, foot = p.foot;
+    const c = p.character, foot = p.foot, scene = this.#sceneFor(p);
+    if (!scene) return;
     c.root.visible = !(f & STATE_FLAGS.HIDDEN);
     if (footB) {
       const from = footA ? A : B;
@@ -308,12 +321,12 @@ export class RemotePlayers {
       p.onFoot = footB;
       if (footB) {
         // saiu do carro: levanta e sai pela porta (sem animação se acabou de aparecer)
-        if (!first && c.seat) c.exitVehicle(this.scene, foot.x, foot.y, foot.z, foot.h);
-        else if (c.transition?.kind !== 'exit') c.standIn(this.scene, foot.x, foot.z, foot.h, foot.y);
+        if (!first && c.seat) c.exitVehicle(scene, foot.x, foot.y, foot.z, foot.h);
+        else if (c.transition?.kind !== 'exit') c.standIn(scene, foot.x, foot.z, foot.h, foot.y);
       } else if (first || !c.root.parent) {
         c.sitIn(p.vehicle, 'driver');
       } else {
-        c.enterVehicle(p.vehicle, 'driver', this.scene);   // entrou: senta e fecha a porta
+        c.enterVehicle(p.vehicle, 'driver', scene);   // entrou: senta e fecha a porta
       }
     }
     if (footB) c.setNetState(foot.x, foot.y, foot.z, foot.h, foot.speed, foot.air);

@@ -141,6 +141,8 @@ export class Game {
     this.mp.onState = (id, values, flags) => this.remote.pushState(id, values, flags);
     this.mp.onLook = (id, look) => this.remote.setLook(id, look);
     this.mp.onMap = (id, map) => this.remote.setMap(id, map);
+    this.mp.onClubInfo = info => this.club.setSharedInfo(info);
+    this.mp.onClubSnapshot = agents => this.club.applySharedSnapshot(agents);
     this.mp.onSeat = ({ driver, passenger }) => {
       if (passenger === this.mp.you) {
         const target = this.remote.players.get(driver);
@@ -169,6 +171,7 @@ export class Game {
       } else this.remote.clearPassenger(passenger);
     };
     this.mp.onDisconnect = message => {
+      this.club.setSharedInfo(null);
       if (this.player.inPassengerSeat) this.player.exitPassenger(this.world.map, false);
       if (this.vehicle) this.vehicle.root.visible = true;
       this.iface.toast(message);
@@ -384,8 +387,10 @@ export class Game {
     this.remote.setLocalMap(map);
     try {
       await this.#startMatch(map, welcome.room, 'room');
+      this.club.setSharedInfo(welcome.club);
     } catch (err) {
       this.mp.leave();
+      this.club.setSharedInfo(null);
       throw err;
     }
     if (map !== welcome.room.map) this.mp.announceMap(map);
@@ -474,6 +479,7 @@ export class Game {
     this.club.reset();                          // estava na boate: volta para a rua antes de tudo
     this.workshop.reset();                      // estava na oficina: o carro volta para o pátio
     this.mp.leave();
+    this.club.setSharedInfo(null);
     this.remote.clear();
     const online = !!this.matchRoom;
     this.matchRoom = null;
@@ -593,7 +599,7 @@ export class Game {
     return (s.brake ? STATE_FLAGS.BRAKE : 0) | (s.reverse ? STATE_FLAGS.REVERSE : 0) | (ctrl.lightsMode << STATE_FLAGS.LIGHTS_SHIFT)
       | (ctrl.indicators & 1 ? STATE_FLAGS.IND_L : 0) | (ctrl.indicators & 2 ? STATE_FLAGS.IND_R : 0) | (ctrl.engineOn ? STATE_FLAGS.ENGINE : 0)
       | (onFoot ? STATE_FLAGS.ON_FOOT : 0) | (onFoot && !this.player.body.grounded ? STATE_FLAGS.AIR : 0)
-      | (this.vehicle?.doorTarget ? STATE_FLAGS.DOOR : 0) | (this.boating.active || this.club.active ? STATE_FLAGS.HIDDEN : 0);
+      | (this.vehicle?.doorTarget ? STATE_FLAGS.DOOR : 0) | (this.boating.active ? STATE_FLAGS.HIDDEN : 0);
   }
 
   /**
@@ -607,7 +613,7 @@ export class Game {
       v.length = 9;
       v[3] = s.vx; v[4] = s.vz; v[5] = s.steer; v[6] = s.pitch; v[7] = s.roll; v[8] = s.vf;
     } else {
-      const b = this.club.active ? this.club.exteriorFocus : this.player.body, c = this.player.character;   // na boate: escondido na porta
+      const b = this.player.body, c = this.player.character;
       v.length = 8;
       v[3] = b.x; v[4] = b.z; v[5] = b.y || 0; v[6] = c.netYaw; v[7] = c.netSpeed;
     }

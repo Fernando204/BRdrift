@@ -61,8 +61,8 @@ function build(rand, overrides = {}) {
 
 export const Appearance = {
   /** Aparência aleatória (NPCs). overrides fixa campos (ex.: uniforme do frentista). */
-  random(overrides) {
-    return build(Math.random, overrides);
+  random(overrides, random = Math.random) {
+    return build(random, overrides);
   },
   /** Mesma entrada → mesma aparência, em qualquer cliente. */
   fromSeed(seed, overrides) {

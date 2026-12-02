@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -20,9 +21,10 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 /**
  * Protocolo (JSON, campo "t"):
- *   cliente -> servidor: join {room, password?} · s {p:[números], f:int} · seat {driver} · unseat · map {map} · look · leave · ping
+ *   cliente -> servidor: join {room, password?} · s {p:[números], f:int} · seat {driver} · unseat · map {map} · club_snapshot {agents} · look · leave · ping
  *   servidor -> cliente: welcome {you, time, room, players} · join {player} · leave {id} · s {id, p, f}
- *                        · seat/unseat {driver, passenger} · map {id, map} · look {id, look} · error {code, message} · kicked {message} · pong {time}
+ *                        · seat/unseat {driver, passenger} · map {id, map} · club_host {seed, host, agents?} · club_snapshot {id, agents}
+ *                        · look {id, look} · error {code, message} · kicked {message} · pong {time}
  * Estado "s": 9 números dirigindo (carro) ou 8 a pé (carro estacionado + personagem: posição, direção do
  * corpo e velocidade); os bits de f dizem se está a pé, no ar, com a porta aberta etc. O servidor não
  * interpreta os números, só limita a quantidade e arredonda.
@@ -34,6 +36,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 public class GameSocketHandler extends TextWebSocketHandler {
     private static final int MAX_STATE_VALUES = 12;
     private static final int MAX_MESSAGES_PER_SECOND = 40;
+    private static final int MAX_CLUB_AGENTS = 40;
     /** Mapas ligados pelo túnel: dentro de uma sala, dá para ir de um ao outro. */
     private static final Set<String> TUNNEL_MAPS = Set.of("salto", "praia");
 
@@ -66,6 +69,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         Player player = online.get((String) session.getAttributes().get(SocketAuthInterceptor.USER_ATTR));
         if (player == null || !sameSession(player, session)) return;   // conexão antiga, já substituída
         if (!player.allowMessage(MAX_MESSAGES_PER_SECOND)) return;
+        if (message.getPayloadLength() > 16_384) return;
         JsonNode msg;
         try {
             msg = json.readTree(message.getPayload());
@@ -80,6 +84,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 case "seat" -> requestPassengerSeat(player, msg.path("driver").asText());
                 case "unseat" -> leavePassengerSeat(player);
                 case "map" -> changeMap(player, msg.path("map").asText());
+                case "club_snapshot" -> relayClubSnapshot(player, msg);
                 case "look" -> refreshLook(player);
                 case "leave" -> leave(player);
                 case "ping" -> player.send(obj("pong").put("time", System.currentTimeMillis()).toString());
@@ -112,6 +117,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         // time: relógio do servidor (ms), para o ciclo de dia e noite ser igual para todos
         ObjectNode welcome = obj("welcome").put("you", player.userId()).put("time", System.currentTimeMillis());
         welcome.set("room", json.valueToTree(rooms.info(room, player.userId())));
+        welcome.set("club", clubInfo(room));
         ArrayNode list = welcome.putArray("players");
         for (Player other : room.players()) if (other != player) list.add(describe(other));
         player.send(welcome.toString());
@@ -175,13 +181,73 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private void changeMap(Player player, String map) {
         Room room = player.room();
         if (room == null || map.equals(player.map())) return;
-        if (!TUNNEL_MAPS.contains(map) || !TUNNEL_MAPS.contains(player.map()))
+        String previousMap = player.map();
+        boolean tunnel = TUNNEL_MAPS.contains(map) && TUNNEL_MAPS.contains(previousMap);
+        boolean clubDoor = ("salto".equals(previousMap) && "club".equals(map))
+                || ("club".equals(previousMap) && "salto".equals(map));
+        if (!tunnel && !clubDoor)
             throw ApiException.badRequest("invalid_map", "Esse mapa não é ligado pelo túnel.");
         broadcastUnseat(room, player.userId(), room.releaseDriver(player.userId()));
         String driverId = room.releasePassenger(player.userId());
         if (driverId != null) broadcastUnseat(room, driverId, player.userId());
         player.map(map);
         broadcast(room, player, obj("map").put("id", player.userId()).put("map", map).toString());
+        if ("club".equals(map) || "club".equals(previousMap)) {
+            room.electClubHost();
+            broadcastClubInfo(room);
+        }
+    }
+
+    private void relayClubSnapshot(Player player, JsonNode msg) {
+        Room room = player.room();
+        JsonNode agents = msg.path("agents");
+        if (room == null || !"club".equals(player.map()) || !agents.isArray()
+                || agents.size() > MAX_CLUB_AGENTS || !validClubSnapshot(agents)
+                || !room.clubSnapshot(player.userId(), agents)) {
+            throw ApiException.badRequest("invalid_club_state", "Estado compartilhado da boate inválido.");
+        }
+        ObjectNode out = obj("club_snapshot").put("id", player.userId());
+        out.set("agents", agents.deepCopy());
+        String text = out.toString();
+        for (Player other : room.players()) {
+            if (other != player && "club".equals(other.map())) other.send(text);
+        }
+    }
+
+    private static boolean validClubSnapshot(JsonNode agents) {
+        Set<Integer> ids = new HashSet<>();
+        for (JsonNode agent : agents) {
+            JsonNode id = agent.path("id");
+            if (!agent.isObject() || !id.isIntegralNumber() || id.asInt() < 0 || id.asInt() >= MAX_CLUB_AGENTS
+                    || !ids.add(id.asInt()) || !finite(agent, "x", -30, 30) || !finite(agent, "y", 0, 10)
+                    || !finite(agent, "z", -30, 30) || !finite(agent, "h", -100, 100)
+                    || !finite(agent, "speed", 0, 10) || !finite(agent, "rate", 0, 5)
+                    || !finite(agent, "phase", 0, 1)
+                    || (agent.hasNonNull("pose") && (!agent.path("pose").isTextual() || agent.path("pose").asText().length() > 32))
+                    || (agent.has("prop") && !agent.path("prop").isBoolean())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean finite(JsonNode node, String key, double min, double max) {
+        JsonNode value = node.path(key);
+        return value.isNumber() && Double.isFinite(value.asDouble()) && value.asDouble() >= min && value.asDouble() <= max;
+    }
+
+    private ObjectNode clubInfo(Room room) {
+        ObjectNode info = obj("club_host").put("seed", room.clubSeed());
+        String host = room.clubHostId();
+        if (host != null) info.put("host", host);
+        JsonNode snapshot = room.clubSnapshot();
+        if (snapshot != null) info.set("agents", snapshot);
+        return info;
+    }
+
+    private void broadcastClubInfo(Room room) {
+        String text = clubInfo(room).toString();
+        for (Player player : room.players()) player.send(text);
     }
 
     /** Depois de passar na oficina ou trocar de carro: recarrega a aparência do banco e avisa a sala. */
@@ -204,6 +270,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
         room.remove(player.userId());
         player.room(null);
         broadcast(room, player, obj("leave").put("id", player.userId()).toString());
+        room.electClubHost();
+        broadcastClubInfo(room);
         rooms.afterLeave(room);
     }
 

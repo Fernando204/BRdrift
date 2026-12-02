@@ -46,7 +46,12 @@ def run(parts=('body',)):
         root.empty_display_type = 'ARROWS'; root.empty_display_size = 0.5
     mats = D['civic_materials']['build_all']()
     out = {}
-    if 'body' in parts:
+    if 'body' in parts or 'all' in parts:
         o, dom = D['civic_panels']['build'](mats, coll, root); out.update(o)
+    for key, mod in (('lights', 'civic_lights'), ('details', 'civic_details'), ('interior', 'civic_interior'), ('wheels', 'civic_wheels')):
+        if (key in parts or 'all' in parts) and D.get(mod):
+            out.update(D[mod]['build'](mats, coll, root) or {})
+    if 'all' in parts:                      # hierarquia final (pivôs de portas, capô, tampa; grupos)
+        load('hierarchy', 'civic_hierarchy')['organize'](root, coll)
     D['civic_out'] = out
     return out

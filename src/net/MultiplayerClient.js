@@ -11,6 +11,7 @@ export class MultiplayerClient {
   constructor() {
     this.ws = null;
     this.room = null;            // { id, name, map, isPrivate, ... } depois do "welcome"
+    this.clubInfo = null;
     this.you = null;
     this.lastSent = 0;
     this.pending = null;         // { resolve, reject } do join em andamento
@@ -26,6 +27,8 @@ export class MultiplayerClient {
     this.onSeat = null;          // ({driver, passenger})
     this.onUnseat = null;        // ({driver, passenger})
     this.onSeatError = null;     // (mensagem)
+    this.onClubInfo = null;      // ({seed, host, agents?})
+    this.onClubSnapshot = null;  // (agents)
     this.onDisconnect = null;    // (motivo)
   }
 
@@ -50,6 +53,7 @@ export class MultiplayerClient {
         clearInterval(this.ping);
         const wasInRoom = !!this.room;
         this.room = null;
+        this.clubInfo = null;
         this.ws = null;
         this.pending?.reject(new Error('Conexão encerrada.'));
         this.pending = null;
@@ -72,6 +76,7 @@ export class MultiplayerClient {
   leave() {
     if (this.connected && this.room) this.#send({ t: 'leave' });
     this.room = null;
+    this.clubInfo = null;
   }
 
   disconnect() {
@@ -87,6 +92,10 @@ export class MultiplayerClient {
   /** Atravessou o túnel: passa a ver (e ser visto por) quem está no outro mapa. */
   announceMap(map) {
     if (this.inRoom) this.#send({ t: 'map', map });
+  }
+
+  announceClubSnapshot(agents) {
+    if (this.inRoom && this.clubInfo?.host === this.you) this.#send({ t: 'club_snapshot', agents });
   }
 
   requestPassengerSeat(driverId) {
@@ -132,6 +141,8 @@ export class MultiplayerClient {
         if (m.time) this.clockOffset = m.time - Date.now();
         this.room = m.room;
         this.you = m.you;
+        this.clubInfo = m.club || null;
+        if (this.clubInfo) this.onClubInfo?.(this.clubInfo);
         this.pending?.resolve(m);
         this.pending = null;
         break;
@@ -146,6 +157,15 @@ export class MultiplayerClient {
       case 'seat': this.onSeat?.({ driver: m.driver, passenger: m.passenger }); break;
       case 'unseat': this.onUnseat?.({ driver: m.driver, passenger: m.passenger }); break;
       case 'seat_error': this.onSeatError?.(m.message); break;
+      case 'club_host':
+        this.clubInfo = { ...this.clubInfo, seed: m.seed, host: m.host || null, agents: m.agents };
+        this.onClubInfo?.(this.clubInfo);
+        if (m.agents) this.onClubSnapshot?.(m.agents);
+        break;
+      case 'club_snapshot':
+        if (this.clubInfo) this.clubInfo = { ...this.clubInfo, agents: m.agents };
+        this.onClubSnapshot?.(m.agents);
+        break;
       case 'kicked': this.kickedMessage = m.message; break;
       case 'pong': if (m.time) this.clockOffset = m.time - Date.now(); break;
       default: break;

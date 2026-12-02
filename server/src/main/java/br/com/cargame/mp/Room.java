@@ -1,9 +1,11 @@
 package br.com.cargame.mp;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 /** Uma sala: a global (sem senha) ou uma privada (com senha, criada por um jogador). */
 public class Room {
@@ -13,11 +15,14 @@ public class Room {
     private final int maxPlayers;
     private final String passwordHash;   // null na sala global
     private final String ownerId;
+    private final int clubSeed = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
     private final Instant createdAt = Instant.now();
     private volatile Instant emptySince = Instant.now();
     private final Map<String, Player> players = new ConcurrentHashMap<>();
     private final Map<String, String> passengerByDriver = new ConcurrentHashMap<>();
     private final Map<String, String> driverByPassenger = new ConcurrentHashMap<>();
+    private String clubHostId;
+    private JsonNode clubSnapshot;
 
     public Room(String id, String name, String map, int maxPlayers, String passwordHash, String ownerId) {
         this.id = id;
@@ -34,6 +39,7 @@ public class Room {
     public int maxPlayers() { return maxPlayers; }
     public String passwordHash() { return passwordHash; }
     public String ownerId() { return ownerId; }
+    public int clubSeed() { return clubSeed; }
     public boolean isPrivate() { return passwordHash != null; }
     public Instant createdAt() { return createdAt; }
     public Instant emptySince() { return emptySince; }
@@ -81,6 +87,33 @@ public class Room {
 
     String passengerDriver(String passengerId) {
         return driverByPassenger.get(passengerId);
+    }
+
+    synchronized String clubHostId() {
+        return clubHostId;
+    }
+
+    synchronized JsonNode clubSnapshot() {
+        return clubSnapshot == null ? null : clubSnapshot.deepCopy();
+    }
+
+    synchronized String electClubHost() {
+        if (clubHostId != null) {
+            Player current = players.get(clubHostId);
+            if (current != null && "club".equals(current.map())) return clubHostId;
+        }
+        clubHostId = players.values().stream()
+                .filter(p -> "club".equals(p.map()))
+                .map(Player::userId)
+                .findFirst().orElse(null);
+        clubSnapshot = null;
+        return clubHostId;
+    }
+
+    synchronized boolean clubSnapshot(String playerId, JsonNode snapshot) {
+        if (!playerId.equals(clubHostId)) return false;
+        clubSnapshot = snapshot.deepCopy();
+        return true;
     }
 
 }

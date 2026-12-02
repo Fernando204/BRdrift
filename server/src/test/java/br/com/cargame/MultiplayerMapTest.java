@@ -130,6 +130,42 @@ class MultiplayerMapTest {
     }
 
     @Test
+    void boateCompartilhaHostEEstadoDosNpcsSomenteEntreQuemEstaDentro() throws Exception {
+        a = connect(register("Boate1"));
+        b = connect(register("Boate2"));
+        a.send("{\"t\":\"join\",\"room\":\"global\"}");
+        JsonNode welcomeA = a.next("welcome", 5000);
+        b.send("{\"t\":\"join\",\"room\":\"global\"}");
+        JsonNode welcomeB = b.next("welcome", 5000);
+        a.next("join", 3000);
+
+        assertEquals(welcomeA.path("club").path("seed").asInt(), welcomeB.path("club").path("seed").asInt());
+        a.send("{\"t\":\"map\",\"map\":\"club\"}");
+        assertEquals("club", b.next("map", 3000).path("map").asText());
+        JsonNode host = a.next("club_host", 3000);
+        b.next("club_host", 3000);
+        assertEquals(welcomeA.path("you").asText(), host.path("host").asText());
+
+        b.send("{\"t\":\"map\",\"map\":\"club\"}");
+        assertEquals("club", a.next("map", 3000).path("map").asText());
+        a.next("club_host", 3000);
+        b.next("club_host", 3000);
+        b.send("{\"t\":\"club_snapshot\",\"agents\":[{\"id\":0,\"x\":0,\"y\":0,\"z\":0,\"h\":0,\"speed\":0,\"rate\":1,\"phase\":0}] }");
+        assertEquals("invalid_club_state", b.next("error", 3000).path("code").asText());
+        a.send("{\"t\":\"club_snapshot\",\"agents\":[{\"id\":0,\"x\":1,\"y\":0,\"z\":2,\"h\":0,\"speed\":0,\"rate\":1,\"phase\":0}] }");
+        JsonNode snapshot = b.next("club_snapshot", 3000);
+        assertEquals(1, snapshot.path("agents").get(0).path("x").asInt());
+
+        b.send("{\"t\":\"map\",\"map\":\"salto\"}");
+        assertEquals("salto", a.next("map", 3000).path("map").asText());
+        a.next("club_host", 3000);
+        a.send("{\"t\":\"map\",\"map\":\"salto\"}");
+        assertEquals("salto", b.next("map", 3000).path("map").asText());
+        JsonNode noHost = a.next("club_host", 3000);
+        assertTrue(noHost.path("host").isMissingNode());
+    }
+
+    @Test
     void passageiroOcupaBancoLivreEEntradaEReplicadaNaSala() throws Exception {
         a = connect(register("Motorista"));
         b = connect(register("Passageiro"));

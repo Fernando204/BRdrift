@@ -37,14 +37,14 @@ const EVENING_COLORS = [0x111114, 0x7a0f26, 0x1d2f5c, 0xd4af37, 0xf2f2f0, 0x5b2a
 export const GUTO_HEIGHT = 1.76;
 
 const _v = new Vector3();
-const rand = Math.random;
-const pick = list => list[Math.floor(rand() * list.length)];
-const between = ([a, b]) => a + rand() * (b - a);
 
 export class ClubCrowd {
-  constructor(scene, { quality = 'medium' } = {}) {
+  constructor(scene, { quality = 'medium', seed = null } = {}) {
     this.scene = scene;
     this.quality = quality;
+    this.seed = seed;
+    this.random = Math.random;
+    this.authoritative = true;
     this.agents = [];
     this.isOpen = false;
     this.leaving = false;
@@ -59,19 +59,74 @@ export class ClubCrowd {
   get count() { return this.agents.length; }
   get active() { return this.agents.length > 0 || this.spawnQueue.length > 0; }
 
+  setSeed(seed) {
+    if (this.seed === seed) return;
+    this.seed = seed;
+    this.dispose(false);
+  }
+
+  setAuthority(authoritative) {
+    this.authoritative = authoritative;
+  }
+
+  snapshot() {
+    return this.agents.map(a => {
+      const action = a.char.pose && a.char.animator?.actions[a.char.pose];
+      const duration = action?.getClip().duration || 1;
+      return {
+        id: a.id,
+        x: a.char.root.position.x, y: a.char.root.position.y, z: a.char.root.position.z,
+        h: a.char.yaw, speed: a.char.speed, pose: a.char.pose, rate: a.char.poseRate ?? 1,
+        phase: action ? ((action.time / duration) % 1) : 0, prop: !!a.prop?.visible,
+      };
+    });
+  }
+
+  applySnapshot(agents) {
+    if (!Array.isArray(agents)) return false;
+    const ids = new Set(agents.map(state => state.id));
+    if (agents.some(state => !this.agents.some(a => a.id === state.id))) return false;
+    for (let i = this.agents.length - 1; i >= 0; i--) {
+      const a = this.agents[i];
+      if (ids.has(a.id)) continue;
+      this.#release(a);
+      a.char.dispose();
+      this.agents.splice(i, 1);
+    }
+    for (const state of agents) {
+      const a = this.agents.find(agent => agent.id === state.id), c = a.char;
+      a.remoteState = state;
+      if (c.pose !== state.pose) c.setPose(state.pose, { rate: state.rate });
+      else if (state.pose) c.poseRate = state.rate;
+      const action = state.pose && c.animator?.actions[state.pose];
+      if (action) action.time = state.phase * action.getClip().duration;
+      if (a.prop) a.prop.visible = !!state.prop;
+      a.task = { kind: 'remote' };
+    }
+    return true;
+  }
+
+  #rand() { return this.random(); }
+  #pick(list) { return list[Math.floor(this.#rand() * list.length)]; }
+  #between([a, b]) { return a + this.#rand() * (b - a); }
+
   // ------------------------------------------------------------------ abrir e fechar
   /**
-   * Abre a noite: cria a equipe, o camarote do Guto e os frequentadores.
+   * Abre a noite: cria a equipe, o camarote do Guto e os frequentadores. Com seed compartilhada,
+   * a população online é fixa entre clientes e independente da qualidade gráfica.
    * arriving: o jogador está dentro (todo mundo entra pela porta, aos poucos); senão já estão nos lugares.
    */
   open({ hour = null, arriving = false } = {}) {
     if (this.isOpen && !this.leaving) return;
     this.dispose(false);
+    this.random = this.seed === null ? Math.random : mulberry32(this.seed);
+    this.nextAgentId = 0;
     this.isOpen = true;
     this.leaving = false;
     characterLibrary.ensureExtraClips();
     const plan = [['dj'], ['bartender'], ['guto'], ['host', 0], ['host', 1], ['host', 2]];
-    const n = crowdSize(hour, this.quality), dancers = Math.round(n * 0.55);
+    const n = this.seed === null ? crowdSize(hour, this.quality) : crowdSize(null, 'high');
+    const dancers = Math.round(n * 0.55);
     for (let i = 0; i < n; i++) plan.push([i < dancers ? 'dancer' : 'patron']);
     if (arriving) {
       this.spawnQueue = plan;
@@ -87,6 +142,7 @@ export class ClubCrowd {
     this.spawnQueue = [];
     if (immediate) return void this.dispose(false);
     this.leaving = true;
+    if (!this.authoritative) return;
     for (const a of this.agents) this.#leave(a);
   }
 
@@ -103,8 +159,8 @@ export class ClubCrowd {
   // ------------------------------------------------------------------ criação
   #spawn(role, k, arriving) {
     const a = {
-      role, index: k, char: null, x: CLUB_ENTRY.x + (rand() - 0.5) * 0.8, z: CLUB_ENTRY.z, y: 0, h: 0,
-      speed: 0, walk: between(WALK), path: null, onArrive: null, task: null, timer: 0, stuck: 0, spot: null,
+      id: this.nextAgentId++, role, index: k, char: null, x: CLUB_ENTRY.x + (this.#rand() - 0.5) * 0.8, z: CLUB_ENTRY.z, y: 0, h: 0,
+      speed: 0, walk: this.#between(WALK), path: null, onArrive: null, task: null, timer: 0, stuck: 0, spot: null,
       seated: null, leaving: false, wait: 0,
     };
     a.char = new Character(this.#look(role, k));   // Guto sem o modelo carregado: o Character usa o corpo masculino
@@ -122,17 +178,17 @@ export class ClubCrowd {
   #look(role, k = 0) {
     if (role === 'guto') {
       const model = characterLibrary.has('guto') ? characterLibrary.bodies.guto.height : GUTO_HEIGHT;
-      return { ...Appearance.random({ body: 'male' }), body: 'guto', scale: GUTO_HEIGHT / model, walkStyle: 'normal' };
+      return { ...Appearance.random({ body: 'male' }, this.random), body: 'guto', scale: GUTO_HEIGHT / model, walkStyle: 'normal' };
     }
     if (role === 'host') {
-      const dress = [[0x7a0f26, 0xb01522], [0x111114, 0x1d2f5c], [0xd4af37, 0xf2f2f0]][k % 3][rand() < 0.5 ? 0 : 1];   // cada uma de uma cor
-      return Appearance.random({ body: 'female', shirt: dress, pants: dress, shoes: 0x111111, shorts: false, longSleeves: false, walkStyle: 'formal' });
+      const dress = [[0x7a0f26, 0xb01522], [0x111114, 0x1d2f5c], [0xd4af37, 0xf2f2f0]][k % 3][this.#rand() < 0.5 ? 0 : 1];   // cada uma de uma cor
+      return Appearance.random({ body: 'female', shirt: dress, pants: dress, shoes: 0x111111, shorts: false, longSleeves: false, walkStyle: 'formal' }, this.random);
     }
-    if (role === 'dj') return Appearance.random({ body: 'male', shirt: 0x15151a, pants: 0x1d2433, shoes: 0xf2f2f0, longSleeves: false, shorts: false });
+    if (role === 'dj') return Appearance.random({ body: 'male', shirt: 0x15151a, pants: 0x1d2433, shoes: 0xf2f2f0, longSleeves: false, shorts: false }, this.random);
     // bartender: camisa branca de manga comprida e calça preta (visível no balcão escuro)
-    if (role === 'bartender') return Appearance.random({ body: rand() < 0.5 ? 'male' : 'female', shirt: 0xe9e6df, pants: 0x141416, shoes: 0x101012, longSleeves: true, shorts: false });
-    const look = Appearance.random({ shorts: rand() < 0.08 });
-    if (rand() < 0.45) look.shirt = pick(EVENING_COLORS);
+    if (role === 'bartender') return Appearance.random({ body: this.#rand() < 0.5 ? 'male' : 'female', shirt: 0xe9e6df, pants: 0x141416, shoes: 0x101012, longSleeves: true, shorts: false }, this.random);
+    const look = Appearance.random({ shorts: this.#rand() < 0.08 }, this.random);
+    if (this.#rand() < 0.45) look.shirt = this.#pick(EVENING_COLORS);
     return look;
   }
 
@@ -193,7 +249,7 @@ export class ClubCrowd {
       case 'dj': return this.#goTo(a, arriving, DJ_SPOT.x, DJ_SPOT.z, DJ_SPOT.h, () => this.#djLoop(a), DJ_ROUTE);
       case 'bartender': return this.#bartender(a, arriving);
       case 'guto': return this.#sitGroup(a, GUTO_SEATS.guto, arriving, 'sitBeer');
-      case 'host': return this.#sitGroup(a, GUTO_SEATS.hosts[a.index], arriving, a.index === 2 ? 'sitTalk' : pick(['sitTalk', 'sit']));
+      case 'host': return this.#sitGroup(a, GUTO_SEATS.hosts[a.index], arriving, a.index === 2 ? 'sitTalk' : this.#pick(['sitTalk', 'sit']));
       case 'dancer': return this.#danceActivity(a, arriving, true);
       default: return this.#nextActivity(a, arriving);
     }
@@ -208,10 +264,10 @@ export class ClubCrowd {
   // Guto e acompanhantes: sentados no camarote do meio
   #sitGroup(a, seat, arriving, clip) {
     const sitNow = () => {
-      a.char.sitAt(this.scene, seat.x, seat.y, seat.z, seat.h, clip, { start: rand() });
+      a.char.sitAt(this.scene, seat.x, seat.y, seat.z, seat.h, clip, { start: this.#rand() });
       a.seated = seat;
       a.x = seat.x, a.z = seat.z;
-      a.task = { kind: 'vipGroup', clip, timer: between([8, 16]) };
+      a.task = { kind: 'vipGroup', clip, timer: this.#between([8, 16]) };
       if (a.role === 'host') {
         a.char.lookAtViewer = false;
         a.char.lookLimit = 1.75;
@@ -250,7 +306,7 @@ export class ClubCrowd {
   // bartender: entre as estações do balcão (atendendo quem está no bar) e a bancada do fundo
   #bartender(a, arriving) {
     if (!arriving) {
-      const s = pick(BARTENDER_STATIONS.filter(s => s.counter));
+      const s = this.#pick(BARTENDER_STATIONS.filter(s => s.counter));
       a.x = s.x, a.z = s.z, a.h = s.h;
       a.char.standIn(this.scene, s.x, s.z, s.h, 0);
       return this.#bartendWork(a, s);
@@ -265,8 +321,8 @@ export class ClubCrowd {
     else {
       const serving = this.#barCustomerNear(station.z);
       const options = serving ? [['interact', 2], ['bartendShake', 4.5], ['talk', 4]] : [['bartendWipe', 5], ['bartendShake', 4], ['interact', 2]];
-      [clip, time] = pick(options);
-      time *= 0.8 + rand() * 0.5;
+      [clip, time] = this.#pick(options);
+      time *= 0.8 + this.#rand() * 0.5;
     }
     a.char.setPose(clip, { start: 0 });
     if (a.prop) a.prop.visible = clip === 'bartendShake';
@@ -277,8 +333,8 @@ export class ClubCrowd {
         // o próximo: um cliente no balcão (vai até ele), a bancada do fundo ou outra estação
         const customer = this.#barCustomerNear(null);
         let next;
-        if (customer && rand() < 0.6) next = BARTENDER_STATIONS.filter(s => s.counter).sort((p, q) => Math.abs(p.z - customer.z) - Math.abs(q.z - customer.z))[0];
-        else next = pick(BARTENDER_STATIONS.filter(s => s !== station && (s.counter || station.counter)));
+        if (customer && this.#rand() < 0.6) next = BARTENDER_STATIONS.filter(s => s.counter).sort((p, q) => Math.abs(p.z - customer.z) - Math.abs(q.z - customer.z))[0];
+        else next = this.#pick(BARTENDER_STATIONS.filter(s => s !== station && (s.counter || station.counter)));
         this.#goTo(a, true, next.x, next.z, next.h, () => this.#bartendWork(a, next), null, true);
       },
     };
@@ -301,7 +357,7 @@ export class ClubCrowd {
     let total = 0;
     const weights = ACTIVITIES.map(([k, w]) => [k, a.last === k ? w * 0.3 : w]);
     for (const [, w] of weights) total += w;
-    let r = rand() * total;
+    let r = this.#rand() * total;
     for (const [kind, w] of weights) {
       if ((r -= w) > 0) continue;
       a.last = kind;
@@ -311,15 +367,15 @@ export class ClubCrowd {
     for (const kind of ['bar', 'dance', 'table', 'rail']) if (this.#try(a, kind, arriving)) return;
     // tudo ocupado: dá uma volta e tenta de novo
     a.char.setPose(null);
-    a.task = { kind: 'wait', timer: between([3, 6]), done: () => this.#nextActivity(a) };
+    a.task = { kind: 'wait', timer: this.#between([3, 6]), done: () => this.#nextActivity(a) };
   }
 
   #try(a, kind, arriving) {
     switch (kind) {
       case 'dance': return this.#danceActivity(a, arriving, false);
-      case 'bar': return this.#standActivity(a, BAR_SPOTS, arriving, 'bar', [10, 24], () => pick(['talk', null, 'interact']));
+      case 'bar': return this.#standActivity(a, BAR_SPOTS, arriving, 'bar', [10, 24], () => this.#pick(['talk', null, 'interact']));
       case 'table': return this.#standActivity(a, TABLE_SPOTS.flat(), arriving, 'table', [12, 28], () => 'talk');
-      case 'rail': return this.#standActivity(a, VIP_RAIL_SPOTS, arriving, 'rail', [8, 18], () => pick([null, 'talk']));
+      case 'rail': return this.#standActivity(a, VIP_RAIL_SPOTS, arriving, 'rail', [8, 18], () => this.#pick([null, 'talk']));
       case 'restroom': return arriving ? this.#standActivity(a, RESTROOM_SPOTS, true, 'restroom', [6, 12], () => null) : false;
       case 'vip': return this.#vipSeat(a, arriving);
       default: return false;
@@ -330,7 +386,7 @@ export class ClubCrowd {
   #reserve(a, list, prefer = null) {
     const free = list.filter(s => !this.taken.has(s));
     if (!free.length) return null;
-    const spot = prefer ? prefer(free) : pick(free);
+    const spot = prefer ? prefer(free) : this.#pick(free);
     this.taken.set(spot, a);
     a.spot = spot;
     return spot;
@@ -343,13 +399,13 @@ export class ClubCrowd {
 
   #standActivity(a, list, arriving, kind, duration, clipFn) {
     // nas mesas, prefere uma mesa onde já há alguém (conversa em grupo)
-    const prefer = kind === 'table' ? free => free.find(s => [...this.taken.keys()].some(t => t.table === s.table)) || pick(free) : null;
+    const prefer = kind === 'table' ? free => free.find(s => [...this.taken.keys()].some(t => t.table === s.table)) || this.#pick(free) : null;
     const spot = this.#reserve(a, list, prefer);
     if (!spot) return false;
     const begin = () => {
       const clip = clipFn();
-      a.char.setPose(clip, { start: rand(), rate: 0.9 + rand() * 0.2 });
-      a.task = { kind, timer: between(duration), done: () => { this.#release(a); this.#nextActivity(a); } };
+      a.char.setPose(clip, { start: this.#rand(), rate: 0.9 + this.#rand() * 0.2 });
+      a.task = { kind, timer: this.#between(duration), done: () => { this.#release(a); this.#nextActivity(a); } };
       if (kind === 'table') a.char.lookTarget = TABLE_CENTERS[spot.table];
     };
     this.#goTo(a, arriving, spot.x, spot.z, spot.h, begin);
@@ -361,13 +417,13 @@ export class ClubCrowd {
     const prefer = free => {
       const busy = this.slots.filter(s => this.taken.has(s)).map(s => s.group);
       const near = free.filter(s => busy.includes(s.group));
-      return near.length && rand() < 0.6 ? pick(near) : pick(free);
+      return near.length && this.#rand() < 0.6 ? this.#pick(near) : this.#pick(free);
     };
     const slot = this.#reserve(a, this.slots, prefer);
     if (!slot) return false;
     const begin = () => {
-      a.char.lookAtViewer = rand() < 0.3;
-      a.rounds = dedicated ? 99 : 2 + Math.floor(rand() * 4);
+      a.char.lookAtViewer = this.#rand() < 0.3;
+      a.rounds = dedicated ? 99 : 2 + Math.floor(this.#rand() * 4);
       this.#danceRound(a, slot);
     };
     this.#goTo(a, arriving, slot.x, slot.z, slot.h, begin);
@@ -379,18 +435,18 @@ export class ClubCrowd {
     const face = this.#danceFacing(slot);
     a.h = face;
     a.char.moveTo(a.x, a.z, face, 0, a.y);
-    const clip = pick(DANCES.filter(d => d !== a.dance));
+    const clip = this.#pick(DANCES.filter(d => d !== a.dance));
     a.dance = clip;
-    a.char.setPose(clip, { rate: BEAT_RATE * (0.9 + rand() * 0.2), start: rand() });
+    a.char.setPose(clip, { rate: BEAT_RATE * (0.9 + this.#rand() * 0.2), start: this.#rand() });
     a.task = {
-      kind: 'dance', timer: between([8, 18]), done: () => {
+      kind: 'dance', timer: this.#between([8, 18]), done: () => {
         if (--a.rounds <= 0 && !this.leaving) {
           this.#release(a);
           a.role = 'patron';
           return this.#nextActivity(a);
         }
-        a.char.setPose(rand() < 0.5 ? 'talk' : null, { start: rand() });
-        a.task = { kind: 'pause', timer: between([2, 5]), done: () => this.#danceRound(a, slot) };
+        a.char.setPose(this.#rand() < 0.5 ? 'talk' : null, { start: this.#rand() });
+        a.task = { kind: 'pause', timer: this.#between([2, 5]), done: () => this.#danceRound(a, slot) };
       },
     };
   }
@@ -400,19 +456,19 @@ export class ClubCrowd {
     let x = 0, z = 0, n = 0;
     for (const s of this.slots) if (s.group === slot.group && s !== slot && this.taken.has(s)) x += s.x, z += s.z, n++;
     if (n) return Math.atan2(x / n - slot.x, z / n - slot.z);
-    return Math.atan2(0 - slot.x, 9 - slot.z) + (rand() - 0.5) * 0.6;
+    return Math.atan2(0 - slot.x, 9 - slot.z) + (this.#rand() - 0.5) * 0.6;
   }
 
   #vipSeat(a, arriving) {
     const list = VIP_SEATS.filter(s => s.booth !== GUTO_BOOTH);
-    const prefer = free => free.find(s => [...this.taken.keys()].some(t => t.booth === s.booth && t !== s)) || pick(free);
+    const prefer = free => free.find(s => [...this.taken.keys()].some(t => t.booth === s.booth && t !== s)) || this.#pick(free);
     const seat = this.#reserve(a, list, prefer);
     if (!seat) return false;
     const sitNow = () => {
-      a.char.sitAt(this.scene, seat.seat.x, seat.seat.y, seat.seat.z, seat.h, pick(['sitTalk', 'sit']), { start: rand() });
+      a.char.sitAt(this.scene, seat.seat.x, seat.seat.y, seat.seat.z, seat.h, this.#pick(['sitTalk', 'sit']), { start: this.#rand() });
       a.seated = seat.seat;
       a.task = {
-        kind: 'vip', timer: between([15, 32]), done: () => this.#standUp(a, seat.stand[0], seat.stand[1], () => {
+        kind: 'vip', timer: this.#between([15, 32]), done: () => this.#standUp(a, seat.stand[0], seat.stand[1], () => {
           this.#walk(a, seat.approach[0], seat.approach[1], () => { this.#release(a); this.#nextActivity(a); });
         }),
       };
@@ -475,11 +531,23 @@ export class ClubCrowd {
   }
 
   update(dt, player) {
+    if (!this.authoritative) {
+      for (const a of this.agents) {
+        const state = a.remoteState;
+        if (!state) continue;
+        const k = Math.min(1, dt * 12);
+        a.x += (state.x - a.x) * k, a.y += (state.y - a.y) * k, a.z += (state.z - a.z) * k;
+        a.h += angleDiff(state.h, a.h) * k;
+        a.speed = state.speed;
+        a.char.setNetState(a.x, a.y, a.z, a.h, a.speed, false);
+      }
+      return;
+    }
     this.time += dt;
     if (this.spawnQueue.length && (this.spawnTimer -= dt) <= 0) {
       const [role, k] = this.spawnQueue.shift();
       this.#spawn(role, k, true);
-      this.spawnTimer = role === 'patron' || role === 'dancer' ? 0.9 + rand() * 1.4 : 0.6;
+      this.spawnTimer = role === 'patron' || role === 'dancer' ? 0.9 + this.#rand() * 1.4 : 0.6;
     }
     for (const a of this.agents) {
       this.#think(a, dt);
@@ -524,14 +592,14 @@ export class ClubCrowd {
         t.clip = clips.find(c => c !== t.clip) || clips[0];
         if (a.role === 'host' && a.index === 2) t.clip = 'sitTalk';
         a.char.setPose(t.clip, { start: 0 });
-        t.timer = between(a.role === 'guto' ? [9, 15] : [6, 14]);
+        t.timer = this.#between(a.role === 'guto' ? [9, 15] : [6, 14]);
       }
       if (a.role === 'guto') {   // olha para quem está falando com ele
         a.lookIn = (a.lookIn ?? 0) - dt;
         if (a.lookIn <= 0) {
-          a.lookIn = between([2.5, 6]);
+          a.lookIn = this.#between([2.5, 6]);
           const hosts = this.agents.filter(b => b.role === 'host' && b.seated);
-          a.char.lookTarget = hosts.length && rand() < 0.75 ? pick(hosts) : null;
+          a.char.lookTarget = hosts.length && this.#rand() < 0.75 ? this.#pick(hosts) : null;
           a.char.lookAtViewer = !a.char.lookTarget;
           a.char.lookLimit = 1.6;
         }

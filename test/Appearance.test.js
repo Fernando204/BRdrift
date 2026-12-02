@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Appearance, HAIRS, BODIES } from '../src/characters/Appearance.js';
+import { mulberry32 } from '../src/environment/club/ClubLayout.js';
 
 test('mesmo nome gera a mesma aparência (todos os clientes veem o mesmo personagem)', () => {
   assert.deepEqual(Appearance.fromSeed('fernando'), Appearance.fromSeed('fernando'));
@@ -29,4 +30,9 @@ test('campos fixos (uniforme) são respeitados', () => {
   assert.equal(look.shirt, 0x127c6a);
   assert.equal(look.pants, 0x2a2f3b);
   assert.equal(look.shorts, false);
+});
+
+test('aparência de NPC pode usar uma semente compartilhada', () => {
+  const create = () => Appearance.random(undefined, mulberry32(42));
+  assert.deepEqual(create(), create());
 });

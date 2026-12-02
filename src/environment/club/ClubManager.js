@@ -1,6 +1,7 @@
 import { ClubInterior } from './ClubInterior.js';
 import { ClubInteraction } from './ClubInteraction.js';
 import { ClubCrowd } from './ClubCrowd.js';
+import { SESSION_SEED } from './ClubParking.js';
 import { INTERIOR, CLUB_LAYOUT, interiorFloorAt } from './ClubLayout.js';
 import { characterLibrary } from '../../characters/CharacterLibrary.js';
 import { hourAt } from '../DayCycle.js';
@@ -36,6 +37,10 @@ export class ClubManager {
     this.saved = null;             // posição/orientação na rua ao entrar
     this.preparing = null;
     this.epoch = 0;                // muda a cada reset: transições antigas não aplicam nada
+    this.sharedSeed = null;
+    this.hostId = null;
+    this.pendingSnapshot = null;
+    this.snapshotTimer = 0;
   }
 
   /** Cena a desenhar enquanto o jogador está dentro. */
@@ -46,12 +51,45 @@ export class ClubManager {
   get exteriorFocus() { return this.saved; }
   get farVehicle() { return FAR_VEHICLE; }
 
+  setSharedInfo(info) {
+    const seed = Number.isInteger(info?.seed) ? info.seed >>> 0 : null;
+    const previousHost = this.hostId;
+    if (seed !== this.sharedSeed) {
+      this.sharedSeed = seed;
+      this.site?.parking.setSeed(seed ?? SESSION_SEED);
+      this.interior?.crowd.setSeed(seed);
+    }
+    this.hostId = info?.host || null;
+    this.pendingSnapshot = Array.isArray(info?.agents) ? info.agents : null;
+    if (this.interior && this.game.matchRoom) {
+      if (this.active && this.hostId === this.game.mp.you && previousHost !== this.hostId) {
+        this.interior.crowd.close(true);
+        if (this.open) this.interior.crowd.open({ hour: this.hour, arriving: false });
+        this.interior.update(0, this.game.player.body);
+      }
+      this.interior.crowd.setAuthority(this.hostId === this.game.mp.you);
+      this.#applyPendingSnapshot();
+    }
+  }
+
+  applySharedSnapshot(agents) {
+    if (!Array.isArray(agents)) return;
+    this.pendingSnapshot = agents;
+    this.#applyPendingSnapshot();
+  }
+
+  #applyPendingSnapshot() {
+    if (!this.pendingSnapshot || !this.interior?.crowd.active) return;
+    if (this.interior.crowd.applySnapshot(this.pendingSnapshot)) this.pendingSnapshot = null;
+  }
+
   // ------------------------------------------------------------------ mapa
   /** Mapa novo: liga o estacionamento ao cache de modelos dos carros; fora da cidade, libera tudo. */
   setMap(map) {
     this.reset();
     this.site = map?.club || null;
     if (!this.site) return this.#releaseInterior();
+    if (this.sharedSeed !== null) this.site.parking.setSeed(this.sharedSeed);
     const vehicles = this.game.vehicles;
     this.site.parking.connect(
       { acquire: id => vehicles.acquireModel(id), release: id => vehicles.releaseModel(id) },
@@ -73,7 +111,17 @@ export class ClubManager {
   update(dt) {
     const g = this.game, onFoot = !g.player.inVehicle && !g.boating.active;
     this.#syncOpen();
-    if (this.active) this.interior.update(dt, g.player.body);
+    if (this.active) {
+      const online = g.mp.inRoom;
+      const authority = !online || this.hostId === g.mp.you;
+      this.interior.crowd.setAuthority(authority);
+      this.interior.update(dt, g.player.body);
+      this.#applyPendingSnapshot();
+      if (online && authority && (this.snapshotTimer -= dt) <= 0) {
+        this.snapshotTimer = 0.2;
+        g.mp.announceClubSnapshot(this.interior.crowd.snapshot());
+      }
+    }
     else this.#manageInterior();
     this.interaction.update(onFoot && !this.busy && g.playing && (this.active || !!this.site), this.active, g.player.body);
   }
@@ -81,7 +129,7 @@ export class ClubManager {
   /** Boate aberta = noite (ciclo online ou dia/noite escolhido). */
   get open() { return !!this.game.environment.night; }
 
-  /** Hora do jogo (online) ou null (noite fixa): define quanta gente há na boate. */
+  /** Hora sincronizada online ou null no modo solo; o tamanho online é estável para todos os clientes. */
   get hour() {
     const g = this.game;
     return g.matchRoom ? hourAt(g.mp.serverNow()) : null;
@@ -95,7 +143,7 @@ export class ClubManager {
     const interior = this.interior, open = this.open;
     if (!interior || interior.isOpen === open) return;
     interior.setOpen(open);
-    if (open && this.active) interior.crowd.open({ hour: this.hour, arriving: true });
+    if (open && this.active) interior.crowd.open({ hour: this.hour, arriving: !this.game.matchRoom });
     else if (!open) interior.crowd.close(!this.active);
   }
 
@@ -131,7 +179,9 @@ export class ClubManager {
       await idle();
       characterLibrary.ensureExtraClips();      // danças, DJ e bartender (assados uma vez)
       await idle();
-      const interior = new ClubInterior(this.game.renderer.renderer, { quality: this.game.settings.graphicsQuality });
+      const interior = new ClubInterior(this.game.renderer.renderer, {
+        quality: this.game.settings.graphicsQuality, seed: this.sharedSeed,
+      });
       interior.setOpen(this.open);
       try {
         await this.#compile(interior);
@@ -139,6 +189,7 @@ export class ClubManager {
         console.warn('Boate: shaders do interior serão compilados na entrada.', err);
       }
       this.interior = interior;
+      this.game.remote.setClubScene(interior.scene);
       return interior;
     })().finally(() => { this.preparing = null; });
     return this.preparing;
@@ -156,6 +207,7 @@ export class ClubManager {
     if (!this.interior || this.active || this.busy) return;
     this.interior.dispose();
     this.interior = null;
+    this.game.remote.setClubScene(null);
     characterLibrary.releaseBody('guto');     // longe da boate: o modelo do Guto sai da memória
   }
 
@@ -163,7 +215,9 @@ export class ClubManager {
   async #fillCrowd(interior) {
     if (!this.open || interior.crowd.active) return;
     interior.crowd.open({ hour: this.hour, arriving: false });
+    interior.crowd.setAuthority(!this.game.mp.inRoom || this.hostId === this.game.mp.you);
     interior.update(0, this.game.player.body);
+    this.#applyPendingSnapshot();
     const r = this.game.renderer.renderer, camera = this.game.cameraController.camera;
     for (const root of interior.crowd.roots()) await r.compileAsync(root, camera, interior.scene).catch(() => {});
   }
@@ -187,6 +241,11 @@ export class ClubManager {
       Object.assign(b, { x: S.x, z: S.z, y: interiorFloorAt(S.x, S.z), h: S.h, vx: 0, vz: 0, vy: 0, speed: 0, grounded: true });
       fp.reset(S.h);
       g.player.character.standIn(interior.scene, b.x, b.z, b.h, b.y);
+      if (g.mp.inRoom) {
+        g.remote.setClubScene(interior.scene);
+        g.mp.announceMap('club');
+        g.remote.setLocalMap('club');
+      }
       g.cameraController.reset(S.h);
       this.interaction.reset();
       interior.update(0, b);
@@ -210,6 +269,10 @@ export class ClubManager {
       await this.#fade(true);
       if (epoch !== this.epoch) return;
       this.#restoreExterior();
+      if (g.mp.inRoom) {
+        g.mp.announceMap(g.world.mapId);
+        g.remote.setLocalMap(g.world.mapId);
+      }
       g.hud.message('Rua Sorocaba', 2);
     } finally {
       await nextFrame();

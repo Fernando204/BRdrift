@@ -54,8 +54,50 @@ def rear_door_edge():
 
 
 def bumper_f_side_seam():
-    """Topo do para-choque dianteiro na lateral: do canto do farol até a caixa de roda (z 0,50)."""
-    return PC([(float(us(HEAD_OUT_Y)), 0.594), side(-1.80, 0.566), side(-1.70, 0.532), side(arch_y_at_z(ARCH_F, 0.50, True), 0.50)])
+    """(legado) topo do para-choque na lateral — substituído por bumper_f_top."""
+    return bumper_f_top(HL_U_OUT, u_arch_seam())
+
+
+# ---------------------------------------------------------------- frente (contornos medidos na foto 1: cada pixel
+# do contorno foi projetado de volta na superfície da faixa com a câmera reconstruída)
+G_TOP_X, G_BOT_X, G_BOT_Z = 0.345, 0.29, 0.613          # grade em trapézio: meia largura em cima / embaixo, base
+INTAKE_X, Z_INTAKE_BOT, Z_INTAKE_TOP = 0.59, 0.316, 0.454   # entrada de ar de baixo
+Z_SEAM_SIDE = 0.607                                     # costura para-choque/para-lama: horizontal até a caixa de roda
+# Farol: a ponta de dentro medida no lado esquerdo da foto dá x 0,49 e no lado direito 0,36 (o lado direito
+# aparece muito de lado e herda o erro de profundidade); usamos o meio-termo, x ~0,46.
+HL_U_IN, HL_U_OUT = 0.482, 1.122                        # farol: canto de baixo de dentro / de fora (u)
+HL_U_TOP0, HL_U_TOP1 = 0.655, 1.00                      # trecho em que o topo do farol é a borda do capô/para-lama
+HL_C = (1.086, 0.731)                                   # canto de cima, de fora (arredondado)
+HL_D = (0.522, 0.683)                                   # canto de cima, de dentro (a ponta sobe em diagonal)
+
+
+def z_bumper_f(u):
+    """Costura de cima do para-choque dianteiro (abaixo da grade e do farol, depois na lateral)."""
+    return np.interp(u, [0.0, 0.25, 0.42, 0.525, 0.65, 0.876, 1.13, 9.0], [0.585, 0.587, 0.592, 0.599, 0.602, 0.605, Z_SEAM_SIDE, Z_SEAM_SIDE])
+
+
+def u_arch_seam():
+    return float(us(arch_y_at_z(ARCH_F, Z_SEAM_SIDE, True)))
+
+
+def bumper_f_top(u0, u1, n=40):
+    u = np.linspace(u0, u1, n)
+    return PC(np.stack([u, z_bumper_f(u)], 1), smooth=False)
+
+
+def headlight_pts():
+    """Contorno do farol esquerdo em (u, z): ponta de dentro (de baixo até HL_D), topo (HL_D até HL_C), ponta de fora."""
+    zb = lambda u: float(z_bumper_f(u))
+    inner = [(HL_U_IN, zb(HL_U_IN)), (0.470, 0.607), (0.464, 0.620), (0.471, 0.638), (0.485, 0.653), (0.501, 0.666), HL_D]
+    top = [HL_D, (0.560, 0.704), (0.612, 0.7235)] + [(float(u), T(u)) for u in np.linspace(HL_U_TOP0, HL_U_TOP1, 10)] + [(1.045, 0.751), HL_C]
+    outer = [(HL_U_OUT, zb(HL_U_OUT)), (1.138, 0.616), (1.146, 0.636), (1.140, 0.662), (1.122, 0.688), HL_C]
+    return inner, top, outer
+
+
+def headlight_curves():
+    """(s0 ponta de dentro, s1 ponta de fora, t0 base, t1 topo) — região da lente para a malha de Coons."""
+    inner, top, outer = headlight_pts()
+    return PC(inner), PC(outer), bumper_f_top(HL_U_IN, HL_U_OUT), PC(top)
 
 
 def z_bumper_r(u):
@@ -142,13 +184,15 @@ def build(mats, coll, root):
                  gap=(GAP, 0, 0, GAP), edges=(True, False, False, True))], tex, 'join')
 
     # --- para-lama dianteiro: lateral (faixa) + topo (domínio do capô, de fora do vinco)
-    u_ho = float(us(HEAD_OUT_Y)); u_df_b, u_df_t = float(us(DOOR_F[0][0])), float(us(DOOR_F[1][0]))
-    a0 = arch_angle_at_z(0.50, True); a1 = arch_angle_at_z(Z_DOOR, False)
+    u_ho = HL_U_OUT; u_df_b, u_df_t = float(us(DOOR_F[0][0])), float(us(DOOR_F[1][0]))
+    a0 = arch_angle_at_z(Z_SEAM_SIDE, True); a1 = arch_angle_at_z(Z_DOOR, False)
     y_arch_rear_bot = arch_y_at_z(ARCH_F, Z_DOOR, False)
     fender_bottom = join_pc(arc(ARCH_F, AZ, AR, a0, a1, 60), line(side(y_arch_rear_bot, Z_DOOR), (u_df_b, Z_DOOR)))
-    seam = bumper_f_side_seam()
-    fender_left = join_pc(seam.rev(), line((u_ho, 0.594), (u_ho, T(u_ho))))
-    fender_side = P(dom_band, (fender_left, line((u_df_b, Z_DOOR), (u_df_t, T(u_df_t))), fender_bottom, top_line(u_ho, u_df_t)),
+    # frente do para-lama: costura do para-choque (da caixa de roda até o farol) + contorno de fora do farol
+    _, hl_top, hl_outer = headlight_pts()
+    fender_left = join_pc(bumper_f_top(HL_U_OUT, u_arch_seam()).rev(), PC(hl_outer),
+                          PC([HL_C, (1.045, 0.751), (HL_U_TOP1, T(HL_U_TOP1))]))
+    fender_side = P(dom_band, (fender_left, line((u_df_b, Z_DOOR), (u_df_t, T(u_df_t))), fender_bottom, top_line(HL_U_TOP1, u_df_t)),
                     gap=(GAP, GAP, GAP * 0.6, 0), edges=(True, True, True, False))
     fender_top = P(hood, (line((0, t_hood(0) + 0.004), (0, 1)), line((1, t_hood(1) + 0.004), (1, 1)),
                           PC([(s, t_hood(s) + 0.004) for s in np.linspace(0, 1, 40)], smooth=False), line((0, 1), (1, 1))),
@@ -242,26 +286,34 @@ def build2(M, coll, root, DOM, out, mk, L0):
     u_ho = L0['u_ho']; t_lid = L0['t_lid']; u_split = L0['u_split']; u_split_top = L0['u_split_top']
     lines = out['_cab_lines']
 
-    # --- para-choque dianteiro: face (acima e abaixo da entrada de ar), lateral até a caixa de roda
-    u56 = float(uf(0.56)); z_in0, z_in1 = 0.255, 0.338
-    top_front = PC([(0.0, Z_BUMPER_F), (u56, Z_BUMPER_F), ((u56 + u_ho) / 2, 0.590), (u_ho, 0.594)])
-    fb_main = P(dom_band, (line((0, z_in1), (0, Z_BUMPER_F)), line((u56, z_in1), (u56, Z_BUMPER_F)),
-                           line((0, z_in1), (u56, z_in1)), line((0, Z_BUMPER_F), (u56, Z_BUMPER_F))),
+    # --- para-choque dianteiro. Em cima da costura (z ~0,59): a faixa abaixo da grade e as "orelhas" entre a
+    # grade e a ponta do farol, que sobem até a borda do capô. Embaixo: face acima e abaixo da entrada de ar e a
+    # lateral até a caixa de roda (a costura com o para-lama é horizontal, continuando a base do farol).
+    zb = lambda u: float(z_bumper_f(u))
+    u_int = float(uf(INTAKE_X)); z_in0, z_in1 = Z_INTAKE_BOT, Z_INTAKE_TOP
+    u_gb, u_gt = float(uf(G_BOT_X)) + GAP / 2, float(uf(G_TOP_X)) + GAP / 2
+    u_as = u_arch_seam()
+    hl_inner, hl_top, _ = headlight_pts()
+    ear_right = PC(hl_inner + hl_top[1:3] + [(HL_U_TOP0, T(HL_U_TOP0))])          # ponta do farol até a borda do capô
+    fb_low_grille = P(dom_band, (line((0, zb(0)), (0, G_BOT_Z)), line((u_gb, zb(u_gb)), (u_gb, G_BOT_Z)),
+                                 bumper_f_top(0, u_gb), line((0, G_BOT_Z), (u_gb, G_BOT_Z))),
+                      gap=(0, 0, GAP, GAP), edges=(False, False, True, True))
+    fb_ear = P(dom_band, (poly((u_gb, zb(u_gb)), (u_gb, G_BOT_Z), (u_gt, T(u_gt))), ear_right,
+                          bumper_f_top(u_gb, HL_U_IN), top_line(u_gt, HL_U_TOP0)),
+               gap=(0, GAP, GAP, 0), edges=(False, True, True, False))
+    fb_main = P(dom_band, (line((0, z_in1), (0, zb(0))), line((u_int, z_in1), (u_int, zb(u_int))),
+                           line((0, z_in1), (u_int, z_in1)), bumper_f_top(0, u_int)),
                 gap=(0, 0, GAP, GAP), edges=(False, False, True, True))
-    fb_lip = P(dom_band, (line((0, float(Z_BOT(0.0))), (0, z_in0)), line((u56, float(Z_BOT(u56))), (u56, z_in0)),
-                          band_bot(0.0, u56), line((0, z_in0), (u56, z_in0))),
+    fb_lip = P(dom_band, (line((0, float(Z_BOT(0.0))), (0, z_in0)), line((u_int, float(Z_BOT(u_int))), (u_int, z_in0)),
+                          band_bot(0.0, u_int), line((0, z_in0), (u_int, z_in0))),
                gap=(0, 0, 0, GAP), edges=(False, False, True, True))
-    a_bot = arch_angle_at_z(0.27, True); a_top = arch_angle_at_z(0.50, True)
+    a_bot = arch_angle_at_z(0.27, True); a_top = arch_angle_at_z(Z_SEAM_SIDE, True)
     arch_f = arc(ARCH_F, AZ, AR, a_bot, a_top, 40)
     u_ab = float(arch_f.at(0.0)[0])
-    side_top = join_pc(PC([(u56, Z_BUMPER_F), ((u56 + u_ho) / 2, 0.590), (u_ho, 0.594)]), bumper_f_side_seam())
-    fb_side = P(dom_band, (line((u56, float(Z_BOT(u56))), (u56, Z_BUMPER_F)), arch_f, band_bot(u56, u_ab), side_top),
+    fb_side = P(dom_band, (line((u_int, float(Z_BOT(u_int))), (u_int, zb(u_int))), arch_f, band_bot(u_int, u_ab), bumper_f_top(u_int, u_as)),
                 gap=(0, GAP * 0.6, 0, GAP), edges=(False, True, True, True))
-    mk('FrontBumper', [fb_main, fb_lip, fb_side], paint, 'join')
-    intake = P(dom_band, (line((0, z_in0), (0, z_in1)), line((u56, z_in0), (u56, z_in1)), line((0, z_in0), (u56, z_in0)), line((0, z_in1), (u56, z_in1))),
-               gap=(0, GAP, GAP, GAP), edges=(False, False, False, False))
-    intake = intake - G['grid_normals'](intake) * 0.028          # fundo da entrada de ar, recuado
-    mk('FrontBumper_Intake', [tag(intake, (False,) * 4)], tex, 'join', flange=False)
+    mk('FrontBumper', [fb_low_grille, fb_ear, fb_main, fb_lip, fb_side], paint, 'join')
+    # (a entrada de ar — fundo recuado com paredes e travessa — fica em lights.py, junto da grade)
 
     # --- para-choque traseiro: da caixa de roda, contornando o canto, até o centro
     a_rb0 = arch_angle_at_z(0.30, False); a_rb1 = arch_angle_at_z(0.55, False)

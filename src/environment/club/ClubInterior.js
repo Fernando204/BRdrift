@@ -34,7 +34,7 @@ const HEADS = [-3.6, 0, 3.6].flatMap(x => [[x, -3.35], [x, 6.35]]);
  * `map` é a interface de colisão que o controle em primeira pessoa usa (mesma do CityMap).
  */
 export class ClubInterior {
-  constructor(renderer, { quality = 'medium' } = {}) {
+  constructor(renderer, { quality = 'medium', seed = null } = {}) {
     this.scene = new Scene();
     this.scene.name = 'Interior do Astral Night Club';
     // Sem scene.background: uma cor de fundo faz o Three.js limpar a tela em toda passada, e o
@@ -59,7 +59,7 @@ export class ClubInterior {
     this.#bar();
     this.#vip();
     freezeTree(this.scene, this.animated);
-    this.crowd = new ClubCrowd(this.scene, { quality });
+    this.crowd = new ClubCrowd(this.scene, { quality, seed });
     this.map = {
       surfaceHeight: (x, z) => interiorFloorAt(x, z),
       isOutside: () => false,

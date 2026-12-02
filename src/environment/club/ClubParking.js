@@ -131,6 +131,7 @@ export class ClubParking {
     this.group.visible = false;
     parent.add(this.group);
     this.plan = planParkedCars(seed);
+    this.seed = seed;
     this.rects = this.plan.map(car => clubRect(car.u - car.half[0], car.v - car.half[1], car.u + car.half[0], car.v + car.half[1]));
     this.hidden = new Set();       // índices do plano escondidos (vaga ocupada quando anoiteceu)
     this.meshes = [];              // [{ mesh, cars: [índices do plano] }]
@@ -141,7 +142,30 @@ export class ClubParking {
     this.acquired = [];
     this.occupied = null;          // (x, z, meia largura da vaga) -> true se ocupada (carro do jogador, jogador)
     this.loading = null;
+    this.loadEpoch = 0;
     this.disposed = false;
+  }
+
+  setSeed(seed) {
+    if (this.seed === seed) return;
+    this.seed = seed;
+    this.loadEpoch++;
+    for (const { mesh } of this.meshes) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      mesh.dispose();
+      this.group.remove(mesh);
+    }
+    this.meshes = [];
+    for (const id of this.acquired) this.source?.release(id);
+    this.acquired = [];
+    this.ready = false;
+    this.loading = null;
+    this.plan = planParkedCars(seed);
+    this.rects = this.plan.map(car => clubRect(car.u - car.half[0], car.v - car.half[1], car.u + car.half[0], car.v + car.half[1]));
+    this.hidden.clear();
+    if (this.night) this.#pickFreeBays();
+    this.#refresh();
   }
 
   /** De onde vêm os modelos (o VehicleSystem do jogo) e como saber se uma vaga está ocupada. */
@@ -193,19 +217,20 @@ export class ClubParking {
   }
 
   async #load() {
+    const epoch = ++this.loadEpoch;
     const ids = [...new Set(this.plan.map(car => car.id))];
     const models = new Map();
     await Promise.all(ids.map(async id => {
       try {
         const gltf = await this.source.acquire(id);
-        if (this.disposed) return this.source.release(id);
+        if (this.disposed || epoch !== this.loadEpoch) return this.source.release(id);
         this.acquired.push(id);
         models.set(id, gltf);
       } catch (err) {
         console.warn(`Carro estacionado da boate não carregou (${id}):`, err);
       }
     }));
-    if (this.disposed) return;
+    if (this.disposed || epoch !== this.loadEpoch) return;
     for (const [id, gltf] of models) {
       const cars = this.plan.map((car, i) => (car.id === id ? i : -1)).filter(i => i >= 0);
       for (const part of buildStaticCar(gltf, VEHICLES[id])) {
@@ -242,6 +267,7 @@ export class ClubParking {
   /** Libera o que é dos carros estacionados (geometrias fundidas e materiais) e devolve os modelos. */
   dispose() {
     this.disposed = true;
+    this.loadEpoch++;
     for (const { mesh } of this.meshes) {
       mesh.geometry.dispose();
       mesh.material.dispose();
