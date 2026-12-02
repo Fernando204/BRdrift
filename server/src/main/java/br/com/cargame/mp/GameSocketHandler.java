@@ -21,9 +21,11 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 /**
  * Protocolo (JSON, campo "t"):
- *   cliente -> servidor: join {room, password?} · s {p:[números], f:int} · seat {driver} · unseat · map {map} · club_snapshot {agents} · look · leave · ping
- *   servidor -> cliente: welcome {you, time, room, players} · join {player} · leave {id} · s {id, p, f}
+ *   cliente -> servidor: join {room, password?} · s {p:[números], f:int} · seat {driver} · unseat · map {map}
+ *                        · boat_board · boat_leave · boat_state {p:[números]} · club_snapshot {agents} · look · leave · ping
+ *   servidor -> cliente: welcome {you, time, room, players, boat} · join {player} · leave {id} · s {id, p, f}
  *                        · seat/unseat {driver, passenger} · map {id, map} · club_host {seed, host, agents?} · club_snapshot {id, agents}
+ *                        · boat_seats {pilot, passengers, state?} · boat_state {id, p} · boat_error {message}
  *                        · look {id, look} · error {code, message} · kicked {message} · pong {time}
  * Estado "s": 9 números dirigindo (carro) ou 8 a pé (carro estacionado + personagem: posição, direção do
  * corpo e velocidade); os bits de f dizem se está a pé, no ar, com a porta aberta etc. O servidor não
@@ -37,6 +39,9 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private static final int MAX_STATE_VALUES = 12;
     private static final int MAX_MESSAGES_PER_SECOND = 40;
     private static final int MAX_CLUB_AGENTS = 40;
+    private static final int MAX_BOAT_STATE_VALUES = 15;
+    private static final int BOAT_PILOT_FLAG = 2048;
+    private static final int BOAT_PASSENGER_FLAG = 4096;
     /** Mapas ligados pelo túnel: dentro de uma sala, dá para ir de um ao outro. */
     private static final Set<String> TUNNEL_MAPS = Set.of("salto", "praia");
 
@@ -84,6 +89,9 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 case "seat" -> requestPassengerSeat(player, msg.path("driver").asText());
                 case "unseat" -> leavePassengerSeat(player);
                 case "map" -> changeMap(player, msg.path("map").asText());
+                case "boat_board" -> requestBoatBoard(player);
+                case "boat_leave" -> leaveBoat(player);
+                case "boat_state" -> relayBoatState(player, msg);
                 case "club_snapshot" -> relayClubSnapshot(player, msg);
                 case "look" -> refreshLook(player);
                 case "leave" -> leave(player);
@@ -118,6 +126,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         ObjectNode welcome = obj("welcome").put("you", player.userId()).put("time", System.currentTimeMillis());
         welcome.set("room", json.valueToTree(rooms.info(room, player.userId())));
         welcome.set("club", clubInfo(room));
+        welcome.set("boat", boatInfo(room));
         ArrayNode list = welcome.putArray("players");
         for (Player other : room.players()) if (other != player) list.add(describe(other));
         player.send(welcome.toString());
@@ -172,6 +181,50 @@ public class GameSocketHandler extends TextWebSocketHandler {
         if (driverId != null) broadcastUnseat(room, driverId, passenger.userId());
     }
 
+    private void requestBoatBoard(Player player) {
+        Room room = player.room();
+        if (room == null || !"praia".equals(player.map()) || (player.stateFlags() & 128) == 0
+                || (player.stateFlags() & (BOAT_PILOT_FLAG | BOAT_PASSENGER_FLAG)) != 0
+                || room.claimBoatSeat(player.userId()) == Integer.MIN_VALUE) {
+            player.send(obj("boat_error").put("message", "Não há lugar disponível no barco.").toString());
+            return;
+        }
+        broadcastBoatInfo(room);
+    }
+
+    private void leaveBoat(Player player) {
+        Room room = player.room();
+        if (room != null && room.leaveBoat(player.userId())) broadcastBoatInfo(room);
+    }
+
+    private void relayBoatState(Player player, JsonNode msg) {
+        Room room = player.room();
+        JsonNode values = msg.path("p");
+        if (room == null || !"praia".equals(player.map()) || !values.isArray()
+                || values.size() != MAX_BOAT_STATE_VALUES || !validBoatState(values)
+                || !room.boatState(player.userId(), values)) {
+            player.send(obj("boat_error").put("message", "Estado do barco inválido.").toString());
+            return;
+        }
+        ObjectNode out = obj("boat_state").put("id", player.userId());
+        ArrayNode state = out.putArray("p");
+        for (JsonNode value : values) state.add(Math.round(value.asDouble() * 1000) / 1000.0);
+        String text = out.toString();
+        for (Player other : room.players()) {
+            if (other != player && "praia".equals(other.map())) other.send(text);
+        }
+    }
+
+    private static boolean validBoatState(JsonNode values) {
+        double[] limits = {2000, 2000, 100, 100, 100, 100, 20, 100, 100, 100, 100, 100, 100, 1.2, 1.2};
+        for (int i = 0; i < limits.length; i++) {
+            JsonNode value = values.get(i);
+            if (!value.isNumber() || !Double.isFinite(value.asDouble())
+                    || Math.abs(value.asDouble()) > limits[i]) return false;
+        }
+        return true;
+    }
+
     private void broadcastUnseat(Room room, String driverId, String passengerId) {
         if (passengerId == null) return;
         broadcast(room, null, obj("unseat").put("driver", driverId).put("passenger", passengerId).toString());
@@ -187,11 +240,13 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 || ("club".equals(previousMap) && "salto".equals(map));
         if (!tunnel && !clubDoor)
             throw ApiException.badRequest("invalid_map", "Esse mapa não é ligado pelo túnel.");
+        if (!"praia".equals(map) && room.leaveBoat(player.userId())) broadcastBoatInfo(room);
         broadcastUnseat(room, player.userId(), room.releaseDriver(player.userId()));
         String driverId = room.releasePassenger(player.userId());
         if (driverId != null) broadcastUnseat(room, driverId, player.userId());
         player.map(map);
         broadcast(room, player, obj("map").put("id", player.userId()).put("map", map).toString());
+        if ("praia".equals(map)) player.send(boatInfo(room).toString());
         if ("club".equals(map) || "club".equals(previousMap)) {
             room.electClubHost();
             broadcastClubInfo(room);
@@ -245,6 +300,22 @@ public class GameSocketHandler extends TextWebSocketHandler {
         return info;
     }
 
+    private ObjectNode boatInfo(Room room) {
+        ObjectNode info = obj("boat_seats");
+        String pilot = room.boatPilotId();
+        if (pilot != null) info.put("pilot", pilot);
+        ArrayNode passengers = info.putArray("passengers");
+        room.boatPassengers().forEach((id, seat) -> passengers.addObject().put("id", id).put("seat", seat));
+        JsonNode state = room.boatState();
+        if (state != null) info.set("state", state);
+        return info;
+    }
+
+    private void broadcastBoatInfo(Room room) {
+        String text = boatInfo(room).toString();
+        for (Player player : room.players()) player.send(text);
+    }
+
     private void broadcastClubInfo(Room room) {
         String text = clubInfo(room).toString();
         for (Player player : room.players()) player.send(text);
@@ -264,6 +335,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private void leave(Player player) {
         Room room = player.room();
         if (room == null) return;
+        if (room.leaveBoat(player.userId())) broadcastBoatInfo(room);
         broadcastUnseat(room, player.userId(), room.releaseDriver(player.userId()));
         String driverId = room.releasePassenger(player.userId());
         if (driverId != null) broadcastUnseat(room, driverId, player.userId());

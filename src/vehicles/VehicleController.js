@@ -71,7 +71,7 @@ export class VehicleController {
 
   shiftUp() {
     this.#toManual();
-    if (this.gear < 5) this.setGear(this.gear + 1);
+    if (this.gear < this.physics.gearRatios.length - 2) this.setGear(this.gear + 1);   // 5 marchas (4 no Porsche)
   }
 
   shiftDown() {

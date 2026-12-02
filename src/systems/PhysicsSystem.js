@@ -47,7 +47,7 @@ export class PhysicsSystem {
       else if (brake && !accel && vLong < 1.5 && ctrl.gear !== -1) ctrl.setGear(-1);
       if (ctrl.gear >= 1 && ctrl.autoShiftTimer <= 0) {
         const rpm = rpmAt(ctrl.gear, speed);
-        if (ctrl.gear < 5 && rpm > 6300) ctrl.setGear(ctrl.gear + 1), ctrl.autoShiftTimer = 0.5;
+        if (ctrl.gear < ratios.length - 2 && rpm > 6300) ctrl.setGear(ctrl.gear + 1), ctrl.autoShiftTimer = 0.5;
         else if (ctrl.gear > 1 && (rpm < 2e3 || (accel && rpm < 3200 && rpmAt(ctrl.gear - 1, speed) < 6e3))) ctrl.setGear(ctrl.gear - 1), ctrl.autoShiftTimer = 0.5;
       }
     }

@@ -6,6 +6,7 @@
  */
 const SEND_INTERVAL = 1000 / 12;
 const IDLE_INTERVAL = 500;
+const BOAT_SEND_INTERVAL = 1000 / 12;
 
 export class MultiplayerClient {
   constructor() {
@@ -14,6 +15,7 @@ export class MultiplayerClient {
     this.clubInfo = null;
     this.you = null;
     this.lastSent = 0;
+    this.lastBoatSent = 0;
     this.pending = null;         // { resolve, reject } do join em andamento
     this.state = [];             // último estado enviado (reaproveitado)
     this.lastFlags = -1;
@@ -29,6 +31,9 @@ export class MultiplayerClient {
     this.onSeatError = null;     // (mensagem)
     this.onClubInfo = null;      // ({seed, host, agents?})
     this.onClubSnapshot = null;  // (agents)
+    this.onBoatSeats = null;     // ({pilot, passengers, state?})
+    this.onBoatState = null;     // (values)
+    this.onBoatError = null;     // (mensagem)
     this.onDisconnect = null;    // (motivo)
   }
 
@@ -106,6 +111,20 @@ export class MultiplayerClient {
     if (this.inRoom) this.#send({ t: 'unseat' });
   }
 
+  requestBoatBoard() {
+    if (this.inRoom) this.#send({ t: 'boat_board' });
+  }
+
+  leaveBoat() {
+    if (this.inRoom) this.#send({ t: 'boat_leave' });
+  }
+
+  sendBoatState(now, values) {
+    if (!this.inRoom || now - this.lastBoatSent < BOAT_SEND_INTERVAL) return;
+    this.lastBoatSent = now;
+    this.#send({ t: 'boat_state', p: values });
+  }
+
   /**
    * Estado: dirigindo, [x, z, h, vx, vz, esterço, arfagem, rolagem, vel. longitudinal]; a pé,
    * [carro x, z, h, personagem x, z, y, direção, velocidade] + flags (bits, ver STATE_FLAGS).
@@ -143,6 +162,7 @@ export class MultiplayerClient {
         this.you = m.you;
         this.clubInfo = m.club || null;
         if (this.clubInfo) this.onClubInfo?.(this.clubInfo);
+        if (m.boat) this.onBoatSeats?.(m.boat);
         this.pending?.resolve(m);
         this.pending = null;
         break;
@@ -157,6 +177,9 @@ export class MultiplayerClient {
       case 'seat': this.onSeat?.({ driver: m.driver, passenger: m.passenger }); break;
       case 'unseat': this.onUnseat?.({ driver: m.driver, passenger: m.passenger }); break;
       case 'seat_error': this.onSeatError?.(m.message); break;
+      case 'boat_seats': this.onBoatSeats?.(m); break;
+      case 'boat_state': this.onBoatState?.(m.p); break;
+      case 'boat_error': this.onBoatError?.(m.message); break;
       case 'club_host':
         this.clubInfo = { ...this.clubInfo, seed: m.seed, host: m.host || null, agents: m.agents };
         this.onClubInfo?.(this.clubInfo);

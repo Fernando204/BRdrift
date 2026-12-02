@@ -147,7 +147,10 @@ export class Interface {
     });
     $('offline-cars').addEventListener('click', e => {
       const b = e.target.closest('button[data-car]');
-      if (b) this.game.selectVehicle(b.dataset.car).then(() => this.#renderOfflineCars());
+      if (b) this.game.selectVehicle(b.dataset.car).then(() => {
+        this.#renderOfflineCars();
+        this.setCaption(VEHICLES[this.game.vehicleId]?.name);
+      });
     });
     $('rooms-refresh').addEventListener('click', () => this.#loadRooms());
     $('room-list').addEventListener('click', e => {

@@ -36,6 +36,8 @@ export class Boat {
     this.piloted = false;
     this.throttle = 0;
     this.rudder = 0;
+    this.remoteThrottle = 0;
+    this.remoteRudder = 0;
     this.root = new Group();
     this.model = new Group();
     this.model.rotation.order = 'YXZ';
@@ -99,6 +101,34 @@ export class Boat {
 
   /** Lugar do piloto, de pé atrás do volante (coordenadas do modelo). */
   get helm() { return this.kind.helm; }
+
+  /** Pontos relativos ao casco para os passageiros que ficam no convés. */
+  passengerSpot(seat) {
+    const spots = this.kind === BOAT_KINDS.speedboat
+      ? [[-0.8, 0.18, 0.8], [0.8, 0.18, 0.8], [0, 0.18, -2.35]]
+      : [[-0.65, 0.25, -0.5], [0.65, 0.25, -0.5], [0, 0.25, 2.1]];
+    return spots[seat] || spots[0];
+  }
+
+  /** Estado autoritativo do piloto para replicação e entradas tardias. */
+  networkState() {
+    const s = this.state;
+    return [s.x, s.z, s.h, s.vx, s.vz, s.vf, s.av, s.y, s.vy, s.p, s.pv, s.r, s.rv, this.throttle, this.rudder];
+  }
+
+  applyNetworkState(values) {
+    const s = this.state;
+    [s.x, s.z, s.h, s.vx, s.vz, s.vf, s.av, s.y, s.vy, s.p, s.pv, s.r, s.rv] = values;
+    this.remoteThrottle = values[13];
+    this.remoteRudder = values[14];
+    this.root.position.set(s.x, s.y, s.z);
+    this.model.rotation.set(s.p, s.h, s.r);
+    this.rope.visible = false;
+  }
+
+  updateRemote(dt) {
+    this.#animate(dt, this.remoteThrottle, this.remoteRudder, this.state.vf);
+  }
 
   /**
    * Um passo da física. T: acelerador (-1 ré, 0, 1 frente); S: leme (1 esquerda, -1 direita).

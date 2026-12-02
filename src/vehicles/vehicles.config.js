@@ -255,4 +255,156 @@ export const VEHICLES = {
     /** Combustível (gasolina): tanque de 16 galões (61 L); V8 289 faz ~12 mpg (5,1 km/l) na cidade e ~17 mpg (7,2 km/l) na estrada. */
     fuel: { tankLiters: 61, cityKmL: 5.1, highwayKmL: 7.2, idleLph: 2.0 },
   },
+
+  civic: {
+    name: 'Civic Cupê 1996',
+    // modelo "Honda Civic (Mk6) coupe 1996" (Nieve5677, CC-BY-4.0), preparado por blender/scripts/importados/civic_cupe.py
+    model: 'assets/models/vehicles/civic/civic.glb',
+
+    paintMaterial: 'Pintura_Civic',
+    // Frost White, Milano Red, Granada Black, Vogue Silver, Supersonic Blue, Cypress Green
+    colors: ['#e9e9e5', '#a5141b', '#16171a', '#a9adb1', '#1d3b6e', '#2a5a3c'],
+    customizableParts: [
+      { objectName: 'Capo', name: 'Capô', materialName: 'Pintura_Civic', originalColor: '#e9e9e5', categories: ['paint'] },
+      { objectName: 'Teto', name: 'Teto', materialName: 'Pintura_Civic', originalColor: '#e9e9e5', categories: ['paint'] },
+      { objectName: 'Carroceria', name: 'Carroceria', materialName: 'Pintura_Civic', originalColor: '#e9e9e5', categories: ['paint'] },
+      { objectName: 'Porta_Esquerda', name: 'Porta do motorista', materialName: 'Pintura_Civic', originalColor: '#e9e9e5', categories: ['paint'] },
+      { objectName: 'Porta_Direita', name: 'Porta do passageiro', materialName: 'Pintura_Civic', originalColor: '#e9e9e5', categories: ['paint'] },
+      { objectName: 'Paralama_Esquerdo', name: 'Para-lama dianteiro esquerdo', materialName: 'Pintura_Civic', originalColor: '#e9e9e5', categories: ['paint'] },
+      { objectName: 'Paralama_Direito', name: 'Para-lama dianteiro direito', materialName: 'Pintura_Civic', originalColor: '#e9e9e5', categories: ['paint'] },
+      { objectName: 'Tampa_Porta_Malas', name: 'Tampa do porta-malas', materialName: 'Pintura_Civic', originalColor: '#e9e9e5', categories: ['paint'] },
+      { objectName: 'Para_Choque_Dianteiro', name: 'Para-choque dianteiro', materialName: 'Pintura_Civic', originalColor: '#e9e9e5', categories: ['paint'] },
+      { objectName: 'Para_Choque_Traseiro', name: 'Para-choque traseiro', materialName: 'Pintura_Civic', originalColor: '#e9e9e5', categories: ['paint'] },
+      { objectName: 'Retrovisor_Esquerdo_Carcaca', name: 'Retrovisor esquerdo', materialName: 'Pintura_Civic', originalColor: '#e9e9e5', categories: ['paint'] },
+      { objectName: 'Retrovisor_Direito_Carcaca', name: 'Retrovisor direito', materialName: 'Pintura_Civic', originalColor: '#e9e9e5', categories: ['paint'] },
+    ],
+
+    wheels: {
+      fl: 'Roda_Dianteira_Esquerda',
+      fr: 'Roda_Dianteira_Direita',
+      rl: 'Roda_Traseira_Esquerda',
+      rr: 'Roda_Traseira_Direita',
+    },
+    steeringWheel: 'Volante',
+    door: {
+      hinge: [0.861, 0, 0.842],
+      openAngle: -1.12,
+      interactionAction: 'toggleDoor',
+      standPoint: [1.35, 0.2],
+      // cupê: porta longa, sem coluna de quebra-vento; o retrovisor é preso nela
+      parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Borracha', 'Forro_Porta_Esquerda',
+        'Retrovisor_Esquerdo_Carcaca', 'Retrovisor_Esquerdo_Espelho'],
+    },
+
+    lights: {
+      head: 'Lente_Farol',
+      tail: 'Lente_Vermelha',
+      reverse: 'Lente_Re_Branca',
+      indicator: 'Lente_Ambar',
+      headlightOffset: [0.632, 0.668, 1.968],
+    },
+
+    cockpitCamera: [0.396, 1.14, -0.25],
+    driverSeat: { position: [0.396, -0.35, -0.132], tilt: -0.2, scale: 0.92 },
+    bodyHalfSize: [0.9, 2.25],
+    tireContacts: [[0.787, 1.396, 0], [-0.787, 1.396, 0], [0.787, -1.282, 1], [-0.787, -1.282, 1]],
+
+    physics: {
+      mass: 1120,            // kg (cupê EX 1.6 VTEC)
+      yawInertia: 1650,      // kg·m²
+      wheelbase: 2.678,      // m (medido no modelo)
+      cgToFront: 1.045,      // m (61% do peso na frente: tração e motor dianteiros)
+      cgToRear: 1.633,       // m
+      cgHeight: 0.5,         // m
+      trackWidth: 1.575,     // m
+      wheelRadius: 0.305,    // m (185/65 R14)
+      /** Relações com o diferencial (4,25): ré 3,15; 1ª 3,25; 2ª 1,76; 3ª 1,17; 4ª 0,91; 5ª 0,70. */
+      gearRatios: [-13.4, 0, 13.8, 7.5, 5.0, 3.86, 2.98],
+      maxTorque: 144,        // N·m (D16Y8, 127 cv)
+      idleRpm: 750,
+      redlineRpm: 7200,
+    },
+
+    sound: { baseFrequency: 40, frequencyRange: 130 },
+
+    /** Rebaixamento máximo (m): sobram ~5,4 cm entre o pneu dianteiro e a borda do para-lama. */
+    suspension: { maxDrop: 0.05 },
+
+    /** Combustível (gasolina): tanque de 45 L; ~12,3 km/l na cidade e ~14,9 km/l na estrada (EPA 1996, cupê manual). */
+    fuel: { tankLiters: 45, cityKmL: 12.3, highwayKmL: 14.9, idleLph: 0.7 },
+  },
+
+  porsche: {
+    name: 'Porsche 911 Turbo 1975',
+    // modelo "Porsche 911 (930) Turbo 1975" (Lexyc16, CC-BY-4.0), preparado por blender/scripts/importados/porsche_930.py
+    model: 'assets/models/vehicles/porsche/porsche.glb',
+
+    paintMaterial: 'Pintura_Porsche',
+    // preto, Guards Red, Grand Prix White, prata, Minerva Blue, amarelo
+    colors: ['#141416', '#c8102e', '#ece9df', '#b6b8ba', '#1c2f5a', '#e0a800'],
+    customizableParts: [
+      { objectName: 'Capo', name: 'Capô', materialName: 'Pintura_Porsche', originalColor: '#141416', categories: ['paint'] },
+      { objectName: 'Teto', name: 'Teto', materialName: 'Pintura_Porsche', originalColor: '#141416', categories: ['paint'] },
+      { objectName: 'Carroceria', name: 'Carroceria', materialName: 'Pintura_Porsche', originalColor: '#141416', categories: ['paint'] },
+      { objectName: 'Porta_Esquerda', name: 'Porta do motorista', materialName: 'Pintura_Porsche', originalColor: '#141416', categories: ['paint'] },
+      { objectName: 'Porta_Direita', name: 'Porta do passageiro', materialName: 'Pintura_Porsche', originalColor: '#141416', categories: ['paint'] },
+      { objectName: 'Para_Choque_Dianteiro', name: 'Para-choque dianteiro', materialName: 'Pintura_Porsche', originalColor: '#141416', categories: ['paint'] },
+      { objectName: 'Para_Choque_Traseiro', name: 'Para-choque traseiro', materialName: 'Pintura_Porsche', originalColor: '#141416', categories: ['paint'] },
+      { objectName: 'Retrovisor_Esquerdo_Carcaca', name: 'Retrovisor esquerdo', materialName: 'Pintura_Porsche', originalColor: '#141416', categories: ['paint'] },
+      { objectName: 'Retrovisor_Direito_Carcaca', name: 'Retrovisor direito', materialName: 'Pintura_Porsche', originalColor: '#141416', categories: ['paint'] },
+    ],
+
+    wheels: {
+      fl: 'Roda_Dianteira_Esquerda',
+      fr: 'Roda_Dianteira_Direita',
+      rl: 'Roda_Traseira_Esquerda',
+      rr: 'Roda_Traseira_Direita',
+    },
+    steeringWheel: 'Volante',
+    door: {
+      hinge: [0.756, 0, 0.683],
+      openAngle: -1.1,
+      interactionAction: 'toggleDoor',
+      standPoint: [1.3, 0.15],
+      parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Borracha', 'Porta_Esquerda_Macaneta',
+        'Forro_Porta_Esquerda', 'Retrovisor_Esquerdo_Carcaca', 'Retrovisor_Esquerdo_Espelho'],
+    },
+
+    lights: {
+      head: 'Lente_Farol',
+      tail: ['Lente_Vermelha', 'Faixa_Traseira'],   // as lanternas são estreitas: a faixa acende junto
+      reverse: 'Lente_Re_Branca',
+      indicator: 'Lente_Ambar',
+      headlightOffset: [0.619, 0.675, 1.792],
+    },
+
+    cockpitCamera: [0.36, 1.11, -0.25],
+    driverSeat: { position: [0.36, -0.38, -0.132], tilt: -0.2, scale: 0.92 },
+    bodyHalfSize: [0.88, 2.14],
+    tireContacts: [[0.714, 1.222, 0], [-0.714, 1.222, 0], [0.73, -1.052, 1], [-0.73, -1.052, 1]],
+
+    physics: {
+      mass: 1140,            // kg (930 Turbo 3.0)
+      yawInertia: 1550,      // kg·m²
+      wheelbase: 2.274,      // m
+      cgToFront: 1.364,      // m (motor traseiro: só 40% do peso na frente)
+      cgToRear: 0.91,        // m
+      cgHeight: 0.48,        // m
+      trackWidth: 1.444,     // m (média: 1,428 na frente, 1,459 atrás)
+      wheelRadius: 0.317,    // m
+      /** Câmbio de 4 marchas do 930 com diferencial 4,222: ré 2,44; 1ª 2,25; 2ª 1,30; 3ª 0,89; 4ª 0,66. */
+      gearRatios: [-10.3, 0, 9.5, 5.5, 3.77, 2.77],
+      maxTorque: 343,        // N·m (3.0 turbo, 260 cv)
+      idleRpm: 950,
+      redlineRpm: 6800,
+    },
+
+    sound: { baseFrequency: 30, frequencyRange: 105 },
+
+    /** Rebaixamento máximo (m): o pneu fica a ~2,7 cm da borda do para-lama alargado. */
+    suspension: { maxDrop: 0.02 },
+
+    /** Combustível (gasolina): tanque de 80 L; ~6 km/l na cidade e ~9 km/l na estrada. */
+    fuel: { tankLiters: 80, cityKmL: 6.0, highwayKmL: 9.0, idleLph: 1.4 },
+  },
 };

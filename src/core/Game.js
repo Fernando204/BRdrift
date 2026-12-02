@@ -143,6 +143,15 @@ export class Game {
     this.mp.onMap = (id, map) => this.remote.setMap(id, map);
     this.mp.onClubInfo = info => this.club.setSharedInfo(info);
     this.mp.onClubSnapshot = agents => this.club.applySharedSnapshot(agents);
+    this.mp.onBoatSeats = info => {
+      this.boating.setSharedInfo(info);
+      this.remote.setBoatSeats(info);
+    };
+    this.mp.onBoatState = values => this.boating.receiveState(values);
+    this.mp.onBoatError = message => {
+      this.boating.pendingBoard = false;
+      this.hud.message(message || 'Não foi possível entrar no barco.', 2);
+    };
     this.mp.onSeat = ({ driver, passenger }) => {
       if (passenger === this.mp.you) {
         const target = this.remote.players.get(driver);
@@ -395,6 +404,9 @@ export class Game {
     }
     if (map !== welcome.room.map) this.mp.announceMap(map);
     if (saved?.map === map) this.#restorePosition(saved);
+    this.remote.setBoat(this.boating.boat);
+    this.boating.setSharedInfo(welcome.boat);
+    this.remote.setBoatSeats(welcome.boat);
     for (const p of welcome.players) this.remote.add(p);
   }
 
@@ -592,13 +604,15 @@ export class Game {
 
   /**
    * Bits do estado enviado à sala: freio, ré, faróis, setas, motor, porta aberta e, do personagem,
-   * a pé / no ar / escondido (no barco, que não é sincronizado).
+   * a pé / no ar / escondido e ocupante do barco.
    */
   #stateFlags(ctrl) {
+    if (this.boating.role === 'pilot') return STATE_FLAGS.BOAT_PILOT;
+    if (this.boating.role === 'passenger') return STATE_FLAGS.BOAT_PASSENGER;
     const s = ctrl.state, onFoot = !this.player.inVehicle;
     return (s.brake ? STATE_FLAGS.BRAKE : 0) | (s.reverse ? STATE_FLAGS.REVERSE : 0) | (ctrl.lightsMode << STATE_FLAGS.LIGHTS_SHIFT)
       | (ctrl.indicators & 1 ? STATE_FLAGS.IND_L : 0) | (ctrl.indicators & 2 ? STATE_FLAGS.IND_R : 0) | (ctrl.engineOn ? STATE_FLAGS.ENGINE : 0)
-      | (onFoot ? STATE_FLAGS.ON_FOOT : 0) | (onFoot && !this.player.body.grounded ? STATE_FLAGS.AIR : 0)
+      | (onFoot && !this.boating.active ? STATE_FLAGS.ON_FOOT : 0) | (onFoot && !this.boating.active && !this.player.body.grounded ? STATE_FLAGS.AIR : 0)
       | (this.vehicle?.doorTarget ? STATE_FLAGS.DOOR : 0) | (this.boating.active ? STATE_FLAGS.HIDDEN : 0);
   }
 
@@ -831,6 +845,7 @@ export class Game {
     this.loadingMap = true;
     try {
       const map = await this.world.setMap(id);
+      this.remote.setBoat(map.coast?.vessel || null);
       this.club.setMap(map);
       this.workshop.setMap(map);
       this.environment.setRenderDistance(this.settings.renderDistance);
@@ -1014,7 +1029,10 @@ export class Game {
     this.keyLabelsVersion = (this.keyLabelsVersion + 1) & 0xffff;
     const k = a => this.input.label(a), city = !!this.world.map?.gps;
     if (this.boating?.active) {
-      this.hud.setHelp(k('accel') + '/' + k('brake') + ' motor · ' + k('left') + '/' + k('right') + ' leme · ' + k('pesca') + ' pescar (barco parado) · ' + k('acao') + ' descer (encostado no pier ou na areia) · ' + k('map') + ' mapa · Esc menu');
+      const boatControls = this.boating.role === 'pilot'
+        ? k('accel') + '/' + k('brake') + ' motor · ' + k('left') + '/' + k('right') + ' leme · '
+        : 'Passageiro · sem controles de pilotagem · ';
+      this.hud.setHelp(boatControls + k('pesca') + ' pescar · ' + k('acao') + ' sair (encostado no pier ou na areia) · ' + k('map') + ' mapa · Esc menu');
       return;
     }
     const customize = this.player && !this.player.inVehicle
@@ -1110,13 +1128,13 @@ export class Game {
     if (this.workshop.active) return shop ? [shop] : [];
     if (this.boating.active) {
       const fish = this.fishing.action();
-      return [['descer', this.boating.landing() ? 'Descer do barco' : 'Encoste para descer', key], ...(fish ? [fish] : [])];
+      return [['descer', this.boating.landing() ? 'SAIR DO BARCO' : 'Encoste para sair', key], ...(fish ? [fish] : [])];
     }
     const list = this.player.availableActions(this.vehicle, this.controller, a => this.input.label(a));
     if (this.player.inPassengerSeat) return list;
     const passengerTarget = !this.player.inVehicle && this.mp.inRoom ? this.remote.findPassengerTarget(this.player.body) : null;
     if (passengerTarget) list.unshift(['entrar-passageiro', 'ENTRAR COMO PASSAGEIRO', key]);
-    if (this.boating.canBoard()) list.unshift(['barco', 'Entrar no barco', key]);
+    if (this.boating.canBoard()) list.unshift(['barco', this.boating.boardLabel, key]);
     if (this.fishShop.canSell()) list.unshift(['vender', 'Vender peixes', key]);
     if (this.refuel.filling) list.push(['parar', 'Parar de abastecer', '']);
     if (this.#needsTow()) list.push(['guincho', 'Chamar guincho', '']);
@@ -1195,7 +1213,8 @@ export class Game {
       const passengerTarget = !this.player.inVehicle && !this.player.inPassengerSeat && this.mp.inRoom
         ? this.remote.findPassengerTarget(this.player.body)?.id || '' : '';
       this.hud.updateActions((this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 12))
-        + '|' + fishKey + '|' + clubKey + '|passenger:' + passengerTarget, this.availableActionsBuilder);
+        + '|' + fishKey + '|' + clubKey + '|passenger:' + passengerTarget
+        + '|boat:' + this.boating.pilotId + ':' + this.boating.passengers.length, this.availableActionsBuilder);
       const focus = this.focus;
       if (map.gps) map.gps.update(focus, dt), this.hud.setDestination(map.gps);
       this.taxi.update(dt);

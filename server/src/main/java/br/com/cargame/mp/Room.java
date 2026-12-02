@@ -3,6 +3,7 @@ package br.com.cargame.mp;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -21,8 +22,11 @@ public class Room {
     private final Map<String, Player> players = new ConcurrentHashMap<>();
     private final Map<String, String> passengerByDriver = new ConcurrentHashMap<>();
     private final Map<String, String> driverByPassenger = new ConcurrentHashMap<>();
+    private final Map<String, Integer> boatPassengers = new LinkedHashMap<>();
     private String clubHostId;
     private JsonNode clubSnapshot;
+    private String boatPilotId;
+    private JsonNode boatState;
 
     public Room(String id, String name, String map, int maxPlayers, String passwordHash, String ownerId) {
         this.id = id;
@@ -87,6 +91,53 @@ public class Room {
 
     String passengerDriver(String passengerId) {
         return driverByPassenger.get(passengerId);
+    }
+
+    synchronized int claimBoatSeat(String playerId) {
+        if (!players.containsKey(playerId)) return Integer.MIN_VALUE;
+        if (playerId.equals(boatPilotId)) return -1;
+        Integer existingSeat = boatPassengers.get(playerId);
+        if (existingSeat != null) return existingSeat;
+        if (boatPilotId == null) {
+            boatPilotId = playerId;
+            return -1;
+        }
+        if (boatPassengers.size() >= 3) return Integer.MIN_VALUE;
+        for (int seat = 0; seat < 3; seat++) {
+            if (!boatPassengers.containsValue(seat)) {
+                boatPassengers.put(playerId, seat);
+                return seat;
+            }
+        }
+        return Integer.MIN_VALUE;
+    }
+
+    synchronized boolean leaveBoat(String playerId) {
+        if (playerId.equals(boatPilotId)) {
+            boatPilotId = null;
+            boatPassengers.clear();
+            boatState = null;
+            return true;
+        }
+        return boatPassengers.remove(playerId) != null;
+    }
+
+    synchronized String boatPilotId() {
+        return boatPilotId;
+    }
+
+    synchronized Map<String, Integer> boatPassengers() {
+        return new LinkedHashMap<>(boatPassengers);
+    }
+
+    synchronized JsonNode boatState() {
+        return boatState == null ? null : boatState.deepCopy();
+    }
+
+    synchronized boolean boatState(String playerId, JsonNode state) {
+        if (!playerId.equals(boatPilotId)) return false;
+        boatState = state.deepCopy();
+        return true;
     }
 
     synchronized String clubHostId() {

@@ -187,7 +187,7 @@ export class Vehicle {
           if (!mesh.isMesh) return;
           mesh.userData.bodyKit = id;
           const own = m => {
-            if (m.name !== paintMaterial && m.name !== lights.tail) return m;
+            if (m.name !== paintMaterial && !isTail(lights, m.name)) return m;
             const copy = m.clone();
             if (m.name === paintMaterial) paintMaterials.push(copy);
             return copy;
@@ -212,19 +212,19 @@ export class Vehicle {
       const geo = toFloatGeometry(mesh.geometry);
       geo.applyMatrix4(mesh.matrixWorld);
       if (mesh.matrixWorld.determinant() < 0) flipWinding(geo);
-      let material = mesh.material;
-      if (material.name === lights.indicator) {   // setas esquerda/direita piscam separadamente
-        geo.computeBoundingBox();
-        const side = geo.boundingBox.getCenter(_center).x > 0 ? 'L' : 'R';
-        material = indicatorSides[side] || (indicatorSides[side] = material.clone());
+      // setas esquerda/direita piscam separadamente: cada triângulo vai para o lado em que está
+      // (um modelo pode trazer as duas setas num objeto só)
+      const parts = mesh.material.name === lights.indicator ? splitBySide(geo) : [[null, geo]];
+      for (const [side, part] of parts) {
+        const material = side ? indicatorSides[side] || (indicatorSides[side] = mesh.material.clone()) : mesh.material;
+        if (!byMaterial.has(material)) byMaterial.set(material, []);
+        byMaterial.get(material).push(part);
       }
-      if (!byMaterial.has(material)) byMaterial.set(material, []);
-      byMaterial.get(material).push(geo);
       merged.push(mesh);
     });
     merged.forEach(m => m.removeFromParent());   // a geometria original continua no modelo carregado
 
-    this.materials = { indicators: indicatorSides };
+    this.materials = { indicators: indicatorSides, tail: [] };
     for (const [material, geometries] of byMaterial) {
       const mesh = new Mesh(mergeGeometries(geometries, false), material);
       this.ownedGeometries.add(mesh.geometry);
@@ -237,7 +237,11 @@ export class Vehicle {
         material.color.set(726560);
         mesh.renderOrder = 2;
       }
-      if (name === lights.tail) material.emissive = new Color(16718352), material.emissiveIntensity = 0.15, this.materials.tail = material;
+      if (isTail(lights, name)) {   // lanternas (pode haver mais de um material, ex.: a faixa traseira do Porsche)
+        Object.assign(material, { emissive: new Color(16718352), emissiveIntensity: 0.15 });
+        if (material.map) material.emissiveMap = material.map;   // acende só o que é vermelho na textura
+        this.materials.tail.push(material);
+      }
       if (name === lights.reverse) material.emissive = new Color(16777215), material.emissiveIntensity = 0, this.materials.reverse = material;
       if (name === lights.head) material.emissive = new Color(16773846), material.emissiveIntensity = 0.05, this.materials.head = material;
       if (name === lights.indicator) material.emissive = new Color(16742912), material.emissiveIntensity = 0;
@@ -394,7 +398,7 @@ export class Vehicle {
     this.steeringWheel.quaternion.copy(this.steeringRest).multiply(_q.setFromAxisAngle(UP, this.steeringAngle));
 
     const mode = ctrl.lightsMode, high = mode === 2, m = this.materials;
-    m.tail.emissiveIntensity = s.brake ? 3 : mode ? 0.7 : 0.15;
+    for (const tail of m.tail) tail.emissiveIntensity = s.brake ? 3 : mode ? 0.7 : 0.15;
     m.head.emissiveIntensity = [0.05, 2.5, 4][mode];
     for (const light of this.headlights) {
       if (this.remote) { light.visible = false; continue; }   // carros remotos: só a lente acesa
@@ -452,6 +456,26 @@ export function toFloatGeometry(source) {
   if (!geo.attributes.uv) geo.setAttribute('uv', new Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
   if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]);
   return geo;
+}
+
+/** lights.tail: nome do material da lanterna, ou uma lista deles. */
+const isTail = (lights, name) => (Array.isArray(lights.tail) ? lights.tail.includes(name) : name === lights.tail);
+
+/** Divide uma geometria indexada pelo lado do carro (centro do triângulo em x > 0 = esquerda): [[lado, geometria]]. */
+function splitBySide(geo) {
+  const idx = geo.index.array, pos = geo.attributes.position, sides = { L: [], R: [] };
+  for (let i = 0; i < idx.length; i += 3) {
+    const x = pos.getX(idx[i]) + pos.getX(idx[i + 1]) + pos.getX(idx[i + 2]);
+    sides[x > 0 ? 'L' : 'R'].push(idx[i], idx[i + 1], idx[i + 2]);
+  }
+  if (!sides.L.length || !sides.R.length) return [[sides.L.length ? 'L' : 'R', geo]];
+  const out = ['L', 'R'].map(side => {
+    const part = geo.clone();
+    part.setIndex(sides[side]);
+    return [side, part];
+  });
+  geo.dispose();
+  return out;
 }
 
 export function flipWinding(geo) {

@@ -37,7 +37,7 @@ class MultiplayerMapTest {
     @Autowired AuthSessionRepository sessions;
     @Autowired ObjectMapper json;
 
-    private Client a, b, c;
+    private Client a, b, c, d, e;
 
     @BeforeEach
     void limpaBanco() {
@@ -47,7 +47,7 @@ class MultiplayerMapTest {
 
     @AfterEach
     void fecha() throws Exception {
-        for (Client c : new Client[] {a, b, this.c}) if (c != null && c.session.isOpen()) c.session.close();
+        for (Client c : new Client[] {a, b, this.c, d, e}) if (c != null && c.session.isOpen()) c.session.close();
     }
 
     /** Cria uma conta de teste (senha aleatória) e devolve o cookie de sessão. */
@@ -206,5 +206,67 @@ class MultiplayerMapTest {
         a.send("{\"t\":\"s\",\"p\":[0,0,0,1,1,0,0,0],\"f\":128}");
         assertEquals("unseat", b.next("unseat", 3000).path("t").asText());
         c.next("unseat", 3000);
+    }
+
+    @Test
+    void barcoCompartilhadoReservaPilotoPassageirosESincronizaEstado() throws Exception {
+        a = connect(register("BarcoPiloto"));
+        b = connect(register("BarcoPassageiro1"));
+        c = connect(register("BarcoPassageiro2"));
+        d = connect(register("BarcoPassageiro3"));
+        e = connect(register("BarcoCheio"));
+        Client[] clients = {a, b, c, d, e};
+        JsonNode[] welcomes = new JsonNode[clients.length];
+        for (int i = 0; i < clients.length; i++) {
+            clients[i].send("{\"t\":\"join\",\"room\":\"global\"}");
+            welcomes[i] = clients[i].next("welcome", 5000);
+            assertTrue(welcomes[i].path("boat").path("passengers").isArray());
+        }
+        for (Client client : clients) client.send("{\"t\":\"map\",\"map\":\"praia\"}");
+        for (Client client : clients) client.next("map", 3000);
+        for (Client client : clients) client.next("boat_seats", 3000);
+        for (Client client : clients) client.send("{\"t\":\"s\",\"p\":[0,0,0,1,1,0,0,0],\"f\":128}");
+
+        a.send("{\"t\":\"boat_board\"}");
+        JsonNode seats = a.next("boat_seats", 3000);
+        assertEquals(welcomes[0].path("you").asText(), seats.path("pilot").asText());
+        for (Client client : clients) if (client != a) client.next("boat_seats", 3000);
+
+        for (int i = 1; i < 4; i++) {
+            clients[i].send("{\"t\":\"boat_board\"}");
+            seats = a.next("boat_seats", 3000);
+            assertEquals(i, seats.path("passengers").size());
+            assertEquals(welcomes[i].path("you").asText(), seats.path("passengers").get(i - 1).path("id").asText());
+            for (Client client : clients) if (client != a) client.next("boat_seats", 3000);
+        }
+        e.send("{\"t\":\"boat_board\"}");
+        assertEquals("boat_error", e.next("boat_error", 3000).path("t").asText());
+        assertNull(a.next("boat_seats", 300));
+
+        a.send("{\"t\":\"boat_state\",\"p\":[1,2,0,3,4,5,0,0,0,0,0,0,0,0.5,-0.2]}");
+        JsonNode boatState = b.next("boat_state", 3000);
+        assertEquals(welcomes[0].path("you").asText(), boatState.path("id").asText());
+        assertEquals(15, boatState.path("p").size());
+        c.next("boat_state", 3000);
+        d.next("boat_state", 3000);
+
+        b.send("{\"t\":\"boat_state\",\"p\":[1,2,0,3,4,5,0,0,0,0,0,0,0,0,0]}");
+        assertEquals("boat_error", b.next("boat_error", 3000).path("t").asText());
+        assertNull(c.next("boat_state", 300));
+
+        c.send("{\"t\":\"boat_leave\"}");
+        seats = a.next("boat_seats", 3000);
+        assertEquals(2, seats.path("passengers").size());
+        for (Client client : clients) if (client != a) client.next("boat_seats", 3000);
+
+        a.session.close();
+        seats = b.next("boat_seats", 3000);
+        assertTrue(seats.path("pilot").isMissingNode());
+        assertEquals(0, seats.path("passengers").size());
+        assertTrue(seats.path("state").isMissingNode());
+        c.next("boat_seats", 3000);
+        d.next("boat_seats", 3000);
+        e.next("boat_seats", 3000);
+        assertEquals(welcomes[0].path("you").asText(), b.next("leave", 3000).path("id").asText());
     }
 }

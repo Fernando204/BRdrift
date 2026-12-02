@@ -233,7 +233,11 @@ def exportar(caminho):
               export_image_format='AUTO', export_cameras=False, export_lights=False, export_extras=False,
               export_animations=False, export_skins=False, export_morph=False,
               export_draco_mesh_compression_enable=False)
-    bpy.ops.export_scene.gltf(**{k: v for k, v in kw.items() if k in props})
+    # logo depois de read_homefile o contexto do script fica sem janela (e sem active_object): usa a 1ª janela
+    janelas = bpy.context.window_manager.windows
+    over = dict(window=janelas[0], screen=janelas[0].screen) if janelas else {}
+    with bpy.context.temp_override(**over):
+        bpy.ops.export_scene.gltf(**{k: v for k, v in kw.items() if k in props})
     return os.path.getsize(caminho)
 
 

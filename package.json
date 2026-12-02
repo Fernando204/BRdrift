@@ -11,14 +11,16 @@
     "optimize:chevette": "node tools/optimize_glb.mjs blender/export/chevette.glb assets/models/vehicles/chevette/chevette.glb",
     "embed": "python tools/embed_assets.py",
     "city": "python tools/gerar_cidade.py",
-    "assets": "npm run optimize:chevette && npm run optimize:mustang && npm run optimize:rodas && npm run embed",
+    "assets": "npm run optimize:chevette && npm run optimize:mustang && npm run optimize:civic && npm run optimize:porsche && npm run optimize:rodas && npm run embed",
     "optimize:mustang": "node tools/optimize_glb.mjs blender/export/mustang.glb assets/models/vehicles/mustang/mustang.glb",
     "optimize:rodas": "node tools/optimize_glb.mjs blender/export/rodas.glb assets/models/wheels/rodas.glb",
     "characters": "node tools/build_characters.mjs && python tools/embed_assets.py",
     "player": "node tools/build_player_model.mjs && python tools/embed_assets.py",
     "npc:guto": "node tools/build_player_model.mjs blender/import/npc/GUTO.glb assets/characters/npc/guto.glb --name Guto --face 2048 && python tools/embed_assets.py",
     "characters:animations": "node tools/build_characters.mjs --animations && python tools/embed_assets.py",
-    "import:boat": "node tools/import_boat.mjs blender/import/speedboat-v1-lod0.glb assets/models/boats/speedboat.glb"
+    "import:boat": "node tools/import_boat.mjs blender/import/speedboat-v1-lod0.glb assets/models/boats/speedboat.glb",
+    "optimize:civic": "node tools/optimize_glb.mjs blender/export/civic_cupe.glb assets/models/vehicles/civic/civic.glb",
+    "optimize:porsche": "node tools/optimize_glb.mjs blender/export/porsche_930.glb assets/models/vehicles/porsche/porsche.glb"
   },
   "dependencies": {
     "three": "0.170.0"

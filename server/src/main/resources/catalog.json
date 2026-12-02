@@ -67,6 +67,49 @@
         { "id": "Paralama_Direito", "name": "Para-lama dianteiro direito" },
         { "id": "Tampa_Porta_Malas", "name": "Tampa do porta-malas" }
       ]
+    },
+    {
+      "id": "civic",
+      "name": "Civic Cupê 1996",
+      "price": 1200,
+      "starter": false,
+      "defaultColor": "#e9e9e5",
+      "maxDropCm": 5,
+      "tankLiters": 45,
+      "parts": [
+        { "id": "Capo", "name": "Capô" },
+        { "id": "Teto", "name": "Teto" },
+        { "id": "Carroceria", "name": "Carroceria" },
+        { "id": "Porta_Esquerda", "name": "Porta do motorista" },
+        { "id": "Porta_Direita", "name": "Porta do passageiro" },
+        { "id": "Paralama_Esquerdo", "name": "Para-lama dianteiro esquerdo" },
+        { "id": "Paralama_Direito", "name": "Para-lama dianteiro direito" },
+        { "id": "Tampa_Porta_Malas", "name": "Tampa do porta-malas" },
+        { "id": "Para_Choque_Dianteiro", "name": "Para-choque dianteiro" },
+        { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro" },
+        { "id": "Retrovisor_Esquerdo_Carcaca", "name": "Retrovisor esquerdo" },
+        { "id": "Retrovisor_Direito_Carcaca", "name": "Retrovisor direito" }
+      ]
+    },
+    {
+      "id": "porsche",
+      "name": "Porsche 911 Turbo 1975",
+      "price": 3000,
+      "starter": false,
+      "defaultColor": "#141416",
+      "maxDropCm": 2,
+      "tankLiters": 80,
+      "parts": [
+        { "id": "Capo", "name": "Capô" },
+        { "id": "Teto", "name": "Teto" },
+        { "id": "Carroceria", "name": "Carroceria" },
+        { "id": "Porta_Esquerda", "name": "Porta do motorista" },
+        { "id": "Porta_Direita", "name": "Porta do passageiro" },
+        { "id": "Para_Choque_Dianteiro", "name": "Para-choque dianteiro" },
+        { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro" },
+        { "id": "Retrovisor_Esquerdo_Carcaca", "name": "Retrovisor esquerdo" },
+        { "id": "Retrovisor_Direito_Carcaca", "name": "Retrovisor direito" }
+      ]
     }
   ],
   "fish": [
