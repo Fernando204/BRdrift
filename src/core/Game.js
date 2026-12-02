@@ -42,7 +42,8 @@ import { wheelLibrary } from '../vehicles/WheelLibrary.js';
 import { Interface } from '../ui/Interface.js';
 import { characterLibrary } from '../characters/CharacterLibrary.js';
 import { characterManager } from '../characters/CharacterManager.js';
-import { ClubManager, CLUB_HEADING_TO_BUILDING, clubWorldPoint } from '../environment/ClubManager.js';
+import { ClubManager } from '../environment/club/ClubManager.js';
+import { CLUB_HEADING_TO_BUILDING, clubWorldPoint } from '../environment/club/ClubLayout.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol' };
 const TRAVEL_MIN_MS = 1800;
@@ -82,10 +83,9 @@ export class Game {
     this.cameraController = new CameraController(this.renderer.canvas);
     this.applyGraphics();
     this.world = new World(this.environment, this.assets);
-    this.club = new ClubManager(this.scene, this.assets, this.environment);
-    this.club.bind(this);
     this.vehicles = new VehicleSystem(this.scene, this.assets);
     this.player = new PlayerController(this.scene, this.renderer.canvas);
+    this.club = new ClubManager(this);          // Boate do Guto: exterior no mapa, interior em cena própria
     this.smoke = new TireSmoke(this.scene);
     this.skidMarks = new SkidMarks(this.scene, VEHICLES[this.vehicleId].tireContacts, this.smoke);
     this.input = new InputSystem();
@@ -200,7 +200,7 @@ export class Game {
   /** Posição seguida pela câmera, minimapa, GPS e sombras (o carro ou o jogador a pé). */
   get focus() {
     if (this.boating?.active) return this.boating.state;
-    if (this.club?.active && this.club.savedExterior) return this.club.savedExterior;   // dentro da boate o mapa/GPS seguem a porta, não as coordenadas do salão
+    if (this.club?.active) return this.club.exteriorFocus;   // dentro da boate: minimapa, GPS e sombras ficam na porta
     return this.player.focus(this.controller ? this.controller.state : ORIGIN);
   }
 
@@ -366,7 +366,8 @@ export class Game {
   /** Posição online agora: mapa, carro e, se estiver a pé, onde está (no barco: onde desceu do pier). */
   #onlinePosition() {
     if (!this.matchRoom || !this.session.loggedIn || !this.started || !this.controller || !this.world.mapId) return null;
-    const s = this.controller.state, b = this.player.body, onFoot = !this.player.inVehicle;
+    const s = this.controller.state, onFoot = !this.player.inVehicle;
+    const b = this.club.active ? this.club.exteriorFocus : this.player.body;   // na boate: a calçada da porta
     return { map: this.world.mapId, carX: s.x, carZ: s.z, carH: s.h, onFoot, x: onFoot ? b.x : s.x, z: onFoot ? b.z : s.z, h: onFoot ? b.h : s.h };
   }
 
@@ -432,6 +433,7 @@ export class Game {
 
   #endMatch() {
     if (this.matchRoom) this.#savePosition();   // online: guarda onde parou
+    this.club.reset();                          // estava na boate: volta para a rua antes de tudo
     this.mp.leave();
     this.remote.clear();
     const online = !!this.matchRoom;
@@ -552,7 +554,7 @@ export class Game {
     return (s.brake ? STATE_FLAGS.BRAKE : 0) | (s.reverse ? STATE_FLAGS.REVERSE : 0) | (ctrl.lightsMode << STATE_FLAGS.LIGHTS_SHIFT)
       | (ctrl.indicators & 1 ? STATE_FLAGS.IND_L : 0) | (ctrl.indicators & 2 ? STATE_FLAGS.IND_R : 0) | (ctrl.engineOn ? STATE_FLAGS.ENGINE : 0)
       | (onFoot ? STATE_FLAGS.ON_FOOT : 0) | (onFoot && !this.player.body.grounded ? STATE_FLAGS.AIR : 0)
-      | (this.vehicle?.doorTarget ? STATE_FLAGS.DOOR : 0) | (this.boating.active ? STATE_FLAGS.HIDDEN : 0);
+      | (this.vehicle?.doorTarget ? STATE_FLAGS.DOOR : 0) | (this.boating.active || this.club.active ? STATE_FLAGS.HIDDEN : 0);
   }
 
   /**
@@ -566,7 +568,7 @@ export class Game {
       v.length = 9;
       v[3] = s.vx; v[4] = s.vz; v[5] = s.steer; v[6] = s.pitch; v[7] = s.roll; v[8] = s.vf;
     } else {
-      const b = this.player.body, c = this.player.character;
+      const b = this.club.active ? this.club.exteriorFocus : this.player.body, c = this.player.character;   // na boate: escondido na porta
       v.length = 8;
       v[3] = b.x; v[4] = b.z; v[5] = b.y || 0; v[6] = c.netYaw; v[7] = c.netSpeed;
     }
@@ -616,7 +618,8 @@ export class Game {
       this.settings.vehicleId = id;
       this.#setupVehicle(keep);
       if (this.started) this.fuel.useCar(id, this.vehicles.config);   // cada carro tem o seu tanque
-      if (!this.player.inVehicle) this.player.character.standIn(this.scene, this.player.body.x, this.player.body.z, this.player.body.h, this.player.body.y);
+      const b = this.player.body;
+      if (!this.player.inVehicle) this.player.character.standIn(this.club.active ? this.club.scene : this.scene, b.x, b.z, b.h, b.y);
       if (!this.started) this.showroom.show(this.vehicle);
       this.saveSettings();
       this.menu.refresh();
@@ -731,6 +734,7 @@ export class Game {
 
   /** "Reiniciar": volta à largada, dentro do carro, com as voltas zeradas. */
   restart() {
+    this.club.reset();
     this.#spawnVehicle(false);
     if (!this.player.inVehicle) this.enterVehicle();
     this.#resetLaps('0:00.000');
@@ -742,12 +746,11 @@ export class Game {
     const ctrl = this.controller;
     if (!ctrl) return;
     this.world.map.spawn(ctrl.state, nearCurrent);
-    if (this.world.mapId === 'salto' && new URLSearchParams(location.search).get('debug') === 'club') {
-      const spot = clubWorldPoint(0, -3);   // no estacionamento, de frente para a porta
+    if (!nearCurrent && this.world.map.club && new URLSearchParams(location.search).get('debug') === 'club') {
+      const spot = clubWorldPoint(0, -5);   // ?debug=club: larga no pátio da boate, de frente para a porta
       ctrl.state.x = spot.x;
       ctrl.state.z = spot.z;
       ctrl.state.h = CLUB_HEADING_TO_BUILDING;
-      ctrl.resetMotion();
     }
     ctrl.resetMotion();
     this.cameraController.heading = ctrl.state.h;
@@ -766,7 +769,7 @@ export class Game {
     this.loadingMap = true;
     try {
       const map = await this.world.setMap(id);
-      this.club.setMap(id, map);
+      this.club.setMap(map);
       this.environment.setRenderDistance(this.settings.renderDistance);
       this.applyWorldDetail();
       this.settings.mapId = id;
@@ -781,11 +784,6 @@ export class Game {
       this.skidMarks.clear();
       this.#resetLaps(map.gps ? '' : '0:00.000');
       this.#spawnVehicle(false);
-      if (id === 'salto' && new URLSearchParams(location.search).get('debug') === 'club') {
-        const door = clubWorldPoint(0, -3);
-        if (this.controller?.state) Object.assign(this.controller.state, { x: door.x, z: door.z, h: CLUB_HEADING_TO_BUILDING, vx: 0, vz: 0 });
-        if (this.cameraController) this.cameraController.heading = CLUB_HEADING_TO_BUILDING;
-      }
       this.updateHelp();
       this.prewarmShaders();
       if (!initial) this.saveSettings(), this.menu.refresh();
@@ -810,8 +808,7 @@ export class Game {
     if (this.matchRoom) return;
     this.environment.setNight(night);
     this.lighting.setNight(night);
-    this.world.map?.setNight(night);
-    this.club.setNight(night);
+    this.world.map?.setNight(night);              // inclui a boate (letreiro, postes e carros estacionados)
     this.applyWorldDetail();
     if (night && this.controller && !this.controller.lightsMode) this.controller.lightsMode = 1;   // acende os faróis
   }
@@ -834,7 +831,6 @@ export class Game {
       const first = this.cycleNight === undefined;
       this.cycleNight = night;
       this.world.map?.setNight(night);
-      this.club.setNight(night);
       this.applyWorldDetail();
       if (ctrl && night && !ctrl.lightsMode) ctrl.lightsMode = 1, this.cycleLights = true;   // escureceu: faróis
       else if (ctrl && !night && !first && this.cycleLights && ctrl.lightsMode === 1) ctrl.lightsMode = 0;   // amanheceu
@@ -1007,35 +1003,10 @@ export class Game {
     }
   }
 
-  async #transitionClub(entering) {
-    if (this.clubTransition) return;
-    this.clubTransition = true;
-    this.input.releaseAll();
-    const fade = $('fade');
-    fade.style.transition = 'opacity .28s ease';
-    fade.style.opacity = '1';
-    await new Promise(resolve => setTimeout(resolve, 300));
-    const changed = entering ? this.club.enter() : this.club.exit();
-    if (changed) {
-      this.hud.message(entering ? 'Boate do Guto' : 'Voltou para a rodovia', 2);
-      this.cameraController.reset(this.player.body.h);
-    }
-    fade.style.opacity = '0';
-    await new Promise(resolve => setTimeout(resolve, 300));
-    fade.style.transition = '';
-    this.clubTransition = false;
-  }
-
   runAction(id) {
     if (!this.playing) return;
-    if (id === 'club-entrar') {
-      this.#transitionClub(true);
-      return;
-    }
-    if (id === 'club-sair') {
-      this.#transitionClub(false);
-      return;
-    }
+    if (id === 'club-entrar') return void this.club.enter();
+    if (id === 'club-sair') return void this.club.exit();
     if (id === 'abrir') this.vehicle.doorTarget = 1;
     else if (id === 'fechar') this.vehicle.doorTarget = 0;
     else if (id === 'entrar') this.enterVehicle();
@@ -1062,8 +1033,8 @@ export class Game {
 
   #availableActions() {
     const key = this.input.label('acao');
-    const clubAction = this.club.availableAction();
-    if (clubAction) return [clubAction];
+    const clubAction = this.club.availableAction();   // ENTRAR (na porta da boate) ou SAIR (dentro dela)
+    if (this.club.active) return clubAction ? [clubAction] : [];
     if (this.boating.active) {
       const fish = this.fishing.action();
       return [['descer', this.boating.landing() ? 'Descer do barco' : 'Encoste para descer', key], ...(fish ? [fish] : [])];
@@ -1073,6 +1044,7 @@ export class Game {
     if (this.fishShop.canSell()) list.unshift(['vender', 'Vender peixes', key]);
     if (this.refuel.filling) list.push(['parar', 'Parar de abastecer', '']);
     if (this.#needsTow()) list.push(['guincho', 'Chamar guincho', '']);
+    if (clubAction) list.unshift(clubAction);
     return list;
   }
 
@@ -1103,9 +1075,10 @@ export class Game {
       return;
     }
     const exploring = !this.player.inVehicle && !this.boating.active && this.started && !this.paused && !this.gpsMap.open && !this.fishShop.open;
-    this.vehicleCustomization.setActive(exploring);
+    const inClub = this.club.active;
+    this.vehicleCustomization.setActive(exploring && !inClub);   // na boate o carro ficou na rua
     this.player.firstPerson.setEnabled(exploring && !this.vehicleCustomization.open);
-    const showEdit = exploring && !this.session.loggedIn;   // online, a pintura é paga na oficina
+    const showEdit = exploring && !inClub && !this.session.loggedIn;   // online, a pintura é paga na oficina
     if (showEdit !== this.exploringShown) this.exploringShown = showEdit, this.editModeButton.hidden = !showEdit;
 
     if (this.playing && !this.gpsMap.open && !this.fishShop.open) {
@@ -1125,12 +1098,12 @@ export class Game {
       }
       monitor.end('physics');
       monitor.begin('world');
-      if (!this.player.inVehicle && !this.boating.active) {
-        this.club.update(dt, this.player);
-        const movementMap = this.club.active ? this.club.collisionMap : map;
-        this.player.update(dt, this.input, movementMap, ctrl.state, this.vehicles.config);
-        if (this.remote.count) this.remote.collideBody(this.player.body);   // carros parados e pessoas da sala
+      if (!this.player.inVehicle && !this.boating.active && !this.club.busy) {   // tela escura da boate: parado
+        const inside = this.club.active;
+        this.player.update(dt, this.input, inside ? this.club.collisionMap : map, inside ? this.club.farVehicle : ctrl.state, this.vehicles.config);
+        if (this.remote.count && !inside) this.remote.collideBody(this.player.body);   // carros parados e pessoas da sala
       }
+      this.club.update(dt);
       this.boating.update(dt);
       this.fishing.update(dt);
       this.fishShop.update(dt);
@@ -1186,17 +1159,18 @@ export class Game {
     c.fpsPitch = this.player.firstPerson.pitch;
     c.fpsEye = this.player.firstPerson.getCameraPosition(this.player.body);
     this.cameraController.update(dt, c);
+    if (inClub) this.club.constrainCamera(this.cameraController.camera);
     characterManager.update(dt, this.cameraController.camera);   // animações, LOD, mãos no volante
     this.vehicleCustomization.update(dt);
     const focus = this.focus;
     this.environment.followCamera(this.cameraController.camera, dt);
-    map.updateView?.(this.cameraController.camera, focus);
+    if (!inClub) map.updateView?.(this.cameraController.camera, focus);   // na boate a cidade não é desenhada
     this.lighting.follow(focus.x, focus.z);
-    this.remote.updateLabels(this.playing && !this.gpsMap.open);
+    this.remote.updateLabels(this.playing && !this.gpsMap.open && !inClub);
     if (this.playing && !this.gpsMap.open && !this.fishShop.open) monitor.end('world');
     monitor.begin('render');
     monitor.beginGpu();
-    this.renderer.render(this.club.active ? this.club.scene : this.scene, this.cameraController.camera);
+    this.renderer.render(inClub ? this.club.scene : this.scene, this.cameraController.camera);
     monitor.endGpu();
     monitor.end('render');
     monitor.frameEnd();

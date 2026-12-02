@@ -434,7 +434,7 @@ export class Vehicle {
  * Cópia da geometria só com posição/normal/UV em Float32 (desfaz a quantização do Meshopt),
  * para poder aplicar a matriz do objeto e fundir malhas com segurança.
  */
-function toFloatGeometry(source) {
+export function toFloatGeometry(source) {
   const geo = source.clone();
   for (const name of Object.keys(geo.attributes)) if (!KEEP_ATTRIBUTES.includes(name)) geo.deleteAttribute(name);
   for (const name of KEEP_ATTRIBUTES) {
@@ -454,7 +454,7 @@ function toFloatGeometry(source) {
   return geo;
 }
 
-function flipWinding(geo) {
+export function flipWinding(geo) {
   const idx = geo.index.array.slice();
   for (let i = 0; i < idx.length; i += 3) { const t = idx[i]; idx[i] = idx[i + 2]; idx[i + 2] = t; }
   geo.setIndex(Array.from(idx));

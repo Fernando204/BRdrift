@@ -16,7 +16,7 @@ import { FishMarket } from './city/FishMarket.js';
 import { ForestRing } from './city/Forest.js';
 import { Tunnel } from './city/Tunnel.js';
 import { Coast } from './city/Coast.js';
-import { CLUB_LAYOUT, CLUB_LOT_Y, clubBlocks, clubLotAt, clubWorldPoint } from '../ClubManager.js';
+import { ClubExterior } from '../club/ClubExterior.js';
 
 const WALLS = [
   ['#efe4cf', '#f3d9b8', '#e6ecef', '#f2e6a8', '#d9e8cf', '#f0d0c8', '#e2d4ef', '#fafafa'],   // casas
@@ -61,7 +61,6 @@ export class CityMap {
     this.fogFar = 620;
     this.groundScale = 4.2;
     this.bodyClass = 'cidade';
-    this.clubLayout = config.id === 'salto' ? CLUB_LAYOUT : null;
     this.half = D.meia;
     this.sidewalkWidth = D.calcada;
     this.names = D.nomes;
@@ -80,6 +79,7 @@ export class CityMap {
     if (D.tunel || config.tunnel) this.features.push(this.tunnel = new Tunnel(this, D.tunel || config.tunnel));
     if (D.litoral) this.features.push(this.coast = new Coast(this, D.litoral, boatModel));
     if (D.litoral) this.features.push(this.fishMarket = new FishMarket(this, D.postos || []));   // peixaria (lugar sorteado)
+    if (config.club) this.features.push(this.club = new ClubExterior(this));                     // Boate do Guto (Rua Sorocaba)
     this.#buildRoads(roads, D);
     // antes das construções: o terreno dos postos fica livre
     this.stations = new GasStations(this.group, D.postos || (config.id === 'salto' ? POSTOS : []));
@@ -206,11 +206,7 @@ export class CityMap {
     // construções: [x, z, ângulo*10 (graus), largura, profundidade, altura (dm), tipo, cor]
     this.buildingGrid = new Map();
     const addRect = o => this.addObstacle(o);
-    const clubLayout = this.clubLayout;
-    const blocked = (x, z, r) => {
-      if (clubLayout && clubBlocks(x, z, r)) return true;   // terreno da boate (prédio + estacionamento) livre
-      return this.features.some(f => f.blocks?.(x, z, r));
-    };
+    const blocked = (x, z, r) => this.features.some(f => f.blocks?.(x, z, r));
     const B = D.construcoes;
     for (let k = 0; k < B.length; k += 8) {
       const x = B[k] / 10, z = B[k + 1] / 10, a = B[k + 2] / 10 * Math.PI / 180, w = B[k + 3] / 10, d = B[k + 4] / 10, h = B[k + 5] / 10, type = B[k + 6], c = B[k + 7];
@@ -224,12 +220,6 @@ export class CityMap {
       if (type === 0) bl.roof.push([m.compose(pos.set(x, h, z), q, scale.set(w * 1.1, 1.5 + this.rand() * 0.8, d * 1.1)).clone(), ROOF_TILES[c]]);
       else bl.slab.push([m.compose(pos.set(x, h, z), q, scale.set(w + 0.3, 0.35, d + 0.3)).clone(), null]);
       addRect([x, z, Math.cos(a), Math.sin(a), w / 2, d / 2]);
-    }
-    if (clubLayout) {
-      // o referencial do obstáculo (cos a, sin a) com a = -rotação é o mesmo do grupo girado da boate
-      const c = Math.cos(clubLayout.rotation), s = Math.sin(clubLayout.rotation);
-      const main = clubWorldPoint(0, clubLayout.buildingLocalZ);
-      addRect([main.x, main.z, c, -s, 16, 12]);
     }
     for (const o of this.stations.rects) addRect(o);   // ilhas de bombas e lojas dos postos
 
@@ -363,7 +353,6 @@ export class CityMap {
     out.onRoad = edge < 0.4;                      // mesmo critério de RoadNetwork.isOnRoad
     out.height = groundHeight(edge, this.sidewalkWidth);
     if (!out.onRoad && this.stations.lotAt(state.x, state.z)) out.onRoad = true, out.height = Math.max(out.height, LOT_Y);   // piso do posto
-    if (!out.onRoad && this.clubLayout && clubLotAt(state.x, state.z)) out.onRoad = true, out.height = Math.max(out.height, CLUB_LOT_Y);   // estacionamento da boate
     for (const f of this.features) f.surface?.(state.x, state.z, out);
     return out;
   }
@@ -373,7 +362,6 @@ export class CityMap {
     const p = this.network.nearest(x, z), edge = p ? p[0] - p[2][4] : Infinity, h = groundHeight(edge, this.sidewalkWidth);
     const out = this.#surface;
     out.onRoad = edge < 0.4, out.height = h < LOT_Y && this.stations.lotAt(x, z) ? LOT_Y : h;
-    if (this.clubLayout && h < CLUB_LOT_Y && clubLotAt(x, z)) out.height = CLUB_LOT_Y;
     for (const f of this.features) f.surface?.(x, z, out);
     return out.height;
   }
@@ -414,6 +402,7 @@ export class CityMap {
       const vn = body.vx * nx + body.vz * nz;
       if (vn < 0) body.vx = (body.vx - 1.3 * vn * nx) * 0.8, body.vz = (body.vz - 1.3 * vn * nz) * 0.8, body.r *= 0.6;
     }
+    for (const f of this.features) f.collide?.(body);   // obstáculos que mudam (carros estacionados da boate)
     this.limit(body);
   }
 
@@ -547,6 +536,7 @@ export class CityMap {
   }
 
   dispose() {
+    for (const f of this.features) f.dispose?.();
     this.gps.dispose();
     disposeObject3D(this.group);
     this.miniCanvas.width = this.miniCanvas.height = 0;   // libera o bitmap do minimapa
