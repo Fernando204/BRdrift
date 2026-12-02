@@ -1,6 +1,9 @@
 import { ClubInterior } from './ClubInterior.js';
 import { ClubInteraction } from './ClubInteraction.js';
+import { ClubCrowd } from './ClubCrowd.js';
 import { INTERIOR, CLUB_LAYOUT, interiorFloorAt } from './ClubLayout.js';
+import { characterLibrary } from '../../characters/CharacterLibrary.js';
+import { hourAt } from '../DayCycle.js';
 import { $ } from '../../utils/Helpers.js';
 
 const PREPARE_DISTANCE = 160;   // m: perto disso o interior é montado e os shaders compilados (sem travar a entrada)
@@ -69,9 +72,31 @@ export class ClubManager {
   // ------------------------------------------------------------------ por quadro
   update(dt) {
     const g = this.game, onFoot = !g.player.inVehicle && !g.boating.active;
-    if (this.active) this.interior.update(dt);
+    this.#syncOpen();
+    if (this.active) this.interior.update(dt, g.player.body);
     else this.#manageInterior();
     this.interaction.update(onFoot && !this.busy && g.playing && (this.active || !!this.site), this.active, g.player.body);
+  }
+
+  /** Boate aberta = noite (ciclo online ou dia/noite escolhido). */
+  get open() { return !!this.game.environment.night; }
+
+  /** Hora do jogo (online) ou null (noite fixa): define quanta gente há na boate. */
+  get hour() {
+    const g = this.game;
+    return g.matchRoom ? hourAt(g.mp.serverNow()) : null;
+  }
+
+  /**
+   * Acompanha o horário: abre à noite (luzes de festa; com o jogador dentro, as pessoas vão chegando
+   * pela porta) e fecha de dia (com o jogador dentro, todos vão embora; fora, somem na hora).
+   */
+  #syncOpen() {
+    const interior = this.interior, open = this.open;
+    if (!interior || interior.isOpen === open) return;
+    interior.setOpen(open);
+    if (open && this.active) interior.crowd.open({ hour: this.hour, arriving: true });
+    else if (!open) interior.crowd.close(!this.active);
   }
 
   /** Botão ENTRAR/SAIR quando o jogador está junto à porta (null fora dela). */
@@ -102,7 +127,12 @@ export class ClubManager {
     if (this.interior) return Promise.resolve(this.interior);
     this.preparing ||= (async () => {
       await idle();
-      const interior = new ClubInterior(this.game.renderer.renderer);
+      await ClubCrowd.preload();                // modelo do Guto (só perto da boate)
+      await idle();
+      characterLibrary.ensureExtraClips();      // danças, DJ e bartender (assados uma vez)
+      await idle();
+      const interior = new ClubInterior(this.game.renderer.renderer, { quality: this.game.settings.graphicsQuality });
+      interior.setOpen(this.open);
       try {
         await this.#compile(interior);
       } catch (err) {
@@ -126,6 +156,16 @@ export class ClubManager {
     if (!this.interior || this.active || this.busy) return;
     this.interior.dispose();
     this.interior = null;
+    characterLibrary.releaseBody('guto');     // longe da boate: o modelo do Guto sai da memória
+  }
+
+  /** À noite, com a boate vazia (primeira entrada, ou depois de fechar e abrir), põe as pessoas nos lugares. */
+  async #fillCrowd(interior) {
+    if (!this.open || interior.crowd.active) return;
+    interior.crowd.open({ hour: this.hour, arriving: false });
+    interior.update(0, this.game.player.body);
+    const r = this.game.renderer.renderer, camera = this.game.cameraController.camera;
+    for (const root of interior.crowd.roots()) await r.compileAsync(root, camera, interior.scene).catch(() => {});
   }
 
   // ------------------------------------------------------------------ entrar e sair
@@ -139,6 +179,8 @@ export class ClubManager {
       await this.#fade(true);
       const interior = await ready;
       if (epoch !== this.epoch) return;
+      await this.#fillCrowd(interior);          // tela escura: as pessoas aparecem sem travar a imagem
+      if (epoch !== this.epoch) return;
       const b = g.player.body, fp = g.player.firstPerson, S = INTERIOR.spawn;
       this.saved = { x: b.x, y: b.y ?? 0, z: b.z, h: b.h, yaw: fp.yaw, pitch: fp.pitch, vx: 0, vz: 0 };
       this.active = true;
@@ -147,8 +189,8 @@ export class ClubManager {
       g.player.character.standIn(interior.scene, b.x, b.z, b.h, b.y);
       g.cameraController.reset(S.h);
       this.interaction.reset();
-      interior.update(0);
-      g.hud.message('Astral Night Club', 2.5);
+      interior.update(0, b);
+      g.hud.message(this.open ? 'Astral Night Club' : 'Astral Night Club · fechado (abre à noite)', 2.5);
     } catch (err) {
       console.error('Boate: não foi possível entrar.', err);
       g.hud.message('Não foi possível entrar na boate', 2.5);

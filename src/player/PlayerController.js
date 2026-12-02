@@ -105,10 +105,14 @@ export class PlayerController {
       : [['abrir', 'Abrir porta', keyLabel('acao')]];
   }
 
-  /** Movimento a pé (WASD relativo à câmera, Espaço pula, corrida) e colisões; o personagem 3D acompanha. */
-  update(dt, input, map, vehicleState, vehicleConfig) {
-    this.firstPerson.update(dt, input, map, vehicleState, vehicleConfig, this.body);
-    this.character.follow(this.body, this.firstPerson.yaw);
+  /**
+   * Movimento a pé (WASD relativo à direção horizontal da câmera, Espaço pula, corrida) e colisões; o
+   * personagem 3D acompanha, sempre de frente para onde anda.
+   * @param camera câmera do jogo (1ª ou 3ª pessoa) · @param firstPersonView câmera na cabeça do personagem
+   */
+  update(dt, input, map, vehicleState, vehicleConfig, camera = null, firstPersonView = true) {
+    this.firstPerson.update(dt, input, map, vehicleState, vehicleConfig, this.body, camera, firstPersonView);
+    this.character.follow(this.body);
   }
 
   /** Todo quadro: fecha a porta depois de sentar. */

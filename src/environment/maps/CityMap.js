@@ -17,6 +17,7 @@ import { ForestRing } from './city/Forest.js';
 import { Tunnel } from './city/Tunnel.js';
 import { Coast } from './city/Coast.js';
 import { ClubExterior } from '../club/ClubExterior.js';
+import { WorkshopExterior } from '../workshop/WorkshopExterior.js';
 
 const WALLS = [
   ['#efe4cf', '#f3d9b8', '#e6ecef', '#f2e6a8', '#d9e8cf', '#f0d0c8', '#e2d4ef', '#fafafa'],   // casas
@@ -80,6 +81,7 @@ export class CityMap {
     if (D.litoral) this.features.push(this.coast = new Coast(this, D.litoral, boatModel));
     if (D.litoral) this.features.push(this.fishMarket = new FishMarket(this, D.postos || []));   // peixaria (lugar sorteado)
     if (config.club) this.features.push(this.club = new ClubExterior(this));                     // Astral Night Club (Rua Sorocaba)
+    if (config.workshop) this.features.push(this.workshop = new WorkshopExterior(this));         // oficina (Rua Belarmino Cerqueira César)
     this.#buildRoads(roads, D);
     // antes das construções: o terreno dos postos fica livre
     this.stations = new GasStations(this.group, D.postos || (config.id === 'salto' ? POSTOS : []));

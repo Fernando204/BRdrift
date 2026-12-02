@@ -4,9 +4,10 @@ import { VEHICLES } from '../vehicles/vehicles.config.js';
 const PALETTE = ['#e9e9e6', '#151618', '#a7abae', '#6b6e72', '#b01522', '#f28c28', '#f2b705', '#2e8b57', '#1f4fb5', '#5b2a86', '#00a3a3', '#ff4fa3'];
 
 /**
- * Oficina: escolhe uma cor e clica nas peças (ou pinta o carro inteiro com desconto), instala ou tira
- * peças do body-kit, troca as rodas, ajusta a altura e paga. Tudo aparece na hora no carro do estúdio; "Desfazer" ou
- * sair sem confirmar volta ao que foi pago.
+ * Personalização da oficina (painel da Auto Mecânica Pirapora, dentro do jogo): escolhe uma cor e clica
+ * nas peças (ou pinta o carro inteiro com desconto), instala ou tira peças do body-kit, troca as rodas,
+ * ajusta a altura e paga. Tudo aparece na hora no próprio carro do jogador, em cima do elevador;
+ * "Desfazer" ou sair sem confirmar volta ao que foi pago. Quem abre e fecha é o WorkshopManager.
  */
 export class Garage {
   constructor(game, iface) {
@@ -72,10 +73,6 @@ export class Garage {
     });
     $('garage-undo').addEventListener('click', () => this.reset());
     $('garage-confirm').addEventListener('click', () => this.#confirm());
-    $('garage-cars').addEventListener('click', e => {
-      const b = e.target.closest('button[data-car]');
-      if (b) this.game.setActiveCar(b.dataset.car);
-    });
   }
 
   get session() { return this.game.session; }
@@ -165,8 +162,6 @@ export class Garage {
     const s = this.session, car = s.carInfo(this.carId), cfg = VEHICLES[this.carId];
     if (!car || !s.profile) return;
     const look = this.look, price = s.catalog.paintPartPrice;
-    $('garage-cars').innerHTML = s.profile.cars.map(c =>
-      `<button type="button" data-car="${c.carId}" class="${c.carId === this.carId ? 'on' : ''}">${VEHICLES[c.carId]?.name || c.carId}</button>`).join('');
     $('part-price').textContent = price;
     $('cm-price').textContent = s.catalog.suspensionPricePerCm;
     $('paint-note').textContent = this.full ? 'carro inteiro' : '';
@@ -203,7 +198,7 @@ export class Garage {
     const changed = paint || height || this.#heightChanged() || this.#kitChanged() || this.#wheelsChanged();
     $('garage-confirm').disabled = !changed || total > s.coins;
     $('garage-error').textContent = total > s.coins ? `Faltam ${total - s.coins} moedas.` : '';
-    this.iface.setCaption(cfg?.name);
+    $('workshop-car').textContent = cfg?.name || '';
   }
 
   /** Lista do body-kit: instalada ou original (na prévia) e o preço, ou "comprada" se já foi paga. */

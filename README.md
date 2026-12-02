@@ -18,7 +18,7 @@ Com o servidor (pasta `server/`, Java + Spring Boot) o jogo tem conta, moedas, l
 - **Combustível:** nas salas online e no táxi o carro gasta gasolina; no treino solo (e no circuito, que não tem posto) não. O tanque é de cada carro e fica salvo na conta: o que sobrou numa sala continua igual no táxi. Tanque e consumo são os dos carros reais (Chevette SL 1.6: 58 L, 10,4/13,7 km/l; Saveiro Robust 1.6: 55 L, 10,9/12,1 km/l; Mustang 1965 V8 289: 61 L, ~5,1/7,2 km/l na cidade/estrada); o consumo do jogo vem da potência e do giro do motor e é calibrado para chegar perto desses números. Carro novo vem com meio tanque. No painel, embaixo do velocímetro, ficam o marcador e os litros que restam (ex.: "23,4 de 58 L").
 - **Hodômetro:** embaixo do conta-giros, os km rodados com cada carro (contam em qualquer modo e ficam salvos na conta) e o parcial da partida.
 - **Postos:** os 7 postos de Salto de Pirapora que dava para localizar estão nos lugares reais (2 pelas coordenadas do OpenStreetMap, 5 estimados pelo endereço; ver `tools/gerar_postos.py`). Pare ao lado de uma bomba e desligue o motor: o frentista vem e completa o tanque, a **6 moedas o litro** (ou até onde as moedas dão). Ligar o motor ou "Parar de abastecer" encerra antes. Na reserva o GPS marca o posto mais perto; em pane seca, o guincho leva o carro até lá, e sem moedas o frentista dá 5 L de cortesia.
-- **Oficina:** escolha a cor e clique nas peças (150 moedas cada); pintar o carro inteiro custa a soma das peças com 10% de desconto. Baixar ou erguer a suspensão custa 30 moedas por centímetro alterado. A prévia aparece no carro antes de pagar.
+- **Oficina (Auto Mecânica Pirapora):** fica na cidade, na Rua Belarmino Cerqueira César, em Salto de Pirapora (ícone azul com uma chave no minimapa e no mapa do GPS). Dirija até o pátio, pare devagar diante do portão e escolha **ENTRAR NA OFICINA**: a tela escurece por um instante, o carro entra sozinho até o elevador (você continua ao volante), o elevador sobe e abre o painel da oficina, com a câmera girando em volta do carro (arraste para girar, roda do mouse para aproximar). As mudanças aparecem no próprio carro; **Confirmar** paga, **Desfazer** volta ao que já foi pago. **Sair da oficina** (ou Esc) fecha o painel, desce o elevador e o carro sai de ré até o pátio, com o que foi confirmado. Pintura: escolha a cor e clique nas peças (150 moedas cada); pintar o carro inteiro custa a soma das peças com 10% de desconto. Baixar ou erguer a suspensão custa 30 moedas por centímetro alterado. Sem conta (offline), a oficina só troca a cor e a altura, de graça e sem salvar na conta. O mecânico (macacão azul e boné) trabalha na bancada, no motor do cavalete, no macaco e no rack de pneus, e vai até o seu carro quando ele está no elevador. A antiga aba "Oficina" do menu foi removida: o menu Jogar explica onde ela fica.
 - **Body-kit (Chevette):** na Oficina, a seção Body-kit vende cada peça separada: aerofólio (450), para-choque dianteiro esportivo com faróis de neblina (600), para-choque traseiro com difusor (550) e saias laterais (400). Cada peça é paga uma vez; depois dá para tirar (volta a peça original) e recolocar de graça, uma a uma ou tudo com "Voltar ao original". Instalada, a peça vem da cor da carroceria (o aerofólio, da cor da tampa do porta-malas) e entra na lista de pintura para pintar como as outras (150 moedas; o carro inteiro inclui as peças do kit instaladas). Os outros jogadores veem o kit no modo online.
 - **Rodas (todos os carros):** na Oficina, a seção Rodas troca as 4 rodas pelas de outro carro do jogo (aço do Chevette 300, liga leve da Saveiro 450, cromada do Mustang 600) ou por um modelo esportivo: 5 raios prata (700), turbofan (750), raios duplos grafite (800), tala funda com lábio polido e rebites (850) e multirraios dourada com lábio polido (900). A roda se ajusta ao tamanho do pneu original de cada carro. Cada roda é paga uma vez por carro; trocar entre as compradas e voltar à original é de graça. Os modelos ficam em `assets/models/wheels/rodas.glb` (baixado só quando alguém usa uma roda trocada).
 - **Dia e noite online:** nas salas online o dia inteiro dura **20 minutos** (1 hora do jogo = 50 s) e segue o relógio do servidor, então é a mesma hora para todos. O sol nasce às 6 h e cruza o céu (as sombras mudam), o céu fica alaranjado no amanhecer (5h–6h30) e no entardecer (18h–19h30), e à noite as janelas e os postes acendem e os faróis ligam sozinhos (e desligam ao amanhecer, se foram ligados pelo ciclo). A hora aparece no alto da tela. Online não dá para trocar dia/noite (a tecla N e a opção Horário só valem no treino solo, no táxi e offline).
@@ -28,7 +28,9 @@ Com o servidor (pasta `server/`, Java + Spring Boot) o jogo tem conta, moedas, l
 - **Pesca:** no barco, quase parado, aparece "Pescar" (**Espaço**). A vara lança a boia para o lado direito; depois de 3 a 12 s o peixe morde (a boia afunda) e é preciso fisgar na hora (Espaço de novo). Na briga, segure Espaço (ou o botão "Puxar") para recolher a linha e solte quando o peixe correr, senão a linha arrebenta; se ficar solto demais, o peixe escapa. Quanto mais longe da areia, maiores e mais raros os peixes: sardinha e tainha na beira; corvina, robalo e pescada-amarela no meio; anchova, garoupa, bonito e dourado mar adentro (pesos e preços em `catalog.json`, lista `fish`). Online, quem sorteia o peixe e confere os tempos é o servidor.
 - **Caixa térmica:** os peixes pescados nas salas online e no táxi vão para a caixa térmica da conta, com limite de **10 peixes** (`game.fishing.box-size`); cheia, não dá para lançar. O botão 🐟 no canto da tela mostra a caixa e permite soltar peixes. No treino solo e offline o peixe é solto depois de pescado.
 - **Peixaria:** fica numa rua sorteada da Enseada do Sol (sorteio com semente fixa: o mesmo lugar para todos; ícone azul com um peixe no minimapa e no mapa). A pé, perto do peixeiro, atrás do balcão, aparece "Vender peixes": a tela mostra os peixes da caixa, você marca quais vender e recebe **peso × preço do kg** de cada um (de 9 a 16 moedas o kg, conforme a espécie). No treino solo a peixaria não compra.
-- **Personagens 3D:** os jogadores (você e os outros online) usam o modelo "The DJ"; os NPCs (passageiros do táxi, frentistas, peixeiro) são humanoides com esqueleto e animações (parado, caminhar, trotar, correr, pular, entrar e sair do carro, dirigir com as mãos no volante, sentar de passageiro, conversar, abastecer). Cada NPC tem corpo, tom de pele, cabelo e roupas sorteados. O modelo do jogador pisca os olhos e usa as mesmas animações (passadas para o esqueleto dele ao carregar). A pé a câmera continua em primeira pessoa (o seu personagem só aparece na sombra e com a câmera de fora, tecla C).
+- **Personagens 3D:** os jogadores (você e os outros online) usam o modelo "The DJ"; os NPCs (passageiros do táxi, frentistas, peixeiro, mecânico, gente da boate) são humanoides com esqueleto e animações (parado, caminhar, trotar, correr, pular, entrar e sair do carro, dirigir com as mãos no volante, sentar, conversar, abastecer, dançar, consertar ajoelhado). Cada NPC tem corpo, tom de pele, cabelo e roupas sorteados. O modelo do jogador pisca os olhos e usa as mesmas animações (passadas para o esqueleto dele ao carregar).
+- **A pé:** W/S/A/D andam em relação à direção horizontal da câmera (1ª ou 3ª pessoa): W vai para onde a câmera olha, S para trás dela, A/D para os lados; as diagonais têm a mesma velocidade. O personagem vira suavemente para onde está andando (nunca anda de costas nem desliza de lado) e, em 3ª pessoa, a câmera segue o mouse, não o corpo. A câmera continua em primeira pessoa por padrão (o seu personagem só aparece na sombra e com a câmera de fora, tecla C).
+- **Gente na boate (Astral Night Club):** à noite a boate funciona: o **Guto** (dono da casa, modelo próprio) fica sentado no camarote do meio do VIP, com uma long neck na mão direita (de vez em quando dá um gole) e três acompanhantes sentadas conversando com ele; o **DJ** (com fones) mixa atrás da cabine no palco, no ritmo; o **bartender** (camisa branca) circula atrás do balcão preparando drinks na coqueteleira, passando o pano, pegando garrafas na bancada do fundo e atendendo quem está no balcão; a pista tem gente dançando sozinha ou em rodinhas, com cinco danças diferentes (velocidade e início variados, pausas entre uma música e outra) em vagas espaçadas dentro da pista; e outros frequentadores circulam entre o bar, as mesas altas, a pista, o VIP (sentam nos sofás e pufes) e os banheiros, desviando uns dos outros e de você (ninguém atravessa ninguém, nem paredes). A lotação varia com a hora (enche a partir das 21 h, pico de 0 h a 3 h; menos gente na qualidade gráfica baixa). De dia a boate fica fechada e vazia, com as luzes de festa, o telão e a pista apagados. Se anoitecer com você lá dentro, as pessoas vão chegando pela porta; se amanhecer, todos vão embora.
 - **Online a pé:** nas salas você vê os outros jogadores sentados ao volante, saindo do carro (a porta abre), andando, correndo e pulando, e entrando de novo. Não dá para atravessar os carros nem as pessoas da sala.
 - **Painel do carro:** os mostradores (giro, velocidade, combustível, hodômetro) e as setas só aparecem com o jogador dentro do carro.
 - **Fim do mapa:** não há parede invisível. Quem sai da área jogável (de carro ou a pé: além da floresta, na água da praia, fora da estrada da serra ou longe demais da pista no circuito) é levado de volta para trás, a um ponto por onde passou há pouco, virado para dentro.
@@ -85,6 +87,8 @@ npm run dev
 | `npm run embed` | gera as cópias `*.js` dos assets, usadas no modo `file://` |
 | `npm run player` | prepara o modelo do jogador (`blender/import/player/The_DJ.glb` → `assets/characters/player/dj.glb`) e roda `embed` |
 | `npm run characters` | gera os personagens 3D (`assets/characters/`) a partir dos pacotes em `blender/import/characters/` e depois roda `embed` |
+| `npm run characters:animations` | refaz só a biblioteca de animações (`humanoid.glb`, inclui a dança e o "consertar ajoelhado") e roda `embed` |
+| `npm run npc:guto` | prepara o modelo do Guto (`blender/import/npc/GUTO.glb` → `assets/characters/npc/guto.glb`, mesma aparência) e roda `embed` |
 | `npm run assets` | executa `optimize:chevette`, `optimize:mustang`, `optimize:rodas` e depois `embed` |
 | `npm run city` | regera o mapa da cidade a partir de `data/export.geojson` |
 
@@ -201,9 +205,11 @@ src/
     CharacterLibrary.js    carrega uma vez os corpos e as animações (assets/characters)
     CharacterManager.js    atualiza todos por quadro: LOD e frequência de animação pela distância
     CharacterIK.js         IK de dois ossos (mãos no volante, pés nos pedais, aceno) e olhar
+    ProceduralClips.js     animações geradas no jogo (danças, DJ, bartender, Guto com a cerveja), assadas uma vez
     Appearance.js          aparência aleatória (NPCs) ou pelo nome (jogadores)
   player/
     PlayerController.js    andar, abrir porta, entrar e sair
+    FirstPersonController.js  movimento a pé relativo à câmera (base horizontal), giro suave do corpo, pulo e colisões
   environment/
     Environment.js         céu, neblina, reflexos, gramado
     Lighting.js            sol e sombras
@@ -229,7 +235,14 @@ src/
       ClubInterior.js      interior: hall, pista de LED, palco/DJ/telão, bar, VIP, banheiros (Scene própria)
       ClubLighting.js      neon/emissivos do exterior (dia apagado, noite acesa) e as luzes do interior
       ClubInteraction.js   botões ENTRAR (calçada diante da porta) e SAIR (porta interna)
-      ClubManager.js       liga tudo: prepara o interior por perto, transição, guarda/restaura a posição
+      ClubManager.js       liga tudo: prepara o interior por perto, transição, guarda/restaura a posição, abre à noite
+      ClubNavigation.js    grafo de pontos de passagem do interior, caminhos e os lugares de cada atividade (sem Three.js)
+      ClubCrowd.js         gente da boate: Guto e acompanhantes, DJ, bartender, pista e frequentadores
+    workshop/              Auto Mecânica Pirapora (Rua Belarmino Cerqueira César, Salto): oficina física
+      WorkshopLayout.js    medidas, referencial do terreno, portão, elevador, zona do botão, sólidos (sem Three.js)
+      WorkshopExterior.js  extra do CityMap: galpão, fachada e letreiro, pátio, elevador, bancada, pneus, escritório
+      WorkshopMechanic.js  o mecânico e seus postos de trabalho
+      WorkshopManager.js   ENTRAR NA OFICINA, carro até o elevador e de volta, câmera, luzes do serviço e o painel
   net/
     ApiClient.js           chamadas REST ao servidor (cookie de sessão)
     Session.js             perfil, catálogo e cálculo de preços (espelho do servidor)
@@ -238,7 +251,7 @@ src/
     RemotePlayers.js       outros jogadores: carro e personagem (interpolação, nomes, colisão)
   ui/
     Interface.js           telas: login, carro inicial, menu (Jogar, Oficina, Loja, Ranking), pausa
-    Garage.js              oficina: pintura por peça/inteira, body-kit, rodas e suspensão, com prévia e carrinho
+    Garage.js              painel da oficina física: pintura por peça/inteira, body-kit, rodas e suspensão, com prévia e carrinho
     Menu.js                opções e controles
     ...                    HUD, mostradores, mapa do GPS, botões de toque
   utils/                   constantes, matemática, helpers (DOM, storage, dispose)
@@ -250,6 +263,7 @@ assets/
   models/wheels/rodas.glb                    biblioteca de rodas (as dos carros e as esportivas)
   characters/base/male.glb, female.glb       corpos dos personagens (gerados por tools/build_characters.mjs)
   characters/animations/humanoid.glb         animações compartilhadas (mesmo esqueleto)
+  characters/npc/guto.glb                    Guto, dono da boate (carregado só perto dela; npm run npc:guto)
   characters/CREDITS.md                      origem, licença (CC0) e por que esses modelos
   maps/salto_de_pirapora/salto_de_pirapora.json
   (cada um com uma cópia .js, usada só no modo file://)
@@ -353,4 +367,4 @@ npm run assets
 
 ## Créditos
 
-Ruas de Salto de Pirapora: © colaboradores do OpenStreetMap (ODbL). Casas e prédios são genéricos. A Enseada do Sol e as ruas dela são inventadas. Lancha: "Speedboat" de tevy.dev (CC0), com as texturas convertidas por `tools/import_boat.mjs` (`npm run import:boat`). Personagens e animações: Universal Base Characters e Universal Animation Library, de Quaternius (CC0) — detalhes em [assets/characters/CREDITS.md](assets/characters/CREDITS.md).
+Ruas de Salto de Pirapora: © colaboradores do OpenStreetMap (ODbL). Casas e prédios são genéricos. A Enseada do Sol e as ruas dela são inventadas. Lancha: "Speedboat" de tevy.dev (CC0), com as texturas convertidas por `tools/import_boat.mjs` (`npm run import:boat`). Personagens e animações: Universal Base Characters e Universal Animation Library, de Quaternius (CC0) — detalhes em [assets/characters/CREDITS.md](assets/characters/CREDITS.md). O Guto é o modelo próprio fornecido para o jogo (`GUTO.glb`), com a aparência original; o arquivo veio em escala reduzida (~1,12 m) e o jogo o aumenta por igual nos três eixos até 1,76 m, sem mudar proporções.

@@ -17,7 +17,7 @@ export class Interface {
     this.tab = 'play';
     this.authMode = 'login';
     this.soloMap = 'circuito';
-    this.garage = new Garage(game, this);
+    this.garage = new Garage(game, this);   // usada pela oficina física (painel dentro do jogo)
     this.#bindAuth();
     this.#bindHub();
     this.#bindPause();
@@ -36,7 +36,6 @@ export class Interface {
   }
 
   hide() {
-    if (this.screen === 'hub' && this.tab === 'garage') this.garage.reset();
     this.show(null);
   }
 
@@ -197,10 +196,10 @@ export class Interface {
   }
 
   showTab(tab) {
-    if (this.tab === 'garage' && tab !== 'garage') this.garage.reset();
+    if (tab === 'garage') tab = 'play';   // a oficina saiu do menu: fica na cidade (WorkshopManager)
     this.tab = tab;
     for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
-    for (const t of ['play', 'garage', 'shop', 'ranking', 'options', 'controls']) $('tab-' + t).hidden = t !== tab;
+    for (const t of ['play', 'shop', 'ranking', 'options', 'controls']) $('tab-' + t).hidden = t !== tab;
     this.setCaption(VEHICLES[this.game.vehicleId]?.name);
     if (tab === 'play') {
       $('resume-card').hidden = !this.game.started;
@@ -208,7 +207,6 @@ export class Interface {
       this.#loadRooms();
       this.#renderOfflineCars();
     }
-    if (tab === 'garage') this.garage.open();
     if (tab === 'shop') this.#renderShop();
     if (tab === 'ranking') this.#loadRanking();
     if (tab === 'options') this.game.menu.refresh();

@@ -11,7 +11,6 @@ import { angleDiff } from '../utils/MathUtils.js';
 const _v = new Vector3(), _w = new Vector3(), _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _hip = new Vector3();
 const TURN_RATE = 9;            // rad/s girando o corpo andando
 const TURN_IN_PLACE = 5;        // rad/s girando parado (com passinhos)
-const TURN_START = 0.9;         // rad: parado, só vira o corpo quando a mira se afasta tanto assim
 const TELEPORT = 4;             // m: distância em que o personagem "pula" em vez de deslizar
 
 const ease = t => t * t * (3 - 2 * t);
@@ -73,6 +72,7 @@ export class Character {
     this.#applyState();
     for (const a of this.attachments) this.model.attach(a.bone, a.object, a.world);
     if (this.seat) this.#placeInSeat(this.root, this.seat.vehicle, this.seat.kind, 0);   // sentou antes do modelo carregar
+    if (this.sitting) this.#placeSitting();
     this.animator.update(0);
   }
 
@@ -93,6 +93,7 @@ export class Character {
   /** Em pé na cena, em (x, y, z), olhando para heading. */
   standIn(scene, x, z, heading, y = 0) {
     this.#cancelSeat();
+    this.sitting = null;
     if (this.root.parent !== scene) scene.add(this.root);
     this.root.position.set(x, y, z);
     this.root.rotation.set(0, 0, 0);
@@ -115,37 +116,29 @@ export class Character {
   }
 
   /**
-   * Jogador a pé: segue o corpo físico (posição e velocidade). O corpo vira na direção do movimento;
-   * andando de costas, continua de frente para a mira e a animação roda ao contrário; parado, só vira
-   * quando a mira se afasta bastante (com passinhos no lugar).
+   * Jogador a pé: segue o corpo físico (posição, velocidade e direção do corpo body.h, que o controle
+   * a pé já gira suavemente para onde o jogador anda). Andando, o personagem fica sempre de frente
+   * para o movimento (nunca de costas nem de lado); parado e girando, dá passinhos no lugar.
    */
-  follow(body, aimYaw) {
+  follow(body) {
     if (this.seat) return;
     const vx = body.vx || 0, vz = body.vz || 0, speed = Math.hypot(vx, vz);
+    const facing = body.h ?? (speed > 0.3 ? Math.atan2(vx, vz) : this.yaw);
     this.grounded = body.grounded !== false;
     if (this.transition?.kind === 'exit') {
       this.transition.to.set(body.x, body.y || 0, body.z);
-      this.transition.toYaw = aimYaw;
+      this.transition.toYaw = facing;
       if (speed > 0.6) this.#finishTransition();   // saiu andando: corta a animação de levantar
       else return;
     }
     if (this.transition) return;
     const p = this.root.position;
-    if (Math.hypot(p.x - body.x, p.z - body.z) > TELEPORT) this.yaw = aimYaw;
+    if (Math.hypot(p.x - body.x, p.z - body.z) > TELEPORT) this.yaw = facing;
     p.set(body.x, body.y || 0, body.z);
-    if (speed > 0.3) {
-      const moveYaw = Math.atan2(vx, vz);
-      const backwards = Math.abs(angleDiff(moveYaw, aimYaw)) > 1.9;
-      this.targetYaw = backwards ? moveYaw + Math.PI : moveYaw;
-      this.speed = backwards ? -speed : speed;
-      this.turning = false;
-    } else {
-      this.speed = speed;
-      const off = Math.abs(angleDiff(aimYaw, this.yaw));
-      if (off > TURN_START) this.turning = true;
-      if (this.turning) this.targetYaw = aimYaw;
-      if (off < 0.08) this.turning = false;
-    }
+    this.targetYaw = facing;
+    this.speed = speed;
+    const off = Math.abs(angleDiff(facing, this.yaw));
+    this.turning = speed < 0.3 && off > 0.15;
   }
 
   /** Jogador remoto a pé: estado já interpolado (posição, direção do corpo, velocidade com sinal). */
@@ -348,10 +341,50 @@ export class Character {
   }
 
   // ------------------------------------------------------------------ pose e gestos
-  /** Clipe em loop no lugar da locomoção (ex.: 'interact', 'talk', 'pickUp'); null volta ao normal. */
-  setPose(clip) {
+  /**
+   * Clipe em loop no lugar da locomoção (ex.: 'interact', 'talk', 'dance'); null volta ao normal.
+   * rate: velocidade de reprodução (variação entre NPCs); start: ponto de partida (0..1) do clipe.
+   */
+  setPose(clip, { rate = 1, start = null } = {}) {
     this.pose = clip;
+    this.poseRate = rate;
+    this.poseStart = start;
     this.#applyState();
+  }
+
+  /**
+   * Sentado num banco/sofá: a pelve (na pose sentada) fica em (x, y, z) do mundo, de frente para yaw.
+   * `clip`: 'sit', 'sitTalk' ou um clipe sentado do próprio corpo (ex.: 'sitBeer').
+   */
+  sitAt(scene, x, y, z, yaw, clip = 'sit', options) {
+    this.#cancelSeat();
+    if (this.root.parent !== scene) scene.add(this.root);
+    this.sitting = { x, y, z, yaw };
+    this.yaw = this.targetYaw = yaw;
+    this.speed = 0;
+    this.#placeSitting();
+    this.#setLayer(this.layer);
+    this.setPose(clip, options);
+  }
+
+  /** Levanta (fica em pé onde está a raiz, de frente para yaw). */
+  standUp(scene, x, z, yaw, y = 0) {
+    this.sitting = null;
+    this.standIn(scene, x, z, yaw, y);
+    this.setPose(null);
+  }
+
+  /** Onde fica a raiz para a pelve (na pose sentada) ficar em (x, y, z), de frente para yaw. */
+  seatedRoot(x, y, z, yaw, out = new Vector3()) {
+    const s = this.look.scale, pelvis = this.model?.body.sitPelvis || _w.set(0, 0.5, -0.1);
+    _v.set(pelvis.x * s, pelvis.y * s, pelvis.z * s).applyAxisAngle(Y_AXIS, yaw);
+    return out.set(x - _v.x, y - _v.y, z - _v.z);
+  }
+
+  #placeSitting() {
+    const st = this.sitting;
+    this.seatedRoot(st.x, st.y, st.z, st.yaw, this.root.position);
+    this.root.rotation.set(0, 0, 0);
   }
 
   /** 'wave' (acenar com o braço direito) ou null. */
@@ -371,10 +404,43 @@ export class Character {
     if (this.model) this.model.attach(bone, object, world);
   }
 
+  /**
+   * Põe um objeto na mão fechada ('l' ou 'r'), como quem segura uma garrafa: o eixo do objeto (+Y) fica
+   * no sentido do polegar, à frente da palma. Calculado a partir da pose de referência do próprio
+   * esqueleto (dedos, polegar), então serve a qualquer modelo. `size`: tamanho real (m) do objeto em 1:1.
+   * Precisa do modelo montado (personagens criados com a biblioteca já carregada).
+   */
+  holdInHand(side, object, { along = 0.075, palm = 0.03, tilt = 0 } = {}) {
+    const m = this.model;
+    if (!m) return false;
+    const hand = m.restPosition(`hand_${side}`), mid = m.restPosition(`middle_01_${side}`), thumb = m.restPosition(`thumb_01_${side}`);
+    if (!hand || !mid || !thumb) return false;
+    const k = 1 / this.look.scale;                                     // metros reais → unidades do modelo
+    const fingers = mid.clone().sub(hand).normalize();
+    const toThumb = thumb.clone().sub(hand);
+    const axis = toThumb.clone().addScaledVector(fingers, -toThumb.dot(fingers)).normalize();   // sentido do polegar
+    // normal da palma: na pose de referência (T ou A) as palmas ficam viradas para baixo
+    const palmN = new Vector3().crossVectors(fingers, axis).normalize();
+    if (palmN.y > 0) palmN.negate();
+    const grip = new Group();
+    object.quaternion.setFromUnitVectors(Y_AXIS, axis);
+    if (tilt) object.quaternion.premultiply(new Quaternion().setFromAxisAngle(fingers, tilt));
+    object.scale.setScalar(k);
+    grip.add(object);
+    const at = hand.clone().addScaledVector(fingers, along * k).addScaledVector(palmN, palm * k);
+    this.attach(`hand_${side}`, grip, at);
+    return true;
+  }
+
   /** full · shadow (só a sombra: primeira pessoa a pé) · headless (sem cabeça: primeira pessoa no carro). */
   setMode(mode) {
     this.mode = mode;
     this.model?.setMode(mode);
+  }
+
+  /** Camada de renderização (WORLD normalmente; VEHICLE para receber a luz da oficina, como o carro). */
+  setLayer(layer) {
+    this.#setLayer(layer);
   }
 
   #setLayer(layer) {
@@ -388,7 +454,7 @@ export class Character {
     if (this.idleClip) a.idleClip = this.idleClip;
     if (this.transition) return;
     if (this.seat) a.setState(this.seat.kind === 'driver' ? 'drive' : 'sit', this.seat.kind === 'driver' ? null : (this.pose === 'talk' ? 'sitTalk' : 'sit'));
-    else if (this.pose) a.setState('pose', this.pose);
+    else if (this.pose) a.setState('pose', this.pose, this.poseRate, this.poseStart);
     else a.setState('move');
   }
 
@@ -438,13 +504,14 @@ export class Character {
     // aceno
     this.gestureWeight += ((this.gesture === 'wave' ? 1 : 0) - this.gestureWeight) * Math.min(1, animDt * 5);
     if (this.gestureWeight > 0.01) this.#wave();
-    // NPC olha para quem chega perto
-    if (this.npc && viewer && !this.seat && !this.transition) {
-      const dx = viewer.x - this.root.position.x, dz = viewer.z - this.root.position.z, d = Math.hypot(dx, dz);
+    // NPC olha para quem chega perto (ou para quem ele está acompanhando: lookTarget)
+    const look = this.lookTarget || (this.lookAtViewer !== false ? viewer : null);
+    if (this.npc && look && !this.seat && !this.transition) {
+      const dx = look.x - this.root.position.x, dz = look.z - this.root.position.z, d = Math.hypot(dx, dz);
       let want = 0;
       if (d < 9 && Math.abs(this.speed) < 0.5) {
         want = angleDiff(Math.atan2(dx, dz), this.yaw);
-        if (Math.abs(want) > 1.3) want = 0;
+        if (Math.abs(want) > (this.lookLimit ?? 1.3)) want = 0;
       }
       this.lookYaw += (want - this.lookYaw) * Math.min(1, animDt * 3);
       const bones = this.model.bones;

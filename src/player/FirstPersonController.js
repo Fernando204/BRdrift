@@ -1,5 +1,8 @@
+import { Vector3 } from 'three';
 import { clamp, angleDiff } from '../utils/MathUtils.js';
 import { CollisionSystem } from '../systems/CollisionSystem.js';
+
+const _look = new Vector3();
 
 export const FPS_CONFIG = Object.freeze({
   walkSpeed: 4.4,
@@ -14,9 +17,46 @@ export const FPS_CONFIG = Object.freeze({
   pitchLimit: Math.PI / 2 - 0.01,
   bobWalk: 0.035,
   bobRun: 0.055,
+  turnSmoothing: 12,          // 1/s: o corpo vira suavemente para a direção do movimento (~0,1 s)
+  maxTurnRate: 14,            // rad/s: limite do giro do corpo (nada de meia-volta instantânea)
+  turnInPlace: 0.9,           // rad: parado em 1ª pessoa, o corpo só acompanha a mira além deste ângulo
 });
 
-/** Movimento FPS a pé: Pointer Lock, WASD relativo à câmera, pulo e colisões físicas. */
+/**
+ * Base horizontal da câmera: frente = direção em que a câmera olha projetada no chão (y = 0),
+ * normalizada; direita = frente girada 90° no sentido horário visto de cima. Olhando quase na
+ * vertical (a projeção some), usa o rumo `fallbackYaw`.
+ */
+export function cameraBasis(camera, fallbackYaw, out = { fx: 0, fz: 1, rx: -1, rz: 0 }) {
+  let fx = Math.sin(fallbackYaw), fz = Math.cos(fallbackYaw);
+  if (camera) {
+    camera.getWorldDirection(_look);
+    const len = Math.hypot(_look.x, _look.z);
+    if (len > 1e-3) fx = _look.x / len, fz = _look.z / len;
+  }
+  out.fx = fx, out.fz = fz;
+  out.rx = -fz, out.rz = fx;   // (sen h, cos h) → (−cos h, sen h): mesma "direita" da câmera do Three.js
+  return out;
+}
+
+/**
+ * Direção (unitária) e intensidade (0..1) do movimento pedido pelas teclas WASD, relativa à câmera.
+ * W/S = frente/trás da câmera, A/D = esquerda/direita dela; diagonais normalizadas (nunca mais rápidas).
+ */
+export function moveIntent(forwardInput, rightInput, basis, out = { x: 0, z: 0, amount: 0 }) {
+  let x = basis.fx * forwardInput + basis.rx * rightInput;
+  let z = basis.fz * forwardInput + basis.rz * rightInput;
+  const len = Math.hypot(x, z);
+  if (len > 1e-6) x /= len, z /= len;
+  out.x = x, out.z = z, out.amount = Math.min(1, len);
+  return out;
+}
+
+/**
+ * Movimento a pé: Pointer Lock (o mouse gira a câmera), WASD relativo à direção HORIZONTAL em que a
+ * câmera está olhando (1ª ou 3ª pessoa), pulo e colisões físicas. O corpo (body.h) vira suavemente
+ * para onde o personagem anda: ele sempre caminha de frente, nunca de costas ou deslizando de lado.
+ */
 export class FirstPersonController {
   constructor(canvas) {
     this.canvas = canvas;
@@ -65,8 +105,12 @@ export class FirstPersonController {
     this.pitch = 0;
   }
 
-  /** Mantém os controles reais do personagem separados da física do carro. */
-  update(dt, input, map, vehicleState, vehicleConfig, body) {
+  /**
+   * Mantém os controles reais do personagem separados da física do carro.
+   * @param camera câmera usada no último quadro (a base do movimento é a direção horizontal dela)
+   * @param firstPersonView câmera na cabeça: parado, o corpo acompanha a mira (em 3ª pessoa ele fica como está)
+   */
+  update(dt, input, map, vehicleState, vehicleConfig, body, camera = null, firstPersonView = true) {
     if (!this.enabled) {
       this.jumpHeld = input.isDown('hb');
       return;
@@ -74,21 +118,20 @@ export class FirstPersonController {
 
     const forwardInput = (input.isDown('accel') ? 1 : 0) - (input.isDown('brake') ? 1 : 0);
     const rightInput = (input.isDown('right') ? 1 : 0) - (input.isDown('left') ? 1 : 0);
-    let forwardX = Math.sin(this.yaw), forwardZ = Math.cos(this.yaw);
-    let rightX = -Math.cos(this.yaw), rightZ = Math.sin(this.yaw);
-    let moveX = forwardX * forwardInput + rightX * rightInput;
-    let moveZ = forwardZ * forwardInput + rightZ * rightInput;
-    const length = Math.hypot(moveX, moveZ);
-    if (length > 1) moveX /= length, moveZ /= length;
+    const basis = cameraBasis(camera, this.yaw, this.basis || (this.basis = {}));
+    const move = moveIntent(forwardInput, rightInput, basis, this.move || (this.move = {}));
+    const moving = move.amount > 0;
 
-    const running = input.isDown('run') && forwardInput > 0;
-    const targetSpeed = (running ? FPS_CONFIG.runSpeed : FPS_CONFIG.walkSpeed) * (forwardInput < 0 ? 0.75 : 1);
-    const targetVX = moveX * targetSpeed;
-    const targetVZ = moveZ * targetSpeed;
-    const blend = Math.min(1, dt * (length > 0 ? FPS_CONFIG.acceleration : FPS_CONFIG.deceleration));
+    // o personagem sempre anda de frente: correr vale em qualquer direção (ele vira para ela)
+    const running = input.isDown('run') && moving;
+    const targetSpeed = running ? FPS_CONFIG.runSpeed : FPS_CONFIG.walkSpeed;
+    const targetVX = move.x * targetSpeed;
+    const targetVZ = move.z * targetSpeed;
+    const blend = Math.min(1, dt * (moving ? FPS_CONFIG.acceleration : FPS_CONFIG.deceleration));
     body.vx += (targetVX - body.vx) * blend;
     body.vz += (targetVZ - body.vz) * blend;
-    if (length === 0 && Math.hypot(body.vx, body.vz) < 0.02) body.vx = body.vz = 0;
+    if (!moving && Math.hypot(body.vx, body.vz) < 0.02) body.vx = body.vz = 0;
+    this.#turnBody(dt, body, moving ? Math.atan2(move.x, move.z) : null, firstPersonView);
 
     body.x += body.vx * dt;
     CollisionSystem.circleVsVehicle(body, FPS_CONFIG.bodyRadius, vehicleState, vehicleConfig.bodyHalfSize);
@@ -131,7 +174,6 @@ export class FirstPersonController {
       body.grounded = true;
     }
 
-    body.h = this.yaw;
     body.speed = Math.hypot(body.vx, body.vz);
     if (body.speed > 0.05 && body.grounded) {
       this.bobPhase += body.speed * dt * (running ? 1.75 : 1.35);
@@ -139,6 +181,29 @@ export class FirstPersonController {
     } else {
       this.bobAmount *= Math.exp(-dt * 8);
     }
+  }
+
+  /**
+   * Direção do corpo (body.h): andando, gira suavemente (exponencial, com limite de velocidade) até a
+   * direção do movimento; parado em 1ª pessoa, acompanha a mira só quando ela se afasta bastante
+   * (como quem vira o corpo depois de olhar para o lado). Parado em 3ª pessoa, fica como está.
+   */
+  #turnBody(dt, body, moveYaw, firstPersonView) {
+    let target = moveYaw;
+    if (target === null && firstPersonView) {
+      const off = Math.abs(angleDiff(this.yaw, body.h ?? this.yaw));
+      if (off > FPS_CONFIG.turnInPlace) this.turningInPlace = true;
+      if (off < 0.06) this.turningInPlace = false;
+      if (this.turningInPlace) target = this.yaw;
+    } else if (target !== null) {
+      this.turningInPlace = false;
+    }
+    if (body.h === undefined || Number.isNaN(body.h)) body.h = this.yaw;
+    if (target === null) return;
+    const diff = angleDiff(target, body.h), max = FPS_CONFIG.maxTurnRate * dt;
+    const step = diff * Math.min(1, dt * FPS_CONFIG.turnSmoothing);
+    body.h += Math.abs(step) > max ? Math.sign(step) * max : step;
+    if (Math.abs(diff) < 1e-4) body.h = target;
   }
 
   /** Posição do olho (objeto reaproveitado; não guarde a referência entre quadros). */

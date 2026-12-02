@@ -129,7 +129,7 @@ export class CharacterModel {
       if (!o.isMesh) return;
       const name = o.name;
       if (this.custom) {
-        (name.startsWith('PlayerLOD') ? this.meshes.body1 : this.meshes.body0).push(o);
+        (name.includes('LOD') ? this.meshes.body1 : this.meshes.body0).push(o);   // "PlayerLOD", "GutoLOD"...
         if (o.morphTargetDictionary && 'eyeBlinkLeft' in o.morphTargetDictionary) this.morphs.push(o);
         return;
       }
@@ -242,6 +242,14 @@ export class CharacterModel {
     }
     bone.add(object);
     object.traverse(o => { o.layers.set(this.mode === 'shadow' ? RENDER_LAYERS.SHADOW_ONLY : this.layer); o.castShadow = true; });
+  }
+
+  /** Posição de um osso na pose de referência (em pé, escala 1, espaço do personagem). */
+  restPosition(boneName, out = new Vector3()) {
+    const bone = this.bones[boneName], mesh = this.meshes.body0[0];
+    if (!bone || !mesh) return null;
+    _m.copy(mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(bone)]).invert();
+    return out.setFromMatrixPosition(_m);
   }
 
   dispose() {

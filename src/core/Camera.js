@@ -103,7 +103,10 @@ export class CameraController {
       cam.fov = 45;
     } else if (ctx.onFoot) {
       const b = ctx.playerBody;
-      this.heading += angleDiff(b.h, this.heading) * Math.min(1, dt * 4);
+      // a pé, o rumo da câmera é o da mira (mouse), e NÃO o do corpo: o corpo vira para onde o jogador
+      // anda, e uma câmera que seguisse o corpo faria A/D girarem em círculos
+      const aim = ctx.fpsYaw ?? b.h;
+      this.heading = aim;
       if (this.mode === CameraMode.COCKPIT) {
         const eye = ctx.fpsYaw === undefined ? null : ctx;
         const yaw = eye ? ctx.fpsYaw : b.h + this.lookYaw;
@@ -116,7 +119,9 @@ export class CameraController {
         );
         cam.fov = 72;
       } else {
-        const dist = 4.3 * this.zoom, yaw = this.heading - this.lookYaw, pitch = clamp(0.3 + this.lookPitch, 0.05, 1.3), c = Math.cos(pitch);
+        // mouse (com o ponteiro preso) gira a mira; arrastar soma um ajuste; olhar para cima abaixa a câmera
+        const dist = 4.3 * this.zoom, yaw = aim - this.lookYaw;
+        const pitch = clamp(0.3 - (ctx.fpsPitch || 0) * 0.85 + this.lookPitch, 0.05, 1.3), c = Math.cos(pitch);
         cam.position.set(b.x - Math.sin(yaw) * c * dist, 1.25 + Math.sin(pitch) * dist, b.z - Math.cos(yaw) * c * dist);
         cam.lookAt(b.x, 1.4, b.z);
         cam.fov = 60;

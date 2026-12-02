@@ -23,6 +23,8 @@ export const MAPS = {
     tunnel: { road: 'Rodovia João Guimarães', radius: 3110, to: 'praia', name: 'Túnel da Serra', destination: 'Enseada do Sol' },
     // Astral Night Club, na Rua Sorocaba (saída para a SLR-403, sentido Sorocaba): ver environment/club/
     club: true,
+    // Auto Mecânica Pirapora: oficina física (personalização do carro), ver environment/workshop/
+    workshop: true,
     create: (assets, config) => CityMap.create(assets, config),
   },
   praia: {

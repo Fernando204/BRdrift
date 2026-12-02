@@ -65,8 +65,9 @@ const _a = new Color(), _b = new Color();
  */
 export class InteriorLighting {
   constructor(scene) {
-    scene.add(new AmbientLight(0x2e2444, 1.35));
-    scene.add(new HemisphereLight(0x6a5aa0, 0x1a0c14, 0.95));
+    this.ambient = new AmbientLight(0x2e2444, 1.35);
+    this.hemi = new HemisphereLight(0x6a5aa0, 0x1a0c14, 0.95);
+    scene.add(this.ambient, this.hemi);
     const point = (color, intensity, distance, x, y, z, decay = 1.6) => {
       const light = new PointLight(color, intensity, distance, decay);
       light.position.set(x, y, z);
@@ -75,7 +76,7 @@ export class InteriorLighting {
     };
     this.danceA = point(0xff2d95, 40, 16, -3.2, 4.4, 1.5);
     this.danceB = point(0x2d7bff, 40, 16, 3.2, 4.4, 1.5);
-    this.bar = point(0xffb15c, 26, 11, 12.6, 3.3, 0.5);
+    this.bar = point(0xffb15c, 30, 11, 12.4, 3.3, 0.5);
     this.vip = point(0xa65bff, 34, 12, -11.4, 3.4, 4.2);
     this.lobby = point(0xff86b4, 9, 9, 0, 2.9, -8.8, 1.8);
     this.restrooms = point(0xe6edff, 14, 10, -10.5, 2.7, -7.8);
@@ -84,6 +85,30 @@ export class InteriorLighting {
     this.stage.target.position.set(0, 0.8, 9.2);
     scene.add(this.stage, this.stage.target);
     this.palette = [0xff2d95, 0x7a2dff, 0x2d7bff, 0x00d2ff, 0xff3b3b, 0xb02dff];
+  }
+
+  /**
+   * Aberta (noite): o clima de festa (cores e pulso em update). Fechada (dia): luz branca de serviço,
+   * fraca, e o palco apagado. Só cor e intensidade mudam (as luzes continuam as mesmas: nada recompila).
+   */
+  setOpen(open) {
+    this.open = open;
+    if (open) {
+      this.ambient.color.setHex(0x2e2444), this.ambient.intensity = 1.35;
+      this.hemi.color.setHex(0x6a5aa0), this.hemi.intensity = 0.95;
+      this.bar.color.setHex(0xffb15c), this.bar.intensity = 30;
+      this.vip.color.setHex(0xa65bff), this.vip.intensity = 34;
+      this.lobby.color.setHex(0xff86b4), this.lobby.intensity = 9;
+      this.update(0);
+      return;
+    }
+    this.ambient.color.setHex(0x3c3c44), this.ambient.intensity = 1.1;
+    this.hemi.color.setHex(0x8c8f9a), this.hemi.intensity = 0.7;
+    for (const l of [this.danceA, this.danceB]) l.color.setHex(0xe8eeff), l.intensity = 16;
+    this.bar.color.setHex(0xfff1dc), this.bar.intensity = 12;
+    this.vip.color.setHex(0xe8e4f0), this.vip.intensity = 10;
+    this.lobby.color.setHex(0xfff4ea), this.lobby.intensity = 6;
+    this.stage.intensity = 0;
   }
 
   /** Cores girando na pista e um pulso leve (só cor/intensidade: nada recompila). */

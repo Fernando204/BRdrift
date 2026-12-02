@@ -19,7 +19,6 @@
     <div class="brand"><span class="brand-mark" aria-hidden="true"></span>DRIFT <b>BR</b></div>
     <nav class="tabs" id="tabs" aria-label="Menu principal">
       <button data-tab="play" class="on">Jogar</button>
-      <button data-tab="garage" class="online-only">Oficina</button>
       <button data-tab="shop" class="online-only">Loja</button>
       <button data-tab="ranking" class="online-only">Ranking</button>
       <button data-tab="options">Opções</button>
@@ -90,6 +89,10 @@
         <div class="mode-text"><h3>Táxi</h3><p class="muted">Pegue passageiros pela cidade e leve ao destino: quanto mais longe, mais moedas. Gasta combustível. <span class="offline-only">Modo offline: nada é salvo.</span></p></div>
         <button class="btn" id="play-taxi">Dirigir</button>
       </div>
+      <div class="mode-card info-card">
+        <div class="mode-icon workshop" aria-hidden="true"></div>
+        <div class="mode-text"><h3>Oficina</h3><p class="muted">A oficina agora fica na cidade: a <b>Auto Mecânica Pirapora</b>, na Rua Belarmino Cerqueira César, em Salto de Pirapora (ícone azul da chave no mapa). Vá de carro até o portão e escolha <b>ENTRAR NA OFICINA</b> para pintar, trocar rodas, body-kit e suspensão.</p></div>
+      </div>
       <div class="offline-only">
         <div class="section-title">Carro</div>
         <div class="chips" id="offline-cars"></div>
@@ -108,40 +111,6 @@
         </form>
       </div>
       <p class="form-error" id="play-error" role="alert"></p>
-    </div>
-
-    <div class="panel" id="tab-garage" hidden>
-      <h2>Oficina</h2>
-      <div class="chips" id="garage-cars"></div>
-      <div class="section-title">Pintura <span class="muted small" id="paint-note"></span></div>
-      <div class="palette" id="garage-palette"></div>
-      <p class="muted small">Escolha a cor e clique nas peças. Cada peça custa <b id="part-price">0</b> moedas.</p>
-      <div class="parts" id="garage-parts"></div>
-      <label class="check"><input type="checkbox" id="full-paint"><span>Pintar o carro inteiro com esta cor <b class="discount">−10%</b></span></label>
-      <div id="garage-kit-section" hidden>
-        <div class="section-title">Body-kit</div>
-        <p class="muted small">Clique numa peça para instalar ou tirar. Cada peça é paga uma vez; depois dá para tirar e recolocar de graça. Instalada, a peça vem da cor da carroceria (o aerofólio, da cor da tampa do porta-malas) e aparece na lista de pintura acima para pintar como as outras.</p>
-        <div class="parts" id="garage-kit"></div>
-        <button class="btn-small" id="garage-kit-original" type="button">Voltar ao original</button>
-      </div>
-      <div id="garage-wheels-section" hidden>
-        <div class="section-title">Rodas</div>
-        <p class="muted small">As rodas dos outros carros e modelos esportivos. Cada roda é paga uma vez por carro; trocar entre as compradas e voltar à original é de graça.</p>
-        <div class="parts" id="garage-wheels"></div>
-      </div>
-      <div class="section-title">Suspensão</div>
-      <div class="height-row">
-        <span class="muted small">Original</span>
-        <input type="range" id="garage-height" min="0" max="100" step="5" aria-label="Rebaixamento">
-        <output id="garage-height-value">Original</output>
-      </div>
-      <p class="muted small">Baixar ou erguer custa <b id="cm-price">0</b> moedas por centímetro alterado.</p>
-      <div class="cart">
-        <div class="cart-lines" id="cart-lines"></div>
-        <div class="cart-total"><span>Total</span><b class="coins" id="garage-total">0</b></div>
-        <div class="cart-actions"><button class="btn" id="garage-undo" type="button">Desfazer</button><button class="btn-primary" id="garage-confirm" type="button">Confirmar</button></div>
-      </div>
-      <p class="form-error" id="garage-error" role="alert"></p>
     </div>
 
     <div class="panel" id="tab-shop" hidden>
@@ -197,6 +166,61 @@
   </section>
 
   <div class="loading" id="loading" hidden><div class="spinner" aria-hidden="true"></div><span id="loading-text">Carregando…</span></div>
+</div>
+<!-- Oficina física (Auto Mecânica Pirapora): personalização do carro que está no elevador -->
+<div id="workshop" class="ui workshop" hidden>
+  <section class="panel workshop-panel" aria-labelledby="workshop-title">
+    <div class="workshop-head">
+      <div><small>OFICINA</small><h2 id="workshop-title">Auto Mecânica Pirapora</h2><p class="muted small" id="workshop-car"></p></div>
+      <span class="coins" id="workshop-coins" title="Moedas"></span>
+    </div>
+    <div id="workshop-online">
+      <div class="section-title">Pintura <span class="muted small" id="paint-note"></span></div>
+      <div class="palette" id="garage-palette"></div>
+      <p class="muted small">Escolha a cor e clique nas peças. Cada peça custa <b id="part-price">0</b> moedas.</p>
+      <div class="parts" id="garage-parts"></div>
+      <label class="check"><input type="checkbox" id="full-paint"><span>Pintar o carro inteiro com esta cor <b class="discount">−10%</b></span></label>
+      <div id="garage-kit-section" hidden>
+        <div class="section-title">Body-kit</div>
+        <p class="muted small">Clique numa peça para instalar ou tirar. Cada peça é paga uma vez; depois dá para tirar e recolocar de graça. Instalada, a peça vem da cor da carroceria (o aerofólio, da cor da tampa do porta-malas) e aparece na lista de pintura acima para pintar como as outras.</p>
+        <div class="parts" id="garage-kit"></div>
+        <button class="btn-small" id="garage-kit-original" type="button">Voltar ao original</button>
+      </div>
+      <div id="garage-wheels-section" hidden>
+        <div class="section-title">Rodas</div>
+        <p class="muted small">As rodas dos outros carros e modelos esportivos. Cada roda é paga uma vez por carro; trocar entre as compradas e voltar à original é de graça.</p>
+        <div class="parts" id="garage-wheels"></div>
+      </div>
+      <div class="section-title">Suspensão</div>
+      <div class="height-row">
+        <span class="muted small">Original</span>
+        <input type="range" id="garage-height" min="0" max="100" step="5" aria-label="Rebaixamento">
+        <output id="garage-height-value">Original</output>
+      </div>
+      <p class="muted small">Baixar ou erguer custa <b id="cm-price">0</b> moedas por centímetro alterado.</p>
+      <div class="cart">
+        <div class="cart-lines" id="cart-lines"></div>
+        <div class="cart-total"><span>Total</span><b class="coins" id="garage-total">0</b></div>
+        <div class="cart-actions"><button class="btn" id="garage-undo" type="button">Desfazer</button><button class="btn-primary" id="garage-confirm" type="button">Confirmar</button></div>
+      </div>
+      <p class="form-error" id="garage-error" role="alert"></p>
+    </div>
+    <div id="workshop-offline" hidden>
+      <p class="muted small">Modo offline: a cor e a altura são de graça e ficam só neste navegador. Pintura por peça, body-kit e rodas são pagos com moedas e ficam na conta: entre online para usá-los.</p>
+      <div class="section-title">Cor</div>
+      <div class="palette" id="workshop-colors"></div>
+      <div class="section-title">Suspensão</div>
+      <div class="height-row">
+        <span class="muted small">Original</span>
+        <input type="range" id="workshop-lowering" min="0" max="100" step="5" aria-label="Rebaixamento">
+        <output id="workshop-lowering-value">Original</output>
+      </div>
+    </div>
+    <div class="workshop-foot">
+      <p class="muted small">Arraste na tela para girar a câmera · roda do mouse aproxima</p>
+      <button class="btn wide" id="workshop-exit" type="button">Sair da oficina (Esc)</button>
+    </div>
+  </section>
 </div>
 <div id="toasts" aria-live="polite"></div>
 <div id="fade" aria-hidden="true"></div>

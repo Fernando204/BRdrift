@@ -1,6 +1,7 @@
 import { AnimationMixer, Sphere, Vector3, VectorKeyframeTrack } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { retargetClips, MIXAMO_MAP } from './Retarget.js';
+import { clubClips, staffClips, sittingBeerClips } from './ProceduralClips.js';
 
 /**
  * Biblioteca dos personagens 3D: carrega UMA vez os corpos (masculino e feminino) e a biblioteca de
@@ -16,6 +17,14 @@ export const CHARACTER_FILES = {
   animations: 'assets/characters/animations/humanoid.glb',
   /** Modelo dos jogadores ("The DJ"), preparado por tools/build_player_model.mjs. */
   player: 'assets/characters/player/dj.glb',
+};
+
+/**
+ * Personagens com modelo próprio (esqueleto Mixamo), carregados só quando alguém precisa deles e
+ * liberados depois (loadBody/releaseBody). Guto: dono da boate (npm run npc:guto).
+ */
+export const CUSTOM_BODIES = {
+  guto: 'assets/characters/npc/guto.glb',
 };
 
 /** Nomes curtos usados no jogo → clipes da Universal Animation Library. */
@@ -36,8 +45,12 @@ export const CLIP_NAMES = {
   sitTalk: 'Sitting_Talking_Loop',
   interact: 'Interact',
   pickUp: 'PickUp_Table',
+  dance: 'Dance_Loop',
+  fixing: 'Fixing_Kneeling',
 };
 
+/** Clipes que ficam só nos corpos-base (NPCs da boate e da oficina): não são passados aos modelos próprios. */
+const BASE_ONLY = new Set(['dance', 'fixing']);
 const UAL_PELVIS = 0.917;                 // altura da pelve do manequim da biblioteca de animações (m)
 const CULL_SPHERE = new Sphere(new Vector3(0, 0.85, 0), 1.35);   // cobre em pé, sentado e pulando
 
@@ -48,6 +61,8 @@ class Library {
     this.speeds = {};          // velocidade (m/s) de cada clipe de locomoção
     this.ready = false;
     this.loading = null;
+    this.custom = new Map();   // id -> Promise do corpo (CUSTOM_BODIES)
+    this.extras = false;       // clipes da boate e da oficina já assados?
   }
 
   init(assets) {
@@ -100,6 +115,7 @@ class Library {
     body.seatPelvis = seated.pelvis;                 // pelve e ombros na pose ao volante (escala 1)
     body.seatShoulders = seated.shoulders;
     body.standPelvis = this.#measure(body, clips.idle).pelvis;
+    body.sitPelvis = this.#measure(body, clips.sit).pelvis;   // sentado numa cadeira/sofá
     const bone = n => scene.getObjectByName(n);
     body.armLength = bone('lowerarm_l').position.length() + bone('hand_l').position.length();
     return body;
@@ -111,7 +127,9 @@ class Library {
    */
   #preparePlayer(gltf) {
     const scene = gltf.scene, base = this.bodies.male;
-    const clips = retargetClips(cloneSkinned(scene), cloneSkinned(base.scene), base.clips);
+    // só os clipes do jogo original (as danças e os de trabalho não servem a jogadores e NPCs com modelo próprio)
+    const source = Object.fromEntries(Object.keys(CLIP_NAMES).filter(k => base.clips[k] && !BASE_ONLY.has(k)).map(k => [k, base.clips[k]]));
+    const clips = retargetClips(cloneSkinned(scene), cloneSkinned(base.scene), source);
     scene.traverse(o => {
       if (!o.isMesh) return;
       o.castShadow = true;
@@ -126,6 +144,7 @@ class Library {
     body.seatPelvis = seated.pelvis;
     body.seatShoulders = seated.shoulders;
     body.standPelvis = this.#measure(body, clips.idle).pelvis;
+    body.sitPelvis = this.#measure(body, clips.sit).pelvis;
     const bone = n => scene.getObjectByName(MIXAMO_MAP[n]);
     body.armLength = bone('lowerarm_l').position.length() + bone('hand_l').position.length();
     return body;
@@ -142,12 +161,57 @@ class Library {
     return { pelvis: at('pelvis'), shoulders: at('upperarm_l').add(at('upperarm_r')).multiplyScalar(0.5) };
   }
 
-  /** Cópia independente (esqueleto próprio; geometria, texturas e clipes compartilhados). */
+  /**
+   * Corpo com modelo próprio (CUSTOM_BODIES), carregado na primeira vez que alguém pede e preparado
+   * como o do jogador (animações do jogo passadas para o esqueleto dele). Uma carga só por corpo.
+   */
+  loadBody(id) {
+    if (!CUSTOM_BODIES[id]) return Promise.reject(new Error(`Personagem desconhecido: ${id}`));
+    if (this.bodies[id]) return Promise.resolve(this.bodies[id]);
+    if (!this.custom.has(id)) {
+      const promise = (async () => {
+        await this.load();
+        const gltf = await this.assets.loadGLTF(CUSTOM_BODIES[id]);
+        if (!this.custom.has(id)) return null;              // liberado enquanto carregava
+        const body = this.#preparePlayer(gltf);
+        Object.assign(body.clips, sittingBeerClips(body, body.clips));
+        this.bodies[id] = body;
+        return body;
+      })();
+      promise.catch(err => { console.warn(`Personagem ${id} não carregou:`, err); this.custom.delete(id); });
+      this.custom.set(id, promise);
+    }
+    return this.custom.get(id);
+  }
+
+  /** Libera da memória (inclusive da GPU) um corpo carregado por loadBody; quem o usava já deve ter saído. */
+  releaseBody(id) {
+    if (!this.custom.has(id)) return;
+    this.custom.delete(id);
+    delete this.bodies[id];
+    this.assets.release(CUSTOM_BODIES[id]);
+  }
+
+  /**
+   * Danças, DJ e bartender: assados uma vez nos corpos-base (só quando a boate precisa deles; ver
+   * ProceduralClips). Personagens criados depois disso já os têm.
+   */
+  ensureExtraClips() {
+    if (this.extras || !this.ready) return this.extras;
+    for (const id of ['male', 'female']) {
+      const body = this.bodies[id];
+      Object.assign(body.clips, clubClips(body, body.clips), staffClips(body, body.clips));
+    }
+    this.extras = true;
+    return true;
+  }
+
   /** Há modelo para este corpo? (o do jogador pode não ter carregado) */
   has(bodyId) {
     return !!this.bodies[bodyId];
   }
 
+  /** Cópia independente (esqueleto próprio; geometria, texturas e clipes compartilhados). */
   instantiate(bodyId) {
     const body = this.bodies[bodyId] || this.bodies.male;
     const scene = cloneSkinned(body.scene);

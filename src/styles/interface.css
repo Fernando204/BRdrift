@@ -227,3 +227,22 @@
 .hub .panel{overflow-x:hidden}
 .form-grid>*{min-width:0}
 .form-grid .field input,.form-grid .field select{width:100%;box-sizing:border-box;min-width:0}
+
+/* oficina física: painel à esquerda, sobre o jogo (o carro fica à direita, no elevador) */
+.workshop{z-index:15}
+.workshop .panel{position:absolute;left:24px;top:20px;bottom:20px;width:min(430px,calc(46vw - 30px));overflow:auto;overflow-x:hidden;padding:20px 22px;
+  background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:18px;box-shadow:var(--ui-shadow);backdrop-filter:blur(14px)}
+.workshop-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.workshop-head small{font-size:11px;font-weight:700;letter-spacing:.14em;color:#ffd23f}
+.workshop-head h2{margin:2px 0 2px;font-size:22px}
+.workshop-head p{margin:0}
+.workshop-head .coins{font-weight:700;font-size:16px;white-space:nowrap}
+.workshop-foot{margin-top:18px;display:flex;flex-direction:column;gap:8px}
+.workshop-foot p{margin:0;text-align:center}
+.workshop .parts{grid-template-columns:1fr 1fr}
+.mode-icon.workshop{background-color:rgba(31,95,191,.22);background-image:linear-gradient(45deg,transparent 42%,#ffd23f 42% 58%,transparent 58%),radial-gradient(circle at 30% 30%,#ffd23f 0 7px,transparent 8px),radial-gradient(circle at 70% 70%,#ffd23f 0 7px,transparent 8px)}
+.info-card{border-style:dashed}
+@media (max-width: 760px){
+  .workshop .panel{left:10px;right:10px;width:auto;top:auto;bottom:10px;max-height:52vh}
+  .workshop .parts{grid-template-columns:1fr}
+}

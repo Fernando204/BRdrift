@@ -1,0 +1,323 @@
+import { PointLight, HemisphereLight, Vector3 } from 'three';
+import { WorkshopMechanic } from './WorkshopMechanic.js';
+import {
+  WORKSHOP_LAYOUT as L, WORKSHOP_FLOOR_Y, GATE_POINT, LIFT_POINT, EXIT_POINT, HEADING_INTO_SHOP,
+  workshopWorldPoint, atWorkshopEntry,
+} from './WorkshopLayout.js';
+import { CameraMode } from '../../core/Camera.js';
+import { RENDER_LAYERS } from '../../utils/Constants.js';
+import { $ } from '../../utils/Helpers.js';
+
+const FADE_MS = 280;
+const DRIVE_IN = 3.4;        // s do portão até o elevador
+const LIFT_UP = 2.0, LIFT_DOWN = 1.6;
+const DRIVE_OUT = 3.2;       // s de ré do elevador até o pátio
+const ORBIT_SPEED = 0.12;    // rad/s: a câmera gira devagar em volta do carro no elevador
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const ease = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const _target = new Vector3(), _pos = new Vector3();
+
+/**
+ * Oficina física (Auto Mecânica Pirapora): substitui a antiga tela "Oficina" do menu.
+ *
+ * Com o carro devagar diante do portão aparece ENTRAR NA OFICINA. Ao entrar, a tela escurece por um
+ * instante, o carro aparece no portão e entra sozinho até o elevador (o jogador continua ao volante),
+ * o elevador sobe e abre a personalização: a mesma oficina de antes (pintura por peça ou inteira,
+ * body-kit, rodas e suspensão, com preços, carrinho, Confirmar e Desfazer), agora aplicada ao próprio
+ * carro em cima do elevador, com a câmera girando em volta dele. Sair fecha a interface, desce o
+ * elevador e o carro sai de ré até o pátio; o que foi confirmado fica no carro (e na conta).
+ *
+ * Enquanto o carro está nas mãos da oficina a física dele fica parada (o movimento é feito aqui) e o
+ * carro e o mecânico recebem três luzes próprias, só na camada do carro: o resto da cidade não muda.
+ */
+export class WorkshopManager {
+  constructor(game) {
+    this.game = game;
+    this.site = null;
+    this.phase = null;           // null | fade | in | up | service | down | out
+    this.t = 0;
+    this.mechanic = new WorkshopMechanic(game.scene);
+    this.lights = null;
+    this.angle = 0;
+    this.camPos = new Vector3();
+    this.camLook = new Vector3();
+    this.panel = null;
+    this.epoch = 0;
+    this.#bindPanel();
+  }
+
+  /** O carro está sob controle da oficina (entrando, no elevador ou saindo): sem física nem controles. */
+  get active() { return this.phase !== null; }
+  get inService() { return this.phase === 'service'; }
+
+  setMap(map) {
+    this.reset();
+    this.site = map?.workshop || null;
+    if (!this.site) this.mechanic.dispose();
+  }
+
+  // ------------------------------------------------------------------ botão e entrada
+  /** Botão da interface: ENTRAR NA OFICINA (no carro, devagar, diante do portão) ou SAIR (no serviço). */
+  availableAction() {
+    const g = this.game;
+    if (this.inService) return ['oficina-sair', 'Sair da oficina', 'Esc'];
+    if (this.active || !this.site || !g.player.inVehicle || g.club.active) return null;
+    const ctrl = g.controller;
+    return atWorkshopEntry(ctrl.state, ctrl.speedMs) ? ['oficina-entrar', 'ENTRAR NA OFICINA', g.input.label('acao')] : null;
+  }
+
+  async enter() {
+    const g = this.game;
+    if (this.active || !this.availableAction()) return;
+    const epoch = ++this.epoch;
+    this.phase = 'fade';
+    g.input.releaseAll();
+    g.hud.setActions?.([]);
+    await this.#fade(true);
+    if (epoch !== this.epoch) return;
+    this.cameraMode = g.cameraController.mode;
+    g.cameraController.mode = CameraMode.CHASE;      // câmera de fora: o motorista aparece no carro
+    // o carro aparece alinhado no portão; luzes do serviço e shaders compilados com a tela escura
+    const s = g.controller.state, p = workshopWorldPoint(GATE_POINT.u, GATE_POINT.v);
+    g.vehicle.doorTarget = 0;
+    Object.assign(s, { x: p.x, z: p.z, h: HEADING_INTO_SHOP, vx: 0, vz: 0, vf: 0, r: 0, steer: 0, pitch: 0, roll: 0, groundY: WORKSHOP_FLOOR_Y, brake: false, reverse: false });
+    this.#addLights();
+    this.#placeCamera(true);
+    g.vehicle.update(0, g.controller);
+    this.#prewarm();
+    this.phase = 'in';
+    this.t = 0;
+    this.mechanic.setCar(true);
+    g.hud.message(L.name, 2.5);
+    await this.#fade(false);
+  }
+
+  /** Sai do serviço: fecha a interface (o que não foi confirmado volta como estava), desce e sai de ré. */
+  exit() {
+    if (!this.inService) return;
+    this.#closePanel();
+    this.phase = 'down';
+    this.t = 0;
+    this.mechanic.setCar(false);
+  }
+
+  /** Fim de partida, troca de mapa ou carro: devolve tudo na hora. */
+  reset() {
+    this.epoch++;
+    if (this.inService) this.#closePanel();
+    if (this.active) this.#finish(false);
+    this.phase = null;
+    const el = $('fade');
+    if (el) el.style.transition = el.style.opacity = '';
+  }
+
+  // ------------------------------------------------------------------ por quadro
+  /** Mecânico (perto da oficina) e o carro durante a entrada e a saída. */
+  update(dt) {
+    const g = this.game;
+    this.mechanic.update(dt, g.focus, this.site);
+    if (!this.active || this.phase === 'fade') return;
+    this.t += dt;
+    const s = g.controller.state;
+    if (this.phase === 'in') {
+      const k = ease(this.t / DRIVE_IN);
+      this.#moveCar(GATE_POINT, LIFT_POINT, k, (ease((this.t + dt) / DRIVE_IN) - k) / Math.max(dt, 1e-4));
+      if (this.t >= DRIVE_IN) this.phase = 'up', this.t = 0, s.vf = 0, g.controller.stopEngine?.();
+    } else if (this.phase === 'up') {
+      this.#setLift(ease(this.t / LIFT_UP) * L.lift.rise);
+      if (this.t >= LIFT_UP) this.phase = 'service', this.#openPanel();
+    } else if (this.phase === 'down') {
+      this.#setLift((1 - ease(this.t / LIFT_DOWN)) * L.lift.rise);
+      if (this.t >= LIFT_DOWN) this.phase = 'out', this.t = 0;
+    } else if (this.phase === 'out') {
+      const k = ease(this.t / DRIVE_OUT);
+      s.reverse = true;
+      this.#moveCar(LIFT_POINT, EXIT_POINT, k, -(ease((this.t + dt) / DRIVE_OUT) - k) / Math.max(dt, 1e-4));
+      if (this.t >= DRIVE_OUT) this.#finish(true);
+    }
+  }
+
+  /** Câmera durante a oficina: entrada cinematográfica, órbita em volta do elevador e saída pelo portão. */
+  updateCamera(camera, dt) {
+    if (!this.active) return;
+    this.#placeCamera(false, dt);
+    camera.position.copy(this.camPos);
+    camera.lookAt(this.camLook);
+    camera.fov = 50;
+    // no serviço, com tela larga, o carro fica à direita do painel
+    if (this.inService && innerWidth >= 900) camera.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.17, 0, innerWidth, innerHeight);
+    else if (camera.view?.enabled) camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  }
+
+  // ------------------------------------------------------------------ carro e elevador
+  #moveCar(from, to, k, speed) {
+    const s = this.game.controller.state, a = workshopWorldPoint(from.u, from.v), b = workshopWorldPoint(to.u, to.v);
+    s.x = a.x + (b.x - a.x) * k;
+    s.z = a.z + (b.z - a.z) * k;
+    s.h = HEADING_INTO_SHOP;
+    s.vf = speed * Math.hypot(b.x - a.x, b.z - a.z);   // só para as rodas girarem (vx/vz zerados: nada de drift)
+    s.vx = s.vz = 0;
+    s.groundY = WORKSHOP_FLOOR_Y + (this.site?.liftHeight || 0);
+  }
+
+  #setLift(h) {
+    this.site?.setLift(h);
+    this.game.controller.state.groundY = WORKSHOP_FLOOR_Y + h;
+  }
+
+  /** Terminou a saída: carro parado no pátio, controle de volta ao jogador. */
+  #finish(normal) {
+    const g = this.game, s = g.controller.state;
+    this.#setLift(0);
+    this.#removeLights();
+    s.reverse = false;
+    g.controller.resetMotion();
+    s.groundY = WORKSHOP_FLOOR_Y;
+    if (!normal) {   // interrompido: põe o carro no pátio
+      const p = workshopWorldPoint(EXIT_POINT.u, EXIT_POINT.v);
+      s.x = p.x, s.z = p.z, s.h = HEADING_INTO_SHOP;
+    }
+    this.phase = null;
+    this.mechanic.setCar(false);
+    g.cameraController.mode = this.cameraMode ?? CameraMode.CHASE;
+    g.cameraController.reset(s.h);
+    g.cameraController.camera.clearViewOffset();
+    g.hud.show();
+    g.updateHelp();
+    if (normal) g.hud.message('Volte sempre! ' + g.input.label('partida') + ' dá partida', 3);
+  }
+
+  #placeCamera(snap, dt = 0) {
+    const g = this.game, s = g.controller.state, cc = g.cameraController;
+    const car = _target.set(s.x, (s.groundY || 0) + 0.75, s.z);
+    let pos;
+    if (this.phase === 'in' || this.phase === 'fade') {
+      const p = workshopWorldPoint(-6.4, -15.2);
+      pos = _pos.set(p.x, 2.3, p.z);
+    } else if (this.phase === 'down' || this.phase === 'out') {
+      const p = workshopWorldPoint(4.2, -4.2);
+      pos = _pos.set(p.x, 2.2, p.z);
+    } else {
+      // órbita: gira devagar sozinha; arrastar (lookYaw/lookPitch da câmera do jogo) e a roda do mouse ajustam
+      this.angle += dt * ORBIT_SPEED * (cc.dragging ? 0 : 1);
+      const yaw = this.angle - cc.lookYaw, r = 5.4 * Math.min(Math.max(cc.zoom, 0.7), 1.25);
+      const pitch = Math.min(Math.max(0.28 + cc.lookPitch, 0.05), 0.9);
+      const c = workshopWorldPoint(LIFT_POINT.u, LIFT_POINT.v);
+      pos = _pos.set(c.x + Math.sin(yaw) * Math.cos(pitch) * r, car.y + 0.4 + Math.sin(pitch) * r, c.z + Math.cos(yaw) * Math.cos(pitch) * r);
+      pos.y = Math.min(pos.y, L.building.height - 0.6);
+    }
+    const k = snap ? 1 : 1 - Math.exp(-dt * 3);
+    this.camPos.lerp(pos, k);
+    this.camLook.lerp(car, snap ? 1 : 1 - Math.exp(-dt * 6));
+    if (snap) this.camPos.copy(pos), this.camLook.copy(car);
+  }
+
+  // ------------------------------------------------------------------ luzes do serviço (camada do carro)
+  #addLights() {
+    if (this.lights) return;
+    const scene = this.game.scene, at = (u, v, y, light) => {
+      const p = workshopWorldPoint(u, v);
+      light.position.set(p.x, y, p.z);
+      light.layers.set(RENDER_LAYERS.VEHICLE);
+      scene.add(light);
+      return light;
+    };
+    this.lights = [
+      at(-2.4, LIFT_POINT.v + 2.2, 3.8, new PointLight(0xf4f7ff, 34, 13, 1.5)),
+      at(2.4, LIFT_POINT.v - 2.4, 3.8, new PointLight(0xf4f7ff, 30, 13, 1.5)),
+      at(0, LIFT_POINT.v, 5.5, new HemisphereLight(0xe6edff, 0x2a2a2e, 0.85)),
+    ];
+  }
+
+  #removeLights() {
+    if (!this.lights) return;
+    for (const l of this.lights) l.removeFromParent(), l.dispose?.();
+    this.lights = null;
+  }
+
+  /** Compila (com a tela escura) os shaders do carro e do mecânico com as luzes do serviço. */
+  #prewarm() {
+    const g = this.game, camera = g.cameraController.camera, r = g.renderer.renderer;
+    camera.position.copy(this.camPos);
+    camera.lookAt(this.camLook);
+    camera.updateMatrixWorld();
+    g.prewarmShaders();
+    if (this.mechanic.char?.root.parent) {
+      const layers = camera.layers.mask;
+      camera.layers.set(RENDER_LAYERS.VEHICLE);
+      try { r.compile(this.mechanic.char.root, camera, g.scene); } catch { /* compila ao aparecer */ }
+      camera.layers.mask = layers;
+    }
+  }
+
+  // ------------------------------------------------------------------ interface
+  #bindPanel() {
+    $('workshop-exit')?.addEventListener('click', () => this.exit());
+    $('workshop-colors')?.addEventListener('click', e => {
+      const b = e.target.closest('button[data-color]');
+      if (!b) return;
+      this.game.setColor(+b.dataset.color);
+      this.game.saveSettings();
+      this.#renderOffline();
+    });
+    $('workshop-lowering')?.addEventListener('input', e => {
+      this.game.setLowering(+e.target.value / 100);
+      this.game.saveSettings();
+      this.#renderOffline();
+    });
+  }
+
+  #openPanel() {
+    const g = this.game, online = g.session.loggedIn && !!g.session.catalog;
+    this.panel = $('workshop');
+    $('workshop-online').hidden = !online;
+    $('workshop-offline').hidden = online;
+    $('workshop-car').textContent = g.vehicles.config?.name || '';
+    if (online) {
+      g.iface.garage.open();
+      $('workshop-coins').textContent = g.session.coins.toLocaleString('pt-BR');
+      $('workshop-coins').hidden = false;
+    } else {
+      $('workshop-coins').hidden = true;
+      this.#renderOffline();
+    }
+    this.coinsOff = g.session.onChange(p => { if (p) $('workshop-coins').textContent = p.coins.toLocaleString('pt-BR'); });
+    g.hud.hide();
+    this.panel.hidden = false;
+    g.cameraController.lookYaw = g.cameraController.lookPitch = 0;
+    g.updateHelp();
+  }
+
+  #closePanel() {
+    const g = this.game;
+    if (g.session.loggedIn && g.session.catalog) g.iface.garage.reset();   // prévia não confirmada volta ao que foi pago
+    this.coinsOff?.();
+    this.coinsOff = null;
+    if (this.panel) this.panel.hidden = true;
+    g.hud.show();
+    g.hud.setCarPanel(true);
+  }
+
+  /** Sem conta (modo offline): cor e rebaixamento de graça, como nas opções offline (nada vai para a conta). */
+  #renderOffline() {
+    const g = this.game, colors = g.vehicleColors, current = g.settings.colorIndex;
+    $('workshop-colors').innerHTML = colors.map((c, i) =>
+      `<button type="button" data-color="${i}" class="${i === current ? 'on' : ''}" style="background:${c}" title="${c}"></button>`).join('');
+    const pct = Math.round((g.settings.lowering[g.vehicleId] ?? 0) * 100);
+    $('workshop-lowering').value = pct;
+    $('workshop-lowering-value').value = g.loweringCm ? `−${g.loweringCm} cm` : 'Original';
+  }
+
+  /** Tela escura (true) ou clara (false), com transição suave (a mesma da boate). */
+  async #fade(dark) {
+    const el = $('fade');
+    if (!el) return;
+    el.style.transition = `opacity ${FADE_MS}ms ease`;
+    el.style.opacity = dark ? '1' : '0';
+    await wait(FADE_MS + 30);
+    if (!dark) el.style.transition = el.style.opacity = '';
+  }
+}

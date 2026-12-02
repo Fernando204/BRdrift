@@ -9,8 +9,10 @@ import {
   MeshBatcher, canvasTexture, neonTextTexture, signTexture, beamTexture, noise, freezeTree,
 } from './ClubGeometry.js';
 import { InteriorLighting } from './ClubLighting.js';
+import { ClubCrowd } from './ClubCrowd.js';
+import { SOFA } from './ClubNavigation.js';
 import {
-  INTERIOR as I, INTERIOR_WALLS, INTERIOR_SOLIDS, INTERIOR_CIRCLES, VIP_BOOTHS, interiorFloorAt, mulberry32,
+  INTERIOR as I, INTERIOR_WALLS, INTERIOR_SOLIDS, INTERIOR_CIRCLES, VIP_BOOTHS, VIP_POUFS, POUF, interiorFloorAt, mulberry32,
 } from './ClubLayout.js';
 
 const BODY_R = 0.34;          // raio do jogador contra móveis e paredes (o controle usa 0,32)
@@ -32,7 +34,7 @@ const HEADS = [-3.6, 0, 3.6].flatMap(x => [[x, -3.35], [x, 6.35]]);
  * `map` é a interface de colisão que o controle em primeira pessoa usa (mesma do CityMap).
  */
 export class ClubInterior {
-  constructor(renderer) {
+  constructor(renderer, { quality = 'medium' } = {}) {
     this.scene = new Scene();
     this.scene.name = 'Interior do Astral Night Club';
     // Sem scene.background: uma cor de fundo faz o Three.js limpar a tela em toda passada, e o
@@ -42,6 +44,8 @@ export class ClubInterior {
     this.time = 0;
     this.tileTimer = 0;
     this.uTime = { value: 0 };
+    this.uOn = { value: 1 };        // telão e frente da cabine: ligados (noite) ou apagados (dia)
+    this.isOpen = true;
     this.animated = new Set();
     this.disposables = new Set();
     this.#environment(renderer);
@@ -55,18 +59,49 @@ export class ClubInterior {
     this.#bar();
     this.#vip();
     freezeTree(this.scene, this.animated);
+    this.crowd = new ClubCrowd(this.scene, { quality });
     this.map = {
       surfaceHeight: (x, z) => interiorFloorAt(x, z),
       isOutside: () => false,
       forEachObstacleNear: (x, z, fn) => {
         for (const c of INTERIOR_CIRCLES) if (Math.abs(c[0] - x) < 2.5 && Math.abs(c[1] - z) < 2.5) fn(c);
+        this.crowd.forEachCircle(x, z, fn);          // o jogador não atravessa as pessoas da boate
       },
       collideBody: body => collideInterior(body),
     };
+    this.setOpen(false);
+  }
+
+  /**
+   * Boate funcionando (noite) ou fechada (dia): à noite, luzes coloridas no ritmo, pista de LED, moving
+   * heads com fachos, globo girando, telão e cabine acesos; de dia, só a luz branca de serviço, tudo parado.
+   * Só cor e intensidade das luzes mudam (o número de luzes é o mesmo): nada recompila.
+   */
+  setOpen(open) {
+    this.isOpen = open;
+    this.uOn.value = open ? 1 : 0;
+    this.lighting.setOpen(open);
+    // fitas e letreiros de LED coloridos: acesos à noite, quase apagados de dia (a luz de serviço fica)
+    const m = this.m;
+    for (const key of ['ledPink', 'ledPurple', 'ledBlue', 'ledRed', 'ledCyan', 'ledGreen', 'logo', 'bar', 'vipSign']) {
+      const mat = m[key];
+      mat.userData.on ||= mat.color.clone();
+      mat.color.copy(mat.userData.on).multiplyScalar(open ? 1 : 0.18);
+    }
+    m.halo.opacity = open ? 0.6 : 0;
+    for (const h of this.heads) h.cone.visible = open;
+    if (!open) {
+      const c = this.tileColor ||= new Color();
+      for (let k = 0; k < this.tilePos.length; k++) this.tiles.setColorAt(k, c.setHex(0x161618));
+      this.tiles.instanceColor.needsUpdate = true;
+    }
   }
 
   // ------------------------------------------------------------------ por quadro
-  update(dt) {
+  /** player: corpo do jogador (as pessoas desviam dele). */
+  update(dt, player = null) {
+    this.crowd.update(dt, player);
+    if (!this.isOpen) return;
     const t = (this.time += dt);
     this.uTime.value = t;
     this.lighting.update(t);
@@ -102,6 +137,7 @@ export class ClubInterior {
   }
 
   dispose() {
+    this.crowd.dispose();
     this.scene.traverse(o => {
       if (o.geometry) o.geometry.dispose();
       if (o.isInstancedMesh) o.dispose();
@@ -213,7 +249,7 @@ export class ClubInterior {
       g.beginPath(), g.roundRect(4, 4, w - 8, h - 8, 8), g.fill();
     }, { wrap: false, anisotropy: 4 });
     const shader = (mode, logo) => new ShaderMaterial({
-      uniforms: { uTime: this.uTime, uLogo: { value: logo }, uMode: { value: mode } },
+      uniforms: { uTime: this.uTime, uLogo: { value: logo }, uMode: { value: mode }, uOn: this.uOn },
       vertexShader: LED_VERTEX,
       fragmentShader: LED_FRAGMENT,
     });
@@ -234,6 +270,7 @@ export class ClubInterior {
       matte: std(0x121216, { roughness: 0.85 }),
       granite: std(0xffffff, { map: granite, roughness: 0.12, metalness: 0.25 }),
       velvetPurple: std(0x7a2c98, { roughness: 0.78 }),
+      cushion: std(0x5a1f73, { roughness: 0.85 }),
       velvetRed: std(0x7a0f26, { roughness: 0.8 }),
       leather: std(0x8a1029, { roughness: 0.42 }),
       tufted: std(0xffffff, { map: tufted, roughness: 0.85 }),
@@ -496,7 +533,7 @@ export class ClubInterior {
       pan.add(tilt);
       this.scene.add(pan);
       this.animated.add(pan);
-      this.heads.push({ pan, tilt });
+      this.heads.push({ pan, tilt, cone });
     });
 
     // globo espelhado
@@ -544,13 +581,20 @@ export class ClubInterior {
     b.span(m.black, -2, S.y, 8.3, 2, 1.9, 9.1);
     b.span(m.granite, -2.1, 1.9, 8.25, 2.1, 1.95, 9.15);
     leds.plane(m.ledBooth, 3.8, 0.9, 0, 1.38, 8.29, 0, PI, 0);
-    for (const x of [-0.85, 0.85]) {
-      b.span(m.matte, x - 0.18, 1.95, 8.5, x + 0.18, 2.03, 8.95);
-      b.cylinder(m.steel, 0.12, 0.12, 0.015, x, 2.03, 8.75, 20);
+    for (const x of [-0.5, 0.5]) {
+      b.span(m.matte, x - 0.17, 1.95, 8.5, x + 0.17, 2.03, 8.95);
+      b.cylinder(m.steel, 0.115, 0.115, 0.015, x, 2.03, 8.75, 20);
       leds.span(m.ledCyan, x - 0.08, 2.03, 8.53, x + 0.08, 2.04, 8.6);
     }
     b.span(m.matte, -0.2, 1.95, 8.5, 0.2, 2.02, 8.95);
     for (let k = 0; k < 4; k++) leds.span(k % 2 ? m.ledPink : m.ledGreen, -0.14 + k * 0.09, 2.02, 8.62, -0.11 + k * 0.09, 2.03, 8.85);
+    // controlador de pads e notebook num suporte, nas pontas da cabine
+    b.span(m.matte, -1.55, 1.95, 8.48, -0.95, 1.99, 8.9);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) leds.span([m.ledPink, m.ledBlue, m.ledPurple, m.ledCyan][(i + j) % 4], -1.5 + i * 0.13, 1.99, 8.55 + j * 0.15, -1.41 + i * 0.13, 2.0, 8.64 + j * 0.15);
+    b.span(m.steel, 1.05, 1.95, 8.6, 1.55, 2.12, 8.9);
+    b.add(m.black, new BoxGeometry(0.46, 0.015, 0.32), 1.3, 2.13, 8.72, -0.12, 0, 0);
+    b.add(m.black, new BoxGeometry(0.46, 0.3, 0.012), 1.3, 2.28, 8.55, 0.25, 0, 0);
+    leds.add(m.ledBlue, new PlaneGeometry(0.42, 0.26), 1.3, 2.28, 8.563, 0.25, 0, 0);   // tela virada para o DJ
     // telão de LED atrás do palco
     b.span(m.black, -6.3, 1.0, 10.82, 6.3, 5.8, 10.98);
     leds.plane(m.ledWall, 12, 4.4, 0, 3.4, 10.81, 0, PI, 0);
@@ -679,11 +723,17 @@ export class ClubInterior {
     for (const c of VIP_BOOTHS) {
       b.span(m.velvetPurple, -14.3, V.y, c - 1.4, -13.3, V.y + 0.45, c + 1.4);
       b.span(m.velvetPurple, -14.9, V.y, c - 1.6, -14.3, V.y + 1.05, c + 1.6);
+      b.span(m.cushion, -14.3, V.y + 0.45, c - 1.25, SOFA.cushion, V.y + 0.98, c + 1.25);   // almofadas do encosto
       for (const z of [[c - 1.6, c - 1.25], [c + 1.25, c + 1.6]]) b.span(m.velvetPurple, -14.3, V.y, z[0], -12.5, V.y + 0.7, z[1]);
       b.cylinder(m.chrome, 0.08, 0.1, 0.5, -12, V.y, c, 10);
       b.cylinder(m.granite, 0.55, 0.55, 0.05, -12, V.y + 0.5, c, 24);
       leds.add(m.ledPurple, new TorusGeometry(0.55, 0.015, 6, 32), -12, V.y + 0.53, c, HALF, 0, 0);
       b.cylinder(m.chrome, 0.1, 0.08, 0.2, -12.15, V.y + 0.55, c - 0.2, 12);
+    }
+    // pufes de veludo do outro lado de cada mesa (com friso de LED na base)
+    for (const [x, z] of VIP_POUFS) {
+      b.cylinder(m.velvetRed, POUF.radius, POUF.radius * 0.92, POUF.height, x, V.y, z, 20);
+      leds.add(m.ledPurple, new TorusGeometry(POUF.radius * 0.93, 0.01, 6, 24), x, V.y + 0.02, z, HALF, 0, 0);
     }
     // parede capitonê, sanca de LED e letreiro VIP
     b.plane(m.tufted, V.z1 - V.z0, 2.6, V.x0 + 0.015, V.y + 1.3, (V.z0 + V.z1) / 2, 0, HALF, 0, 2.6);
@@ -721,13 +771,13 @@ function pushOutOfBox(body, x0, z0, x1, z1, R) {
   else body.z = z1 + R;
 }
 
-/** Paredes, móveis e limites do salão (o palco só barra quem está embaixo dele). */
-export function collideInterior(body) {
+/** Paredes, móveis e limites do salão (o palco só barra quem está embaixo dele). R: raio de quem colide. */
+export function collideInterior(body, R = BODY_R) {
   const y = body.y ?? 0;
-  for (const w of INTERIOR_WALLS) pushOutOfBox(body, w[0], w[1], w[2], w[3], BODY_R);
-  for (const s of INTERIOR_SOLIDS) if (s[4] === undefined || y < s[4]) pushOutOfBox(body, s[0], s[1], s[2], s[3], BODY_R);
-  body.x = Math.max(-I.halfX + BODY_R, Math.min(I.halfX - BODY_R, body.x));
-  body.z = Math.max(-I.halfZ + BODY_R, Math.min(I.halfZ - BODY_R, body.z));
+  for (const w of INTERIOR_WALLS) pushOutOfBox(body, w[0], w[1], w[2], w[3], R);
+  for (const s of INTERIOR_SOLIDS) if (s[4] === undefined || y < s[4]) pushOutOfBox(body, s[0], s[1], s[2], s[3], R);
+  body.x = Math.max(-I.halfX + R, Math.min(I.halfX - R, body.x));
+  body.z = Math.max(-I.halfZ + R, Math.min(I.halfZ - R, body.z));
 }
 
 /** Fração (0..1) do segmento (x, z) + t·(dx, dz) até entrar na caixa; 1 se não cruza. */
@@ -770,9 +820,16 @@ void main() {
 const LED_FRAGMENT = /* glsl */`
 uniform float uTime;
 uniform float uMode;
+uniform float uOn;
 uniform sampler2D uLogo;
 varying vec2 vUv;
 void main() {
+  if (uOn < 0.5) {            // apagado: tela preta com reflexo fraco
+    gl_FragColor = vec4(vec3(0.012, 0.012, 0.016) + 0.01 * vUv.y, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    return;
+  }
   vec2 res = uMode < 0.5 ? vec2(150.0, 56.0) : vec2(96.0, 22.0);
   vec2 cellUv = (floor(vUv * res) + 0.5) / res;
   vec2 f = fract(vUv * res);

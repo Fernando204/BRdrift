@@ -4,7 +4,8 @@
  *   - Universal Animation Library [Standard] → animações (mesmo esqueleto humanoide de 65 ossos)
  * Créditos e licenças: assets/characters/CREDITS.md
  *
- *   node tools/build_characters.mjs [pasta-dos-pacotes]      (atalho: npm run characters)
+ *   node tools/build_characters.mjs [pasta-dos-pacotes] [--animations]      (atalho: npm run characters)
+ *   --animations refaz só assets/characters/animations/humanoid.glb (atalho: npm run characters:animations)
  *
  * A pasta (padrão blender/import/characters) deve conter as duas pastas extraídas dos .zip, com os nomes
  * originais. Saída:
@@ -34,7 +35,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SRC = resolve(process.argv[2] || join(ROOT, 'blender/import/characters'));
+const SRC = resolve(process.argv.slice(2).find(a => !a.startsWith('--')) || join(ROOT, 'blender/import/characters'));
 const UBC = join(SRC, 'Universal Base Characters[Standard]');
 const UAL = join(SRC, 'Universal Animation Library[Standard]');
 const OUT = join(ROOT, 'assets/characters');
@@ -69,6 +70,7 @@ const CLIPS = [
   'Idle_Loop', 'Idle_Talking_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Walk_Formal_Loop',
   'Jump_Start', 'Jump_Loop', 'Jump_Land', 'Driving_Loop', 'Sitting_Enter', 'Sitting_Exit', 'Sitting_Idle_Loop',
   'Sitting_Talking_Loop', 'Interact', 'PickUp_Table',
+  'Dance_Loop', 'Fixing_Kneeling',          // boate (pista de dança) e oficina (mecânico)
 ];
 const LOCOMOTION = ['Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Walk_Formal_Loop'];
 
@@ -88,7 +90,8 @@ const io = new NodeIO()
 mkdirSync(join(OUT, 'base'), { recursive: true });
 mkdirSync(join(OUT, 'animations'), { recursive: true });
 
-for (const body of BODIES) await buildBody(body);
+// --animations: refaz só a biblioteca de animações (os corpos continuam como estão)
+if (!process.argv.includes('--animations')) for (const body of BODIES) await buildBody(body);
 await buildAnimations();
 
 // ------------------------------------------------------------------ corpo

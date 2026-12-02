@@ -208,15 +208,19 @@ export const INTERIOR_SOLIDS = Object.freeze([
   ]),
 ]);
 
-/** Obstáculos redondos [x, z, raio]: pés da treliça, banquetas, mesas. */
+export const VIP_BOOTHS = Object.freeze([0.6, 4.4, 8.2]);
+/** Pufes redondos de frente para cada sofá do VIP, do lado de fora da mesa [x, z]. */
+export const VIP_POUFS = Object.freeze(VIP_BOOTHS.flatMap(c => [[-10.95, c - 0.85], [-10.95, c + 0.85]]));
+export const POUF = Object.freeze({ radius: 0.27, height: 0.42 });
+
+/** Obstáculos redondos [x, z, raio]: pés da treliça, banquetas, mesas, pufes. */
 export const INTERIOR_CIRCLES = Object.freeze([
   [-5.85, -3.35, 0.22], [5.85, -3.35, 0.22], [-5.85, 6.35, 0.22], [5.85, 6.35, 0.22],
   ...Array.from({ length: 8 }, (_, k) => [9.85, -3.4 + k * 1.1, 0.22]),
   [8.2, -1, 0.35], [8.2, 3, 0.35], [-3.8, -5, 0.35], [3.8, -5, 0.35],
   [-12, 0.6, 0.55], [-12, 4.4, 0.55], [-12, 8.2, 0.55],
+  ...VIP_POUFS.map(([x, z]) => [x, z, POUF.radius]),
 ]);
-
-export const VIP_BOOTHS = Object.freeze([0.6, 4.4, 8.2]);
 
 /** Sorteio determinístico (mulberry32): a mesma semente dá a mesma sequência. */
 export function mulberry32(seed) {

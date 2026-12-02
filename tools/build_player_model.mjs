@@ -1,14 +1,19 @@
 /**
- * Prepara o modelo do jogador ("The DJ", gerado no Ara 3D Gen) para o jogo.
+ * Prepara um personagem com esqueleto padrão Mixamo (gerado no Ara 3D Gen) para o jogo: o modelo do
+ * jogador ("The DJ") e o Guto, dono da boate (mesmo esqueleto, outra aparência).
  *
- *   node tools/build_player_model.mjs [entrada.glb] [saída.glb]      (atalho: npm run player)
- *   padrão: blender/import/player/The_DJ.glb → assets/characters/player/dj.glb
+ *   node tools/build_player_model.mjs [entrada.glb] [saída.glb] [--name Nome] [--face 2048]
+ *   padrão: blender/import/player/The_DJ.glb → assets/characters/player/dj.glb   (atalho: npm run player)
+ *   Guto:   blender/import/npc/GUTO.glb → assets/characters/npc/guto.glb       (atalho: npm run npc:guto)
+ *
+ * --name: nome das malhas ("Nome" e "NomeLOD"; padrão Player). --face: resolução da pele e dos detalhes
+ * do rosto (padrão 1024), para quem é visto de perto e precisa manter os traços do modelo original.
  *
  * O que muda (a aparência fica a mesma):
  * - Dos 34 morph targets (expressões e visemas, sobre 47 mil vértices) ficam só os 2 de piscar.
  * - Dentes e língua (dentro da boca fechada; a textura dos dentes era 2048 px) saem.
  * - Cada parte (pele, roupa, cabelo...) fica só com os vértices que usa; a corrente é simplificada.
- * - "PlayerLOD": cópia simplificada (~25%) das partes grandes, para longe e para a sombra.
+ * - "<Nome>LOD": cópia simplificada (~25%) das partes grandes, para longe e para a sombra.
  * - Texturas reduzidas (no máximo 1024 px; JPEG onde não há transparência).
  * - As animações do arquivo (Idle/Walk/Run) saem: o jogo usa a biblioteca de animações dele, passada para
  *   este esqueleto em tempo de carga (src/characters/Retarget.js).
@@ -24,13 +29,21 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const input = resolve(process.argv[2] || join(ROOT, 'blender/import/player/The_DJ.glb'));
-const output = resolve(process.argv[3] || join(ROOT, 'assets/characters/player/dj.glb'));
+const args = process.argv.slice(2), positional = [];
+const options = { name: 'Player', face: 1024 };
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--name') options.name = args[++i];
+  else if (args[i] === '--face') options.face = +args[++i];
+  else positional.push(args[i]);
+}
+const input = resolve(positional[0] || join(ROOT, 'blender/import/player/The_DJ.glb'));
+const output = resolve(positional[1] || join(ROOT, 'assets/characters/player/dj.glb'));
+const NAME = options.name, LOD_NAME = NAME + 'LOD';
 
 const DROP = /^(Teeth|Tongue)$/;                          // partes que saem
 const KEEP_TARGETS = ['eyeBlinkLeft', 'eyeBlinkRight'];
 const LOD_PARTS = /^(Skin|Outfit|Shoes|Hair|Beard|Cuban chain|Aviators frame)$/;
-const TEXTURE_SIZE = { Skin: 1024, Outfit: 1024, Hair: 1024, Beard: 512, Shoes: 512, Eyes: 256, Mouth: 256, 'Skin details': 1024, Eyebrows: 256, Eyelashes: 256 };
+const TEXTURE_SIZE = { Skin: options.face, Outfit: 1024, Hair: 1024, Beard: 512, Shoes: 512, Eyes: 256, Mouth: 256, 'Skin details': options.face, Eyebrows: 256, Eyelashes: 256 };
 
 await MeshoptEncoder.ready;
 await MeshoptDecoder.ready;
@@ -67,11 +80,11 @@ for (const prim of mesh.listPrimitives()) {
 }
 mesh.setWeights(keep.map(i => weights[i] ?? 0));
 mesh.setExtras({ targetNames: keep.map(i => names[i]) });
-mesh.setName('Player');
-meshNode.setName('Player');
+mesh.setName(NAME);
+meshNode.setName(NAME);
 
 // LOD: partes grandes simplificadas, sem morph targets
-const lod = doc.createMesh('PlayerLOD');
+const lod = doc.createMesh(LOD_NAME);
 for (const prim of mesh.listPrimitives()) {
   if (!LOD_PARTS.test(prim.getMaterial()?.getName() || '')) continue;
   const copy = prim.clone();
@@ -82,7 +95,7 @@ for (const prim of mesh.listPrimitives()) {
   compactPrimitive(copy);
   lod.addPrimitive(copy);
 }
-scene.addChild(doc.createNode('PlayerLOD').setMesh(lod).setSkin(meshNode.getSkin()));
+scene.addChild(doc.createNode(LOD_NAME).setMesh(lod).setSkin(meshNode.getSkin()));
 
 // texturas menores
 for (const mat of root.listMaterials()) {
@@ -114,7 +127,7 @@ await io.write(output, doc);
 
 const tris = m => m.listPrimitives().reduce((s, p) => s + p.getIndices().getCount() / 3, 0);
 console.log(`${input} (${(statSync(input).size / 1e6).toFixed(1)} MB) -> ${output} (${(statSync(output).size / 1e6).toFixed(2)} MB)`);
-console.log(`  Player: ${tris(mesh)} tri em ${mesh.listPrimitives().length} partes · PlayerLOD: ${tris(lod)} tri · morph targets: ${keep.map(i => names[i]).join(', ')}`);
+console.log(`  ${NAME}: ${tris(mesh)} tri em ${mesh.listPrimitives().length} partes · ${LOD_NAME}: ${tris(lod)} tri · morph targets: ${keep.map(i => names[i]).join(', ')}`);
 
 /** Reduz uma imagem (Pillow, como as outras ferramentas): PNG se tem transparência, senão JPEG. */
 function resize(bytes, size, png) {

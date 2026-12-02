@@ -16,6 +16,8 @@
     "optimize:rodas": "node tools/optimize_glb.mjs blender/export/rodas.glb assets/models/wheels/rodas.glb",
     "characters": "node tools/build_characters.mjs && python tools/embed_assets.py",
     "player": "node tools/build_player_model.mjs && python tools/embed_assets.py",
+    "npc:guto": "node tools/build_player_model.mjs blender/import/npc/GUTO.glb assets/characters/npc/guto.glb --name Guto --face 2048 && python tools/embed_assets.py",
+    "characters:animations": "node tools/build_characters.mjs --animations && python tools/embed_assets.py",
     "import:boat": "node tools/import_boat.mjs blender/import/speedboat-v1-lod0.glb assets/models/boats/speedboat.glb"
   },
   "dependencies": {

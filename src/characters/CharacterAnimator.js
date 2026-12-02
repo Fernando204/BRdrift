@@ -50,14 +50,21 @@ export class CharacterAnimator {
     this.oneShotTime = 0;
   }
 
-  /** Muda de estado (move, drive, sit, enter, exit, pose). `clip` = clipe do estado pose. */
-  setState(state, clip = null) {
+  /**
+   * Muda de estado (move, drive, sit, enter, exit, pose). `clip` = clipe do estado pose; `rate` = velocidade
+   * dele; `start` (0..1) = de onde ele começa, se não estava tocando (NPCs iguais não ficam sincronizados).
+   */
+  setState(state, clip = null, rate = 1, start = null) {
+    this.poseRate = rate ?? 1;
     if (state === this.state && clip === this.pose) return;
     this.state = state;
     this.pose = clip;
     this.oneShotTime = 0;
     if (state === 'enter') this.#restart('sitEnter');
     if (state === 'exit') this.#restart('sitExit');
+    const a = state === 'pose' ? this.actions[clip] : null;
+    if (a && ONE_SHOTS.has(clip)) this.#restart(clip);
+    else if (a && start !== null && a.weight === 0) a.time = start * a.getClip().duration;
   }
 
   /** Duração do clipe de entrar/sair (para o Character sincronizar o deslocamento). */
@@ -75,7 +82,12 @@ export class CharacterAnimator {
       case 'sit': A[this.pose || 'sit'].target = 1; break;
       case 'enter': A.sitEnter.target = 1; break;
       case 'exit': A.sitExit.target = 1; break;
-      case 'pose': (A[this.pose] || A.idle).target = 1; break;
+      case 'pose': {
+        const a = A[this.pose] || A.idle;
+        a.target = 1;
+        a.timeScale = this.poseRate ?? 1;
+        break;
+      }
       default: A.idle.target = 1;
     }
     this.oneShotTime += dt;
@@ -167,9 +179,10 @@ export class CharacterAnimator {
     return this.points.find(p => p[0] === clip)?.[1] || 1;
   }
 
-  /** Terminou o clipe de entrar/sair? */
+  /** Terminou o clipe de entrar/sair (ou o clipe de uma vez só do estado pose)? */
   get oneShotDone() {
-    const a = this.state === 'enter' ? this.actions.sitEnter : this.state === 'exit' ? this.actions.sitExit : null;
+    const a = this.state === 'enter' ? this.actions.sitEnter : this.state === 'exit' ? this.actions.sitExit
+      : this.state === 'pose' && ONE_SHOTS.has(this.pose) ? this.actions[this.pose] : null;
     return !a || this.oneShotTime >= a.getClip().duration;
   }
 
