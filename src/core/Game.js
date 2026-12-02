@@ -131,13 +131,46 @@ export class Game {
     this.mp.onPlayerJoin = p => { this.remote.add(p); this.iface.toast(`${p.name} entrou na sala`); };
     this.mp.onPlayerLeave = id => {
       const name = this.remote.players.get(id)?.name;
+      if (this.player.passengerDriverId === id) {
+        this.player.exitPassenger(this.world.map, false);
+        if (this.vehicle) this.vehicle.root.visible = true;
+      }
       this.remote.remove(id);
       if (name) this.iface.toast(`${name} saiu da sala`);
     };
     this.mp.onState = (id, values, flags) => this.remote.pushState(id, values, flags);
     this.mp.onLook = (id, look) => this.remote.setLook(id, look);
     this.mp.onMap = (id, map) => this.remote.setMap(id, map);
+    this.mp.onSeat = ({ driver, passenger }) => {
+      if (passenger === this.mp.you) {
+        const target = this.remote.players.get(driver);
+        if (!target?.vehicle) {
+          this.mp.leavePassengerSeat();
+          return;
+        }
+        this.player.enterPassenger(target.vehicle, driver, target.proxy.state, this.world.map);
+        this.vehicle.root.visible = false;
+        this.cameraController.mode = CameraMode.COCKPIT;
+      } else {
+        this.remote.setPassenger(passenger, driver, driver === this.mp.you ? this.vehicle : null);
+      }
+    };
+    this.mp.onUnseat = ({ passenger }) => {
+      if (passenger === this.mp.you && this.player.inPassengerSeat) {
+        this.player.exitPassenger(this.world.map);
+        this.vehicle.root.visible = true;
+      } else this.remote.clearPassenger(passenger);
+    };
+    this.mp.onSeatError = message => this.hud.message(message || 'O banco do passageiro não está disponível.', 2);
+    this.remote.onSeatLost = (passenger, driver) => {
+      if (passenger === this.mp.you && this.player.passengerDriverId === driver) {
+        this.player.exitPassenger(this.world.map, false);
+        this.vehicle.root.visible = true;
+      } else this.remote.clearPassenger(passenger);
+    };
     this.mp.onDisconnect = message => {
+      if (this.player.inPassengerSeat) this.player.exitPassenger(this.world.map, false);
+      if (this.vehicle) this.vehicle.root.visible = true;
       this.iface.toast(message);
       if (this.started) this.exitToMenu();
     };
@@ -436,6 +469,8 @@ export class Game {
 
   #endMatch() {
     if (this.matchRoom) this.#savePosition();   // online: guarda onde parou
+    if (this.player.inPassengerSeat) this.player.exitPassenger(this.world.map, false);
+    if (this.vehicle) this.vehicle.root.visible = true;
     this.club.reset();                          // estava na boate: volta para a rua antes de tudo
     this.workshop.reset();                      // estava na oficina: o carro volta para o pátio
     this.mp.leave();
@@ -683,7 +718,7 @@ export class Game {
     input.on('lights', () => ctrl().cycleLights());
     input.on('night', () => this.toggleNight());
     input.on('cam', () => this.cameraController.toggleMode());
-    input.on('reset', () => { if (!this.workshop.active) this.#spawnVehicle(true); });
+    input.on('reset', () => { if (!this.workshop.active && !this.player.inPassengerSeat) this.#spawnVehicle(true); });
     input.on('pesca', () => this.fishing.press());   // no barco: lança, recolhe, fisga
     input.on('map', () => { if (!this.vehicleCustomization.open && !this.workshop.active) this.gpsMap.show(this.focus); });
     input.on('paint', () => this.#freePaint());
@@ -743,6 +778,10 @@ export class Game {
 
   /** "Reiniciar": volta à largada, dentro do carro, com as voltas zeradas. */
   restart() {
+    if (this.player.inPassengerSeat) {
+      this.hud.message('Saia do veículo para reiniciar', 1.5);
+      return;
+    }
     this.club.reset();
     this.workshop.reset();
     this.#spawnVehicle(false);
@@ -753,6 +792,7 @@ export class Game {
 
   /** Coloca o carro na largada (ou na pista/rua mais próxima) e zera o movimento. */
   #spawnVehicle(nearCurrent) {
+    if (this.player.inPassengerSeat) return;
     const ctrl = this.controller;
     if (!ctrl) return;
     this.world.map.spawn(ctrl.state, nearCurrent);
@@ -1001,6 +1041,7 @@ export class Game {
   }
 
   enterVehicle() {
+    if (this.player.inPassengerSeat) return;
     this.vehicleCustomization.close();
     this.player.enter(this.vehicle, this.controller);
     this.player.firstPerson.setEnabled(false);
@@ -1031,6 +1072,10 @@ export class Game {
     else if (id === 'fechar') this.vehicle.doorTarget = 0;
     else if (id === 'entrar') this.enterVehicle();
     else if (id === 'sair') this.exitVehicle();
+    else if (id === 'entrar-passageiro') {
+      const target = this.remote.findPassengerTarget(this.player.body);
+      if (target) this.mp.requestPassengerSeat(target.id);
+    } else if (id === 'sair-passageiro') this.mp.leavePassengerSeat();
     else if (id === 'partida') this.toggleIgnition();
     else if (id === 'map') this.gpsMap.show(this.focus);
     else if (id === 'cam') this.cameraController.toggleMode();
@@ -1062,6 +1107,9 @@ export class Game {
       return [['descer', this.boating.landing() ? 'Descer do barco' : 'Encoste para descer', key], ...(fish ? [fish] : [])];
     }
     const list = this.player.availableActions(this.vehicle, this.controller, a => this.input.label(a));
+    if (this.player.inPassengerSeat) return list;
+    const passengerTarget = !this.player.inVehicle && this.mp.inRoom ? this.remote.findPassengerTarget(this.player.body) : null;
+    if (passengerTarget) list.unshift(['entrar-passageiro', 'ENTRAR COMO PASSAGEIRO', key]);
     if (this.boating.canBoard()) list.unshift(['barco', 'Entrar no barco', key]);
     if (this.fishShop.canSell()) list.unshift(['vender', 'Vender peixes', key]);
     if (this.refuel.filling) list.push(['parar', 'Parar de abastecer', '']);
@@ -1097,7 +1145,7 @@ export class Game {
       monitor.frameEnd();
       return;
     }
-    const exploring = !this.player.inVehicle && !this.boating.active && this.started && !this.paused && !this.gpsMap.open && !this.fishShop.open;
+    const exploring = !this.player.inVehicle && !this.player.inPassengerSeat && !this.boating.active && this.started && !this.paused && !this.gpsMap.open && !this.fishShop.open;
     const inClub = this.club.active;
     this.vehicleCustomization.setActive(exploring && !inClub);   // na boate o carro ficou na rua
     this.player.firstPerson.setEnabled(exploring && !this.vehicleCustomization.open);
@@ -1121,7 +1169,7 @@ export class Game {
       }
       monitor.end('physics');
       monitor.begin('world');
-      if (!this.player.inVehicle && !this.boating.active && !this.club.busy) {   // tela escura da boate: parado
+      if (!this.player.inVehicle && !this.player.inPassengerSeat && !this.boating.active && !this.club.busy) {   // tela escura da boate: parado
         const inside = this.club.active;
         this.player.update(dt, this.input, inside ? this.club.collisionMap : map, inside ? this.club.farVehicle : ctrl.state, this.vehicles.config,
           this.cameraController.camera, this.cameraController.mode === CameraMode.COCKPIT);
@@ -1138,7 +1186,10 @@ export class Game {
         | (this.boating.active ? 1024 : 0) | (this.boating.landing() ? 2048 : 0);
       const fishKey = this.boating.active ? (this.fishing.action()?.[1] || '') : this.fishShop.canSell() ? 'vender' : '';
       const clubKey = (this.club.availableAction()?.[0] || '') + (this.workshop.availableAction()?.[0] || '') + (this.workshop.phase || '');
-      this.hud.updateActions((this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 12)) + '|' + fishKey + '|' + clubKey, this.availableActionsBuilder);
+      const passengerTarget = !this.player.inVehicle && !this.player.inPassengerSeat && this.mp.inRoom
+        ? this.remote.findPassengerTarget(this.player.body)?.id || '' : '';
+      this.hud.updateActions((this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 12))
+        + '|' + fishKey + '|' + clubKey + '|passenger:' + passengerTarget, this.availableActionsBuilder);
       const focus = this.focus;
       if (map.gps) map.gps.update(focus, dt), this.hud.setDestination(map.gps);
       this.taxi.update(dt);
@@ -1166,6 +1217,7 @@ export class Game {
     }
     this.smoke.update(dt);
     this.remote.update(dt);
+    this.player.syncPassengerBody();
     // mapa do GPS aberto: redesenha 10x por segundo para os outros jogadores andarem nele
     if (this.gpsMap.open && this.remote.count && (this.gpsRedraw = (this.gpsRedraw || 0) - dt) <= 0) this.gpsRedraw = 0.1, this.gpsMap.draw();
     if (this.mp.inRoom && ctrl) this.mp.sendState(now, this.#netState(ctrl), this.#stateFlags(ctrl));

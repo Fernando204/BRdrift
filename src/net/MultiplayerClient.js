@@ -23,6 +23,9 @@ export class MultiplayerClient {
     this.onState = null;         // (id, p, f)
     this.onLook = null;          // (id, look)
     this.onMap = null;           // (id, map)   outro jogador atravessou o túnel
+    this.onSeat = null;          // ({driver, passenger})
+    this.onUnseat = null;        // ({driver, passenger})
+    this.onSeatError = null;     // (mensagem)
     this.onDisconnect = null;    // (motivo)
   }
 
@@ -86,6 +89,14 @@ export class MultiplayerClient {
     if (this.inRoom) this.#send({ t: 'map', map });
   }
 
+  requestPassengerSeat(driverId) {
+    if (this.inRoom) this.#send({ t: 'seat', driver: driverId });
+  }
+
+  leavePassengerSeat() {
+    if (this.inRoom) this.#send({ t: 'unseat' });
+  }
+
   /**
    * Estado: dirigindo, [x, z, h, vx, vz, esterço, arfagem, rolagem, vel. longitudinal]; a pé,
    * [carro x, z, h, personagem x, z, y, direção, velocidade] + flags (bits, ver STATE_FLAGS).
@@ -132,6 +143,9 @@ export class MultiplayerClient {
       case 's': this.onState?.(m.id, m.p, m.f); break;
       case 'look': this.onLook?.(m.id, m.look); break;
       case 'map': this.onMap?.(m.id, m.map); break;
+      case 'seat': this.onSeat?.({ driver: m.driver, passenger: m.passenger }); break;
+      case 'unseat': this.onUnseat?.({ driver: m.driver, passenger: m.passenger }); break;
+      case 'seat_error': this.onSeatError?.(m.message); break;
       case 'kicked': this.kickedMessage = m.message; break;
       case 'pong': if (m.time) this.clockOffset = m.time - Date.now(); break;
       default: break;

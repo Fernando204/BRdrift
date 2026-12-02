@@ -20,9 +20,9 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 /**
  * Protocolo (JSON, campo "t"):
- *   cliente -> servidor: join {room, password?} · s {p:[números], f:int} · map {map} · look · leave · ping
+ *   cliente -> servidor: join {room, password?} · s {p:[números], f:int} · seat {driver} · unseat · map {map} · look · leave · ping
  *   servidor -> cliente: welcome {you, time, room, players} · join {player} · leave {id} · s {id, p, f}
- *                        · map {id, map} · look {id, look} · error {code, message} · kicked {message} · pong {time}
+ *                        · seat/unseat {driver, passenger} · map {id, map} · look {id, look} · error {code, message} · kicked {message} · pong {time}
  * Estado "s": 9 números dirigindo (carro) ou 8 a pé (carro estacionado + personagem: posição, direção do
  * corpo e velocidade); os bits de f dizem se está a pé, no ar, com a porta aberta etc. O servidor não
  * interpreta os números, só limita a quantidade e arredonda.
@@ -77,6 +77,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
             switch (type) {
                 case "join" -> join(player, msg.path("room").asText(), msg.path("password").asText(null));
                 case "s" -> relayState(player, msg);
+                case "seat" -> requestPassengerSeat(player, msg.path("driver").asText());
+                case "unseat" -> leavePassengerSeat(player);
                 case "map" -> changeMap(player, msg.path("map").asText());
                 case "look" -> refreshLook(player);
                 case "leave" -> leave(player);
@@ -106,6 +108,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         if (!room.add(player)) throw ApiException.badRequest("room_full", "A sala está cheia.");
         player.room(room);
         player.map(room.map());                  // todo mundo entra no mapa da sala
+        player.state(0, null);
         // time: relógio do servidor (ms), para o ciclo de dia e noite ser igual para todos
         ObjectNode welcome = obj("welcome").put("you", player.userId()).put("time", System.currentTimeMillis());
         welcome.set("room", json.valueToTree(rooms.info(room, player.userId())));
@@ -121,15 +124,51 @@ public class GameSocketHandler extends TextWebSocketHandler {
         Room room = player.room();
         JsonNode p = msg.path("p");
         if (room == null || !p.isArray() || p.size() > MAX_STATE_VALUES) return;
-        ObjectNode out = obj("s").put("id", player.userId()).put("f", msg.path("f").asInt(0));
-        ArrayNode values = out.putArray("p");
-        for (JsonNode v : p) {
+        int flags = msg.path("f").asInt(0);
+        double[] state = new double[p.size()];
+        for (int i = 0; i < p.size(); i++) {
+            JsonNode v = p.get(i);
             double d = v.asDouble();
             if (!Double.isFinite(d)) return;
-            values.add(Math.round(d * 1000) / 1000.0);   // 1 mm de precisão basta e reduz o tráfego
+            state[i] = d;
         }
+        player.state(flags, state);
+        if ((flags & 128) != 0) broadcastUnseat(room, player.userId(), room.releaseDriver(player.userId()));
+        ObjectNode out = obj("s").put("id", player.userId()).put("f", flags);
+        ArrayNode values = out.putArray("p");
+        for (double d : state) values.add(Math.round(d * 1000) / 1000.0);
         String text = out.toString();
         for (Player other : room.players()) if (other != player && Objects.equals(other.map(), player.map())) other.send(text);
+    }
+
+    private void requestPassengerSeat(Player passenger, String driverId) {
+        Room room = passenger.room();
+        Player driver = room == null ? null : room.players().stream()
+                .filter(p -> p.userId().equals(driverId)).findFirst().orElse(null);
+        double[] passengerState = passenger.stateValues();
+        double[] driverState = driver == null ? null : driver.stateValues();
+        if (room == null || driver == null || !Objects.equals(passenger.map(), driver.map())
+                || driverState == null || passengerState == null
+                || (driver.stateFlags() & (128 | 1024)) != 0 || (passenger.stateFlags() & 128) == 0
+                || passengerState.length < 5 || driverState.length < 3
+                || Math.hypot(passengerState[3] - driverState[0], passengerState[4] - driverState[1]) > 5
+                || !room.claimPassenger(driverId, passenger.userId())) {
+            passenger.send(obj("seat_error").put("message", "O banco do passageiro não está disponível.").toString());
+            return;
+        }
+        broadcast(room, null, obj("seat").put("driver", driverId).put("passenger", passenger.userId()).toString());
+    }
+
+    private void leavePassengerSeat(Player passenger) {
+        Room room = passenger.room();
+        if (room == null) return;
+        String driverId = room.releasePassenger(passenger.userId());
+        if (driverId != null) broadcastUnseat(room, driverId, passenger.userId());
+    }
+
+    private void broadcastUnseat(Room room, String driverId, String passengerId) {
+        if (passengerId == null) return;
+        broadcast(room, null, obj("unseat").put("driver", driverId).put("passenger", passengerId).toString());
     }
 
     /** Atravessou o túnel: a partir de agora vê (e é visto por) quem está no mesmo mapa. */
@@ -138,6 +177,9 @@ public class GameSocketHandler extends TextWebSocketHandler {
         if (room == null || map.equals(player.map())) return;
         if (!TUNNEL_MAPS.contains(map) || !TUNNEL_MAPS.contains(player.map()))
             throw ApiException.badRequest("invalid_map", "Esse mapa não é ligado pelo túnel.");
+        broadcastUnseat(room, player.userId(), room.releaseDriver(player.userId()));
+        String driverId = room.releasePassenger(player.userId());
+        if (driverId != null) broadcastUnseat(room, driverId, player.userId());
         player.map(map);
         broadcast(room, player, obj("map").put("id", player.userId()).put("map", map).toString());
     }
@@ -147,6 +189,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         player.look(profiles.selectedLook(player.userId()));
         Room room = player.room();
         if (room == null) return;
+        broadcastUnseat(room, player.userId(), room.releaseDriver(player.userId()));
         ObjectNode out = obj("look").put("id", player.userId());
         out.set("look", json.valueToTree(player.look()));
         broadcast(room, player, out.toString());
@@ -155,6 +198,9 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private void leave(Player player) {
         Room room = player.room();
         if (room == null) return;
+        broadcastUnseat(room, player.userId(), room.releaseDriver(player.userId()));
+        String driverId = room.releasePassenger(player.userId());
+        if (driverId != null) broadcastUnseat(room, driverId, player.userId());
         room.remove(player.userId());
         player.room(null);
         broadcast(room, player, obj("leave").put("id", player.userId()).toString());
@@ -167,6 +213,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
 
     private ObjectNode describe(Player p) {
         ObjectNode node = json.createObjectNode().put("id", p.userId()).put("name", p.username()).put("map", p.map());
+        String driverId = p.room() == null ? null : p.room().passengerDriver(p.userId());
+        if (driverId != null) node.put("seatDriverId", driverId);
         node.set("look", json.valueToTree(p.look()));
         return node;
     }

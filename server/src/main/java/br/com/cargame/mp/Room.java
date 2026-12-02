@@ -16,6 +16,8 @@ public class Room {
     private final Instant createdAt = Instant.now();
     private volatile Instant emptySince = Instant.now();
     private final Map<String, Player> players = new ConcurrentHashMap<>();
+    private final Map<String, String> passengerByDriver = new ConcurrentHashMap<>();
+    private final Map<String, String> driverByPassenger = new ConcurrentHashMap<>();
 
     public Room(String id, String name, String map, int maxPlayers, String passwordHash, String ownerId) {
         this.id = id;
@@ -50,7 +52,35 @@ public class Room {
     void remove(String userId) {
         synchronized (players) {
             players.remove(userId);
+            releasePassenger(userId);
+            String passengerId = passengerByDriver.remove(userId);
+            if (passengerId != null) driverByPassenger.remove(passengerId);
             if (players.isEmpty()) emptySince = Instant.now();
         }
     }
+
+    synchronized boolean claimPassenger(String driverId, String passengerId) {
+        if (driverId.equals(passengerId) || !players.containsKey(driverId) || !players.containsKey(passengerId)
+                || passengerByDriver.containsKey(driverId) || driverByPassenger.containsKey(passengerId)) return false;
+        passengerByDriver.put(driverId, passengerId);
+        driverByPassenger.put(passengerId, driverId);
+        return true;
+    }
+
+    synchronized String releasePassenger(String passengerId) {
+        String driverId = driverByPassenger.remove(passengerId);
+        if (driverId != null) passengerByDriver.remove(driverId, passengerId);
+        return driverId;
+    }
+
+    synchronized String releaseDriver(String driverId) {
+        String passengerId = passengerByDriver.remove(driverId);
+        if (passengerId != null) driverByPassenger.remove(passengerId, driverId);
+        return passengerId;
+    }
+
+    String passengerDriver(String passengerId) {
+        return driverByPassenger.get(passengerId);
+    }
+
 }

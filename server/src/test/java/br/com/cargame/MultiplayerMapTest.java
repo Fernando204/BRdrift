@@ -37,7 +37,7 @@ class MultiplayerMapTest {
     @Autowired AuthSessionRepository sessions;
     @Autowired ObjectMapper json;
 
-    private Client a, b;
+    private Client a, b, c;
 
     @BeforeEach
     void limpaBanco() {
@@ -47,7 +47,7 @@ class MultiplayerMapTest {
 
     @AfterEach
     void fecha() throws Exception {
-        for (Client c : new Client[] {a, b}) if (c != null && c.session.isOpen()) c.session.close();
+        for (Client c : new Client[] {a, b, this.c}) if (c != null && c.session.isOpen()) c.session.close();
     }
 
     /** Cria uma conta de teste (senha aleatória) e devolve o cookie de sessão. */
@@ -127,5 +127,48 @@ class MultiplayerMapTest {
         // o circuito não é ligado pelo túnel
         a.send("{\"t\":\"map\",\"map\":\"circuito\"}");
         assertEquals("invalid_map", a.next("error", 3000).path("code").asText());
+    }
+
+    @Test
+    void passageiroOcupaBancoLivreEEntradaEReplicadaNaSala() throws Exception {
+        a = connect(register("Motorista"));
+        b = connect(register("Passageiro"));
+        c = connect(register("Terceiro"));
+        a.send("{\"t\":\"join\",\"room\":\"global\"}");
+        JsonNode driverWelcome = a.next("welcome", 5000);
+        b.send("{\"t\":\"join\",\"room\":\"global\"}");
+        JsonNode passengerWelcome = b.next("welcome", 5000);
+        c.send("{\"t\":\"join\",\"room\":\"global\"}");
+        JsonNode thirdWelcome = c.next("welcome", 5000);
+        a.next("join", 3000);
+        a.next("join", 3000);
+        b.next("join", 3000);
+
+        a.send("{\"t\":\"s\",\"p\":[0,0,0,0,0,0,0,0,0],\"f\":0}");
+        b.send("{\"t\":\"s\",\"p\":[0,0,0,1,1,0,0,0],\"f\":128}");
+        c.send("{\"t\":\"s\",\"p\":[0,0,0,1,1,0,0,0],\"f\":128}");
+
+        b.send("{\"t\":\"seat\",\"driver\":\"" + driverWelcome.path("you").asText() + "\"}");
+        assertEquals(passengerWelcome.path("you").asText(), a.next("seat", 3000).path("passenger").asText());
+        b.next("seat", 3000);
+        c.next("seat", 3000);
+
+        c.send("{\"t\":\"seat\",\"driver\":\"" + driverWelcome.path("you").asText() + "\"}");
+        assertEquals("seat_error", c.next("seat_error", 3000).path("t").asText());
+        assertNull(a.next("seat", 300));
+
+        b.send("{\"t\":\"unseat\"}");
+        assertEquals("unseat", a.next("unseat", 3000).path("t").asText());
+        b.next("unseat", 3000);
+        c.next("unseat", 3000);
+
+        c.send("{\"t\":\"seat\",\"driver\":\"" + driverWelcome.path("you").asText() + "\"}");
+        assertEquals(thirdWelcome.path("you").asText(), a.next("seat", 3000).path("passenger").asText());
+        b.next("seat", 3000);
+        c.next("seat", 3000);
+
+        a.send("{\"t\":\"s\",\"p\":[0,0,0,1,1,0,0,0],\"f\":128}");
+        assertEquals("unseat", b.next("unseat", 3000).path("t").asText());
+        c.next("unseat", 3000);
     }
 }

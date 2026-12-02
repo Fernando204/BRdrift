@@ -13,6 +13,8 @@ public class Player {
     private volatile Look look;
     private volatile Room room;
     private volatile String map;              // mapa em que o jogador está (muda ao atravessar o túnel)
+    private volatile int stateFlags;
+    private volatile double[] stateValues;
     private long windowStart;
     private int messagesInWindow;
 
@@ -32,6 +34,12 @@ public class Player {
     public void room(Room room) { this.room = room; }
     public String map() { return map; }
     public void map(String map) { this.map = map; }
+    public int stateFlags() { return stateFlags; }
+    public double[] stateValues() { return stateValues; }
+    public void state(int flags, double[] values) {
+        this.stateFlags = flags;
+        this.stateValues = values;
+    }
 
     public void send(String json) {
         if (!session.isOpen()) return;

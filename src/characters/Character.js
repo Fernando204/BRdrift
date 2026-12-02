@@ -240,7 +240,7 @@ export class Character {
    */
   #placeInSeat(target, vehicle, kind, yawOffset, world = false) {
     const hip = _hip.copy(seatHip(vehicle.config, kind));
-    hip.z += this.#seatSlide(vehicle);
+    if (kind === 'driver') hip.z += this.#seatSlide(vehicle);
     const pelvis = this.model ? this.model.body.seatPelvis : _w.set(0, 0.55, 0.05);
     const s = this.look.scale;
     _v.set(pelvis.x * s, pelvis.y * s, pelvis.z * s).applyAxisAngle(Y_AXIS, yawOffset);
