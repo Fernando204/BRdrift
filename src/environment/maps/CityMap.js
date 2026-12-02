@@ -79,7 +79,7 @@ export class CityMap {
     if (D.tunel || config.tunnel) this.features.push(this.tunnel = new Tunnel(this, D.tunel || config.tunnel));
     if (D.litoral) this.features.push(this.coast = new Coast(this, D.litoral, boatModel));
     if (D.litoral) this.features.push(this.fishMarket = new FishMarket(this, D.postos || []));   // peixaria (lugar sorteado)
-    if (config.club) this.features.push(this.club = new ClubExterior(this));                     // Boate do Guto (Rua Sorocaba)
+    if (config.club) this.features.push(this.club = new ClubExterior(this));                     // Astral Night Club (Rua Sorocaba)
     this.#buildRoads(roads, D);
     // antes das construções: o terreno dos postos fica livre
     this.stations = new GasStations(this.group, D.postos || (config.id === 'salto' ? POSTOS : []));

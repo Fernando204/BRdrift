@@ -19,7 +19,7 @@ const PLANTERS = [[-6.4, -2.6], [2.6, 6.4]];
 const DUMPSTER = { u0: 12, u1: 14, v0: -39.75, v1: -38.65 };
 
 /**
- * Boate do Guto por fora: prédio, fachada com letreiro de neon, entrada com marquise, calçada,
+ * Astral Night Club por fora: prédio, fachada com letreiro de neon, entrada com marquise, calçada,
  * estacionamento e totem na beira da Rua Sorocaba. É um "extra" do mapa da cidade (como a peixaria e
  * o túnel): o CityMap chama os ganchos abaixo (terreno reservado, piso, obstáculos, noite, minimapa),
  * e tudo é liberado junto com o mapa.
@@ -34,7 +34,7 @@ export class ClubExterior {
     this.z = L.z;
     this.lighting = new ExteriorLighting();
     this.root = new Group();
-    this.root.name = 'Boate do Guto';
+    this.root.name = 'Astral Night Club';
     this.root.position.set(L.x, 0, L.z);
     this.root.rotation.y = L.rotation;
     this.parking = new ClubParking(this.root);
@@ -145,7 +145,7 @@ export class ClubExterior {
         for (let c = 0; c < 4; c++) { const x = c * 64 + (r % 2) * 32; g.beginPath(), g.moveTo(x, r * 32), g.lineTo(x, r * 32 + 32), g.stroke(); }
       }
     });
-    const halo = neonTextTexture('GUTO', { mode: 'halo', color: '#ff2d95' });
+    const halo = neonTextTexture('ASTRAL', { mode: 'halo', color: '#ff2d95' });
     const L2 = this.lighting;
     const lightbox = (lines, w, h, colors) => canvasTexture(w, h, (g) => {
       g.fillStyle = '#07070b', g.fillRect(0, 0, w, h);
@@ -158,7 +158,7 @@ export class ClubExterior {
         g.shadowBlur = 0;
       });
     }, { wrap: false });
-    const totemTex = lightbox([['G', 0.14, 118, '#ff3b9a'], ['U', 0.33, 118, '#ff3b9a'], ['T', 0.52, 118, '#ff3b9a'], ['O', 0.71, 118, '#ff3b9a'], ['BOATE', 0.89, 46, '#9ad8ff']], 256, 560, ['#7a2dff']);
+    const totemTex = lightbox([...'ASTRAL'].map((letter, i) => [letter, 0.09 + i * 0.113, 82, '#ff3b9a']).concat([['NIGHT', 0.8, 44, '#9ad8ff'], ['CLUB', 0.895, 44, '#9ad8ff']]), 256, 560, ['#7a2dff']);
     const glow = radialGlowTexture(), beam = beamTexture();
     this.m = {
       asphalt: std(0xffffff, { map: asphalt, roughness: 0.93, ...offset(-1) }),
@@ -184,8 +184,8 @@ export class ClubExterior {
       neonPurple: L2.emissive(0x9b3dff, { base: 0x45355e, night: 3 }),
       neonBlue: L2.emissive(0x2d8bff, { base: 0x354660, night: 2.8 }),
       lamp: L2.emissive(0xfff0d8, { base: 0xbdbdbd, night: 3.4 }),
-      guto: L2.emissive(0xffffff, { base: 0x8c7884, map: neonTextTexture('GUTO', { color: '#ff2d95' }), night: 2.7, transparent: true, depthWrite: false, ...offset(-2) }),
-      boate: L2.emissive(0xffffff, { base: 0x7c8794, map: neonTextTexture('BOATE • NIGHT CLUB', { color: '#39a6ff', size: 92, stroke: 0.11, width: 1536, height: 128 }), night: 2.4, transparent: true, depthWrite: false, ...offset(-2) }),
+      logo: L2.emissive(0xffffff, { base: 0x8c7884, map: neonTextTexture('ASTRAL', { color: '#ff2d95' }), night: 2.7, transparent: true, depthWrite: false, ...offset(-2) }),
+      subtitle: L2.emissive(0xffffff, { base: 0x7c8794, map: neonTextTexture('• NIGHT CLUB •', { color: '#39a6ff', size: 92, stroke: 0.11, width: 1536, height: 128 }), night: 2.4, transparent: true, depthWrite: false, ...offset(-2) }),
       totem: L2.emissive(0xffffff, { map: totemTex, base: 0xffffff, day: 0.04, night: 1.7, roughness: 0.3 }),
       entrada: L2.emissive(0xffffff, { map: signTexture('ENTRADA', { width: 256, height: 96, background: '#0d5b2a', font: 'bold 46px Arial' }), base: 0xffffff, day: 0, night: 0.9 }),
       saida: L2.emissive(0xffffff, { map: signTexture('SAÍDA', { width: 256, height: 96, background: '#8a1020', font: 'bold 46px Arial' }), base: 0xffffff, day: 0, night: 0.9 }),
@@ -295,8 +295,8 @@ export class ClubExterior {
     }
     neon.span(m.neonBlue, -P.u1, P.height - 0.16, FRONT + 0.4, P.u1, P.height - 0.08, FRONT + 0.44);
     neon.span(m.neonPink, -7.9, 7.0, FRONT + 0.4, 7.9, 7.07, FRONT + 0.44);
-    // letreiro GUTO na viga do pórtico e a identificação secundária na marquise
-    neon.plane(m.guto, 8.4, 2.1, 0, 8.72, FRONT + 0.42);
+    // letreiro ASTRAL na viga do pórtico ("NIGHT CLUB" vai na marquise)
+    neon.plane(m.logo, 8.4, 2.1, 0, 8.72, FRONT + 0.42);
     this.#flush(neon);
     fx.plane(m.halo, 10.4, 3.4, 0, 8.72, FRONT + 0.45);
     for (const u of UPLIGHTS) fx.plane(m.beamPurple, 2.6, 7.2, u, 3.7, FRONT + 0.03, 0, 0, Math.PI);
@@ -340,7 +340,7 @@ export class ClubExterior {
     neon.span(m.neonPink, C.u0 + 0.1, C.y0 - 0.03, C.v1 - 0.14, C.u1 - 0.1, C.y0, C.v1 - 0.1);
     for (const s of [-1, 1]) neon.span(m.neonPink, s * (C.u1 - 0.14), C.y0 - 0.03, C.v0 + 0.1, s * (C.u1 - 0.1), C.y0, C.v1 - 0.1);
     for (const u of [-2.6, 0, 2.6]) for (const v of [-16.2, -14.9]) neon.add(m.lamp, new CircleGeometry(0.13, 16), u, C.y0 - 0.005, v, Math.PI / 2, 0, 0);
-    neon.plane(m.boate, 8.6, 0.6, 0, (C.y0 + C.y1 + 0.25) / 2, C.v1 + 0.006);
+    neon.plane(m.subtitle, 8.6, 0.6, 0, (C.y0 + C.y1 + 0.25) / 2, C.v1 + 0.006);
     this.#flush(neon);
 
     // placa ABERTO / FECHADO na vitrine ao lado da porta

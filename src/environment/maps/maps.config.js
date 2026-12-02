@@ -21,7 +21,7 @@ export const MAPS = {
     forest: { inner: 3080, outer: 3330, limit: 3200 },
     // túnel na saída leste (Rodovia João Guimarães) para a cidade da praia
     tunnel: { road: 'Rodovia João Guimarães', radius: 3110, to: 'praia', name: 'Túnel da Serra', destination: 'Enseada do Sol' },
-    // Boate do Guto, na Rua Sorocaba (saída para a SLR-403, sentido Sorocaba): ver environment/club/
+    // Astral Night Club, na Rua Sorocaba (saída para a SLR-403, sentido Sorocaba): ver environment/club/
     club: true,
     create: (assets, config) => CityMap.create(assets, config),
   },

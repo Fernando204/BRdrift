@@ -85,7 +85,7 @@ export class Game {
     this.world = new World(this.environment, this.assets);
     this.vehicles = new VehicleSystem(this.scene, this.assets);
     this.player = new PlayerController(this.scene, this.renderer.canvas);
-    this.club = new ClubManager(this);          // Boate do Guto: exterior no mapa, interior em cena própria
+    this.club = new ClubManager(this);          // Astral Night Club: exterior no mapa, interior em cena própria
     this.smoke = new TireSmoke(this.scene);
     this.skidMarks = new SkidMarks(this.scene, VEHICLES[this.vehicleId].tireContacts, this.smoke);
     this.input = new InputSystem();

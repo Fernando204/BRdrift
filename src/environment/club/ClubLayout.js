@@ -1,5 +1,5 @@
 /**
- * Boate do Guto: medidas, referenciais e consultas geométricas compartilhadas pelos módulos da boate
+ * Astral Night Club: medidas, referenciais e consultas geométricas compartilhadas pelos módulos da boate
  * (exterior, estacionamento, interior, interação). Nada aqui depende do Three.js: os testes usam direto.
  *
  * Referencial do terreno (exterior): origem na frente do terreno, junto à calçada da Rua Sorocaba

@@ -20,7 +20,7 @@ const COCKTAIL = [[8.2, -1], [8.2, 3], [-3.8, -5], [3.8, -5]];
 const HEADS = [-3.6, 0, 3.6].flatMap(x => [[x, -3.35], [x, 6.35]]);
 
 /**
- * Interior da Boate do Guto: um cenário independente (Scene própria), montado só quando o jogador
+ * Interior do Astral Night Club: um cenário independente (Scene própria), montado só quando o jogador
  * chega perto da boate e liberado quando ele vai embora. Hall de recepção, pista de LED com treliça,
  * moving heads e globo espelhado, palco com cabine de DJ, telão de LED e caixas de som, bar com
  * prateleiras iluminadas, área VIP elevada com sofás e banheiros masculino e feminino.
@@ -34,7 +34,7 @@ const HEADS = [-3.6, 0, 3.6].flatMap(x => [[x, -3.35], [x, 6.35]]);
 export class ClubInterior {
   constructor(renderer) {
     this.scene = new Scene();
-    this.scene.name = 'Interior da Boate do Guto';
+    this.scene.name = 'Interior do Astral Night Club';
     // Sem scene.background: uma cor de fundo faz o Three.js limpar a tela em toda passada, e o
     // Renderer do jogo desenha a cena em duas passadas (cenário e carro). A segunda apagaria a primeira.
     this.scene.background = null;
@@ -217,7 +217,7 @@ export class ClubInterior {
       vertexShader: LED_VERTEX,
       fragmentShader: LED_FRAGMENT,
     });
-    const gutoTube = neonTextTexture('GUTO', { color: '#ff2d95' });
+    const logoTube = neonTextTexture('ASTRAL', { color: '#ff2d95' });
     return {
       epoxy: std(0xffffff, { map: epoxy, roughness: 0.32, metalness: 0.3, envMapIntensity: 1.1 }),
       acoustic: std(0xffffff, { map: acoustic, roughness: 0.92 }),
@@ -248,10 +248,10 @@ export class ClubInterior {
       ledCyan: led(0x00d2ff), ledWarm: led(0xffcf99, 1.8), ledWhite: led(0xf2f6ff, 1.6), ledGreen: led(0x1ee07a, 1.6),
       ledPanel: led(0xe8eeff, 1.05),
       tile: new MeshBasicMaterial({ map: tile }),
-      ledWall: shader(0, gutoTube),
-      ledBooth: shader(1, gutoTube),
-      guto: new MeshBasicMaterial({ map: gutoTube, color: new Color(1.8, 1.8, 1.8), transparent: true, depthWrite: false }),
-      halo: new MeshBasicMaterial({ map: neonTextTexture('GUTO', { mode: 'halo', color: '#ff2d95' }), transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false }),
+      ledWall: shader(0, logoTube),
+      ledBooth: shader(1, logoTube),
+      logo: new MeshBasicMaterial({ map: logoTube, color: new Color(1.8, 1.8, 1.8), transparent: true, depthWrite: false }),
+      halo: new MeshBasicMaterial({ map: neonTextTexture('ASTRAL', { mode: 'halo', color: '#ff2d95' }), transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false }),
       bar: new MeshBasicMaterial({ map: neonTextTexture('BAR', { color: '#ffb15c', size: 180 }), color: new Color(1.8, 1.8, 1.8), transparent: true, depthWrite: false }),
       vipSign: new MeshBasicMaterial({ map: neonTextTexture('VIP', { color: '#c77dff', size: 190 }), color: new Color(1.9, 1.9, 1.9), transparent: true, depthWrite: false }),
       exit: new MeshBasicMaterial({ map: signTexture('SAÍDA', { width: 256, height: 96, background: '#0b7a3b', font: 'bold 54px Arial' }), color: new Color(1.5, 1.5, 1.5) }),
@@ -350,11 +350,11 @@ export class ClubInterior {
     b.span(m.granite, 3.3, 1.05, -10.3, 4.5, 1.1, -7.3);
     leds.span(m.ledPink, 3.37, 0.06, -10.15, 3.39, 0.1, -7.45);
     leds.span(m.ledPink, 3.27, 1.0, -10.25, 3.29, 1.04, -7.35);
-    leds.plane(m.guto, 1.6, 0.4, 3.385, 0.6, -8.8, 0, -HALF, 0);
+    leds.plane(m.logo, 1.6, 0.4, 3.385, 0.6, -8.8, 0, -HALF, 0);
     b.span(m.matte, 3.65, 1.1, -9.4, 3.95, 1.16, -9.1);                     // maquininha
     b.span(m.matte, 3.7, 1.1, -8.4, 4.1, 1.13, -7.9);                       // livro de reservas
-    // parede atrás da recepção: logo GUTO em neon
-    leds.plane(m.guto, 3.4, 0.85, 5.82, 2.05, -8.8, 0, -HALF, 0);
+    // parede atrás da recepção: logo ASTRAL em neon
+    leds.plane(m.logo, 3.4, 0.85, 5.82, 2.05, -8.8, 0, -HALF, 0);
     const halo = new MeshBatcher();
     halo.plane(m.halo, 4.4, 1.5, 5.8, 2.05, -8.8, 0, -HALF, 0);
     // banco de veludo e espelho com moldura de LED do outro lado

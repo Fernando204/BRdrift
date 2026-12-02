@@ -14,7 +14,7 @@ const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => reque
 const idle = () => new Promise(resolve => (window.requestIdleCallback ? requestIdleCallback(() => resolve(), { timeout: 400 }) : setTimeout(resolve, 30)));
 
 /**
- * Boate do Guto: liga o exterior (extra do mapa da cidade, em ClubExterior) ao interior (cenário
+ * Astral Night Club: liga o exterior (extra do mapa da cidade, em ClubExterior) ao interior (cenário
  * próprio, em ClubInterior) e cuida da entrada e da saída.
  *
  * Entrar: guarda posição e orientação do jogador na rua, escurece a tela, troca a cena desenhada
@@ -148,7 +148,7 @@ export class ClubManager {
       g.cameraController.reset(S.h);
       this.interaction.reset();
       interior.update(0);
-      g.hud.message('Boate do Guto', 2.5);
+      g.hud.message('Astral Night Club', 2.5);
     } catch (err) {
       console.error('Boate: não foi possível entrar.', err);
       g.hud.message('Não foi possível entrar na boate', 2.5);

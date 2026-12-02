@@ -222,9 +222,9 @@ src/
       city/FishMarket.js   peixaria (rua sorteada da praia): loja, toldo, balcão e ícone no mapa
       city/RoadNetwork.js  grafo de ruas, índice espacial e rotas A*
       city/GpsRoute.js     destino, linha da rota e marcador
-    club/                  Boate do Guto (Rua Sorocaba, Salto): entra pela porta, interior em cena própria
+    club/                  Astral Night Club (Rua Sorocaba, Salto): entra pela porta, interior em cena própria
       ClubLayout.js        medidas, referencial do terreno, pisos, zonas das portas, colisão do interior
-      ClubExterior.js      extra do CityMap: prédio, fachada, letreiro GUTO, calçada, estacionamento, totem
+      ClubExterior.js      extra do CityMap: prédio, fachada, letreiro ASTRAL, calçada, estacionamento, totem
       ClubParking.js       carros estacionados à noite (sorteio por sessão, modelos do jogo instanciados)
       ClubInterior.js      interior: hall, pista de LED, palco/DJ/telão, bar, VIP, banheiros (Scene própria)
       ClubLighting.js      neon/emissivos do exterior (dia apagado, noite acesa) e as luzes do interior
