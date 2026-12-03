@@ -140,8 +140,8 @@ export class Boating {
     }
     if (this.role === 'pilot') {
       const input = this.game.input;
-      const throttle = (input.isDown('accel') ? 1 : 0) - (input.isDown('brake') ? 1 : 0);
-      const rudder = (input.isDown('left') ? 1 : 0) - (input.isDown('right') ? 1 : 0);
+      const throttle = input.value('accel') - input.value('brake');
+      const rudder = input.value('left') - input.value('right');
       b.step(dt, throttle, rudder, this.game.mp.inRoom ? this.game.mp.serverNow() / 1000 : performance.now() / 1000);
       const now = performance.now();
       if (this.game.mp.inRoom && now - this.lastStateSent >= BOAT_STATE_INTERVAL) {

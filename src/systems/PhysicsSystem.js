@@ -1,6 +1,7 @@
 import { clamp } from '../utils/MathUtils.js';
 import { GRAVITY } from '../utils/Constants.js';
 import { CollisionSystem } from './CollisionSystem.js';
+import { powerMultiplier } from '../vehicles/Tuning.js';
 
 /**
  * Dinâmica do carro: modelo de bicicleta com pneus (Magic Formula simplificada), transferência de carga,
@@ -52,10 +53,12 @@ export class PhysicsSystem {
       }
     }
     let throttle = 0, braking = 0;
-    if (ctrl.manual) throttle = accel ? 1 : 0, braking = brake ? 1 : 0;
-    else if (ctrl.gear === -1) throttle = brake ? 1 : 0, braking = accel && vLong < -1 ? 1 : 0;
+    if (ctrl.gear === -1) {
+      throttle = brake && vLong <= 0.5 ? brake : 0;
+      braking = brake && vLong > 0.5 ? 1 : accel && vLong < -1 ? 1 : 0;
+    } else if (ctrl.manual) throttle = accel, braking = brake;
     else {
-      throttle = accel ? 1 : 0, braking = brake ? 1 : 0;
+      throttle = accel, braking = brake;
       if (accel && vLong < -1) throttle = 0, braking = 1;
     }
 
@@ -81,8 +84,12 @@ export class PhysicsSystem {
     const engineRpm = ctrl.gear === 0 ? 900 + throttle * 6100 : Math.max(wheelRpm, 900 + throttle * 2600);
     const limiter = clamp((7200 - engineRpm) / 400, 0, 1);
     const torqueCurve = Math.max(0.25, 1 - ((engineRpm - 4800) / 4200) ** 2);
-    let drive = ratio === 0 || ctrl.shiftTimer > 0 ? 0 : Math.sign(ratio) * P.maxTorque * torqueCurve * throttle * Math.abs(ratio) * 0.9 / R * limiter;
+    // turbo e nitro (Tuning.js): multiplicam o torque do motor; sem tunagem, 1
+    const power = ctrl.tuning ? powerMultiplier(ctrl, throttle, engineRpm, ratio !== 0 && ctrl.shiftTimer <= 0, dt) : 1;
+    let drive = ratio === 0 || ctrl.shiftTimer > 0 ? 0 : Math.sign(ratio) * P.maxTorque * torqueCurve * power * throttle * Math.abs(ratio) * 0.9 / R * limiter;
     if (ctrl.gear === -1) { drive *= 0.6; if (vLong < -12) drive = 0; }
+    // tração dianteira: o torque extra fica limitado pela aderência do eixo da frente (que alivia ao acelerar)
+    if (power > 1 && drive > 0 && ctrl.tuning.fwd) drive = Math.max(drive / power, Math.min(drive, 0.9 * 1.3 * grip * loadF));
 
     // controle de tração (modo normal): respeita o círculo de atrito traseiro e corta torque se a traseira escorrega
     K.tc = false;

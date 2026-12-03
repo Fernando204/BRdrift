@@ -1,5 +1,7 @@
 /**
- * Sons sintetizados com Web Audio (sem arquivos): motor, pneus cantando, motor de arranque e relé do pisca.
+ * Sons sintetizados com Web Audio (sem arquivos): motor, pneus cantando, motor de arranque, relé do pisca,
+ * turbo (assobio e pressão subindo com o boost, válvula de alívio ao tirar o pé) e nitro (chiado do gás e o
+ * "tranco" ao entrar). Os do nitro e do alívio dos outros jogadores chegam mais baixos, pela distância.
  * O contexto só é criado no primeiro clique em "Jogar" (exigência dos navegadores).
  */
 export class AudioSystem {
@@ -50,9 +52,44 @@ export class AudioSystem {
       band.connect(this.tireGain);
       this.tireGain.connect(this.master);
       source.start();
+      this.noiseBuffer = noise;
+
+      // turbo: assobio (senoide aguda que sobe com a rotação da turbina) + ar passando (ruído agudo)
+      this.turboOsc = ctx.createOscillator();
+      this.turboOsc.type = 'sine';
+      this.turboOsc.frequency.value = 2000;
+      this.turboGain = ctx.createGain();
+      this.turboGain.gain.value = 0;
+      this.turboOsc.connect(this.turboGain);
+      this.turboGain.connect(this.master);
+      this.turboOsc.start();
+      const air = this.#loop(ctx, 'bandpass', 4200, 1.2);
+      this.turboAirGain = air.gain;
+      this.turboAirBand = air.band;
+
+      // nitro: chiado do gás (ruído agudo); o seu e o dos outros (mais baixo, pela distância)
+      this.nitroGain = this.#loop(ctx, 'highpass', 2600, 0.7).gain;
+      this.remoteNitroGain = this.#loop(ctx, 'highpass', 2200, 0.7).gain;
     } catch {
       this.ctx = null;
     }
+  }
+
+  /** Ruído em loop por um filtro, com volume próprio (começa mudo). */
+  #loop(ctx, type, frequency, q) {
+    const source = ctx.createBufferSource(), band = ctx.createBiquadFilter(), gain = ctx.createGain();
+    source.buffer = this.noiseBuffer;
+    source.loop = true;
+    source.loopStart = Math.random() * 0.5;     // fontes diferentes começam em pontos diferentes do ruído
+    band.type = type;
+    band.frequency.value = frequency;
+    band.Q.value = q;
+    gain.gain.value = 0;
+    source.connect(band);
+    band.connect(gain);
+    gain.connect(this.master);
+    source.start(0, source.loopStart);
+    return { gain, band };
   }
 
   setVolume(v) {
@@ -69,12 +106,25 @@ export class AudioSystem {
   }
 
   /** Atualizado a cada quadro com o estado do carro. */
-  update({ engineLevel, throttle, engineOn, skid, sound }) {
+  update({ engineLevel, throttle, engineOn, skid, sound, boost = 0, nitro = 0, remoteNitro = 0 }) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, f = sound.baseFrequency + engineLevel * sound.frequencyRange;
     const engine = engineOn ? 0.05 + throttle * 0.06 : 0, tire = Math.min(skid / 6, 1) * 0.06;
     // reagenda só quando o alvo muda de forma audível (antes: 4 eventos de automação por quadro)
-    const last = this.lastTargets || (this.lastTargets = { f: -1, engine: -1, tire: -1 });
+    const last = this.lastTargets || (this.lastTargets = { f: -1, engine: -1, tire: -1, tf: -1, tg: -1, air: -1, n: -1, rn: -1 });
+    // turbo: o assobio sobe com a pressão (rotação da turbina) e com o giro; o ar passando cresce com a carga
+    const b = engineOn ? Math.max(0, boost) : 0;
+    const tf = Math.round(1600 + b * 5200 + engineLevel * 900), tg = b * b * (0.008 + 0.014 * throttle), airLevel = b * 0.035 * (0.4 + 0.6 * throttle);
+    if (Math.abs(tf - last.tf) > 20) this.turboOsc.frequency.setTargetAtTime(tf, t, 0.08), last.tf = tf;
+    if (Math.abs(tg - last.tg) > 2e-4) this.turboGain.gain.setTargetAtTime(tg, t, 0.06), last.tg = tg;
+    if (Math.abs(airLevel - last.air) > 3e-4) {
+      this.turboAirGain.gain.setTargetAtTime(airLevel, t, 0.06);
+      this.turboAirBand.frequency.setTargetAtTime(3000 + b * 3000, t, 0.1);
+      last.air = airLevel;
+    }
+    const n = Math.min(1, nitro) * 0.075, rn = Math.min(1, remoteNitro) * 0.05;
+    if (Math.abs(n - last.n) > 2e-4) this.nitroGain.gain.setTargetAtTime(n, t, n > last.n ? 0.05 : 0.04), last.n = n;
+    if (Math.abs(rn - last.rn) > 2e-4) this.remoteNitroGain.gain.setTargetAtTime(rn, t, 0.06), last.rn = rn;
     if (Math.abs(f - last.f) > 0.05) {
       this.engineOscA.frequency.setTargetAtTime(f, t, 0.05);
       this.engineOscB.frequency.setTargetAtTime(f * 0.5, t, 0.05);
@@ -82,6 +132,44 @@ export class AudioSystem {
     }
     if (Math.abs(engine - last.engine) > 1e-4) this.engineGain.gain.setTargetAtTime(engine, t, 0.08), last.engine = engine;
     if (Math.abs(tire - last.tire) > 1e-4) this.tireGain.gain.setTargetAtTime(tire, t, 0.05), last.tire = tire;
+  }
+
+  /**
+   * Válvula de alívio do turbo (blow-off) ao tirar o pé com pressão: um "psssh" de ar que cai de tom.
+   * bar: pressão no momento (mais pressão, mais alto e mais longo); volume: 1 o seu, menos para os outros.
+   */
+  playBlowOff(bar, volume = 1) {
+    const ctx = this.ctx;
+    if (!ctx || !this.noiseBuffer || volume < 0.02) return;
+    const t0 = ctx.currentTime, dur = 0.22 + Math.min(1.5, bar) * 0.25, level = Math.min(1, 0.35 + bar * 0.5) * 0.16 * volume;
+    const src = ctx.createBufferSource(), band = ctx.createBiquadFilter(), gain = ctx.createGain();
+    src.buffer = this.noiseBuffer;
+    band.type = 'bandpass';
+    band.Q.value = 1.6;
+    band.frequency.setValueAtTime(5200, t0);
+    band.frequency.exponentialRampToValueAtTime(1400, t0 + dur);
+    gain.gain.setValueAtTime(0, t0);
+    gain.gain.linearRampToValueAtTime(level, t0 + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    src.connect(band), band.connect(gain), gain.connect(this.master);
+    src.start(t0, Math.random() * 0.5);
+    src.stop(t0 + dur + 0.02);
+  }
+
+  /** Entrada do nitro: um tranco grave curto (o chiado contínuo vem de update). */
+  playNitroStart(volume = 1) {
+    const ctx = this.ctx;
+    if (!ctx || volume < 0.02) return;
+    const t0 = ctx.currentTime, osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(95, t0);
+    osc.frequency.exponentialRampToValueAtTime(48, t0 + 0.25);
+    gain.gain.setValueAtTime(0, t0);
+    gain.gain.linearRampToValueAtTime(0.14 * volume, t0 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.3);
+    osc.connect(gain), gain.connect(this.master);
+    osc.start(t0);
+    osc.stop(t0 + 0.32);
   }
 
   /** Relé do pisca (clique curto). */

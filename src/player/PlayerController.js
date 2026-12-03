@@ -145,19 +145,19 @@ export class PlayerController {
    * a pé, perto da porta: abrir, entrar ou fechar.
    */
   availableActions(vehicle, ctrl, keyLabel) {
-    if (this.inPassengerSeat) return [['sair-passageiro', 'SAIR DO VEÍCULO', keyLabel('acao')]];
+    if (this.inPassengerSeat) return [['sair-passageiro', 'SAIR DO VEÍCULO', keyLabel('acao', 'sair-passageiro')]];
     if (this.inVehicle) {
       const list = [];
       if (ctrl.startTimer > 0) list.push(['', 'Dando partida…', '']);
       else list.push(['partida', ctrl.engineOn ? 'Desligar motor' : 'Dar partida', keyLabel('partida')]);
-      if (ctrl.speedMs < 1.2) list.push(['sair', 'Sair do carro', keyLabel('acao')]);
+      if (ctrl.speedMs < 1.2) list.push(['sair', 'Sair do carro', keyLabel('acao', 'sair')]);
       return list;
     }
     const p = this.#standPoint(ctrl.state, vehicle.config);
     if (Math.hypot(this.body.x - p.x, this.body.z - p.z) > INTERACT_DISTANCE) return [];
     return vehicle.doorTarget
-      ? [['entrar', 'Entrar no carro', keyLabel('acao')], ['fechar', 'Fechar porta', '']]
-      : [['abrir', 'Abrir porta', keyLabel('acao')]];
+      ? [['entrar', 'Entrar no carro', keyLabel('acao', 'entrar')], ['fechar', 'Fechar porta', '']]
+      : [['abrir', 'Abrir porta', keyLabel('acao', 'abrir')]];
   }
 
   /**

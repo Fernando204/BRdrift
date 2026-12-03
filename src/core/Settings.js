@@ -38,6 +38,24 @@ export class Settings {
       : saved.shadow === false ? 'off' : this.graphicsQuality;
     this.resolutionScale = typeof saved.res === 'number' ? clamp(saved.res, 0.5, 1) : 1;
     this.diagnostics = !!saved.diag;
+    // efeitos de velocidade na câmera (pós-processamento): desligados, reduzidos ou completos
+    this.speedEffects = ['off', 'low', 'high'].includes(saved.speedFx) ? saved.speedFx : 'high';
+    this.gamepadCameraSensitivity = typeof saved.padCam === 'number' ? clamp(saved.padCam, 0.25, 3) : 1;
+    this.gamepadDeadzone = typeof saved.padDz === 'number' ? clamp(saved.padDz, 0, 0.5) : 0.16;
+    this.gamepadInvertY = !!saved.padInvY;
+    this.gamepadSteeringSensitivity = typeof saved.padSteer === 'number' ? clamp(saved.padSteer, 0.25, 2) : 1;
+    // desempenho de cada carro no jogo offline (online fica na conta): nível do turbo, kit e kg de nitro
+    this.tuning = {};
+    if (saved.tune && typeof saved.tune === 'object') {
+      for (const [id, t] of Object.entries(saved.tune)) {
+        if (!t || typeof t !== 'object') continue;
+        this.tuning[id] = {
+          turbo: clamp(Math.trunc(+t.turbo || 0), 0, 3),
+          nitroKit: !!t.nitroKit,
+          nitro: typeof t.nitro === 'number' && t.nitro >= 0 ? t.nitro : 0,
+        };
+      }
+    }
     this.renderDistance = typeof saved.renderDistance === 'number'
       ? clamp(saved.renderDistance, 250, 1200)
       : 700;
@@ -66,6 +84,12 @@ export class Settings {
       res: this.resolutionScale,
       renderDistance: this.renderDistance,
       diag: this.diagnostics,
+      speedFx: this.speedEffects,
+      padCam: this.gamepadCameraSensitivity,
+      padDz: this.gamepadDeadzone,
+      padInvY: this.gamepadInvertY,
+      padSteer: this.gamepadSteeringSensitivity,
+      tune: this.tuning,
     });
   }
 }

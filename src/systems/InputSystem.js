@@ -9,6 +9,8 @@ export const ACTIONS = [
   ['right', 'Virar \xE0 direita', ['KeyD', 'ArrowRight']],
   ['run', 'Correr', ['ShiftLeft', '']],
   ['hb', 'Freio de m\xE3o', ['Space', '']],
+  // o Shift esquerdo j\xE1 sobe marcha (e corre a p\xE9): o nitro fica no Z, e d\xE1 para trocar em Controles
+  ['nitro', 'Nitro (segurar)', ['KeyZ', '']],
   ['sigL', 'Seta esquerda', ['KeyQ', '']],
   ['sigR', 'Seta direita', ['KeyE', '']],
   ['hazard', 'Pisca-alerta', ['KeyH', '']],
@@ -36,13 +38,29 @@ const KEY_NAMES = {
 };
 const PREVENT_DEFAULT = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F3'];
 const normalizeCode = code => (code === 'ShiftRight' ? 'ShiftLeft' : code === 'ControlRight' ? 'ControlLeft' : code);
+const GAMEPAD_BUTTONS = {
+  a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7,
+  back: 8, start: 9, leftStick: 10, rightStick: 11,
+  up: 12, down: 13, left: 14, right: 15,
+};
+const GAMEPAD_LABELS = {
+  accel: 'RT', brake: 'LT', left: 'LS ←', right: 'LS →', run: 'LS', hb: 'LB',
+  nitro: 'A', up: 'B', dn: 'X', acao: 'A', partida: 'A',
+  cam: 'RS', map: 'View', pesca: 'A',
+};
+
+export function applyDeadzone(value, deadzone) {
+  const magnitude = Math.abs(value);
+  if (magnitude <= deadzone) return 0;
+  return Math.sign(value) * Math.min(1, (magnitude - deadzone) / (1 - deadzone));
+}
 
 /**
- * Teclado e botões de toque. Mantém o estado das teclas, as associações configuráveis (salvas)
- * e dispara ações pontuais (faróis, câmera...) quando o jogo está em andamento.
+ * Teclado, toque e Gamepad API. Mantém bindings, lê analógicos/gatilhos uma vez por quadro e dispara
+ * ações pontuais (faróis, câmera...) quando o jogo está em andamento.
  */
 export class InputSystem {
-  constructor() {
+  constructor(settings = null) {
     this.down = {};                          // código da tecla (ou "@ação" para toque) -> pressionada
     this.defaults = Object.fromEntries(ACTIONS.map(a => [a[0], a[2]]));
     this.bindings = Object.fromEntries(ACTIONS.map(a => [a[0], a[2].slice()]));
@@ -53,16 +71,125 @@ export class InputSystem {
     this.interceptor = null;                 // (código, evento) => true se consumiu a tecla
     this.onEscape = null;
     this.isPlaying = () => false;            // ações e preventDefault só durante o jogo
+    this.settings = settings;
+    this.gamepad = null;
+    this.gamepadButtons = [];
+    this.gamepadPressed = new Set();
+    this.source = 'keyboard';
+    this.context = { driving: false };
+    this.context.boating = false;
+    this.onGamepadChange = null;
+    this.onSourceChange = null;
+    this.axes = [0, 0, 0, 0];
+    this.movementInput = { forward: 0, right: 0 };
 
     this.releaseAll = this.releaseAll.bind(this);
     addEventListener('keydown', this.#onKeyDown);
     addEventListener('keyup', this.#onKeyUp);
     addEventListener('blur', this.releaseAll);
+    addEventListener('gamepadconnected', this.#onGamepadConnected);
+    addEventListener('gamepaddisconnected', this.#onGamepadDisconnected);
+    addEventListener('pointerdown', this.#onPointerActivity, true);
+    addEventListener('pointermove', this.#onPointerActivity, true);
+    addEventListener('mousemove', this.#onMouseActivity, true);
+    addEventListener('wheel', this.#onMouseActivity, true);
   }
 
-  /** A ação está pressionada (por qualquer uma das duas teclas ou pelo botão de toque)? */
+  /** A ação está ativa por teclado, toque ou controle. */
   isDown(action) {
-    return this.bindings[action].some(code => code && this.down[code]) || !!this.down['@' + action];
+    return this.value(action) > 0;
+  }
+
+  /** Valor analógico (0..1) ou digital de uma ação existente. */
+  value(action) {
+    const keyboard = this.bindings[action].some(code => code && this.down[code]) || !!this.down['@' + action] ? 1 : 0;
+    if (action === 'run' && this.buttonDown('leftStick')) return 1;
+    if (action === 'hb' && this.context.driving && this.buttonDown('lb')) return 1;
+    let pad = 0;
+    if (action === 'pesca' && this.context.boating) pad = this.buttonDown('a') ? 1 : 0;
+    if (action === 'accel') pad = this.context.driving ? this.trigger('rt') : Math.max(0, this.movement().forward);
+    else if (action === 'brake') pad = this.context.driving ? this.trigger('lt') : Math.max(0, -this.movement().forward);
+    else if (action === 'left') pad = this.context.driving ? Math.max(0, -this.axis('leftX')) : Math.max(0, -this.movement().right);
+    else if (action === 'right') pad = this.context.driving ? Math.max(0, this.axis('leftX')) : Math.max(0, this.movement().right);
+    return Math.max(keyboard, pad);
+  }
+
+  /** Lê o controle uma vez por quadro. Mantém apenas o controle local ativo entre vários conectados. */
+  update() {
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const connected = Array.from(pads || []).filter(pad => pad?.connected);
+    let selected = connected.find(pad => pad.index === this.gamepad?.index);
+    if (!selected && connected.length) {
+      selected = connected.find(pad => /xbox|xinput/i.test(pad.id)) || connected[0];
+    }
+    if (selected?.index !== this.gamepad?.index || !!selected !== !!this.gamepad) {
+      this.gamepad = selected || null;
+      this.gamepadButtons = [];
+      this.onGamepadChange?.(this.gamepad);
+      this.#setSource(this.gamepad ? 'gamepad' : 'keyboard');
+    }
+
+    this.gamepadPressed.clear();
+    if (this.gamepad) {
+      const buttons = this.gamepad.buttons || [];
+      for (const [name, index] of Object.entries(GAMEPAD_BUTTONS)) {
+        const button = buttons[index];
+        const down = !!button && (button.pressed || (button.value || 0) > 0.5);
+        if (down && !this.gamepadButtons[index]) this.gamepadPressed.add(name);
+        this.gamepadButtons[index] = down;
+      }
+      const dz = this.deadzone;
+      this.axes[0] = applyDeadzone(this.gamepad.axes?.[0] || 0, dz);
+      this.axes[1] = applyDeadzone(this.gamepad.axes?.[1] || 0, dz);
+      this.axes[2] = applyDeadzone(this.gamepad.axes?.[2] || 0, dz);
+      this.axes[3] = applyDeadzone(this.gamepad.axes?.[3] || 0, dz);
+      if (this.gamepadPressed.size || this.axes.some(axis => Math.abs(axis) > 0.08) || this.trigger('lt') > 0.08 || this.trigger('rt') > 0.08) {
+        this.#setSource('gamepad');
+      }
+    } else {
+      this.axes.fill(0);
+      this.gamepadButtons = [];
+    }
+  }
+
+  get deadzone() {
+    return Math.max(0, Math.min(0.5, Number(this.settings?.gamepadDeadzone ?? 0.16)));
+  }
+
+  axis(name) {
+    const index = { leftX: 0, leftY: 1, rightX: 2, rightY: 3 }[name];
+    return index === undefined ? 0 : this.axes[index];
+  }
+
+  trigger(name) {
+    if (!this.gamepad) return 0;
+    const button = this.gamepad.buttons?.[GAMEPAD_BUTTONS[name]];
+    return Math.max(0, Math.min(1, button?.value ?? (button?.pressed ? 1 : 0)));
+  }
+
+  buttonDown(name) {
+    const index = GAMEPAD_BUTTONS[name];
+    return index !== undefined && !!this.gamepadButtons[index];
+  }
+
+  buttonPressed(name) {
+    return this.gamepadPressed.has(name);
+  }
+
+  nitroButtonDown(driving, speedKmh) {
+    return !!(this.gamepad && driving && speedKmh > 50 && this.buttonDown('a'));
+  }
+
+  movement() {
+    const forward = -this.axis('leftY')
+      + (this.bindings.accel.some(code => code && this.down[code]) ? 1 : 0)
+      - (this.bindings.brake.some(code => code && this.down[code]) ? 1 : 0);
+    const right = this.axis('leftX')
+      + (this.bindings.right.some(code => code && this.down[code]) ? 1 : 0)
+      - (this.bindings.left.some(code => code && this.down[code]) ? 1 : 0);
+    this.movementInput.forward = Math.max(-1, Math.min(1, forward));
+    this.movementInput.right = Math.max(-1, Math.min(1, right));
+    return this.movementInput;
   }
 
   on(action, handler) {
@@ -87,6 +214,10 @@ export class InputSystem {
 
   /** Nome da tecla principal de uma ação (para textos de ajuda). */
   label(action) {
+    if (this.source === 'gamepad' && this.gamepad) {
+      if (action === 'acao') return this.context.driving ? 'Ⓨ' : 'Ⓐ';
+      return GAMEPAD_LABELS[action] || this.keyName(this.bindings[action].find(c => c) || '');
+    }
     return this.keyName(this.bindings[action].find(c => c) || '');
   }
 
@@ -127,6 +258,7 @@ export class InputSystem {
       return;
     }
     this.down[code] = 1;
+    this.#setSource('keyboard');
     const playing = this.isPlaying();
     if (playing && !e.repeat) {
       for (const action in this.handlers) if (this.bindings[action].includes(code)) this.handlers[action]();
@@ -138,9 +270,45 @@ export class InputSystem {
     this.down[normalizeCode(e.code)] = 0;
   };
 
+  #onGamepadConnected = e => {
+    if (!this.gamepad) {
+      this.gamepad = e.gamepad;
+      this.onGamepadChange?.(this.gamepad);
+      this.#setSource('gamepad');
+    }
+  };
+
+  #onGamepadDisconnected = e => {
+    if (this.gamepad?.index === e.gamepad.index) {
+      this.gamepad = null;
+      this.gamepadButtons = [];
+      this.axes.fill(0);
+      this.onGamepadChange?.(null);
+      if (this.source === 'gamepad') this.#setSource('keyboard');
+    }
+  };
+
+  #onPointerActivity = e => {
+    if (!e.pointerType || e.pointerType === 'mouse') this.#setSource('keyboard');
+  };
+
+  #onMouseActivity = () => this.#setSource('keyboard');
+
+  #setSource(source) {
+    if (this.source === source) return;
+    this.source = source;
+    this.onSourceChange?.(source);
+  }
+
   dispose() {
     removeEventListener('keydown', this.#onKeyDown);
     removeEventListener('keyup', this.#onKeyUp);
     removeEventListener('blur', this.releaseAll);
+    removeEventListener('gamepadconnected', this.#onGamepadConnected);
+    removeEventListener('gamepaddisconnected', this.#onGamepadDisconnected);
+    removeEventListener('pointerdown', this.#onPointerActivity, true);
+    removeEventListener('pointermove', this.#onPointerActivity, true);
+    removeEventListener('mousemove', this.#onMouseActivity, true);
+    removeEventListener('wheel', this.#onMouseActivity, true);
   }
 }

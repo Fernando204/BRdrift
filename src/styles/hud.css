@@ -7,6 +7,8 @@
 #mini{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px));width:140px;height:140px;padding:0}
 #sp{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));padding:6px}
 #gg{display:block;width:340px;height:170px}
+#gt{display:block;width:340px;height:56px;border-top:1px solid rgba(255,255,255,.12);margin-top:2px}
+#gt[hidden]{display:none}
 #sg{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));display:flex;gap:44px;font-size:34px;line-height:1}
 #sg span{color:rgba(255,255,255,.28)}
 #hl{font-size:22px;opacity:.25;align-self:center}
@@ -98,15 +100,18 @@ body.cidade #mini{border-radius:50%}
 .tb.big{width:82px;height:82px;font-size:30px}
 .tb.sm{width:46px;height:46px;font-size:18px}
 .tb.gas{background:rgba(255,77,58,.78)}
+.tb.nos{background:rgba(45,107,255,.7);font-size:15px;font-weight:800}
 .tb:active{background:rgba(255,255,255,.38)}
 body.touch #sp{top:calc(12px + env(safe-area-inset-top,0px));bottom:auto;right:auto;left:50%;transform:translateX(-50%);text-align:center;padding:6px 14px}
 body.touch #gg{width:230px;height:115px}
+body.touch #gt{width:230px;height:38px}
 body.touch #mini{width:96px;height:96px}
 body.touch #help{display:none}
 body.touch #sg{bottom:auto;top:calc(140px + env(safe-area-inset-top,0px))}
 @media (max-aspect-ratio:1/1){
   #tx{left:12px;transform:none;bottom:calc(108px + env(safe-area-inset-bottom,0px))}
   body.touch #gg{width:190px;height:95px}
+  body.touch #gt{width:190px;height:31px}
   body.touch #mini{display:none}
   body.touch #sg{top:calc(116px + env(safe-area-inset-top,0px))}
 }

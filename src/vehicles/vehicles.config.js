@@ -103,6 +103,24 @@ export const VEHICLES = {
      * O consumo do jogo é calibrado para chegar perto desses números (ver FuelModel.js).
      */
     fuel: { tankLiters: 58, cityKmL: 10.4, highwayKmL: 13.7, idleLph: 1.0 },
+
+    /**
+     * Tunagem de desempenho (ver src/vehicles/Tuning.js): potência de ficha (cv), tração, turbo, nitro e
+     * ponteiras do escapamento (chama do nitro, no referencial do modelo).
+     * turbo.stockBar: pressão do turbo de fábrica (0 = aspirado); turbo.bar: pressão extra de cada nível do kit
+     * (básico, intermediário, avançado); maxTorqueMul: limite do motor/câmbio para turbo + nitro juntos.
+     * nitro: cilindro (kg), vazão com o botão apertado (kg/s) e ganho de torque. Os números do nitro são os
+     * mesmos de server/src/main/resources/catalog.json (o servidor controla o consumo).
+     */
+    // motor 1.6 antigo: pressão do turbo limitada
+    tuning: {
+      powerCv: 73,
+      drivetrain: 'RWD',
+      turbo: { stockBar: 0, bar: [0.35, 0.6, 0.85], gainPerBar: 0.55, spoolRpm: 2600 },
+      maxTorqueMul: 1.8,
+      nitro: { tankKg: 2.3, flowKgS: 0.092, gain: 0.5 },
+      exhaust: [[-0.42, 0.26, -2.06]],
+    },
   },
 
   saveiro: {
@@ -181,6 +199,15 @@ export const VEHICLES = {
 
     /** Combustível (gasolina): tanque de 55 L; 10,9 km/l na cidade e 12,1 km/l na estrada (Inmetro, Saveiro Robust 1.6). */
     fuel: { tankLiters: 55, cityKmL: 10.9, highwayKmL: 12.1, idleLph: 0.8 },
+
+    tuning: {
+      powerCv: 104,
+      drivetrain: 'FWD',
+      turbo: { stockBar: 0, bar: [0.4, 0.7, 1.0], gainPerBar: 0.55, spoolRpm: 2600 },
+      maxTorqueMul: 1.8,
+      nitro: { tankKg: 2.3, flowKgS: 0.092, gain: 0.45 },
+      exhaust: [[-0.55, 0.36, -2.24]],
+    },
   },
 
   mustang: {
@@ -254,6 +281,16 @@ export const VEHICLES = {
 
     /** Combustível (gasolina): tanque de 16 galões (61 L); V8 289 faz ~12 mpg (5,1 km/l) na cidade e ~17 mpg (7,2 km/l) na estrada. */
     fuel: { tankLiters: 61, cityKmL: 5.1, highwayKmL: 7.2, idleLph: 2.0 },
+
+    // V8 289 de bloco antigo: pouca pressão, mas enche cedo
+    tuning: {
+      powerCv: 225,
+      drivetrain: 'RWD',
+      turbo: { stockBar: 0, bar: [0.3, 0.5, 0.75], gainPerBar: 0.55, spoolRpm: 2200 },
+      maxTorqueMul: 1.75,
+      nitro: { tankKg: 4.5, flowKgS: 0.18, gain: 0.4 },
+      exhaust: [[0.54, 0.357, -2.2], [-0.54, 0.357, -2.2]],
+    },
   },
 
   civic: {
@@ -332,6 +369,16 @@ export const VEHICLES = {
 
     /** Combustível (gasolina): tanque de 45 L; ~12,3 km/l na cidade e ~14,9 km/l na estrada (EPA 1996, cupê manual). */
     fuel: { tankLiters: 45, cityKmL: 12.3, highwayKmL: 14.9, idleLph: 0.7 },
+
+    // VTEC de taxa alta: pressão moderada
+    tuning: {
+      powerCv: 127,
+      drivetrain: 'FWD',
+      turbo: { stockBar: 0, bar: [0.35, 0.6, 0.9], gainPerBar: 0.55, spoolRpm: 2800 },
+      maxTorqueMul: 1.8,
+      nitro: { tankKg: 2.3, flowKgS: 0.092, gain: 0.45 },
+      exhaust: [[-0.5, 0.3, -2.2]],
+    },
   },
 
   porsche: {
@@ -406,6 +453,16 @@ export const VEHICLES = {
 
     /** Combustível (gasolina): tanque de 80 L; ~6 km/l na cidade e ~9 km/l na estrada. */
     fuel: { tankLiters: 80, cityKmL: 6.0, highwayKmL: 9.0, idleLph: 1.4 },
+
+    // já sai de fábrica com turbo (0,8 bar, famoso pelo atraso): o kit é um turbo maior
+    tuning: {
+      powerCv: 260,
+      drivetrain: 'RWD',
+      turbo: { stockBar: 0.8, bar: [0.2, 0.4, 0.6], gainPerBar: 0.5, spoolRpm: 3000 },
+      maxTorqueMul: 1.6,
+      nitro: { tankKg: 3.2, flowKgS: 0.128, gain: 0.35 },
+      exhaust: [[0.42, 0.24, -2.08], [-0.42, 0.24, -2.08]],
+    },
   },
 
   mustang_rtr: {
@@ -493,6 +550,16 @@ export const VEHICLES = {
 
     /** Combustível (gasolina): tanque de 61 L; 15 mpg (6,4 km/l) na cidade e 25 mpg (10,6 km/l) na estrada (EPA, GT manual). */
     fuel: { tankLiters: 61, cityKmL: 6.4, highwayKmL: 10.6, idleLph: 1.6 },
+
+    // câmbio e semieixos limitam o torque extra
+    tuning: {
+      powerCv: 441,
+      drivetrain: 'RWD',
+      turbo: { stockBar: 0, bar: [0.3, 0.55, 0.8], gainPerBar: 0.5, spoolRpm: 2400 },
+      maxTorqueMul: 1.6,
+      nitro: { tankKg: 4.5, flowKgS: 0.18, gain: 0.3 },
+      exhaust: [[0.6, 0.315, -2.22], [-0.6, 0.315, -2.22]],
+    },
   },
 
   golf_gti: {
@@ -576,6 +643,16 @@ export const VEHICLES = {
 
     /** Combustível (gasolina): tanque de 50 L; ~10 km/l na cidade e ~13,4 km/l na estrada. */
     fuel: { tankLiters: 50, cityKmL: 10.0, highwayKmL: 13.4, idleLph: 0.9 },
+
+    // 2.0 TSI já é turbo de fábrica (1,2 bar): o kit é turbina maior + remapeamento
+    tuning: {
+      powerCv: 220,
+      drivetrain: 'FWD',
+      turbo: { stockBar: 1.2, bar: [0.3, 0.55, 0.8], gainPerBar: 0.45, spoolRpm: 1800 },
+      maxTorqueMul: 1.7,
+      nitro: { tankKg: 3.2, flowKgS: 0.128, gain: 0.35 },
+      exhaust: [[0.48, 0.29, -2.04], [-0.48, 0.29, -2.04]],
+    },
   },
 
   gol_g5: {
@@ -652,6 +729,15 @@ export const VEHICLES = {
 
     /** Combustível (gasolina): tanque de 55 L; ~10,9 km/l na cidade e ~13,9 km/l na estrada. */
     fuel: { tankLiters: 55, cityKmL: 10.9, highwayKmL: 13.9, idleLph: 0.8 },
+
+    tuning: {
+      powerCv: 104,
+      drivetrain: 'FWD',
+      turbo: { stockBar: 0, bar: [0.4, 0.7, 1.0], gainPerBar: 0.55, spoolRpm: 2600 },
+      maxTorqueMul: 1.8,
+      nitro: { tankKg: 2.3, flowKgS: 0.092, gain: 0.45 },
+      exhaust: [[-0.45, 0.3, -1.95]],
+    },
   },
 
   astra: {
@@ -735,5 +821,14 @@ export const VEHICLES = {
 
     /** Combustível (gasolina): tanque de 52 L; ~9,5 km/l na cidade e ~12,8 km/l na estrada. */
     fuel: { tankLiters: 52, cityKmL: 9.5, highwayKmL: 12.8, idleLph: 0.9 },
+
+    tuning: {
+      powerCv: 128,
+      drivetrain: 'FWD',
+      turbo: { stockBar: 0, bar: [0.4, 0.7, 1.0], gainPerBar: 0.55, spoolRpm: 2500 },
+      maxTorqueMul: 1.8,
+      nitro: { tankKg: 2.3, flowKgS: 0.092, gain: 0.45 },
+      exhaust: [[0.395, 0.23, -2.08]],
+    },
   },
 };

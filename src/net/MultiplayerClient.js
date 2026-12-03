@@ -34,6 +34,7 @@ export class MultiplayerClient {
     this.onBoatSeats = null;     // ({pilot, passengers, state?})
     this.onBoatState = null;     // (values)
     this.onBoatError = null;     // (mensagem)
+    this.onNitro = null;         // ({carId, charge, tank, active, empty}) o servidor desligou ou recusou o nitro
     this.onDisconnect = null;    // (motivo)
   }
 
@@ -189,6 +190,7 @@ export class MultiplayerClient {
         if (this.clubInfo) this.clubInfo = { ...this.clubInfo, agents: m.agents };
         this.onClubSnapshot?.(m.agents);
         break;
+      case 'nitro': this.onNitro?.(m); break;
       case 'kicked': this.kickedMessage = m.message; break;
       case 'pong': if (m.time) this.clockOffset = m.time - Date.now(); break;
       default: break;

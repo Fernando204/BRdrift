@@ -47,6 +47,11 @@ export class ApiClient {
   suspension(carId, lowering) { return this.request('POST', '/garage/suspension', { carId, lowering }); }
   bodyKit(carId, installed) { return this.request('POST', '/garage/bodykit', { carId, installed }); }
   wheels(carId, wheels) { return this.request('POST', '/garage/wheels', { carId, wheels }); }
+  turbo(carId, level) { return this.request('POST', '/garage/turbo', { carId, level }); }
+  nitroKit(carId) { return this.request('POST', '/garage/nitro-kit', { carId }); }
+  nitroTank(carId) { return this.request('POST', '/garage/nitro-tank', { carId }); }
+  /** Apertou (on) ou soltou o nitro fora das salas: o servidor conta o consumo e devolve o que resta. */
+  nitro(carId, on, keepalive = false) { return this.request('POST', '/nitro', { carId, on }, keepalive); }
   fuelReport(carId, liters, odometerKm, keepalive = false) { return this.request('POST', '/fuel/report', { carId, liters, odometerKm }, keepalive); }
   fuelRefill(carId, currentLiters, liters) { return this.request('POST', '/fuel/refill', { carId, currentLiters, liters }); }
   savePosition(position, keepalive = false) { return this.request('POST', '/position', position, keepalive); }

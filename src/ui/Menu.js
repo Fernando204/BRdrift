@@ -2,6 +2,7 @@ import { $ } from '../utils/Helpers.js';
 import { ACTIONS } from '../systems/InputSystem.js';
 
 const SHADOW_LEVELS = ['off', 'low', 'medium', 'high'];
+const SPEED_FX = ['off', 'low', 'high'];
 
 /**
  * Painéis de Opções e Controles (com troca de teclas) do menu principal.
@@ -24,6 +25,7 @@ export class Menu {
     $('o-diag').onclick = this.#segment(v => actions.setDiagnostics(v === 1));
     $('o-shadow').onclick = this.#segment(v => actions.setShadowQuality(SHADOW_LEVELS[v]));
     $('o-res').oninput = e => actions.setResolutionScale(+e.target.value / 100);
+    $('o-speedfx').onclick = this.#segment(v => actions.setSpeedEffects(SPEED_FX[v]));
     $('o-distance').oninput = e => actions.setRenderDistance(+e.target.value);
     $('o-vol').oninput = e => actions.setVolume(e.target.value / 100);
     $('o-low').oninput = e => actions.setLowering(e.target.value / 100);
@@ -40,6 +42,31 @@ export class Menu {
       $('ctlmsg').textContent = 'Controles restaurados.';
       this.renderControls();
     };
+    const padSettings = [
+      ['pad-camera', 'gamepadCameraSensitivity'],
+      ['pad-deadzone', 'gamepadDeadzone'],
+      ['pad-steering', 'gamepadSteeringSensitivity'],
+    ];
+    for (const [id, key] of padSettings) {
+      $(id).oninput = e => {
+        game.settings[key] = +e.target.value;
+        game.saveSettings();
+        this.refreshControllerSettings();
+      };
+    }
+    $('pad-invert-y').onchange = e => {
+      game.settings.gamepadInvertY = e.target.checked;
+      game.saveSettings();
+    };
+    $('pad-reset').onclick = () => {
+      game.settings.gamepadCameraSensitivity = 1;
+      game.settings.gamepadDeadzone = 0.16;
+      game.settings.gamepadInvertY = false;
+      game.settings.gamepadSteeringSensitivity = 1;
+      game.saveSettings();
+      this.refreshControllerSettings();
+    };
+    this.refreshControllerSettings();
   }
 
   #segment(handler) {
@@ -79,6 +106,17 @@ export class Menu {
     }).join('')).join('');
   }
 
+  refreshControllerSettings() {
+    const settings = this.game.settings;
+    $('pad-camera').value = settings.gamepadCameraSensitivity;
+    $('pad-camera-value').value = settings.gamepadCameraSensitivity.toFixed(2) + '×';
+    $('pad-deadzone').value = settings.gamepadDeadzone;
+    $('pad-deadzone-value').value = Math.round(settings.gamepadDeadzone * 100) + '%';
+    $('pad-steering').value = settings.gamepadSteeringSensitivity;
+    $('pad-steering-value').value = settings.gamepadSteeringSensitivity.toFixed(2) + '×';
+    $('pad-invert-y').checked = settings.gamepadInvertY;
+  }
+
   /** Controle de rebaixamento: posição do carro atual e altura em cm. */
   refreshLowering() {
     const g = this.game;
@@ -97,6 +135,7 @@ export class Menu {
     toggle('o-quality', v => v === ['low', 'medium', 'high'].indexOf(s.graphicsQuality));
     toggle('o-diag', v => (v === 1) === s.diagnostics);
     toggle('o-shadow', v => SHADOW_LEVELS[v] === s.shadowQuality);
+    toggle('o-speedfx', v => SPEED_FX[v] === s.speedEffects);
     $('o-res').value = Math.round(s.resolutionScale * 100);
     $('o-res-value').value = Math.round(s.resolutionScale * 100) + '%';
     $('o-distance').value = s.renderDistance;

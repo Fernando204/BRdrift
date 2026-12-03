@@ -116,8 +116,9 @@ export class FirstPersonController {
       return;
     }
 
-    const forwardInput = (input.isDown('accel') ? 1 : 0) - (input.isDown('brake') ? 1 : 0);
-    const rightInput = (input.isDown('right') ? 1 : 0) - (input.isDown('left') ? 1 : 0);
+    const movement = input.movement?.();
+    const forwardInput = movement ? movement.forward : (input.isDown('accel') ? 1 : 0) - (input.isDown('brake') ? 1 : 0);
+    const rightInput = movement ? movement.right : (input.isDown('right') ? 1 : 0) - (input.isDown('left') ? 1 : 0);
     const basis = cameraBasis(camera, this.yaw, this.basis || (this.basis = {}));
     const move = moveIntent(forwardInput, rightInput, basis, this.move || (this.move = {}));
     const moving = move.amount > 0;

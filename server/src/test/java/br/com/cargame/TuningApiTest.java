@@ -1,0 +1,213 @@
+package br.com.cargame;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import br.com.cargame.auth.AuthSessionRepository;
+import br.com.cargame.auth.UserAccount;
+import br.com.cargame.auth.UserAccountRepository;
+import br.com.cargame.tuning.NitroService;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * Desempenho: compra do turbo (três níveis), do kit e dos cilindros de nitro, consumo do nitro contado pelo
+ * servidor (só ligado, nunca sem carga) e tudo salvo na garagem do jogador.
+ */
+@SpringBootTest(properties = {"spring.data.mongodb.uri=mongodb://localhost:27017/cargame_test",
+        "spring.data.mongodb.database=cargame_test"})
+@AutoConfigureMockMvc
+class TuningApiTest {
+    // chevette no catalog.json: cilindro de 2,3 kg, 0,092 kg/s; turbo 900 / 2000 / 3500; kit 1500; 70 por kg
+    private static final double TANK = 2.3, FLOW = 0.092;
+
+    @Autowired MockMvc mvc;
+    @Autowired UserAccountRepository users;
+    @Autowired AuthSessionRepository sessions;
+    @Autowired NitroService nitro;
+    @Autowired ObjectMapper json;
+
+    @BeforeEach
+    void limpaBanco() {
+        users.deleteAll();
+        sessions.deleteAll();
+    }
+
+    private Cookie playerWithChevette(String name, long coins) throws Exception {
+        var res = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + name + "\",\"password\":\"segredo1\"}"))
+                .andExpect(status().isCreated()).andReturn();
+        Cookie c = res.getResponse().getCookie("CG_SESSION");
+        mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
+                .andExpect(status().isOk());
+        UserAccount u = users.findByUsernameKey(name.toLowerCase()).orElseThrow();
+        u.setCoins(coins);
+        users.save(u);
+        return c;
+    }
+
+    private String userId(String name) {
+        return users.findByUsernameKey(name.toLowerCase()).orElseThrow().getId();
+    }
+
+    private double charge(String name) {
+        return users.findByUsernameKey(name.toLowerCase()).orElseThrow().car("chevette").orElseThrow().nitroCharge();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions postJson(Cookie c, String path, String body) throws Exception {
+        return mvc.perform(post(path).cookie(c).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    @Test
+    void catalogoTrazOsNiveisDoTurboEONitroDeCadaCarro() throws Exception {
+        mvc.perform(get("/api/catalog")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.performance.turbo.length()").value(3))
+                .andExpect(jsonPath("$.performance.turbo[2].price").value(3500))
+                .andExpect(jsonPath("$.performance.nitroKit.price").value(1500))
+                .andExpect(jsonPath("$.performance.nitroTank.pricePerKg").value(70))
+                .andExpect(jsonPath("$.cars[0].nitro.tankKg").value(TANK))
+                .andExpect(jsonPath("$.cars[0].nitro.flowKgS").value(FLOW));
+    }
+
+    @Test
+    void turboPagaSoADiferencaAoSubirEVoltarOuRecolocarEDeGraca() throws Exception {
+        Cookie c = playerWithChevette("Turbinado1", 5000);
+        postJson(c, "/api/garage/turbo", "{\"carId\":\"chevette\",\"level\":1}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(900))
+                .andExpect(jsonPath("$.profile.coins").value(4100))
+                .andExpect(jsonPath("$.profile.cars[0].turbo").value(1));
+        // do básico ao avançado: 3500 - 900
+        postJson(c, "/api/garage/turbo", "{\"carId\":\"chevette\",\"level\":3}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(2600))
+                .andExpect(jsonPath("$.profile.cars[0].turboOwned").value(3));
+        // voltar ao intermediário, ao original e recolocar o avançado: de graça
+        postJson(c, "/api/garage/turbo", "{\"carId\":\"chevette\",\"level\":2}").andExpect(jsonPath("$.cost").value(0));
+        postJson(c, "/api/garage/turbo", "{\"carId\":\"chevette\",\"level\":0}").andExpect(jsonPath("$.cost").value(0))
+                .andExpect(jsonPath("$.profile.cars[0].turbo").value(0));
+        postJson(c, "/api/garage/turbo", "{\"carId\":\"chevette\",\"level\":3}").andExpect(jsonPath("$.cost").value(0))
+                .andExpect(jsonPath("$.profile.coins").value(1500));
+        postJson(c, "/api/garage/turbo", "{\"carId\":\"chevette\",\"level\":4}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_turbo"));
+        // carro que não é do jogador
+        postJson(c, "/api/garage/turbo", "{\"carId\":\"saveiro\",\"level\":1}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("not_owned"));
+        // fica salvo na conta (o que os outros jogadores recebem na sala também)
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.cars[0].turbo").value(3));
+    }
+
+    @Test
+    void turboSemMoedasNaoInstala() throws Exception {
+        Cookie c = playerWithChevette("Turbinado2", 500);
+        postJson(c, "/api/garage/turbo", "{\"carId\":\"chevette\",\"level\":1}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("insufficient_coins"));
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.cars[0].turbo").value(0)).andExpect(jsonPath("$.coins").value(500));
+    }
+
+    @Test
+    void kitDeNitroUmaVezECilindroSoComKitENaoCheio() throws Exception {
+        Cookie c = playerWithChevette("Nitro1", 3000);
+        // cilindro sem kit: não
+        postJson(c, "/api/garage/nitro-tank", "{\"carId\":\"chevette\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("nitro_kit_required"));
+        postJson(c, "/api/garage/nitro-kit", "{\"carId\":\"chevette\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(1500))
+                .andExpect(jsonPath("$.profile.cars[0].nitroKit").value(true))
+                .andExpect(jsonPath("$.profile.cars[0].nitro").value(0.0));    // o kit vem vazio
+        postJson(c, "/api/garage/nitro-kit", "{\"carId\":\"chevette\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("nitro_kit_installed"));
+        // cilindro: 2,3 kg x 70 = 161
+        postJson(c, "/api/garage/nitro-tank", "{\"carId\":\"chevette\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(161))
+                .andExpect(jsonPath("$.profile.cars[0].nitro").value(TANK))
+                .andExpect(jsonPath("$.profile.coins").value(3000 - 1500 - 161));
+        postJson(c, "/api/garage/nitro-tank", "{\"carId\":\"chevette\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("nitro_full"));
+    }
+
+    @Test
+    void nitroSoGastaLigadoPeloRelogioDoServidorEOGastoFicaSalvo() throws Exception {
+        Cookie c = playerWithChevette("Nitro2", 3000);
+        postJson(c, "/api/garage/nitro-kit", "{\"carId\":\"chevette\"}").andExpect(status().isOk());
+        postJson(c, "/api/garage/nitro-tank", "{\"carId\":\"chevette\"}").andExpect(status().isOk());
+        String id = userId("Nitro2");
+        long t0 = 1_000_000;
+        // ligado por 5 s (pacotes a cada 100 ms, como na sala): gasta 5 x 0,092
+        assertTrue(nitro.update(id, "chevette", true, t0, NitroService.SOCKET_MAX_GAP_MS).allowed());
+        for (long t = t0 + 100; t < t0 + 5000; t += 100)
+            assertTrue(nitro.update(id, "chevette", true, t, NitroService.SOCKET_MAX_GAP_MS).allowed());
+        NitroService.Update off = nitro.update(id, "chevette", false, t0 + 5000, NitroService.SOCKET_MAX_GAP_MS);
+        assertFalse(off.allowed());
+        assertTrue(off.report());
+        assertEquals(TANK - 5 * FLOW, off.charge(), 0.002);
+        assertEquals(TANK - 5 * FLOW, charge("Nitro2"), 0.002);   // gravado no banco
+        // desligado: nada é gasto, por mais tempo que passe
+        assertFalse(nitro.update(id, "chevette", false, t0 + 60_000, NitroService.SOCKET_MAX_GAP_MS).report());
+        assertEquals(TANK - 5 * FLOW, charge("Nitro2"), 0.002);
+        // aba escondida/conexão parada com o bit ligado: cada intervalo conta no máximo 350 ms
+        long t1 = t0 + 100_000;
+        nitro.update(id, "chevette", true, t1, NitroService.SOCKET_MAX_GAP_MS);
+        nitro.update(id, "chevette", true, t1 + 10_000, NitroService.SOCKET_MAX_GAP_MS);
+        off = nitro.update(id, "chevette", false, t1 + 20_000, NitroService.SOCKET_MAX_GAP_MS);
+        assertEquals(TANK - 5 * FLOW - 0.7 * FLOW, off.charge(), 0.002);
+        // o perfil mostra o que resta (sair e entrar de novo não muda nada)
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.cars[0].nitro").value(off.charge()));
+    }
+
+    @Test
+    void nitroAcabaSozinhoENaoLigaSemCarga() throws Exception {
+        Cookie c = playerWithChevette("Nitro3", 3000);
+        postJson(c, "/api/garage/nitro-kit", "{\"carId\":\"chevette\"}").andExpect(status().isOk());
+        String id = userId("Nitro3");
+        // kit vazio: não liga (nem pelo REST, nem pela sala)
+        postJson(c, "/api/nitro", "{\"carId\":\"chevette\",\"on\":true}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("nitro_empty"));
+        NitroService.Update refused = nitro.update(id, "chevette", true, 0, NitroService.SOCKET_MAX_GAP_MS);
+        assertFalse(refused.allowed());
+        assertTrue(refused.empty());
+        postJson(c, "/api/garage/nitro-tank", "{\"carId\":\"chevette\"}").andExpect(status().isOk());
+        // segurando o botão além do que o cilindro aguenta (2,3 / 0,092 = 25 s): desliga sozinho e zera
+        long t0 = 5_000_000;
+        nitro.update(id, "chevette", true, t0, NitroService.REST_MAX_GAP_MS);
+        NitroService.Update end = nitro.update(id, "chevette", true, t0 + 40_000, NitroService.REST_MAX_GAP_MS);
+        assertFalse(end.allowed());
+        assertTrue(end.empty());
+        assertEquals(0, end.charge(), 1e-9);
+        assertEquals(0, charge("Nitro3"), 1e-9);
+        assertFalse(nitro.isActive(id));
+        assertFalse(nitro.update(id, "chevette", true, t0 + 41_000, NitroService.SOCKET_MAX_GAP_MS).allowed());
+        // vazio, o cilindro novo pode ser comprado
+        postJson(c, "/api/garage/nitro-tank", "{\"carId\":\"chevette\"}").andExpect(status().isOk());
+    }
+
+    @Test
+    void nitroPeloRestLigaEDesligaEGastaOTempoEntreOsDois() throws Exception {
+        Cookie c = playerWithChevette("Nitro4", 3000);
+        postJson(c, "/api/nitro", "{\"carId\":\"chevette\",\"on\":true}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("nitro_kit_required"));
+        postJson(c, "/api/garage/nitro-kit", "{\"carId\":\"chevette\"}").andExpect(status().isOk());
+        postJson(c, "/api/garage/nitro-tank", "{\"carId\":\"chevette\"}").andExpect(status().isOk());
+        postJson(c, "/api/nitro", "{\"carId\":\"chevette\",\"on\":true}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true)).andExpect(jsonPath("$.tank").value(TANK));
+        Thread.sleep(400);
+        String body = postJson(c, "/api/nitro", "{\"carId\":\"chevette\",\"on\":false}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode state = json.readTree(body);
+        double used = TANK - state.path("charge").asDouble();
+        assertTrue(used >= 0.4 * FLOW - 0.002 && used < 3 * FLOW, "gasto " + used);
+        assertEquals(state.path("charge").asDouble(), charge("Nitro4"), 1e-9);
+    }
+}

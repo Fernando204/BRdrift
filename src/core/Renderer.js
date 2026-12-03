@@ -14,6 +14,7 @@ export class Renderer {
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.info.autoReset = false;   // somamos as passadas; zerado em render()
+    this.speedEffects = null;               // SpeedEffects: desenhado entre o cenário e o carro
     container.prepend(this.renderer.domElement);
 
     // Câmera "sonda" da passada de sombras: enxerga todas as camadas, mas seu frustum fica longe de tudo,
@@ -61,6 +62,8 @@ export class Renderer {
    * 0. só o mapa de sombra (sonda com todas as camadas: cenário, carro e objetos "só de sombra");
    * 1. o cenário;
    * 2. o carro e os transparentes que se misturam com ele, sobre a profundidade do cenário.
+   * Entre 1 e 2 entram os efeitos de velocidade (só acima de 125 km/h): o cenário fica com desfoque e
+   * linhas nas bordas, e o carro (e a cabine, na câmera interna) continua nítido.
    * Separar o carro faz a "transmission" das lentes reprocessar só o carro, e não a cidade.
    */
   render(scene, camera) {
@@ -79,6 +82,7 @@ export class Renderer {
     camera.layers.set(RENDER_LAYERS.WORLD);
     r.render(scene, camera);
     r.autoClear = false;
+    this.speedEffects?.apply();
     camera.layers.set(RENDER_LAYERS.VEHICLE);
     r.render(scene, camera);
     camera.layers.set(RENDER_LAYERS.WORLD);

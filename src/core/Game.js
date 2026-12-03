@@ -8,6 +8,10 @@ import { Lighting } from '../environment/Lighting.js';
 import { World } from '../environment/World.js';
 import { SkidMarks } from '../environment/effects/SkidMarks.js';
 import { TireSmoke } from '../environment/effects/TireSmoke.js';
+import { NitroFlames } from '../environment/effects/NitroFlames.js';
+import { SpeedEffects } from './SpeedEffects.js';
+import { NitroSystem } from '../systems/NitroSystem.js';
+import { tuningFor } from '../vehicles/Tuning.js';
 import { InputSystem } from '../systems/InputSystem.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
 import { PhysicsSystem } from '../systems/PhysicsSystem.js';
@@ -15,6 +19,7 @@ import { VehicleSystem } from '../systems/VehicleSystem.js';
 import { PlayerController } from '../player/PlayerController.js';
 import { HUD } from '../ui/HUD.js';
 import { Menu } from '../ui/Menu.js';
+import { GamepadNavigator } from '../ui/GamepadNavigator.js';
 import { GpsMap } from '../ui/GpsMap.js';
 import { TouchControls } from '../ui/TouchControls.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
@@ -81,6 +86,8 @@ export class Game {
     wheelLibrary.init(this.assets);   // rodas trocadas (oficina), baixadas só quando alguém usa
     characterLibrary.init(this.assets);   // personagens 3D (jogador, outros jogadores e NPCs): uma carga só
     this.renderer = new Renderer();
+    this.speedFx = new SpeedEffects(this.renderer.renderer);   // desfoque e linhas acima de 125 km/h
+    this.renderer.speedEffects = this.speedFx;
     this.environment = new Environment(this.renderer.renderer);
     this.scene = this.environment.scene;
     this.lighting = new Lighting(this.scene, this.environment.sunDirection);
@@ -93,8 +100,9 @@ export class Game {
     this.workshop = new WorkshopManager(this);  // Auto Mecânica Pirapora: oficina física (personalização do carro)
     this.residence = new ResidenceManager(this); // casa do protagonista: prédio na rua, escadaria e apartamento 4
     this.smoke = new TireSmoke(this.scene);
+    this.flames = new NitroFlames(this.scene);   // chama do nitro (seu carro e os da sala)
     this.skidMarks = new SkidMarks(this.scene, VEHICLES[this.vehicleId].tireContacts, this.smoke);
-    this.input = new InputSystem();
+    this.input = new InputSystem(this.settings);
     this.audio = new AudioSystem(this.settings.volume);
     this.hud = new HUD();
     this.editModeButton = $('editMode');
@@ -114,10 +122,16 @@ export class Game {
     this.showroom.setAspect(innerWidth, innerHeight);
     this.remote = new RemotePlayers(this.scene, this.vehicles, this.cameraController.camera, $('tags'));
     this.remote.groundAt = (x, z) => this.world.map?.surfaceHeight?.(x, z) ?? 0;   // altura do piso (asfalto acima do chão)
+    this.remote.flames = this.flames;
+    const hear = p => { const c = this.cameraController.camera.position; return this.remote.loudnessAt(p, c.x, c.z) * 0.8; };
+    this.remote.onNitroStart = p => this.audio.playNitroStart(hear(p));
+    this.remote.onBlowOff = (p, bar) => this.audio.playBlowOff(bar, hear(p));
     this.matchRoom = null;
     this.taxi = new TaxiMode(this);
     this.mode = null;                          // solo | room | taxi (partida em andamento)
     this.fuel = new FuelSystem(this);
+    this.nitro = new NitroSystem(this);         // kit e cilindro de nitro do carro em uso
+    this.nitro.onMessage = (text, seconds) => this.hud.message(text, seconds);
     this.refuel = new Refueling(this);
     this.boating = new Boating(this);           // barco de pesca da praia
     this.fishing = new Fishing(this);           // pesca no barco
@@ -127,8 +141,8 @@ export class Game {
     this.fuel.onReserve = () => this.hud.message(this.refuel.guideToNearest()
       ? 'Combustível na reserva: o GPS mostra o posto mais perto' : 'Combustível na reserva: procure um posto', 4);
     // fechou a aba: grava o que resta no tanque e, online, onde o jogador estava
-    addEventListener('pagehide', () => { this.fuel.flush(true); this.#savePosition(true); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.fuel.flush(true), this.#savePosition(true); });
+    addEventListener('pagehide', () => { this.nitro.stop(true); this.fuel.flush(true); this.#savePosition(true); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.nitro.stop(true), this.fuel.flush(true), this.#savePosition(true); });
     this.drift.onBank = (points, duration) => this.#bankDrift(points, duration);
     this.drift.onFail = () => this.hud.driftFail();
     this.mp.onPlayerJoin = p => { this.remote.add(p); this.iface.toast(`${p.name} entrou na sala`); };
@@ -144,6 +158,7 @@ export class Game {
     this.mp.onState = (id, values, flags) => this.remote.pushState(id, values, flags);
     this.mp.onLook = (id, look) => this.remote.setLook(id, look);
     this.mp.onMap = (id, map) => this.remote.setMap(id, map);
+    this.mp.onNitro = m => this.nitro.serverReport(m);   // o servidor desligou, recusou ou contou o nitro
     this.mp.onClubInfo = info => this.club.setSharedInfo(info);
     this.mp.onClubSnapshot = agents => this.club.applySharedSnapshot(agents);
     this.mp.onBoatSeats = info => {
@@ -212,8 +227,19 @@ export class Game {
       setLowering: fraction => { this.setLowering(fraction); this.saveSettings(); },
       setDiagnostics: visible => { this.settings.diagnostics = visible; this.diagnostics.setVisible(visible); this.menu.refresh(); this.saveSettings(); },
       setRenderDistance: distance => this.updateGraphics({ renderDistance: distance }),
+      setSpeedEffects: level => this.updateGraphics({ speedEffects: level }),
     });
     this.iface = new Interface(this);
+    this.gamepadNavigator = new GamepadNavigator(this, this.input);
+    this.input.onGamepadChange = pad => {
+      const status = $('controller-status');
+      status.hidden = !pad;
+      if (pad) status.textContent = /xbox|xinput/i.test(pad.id) ? 'Controle Xbox conectado' : 'Controle conectado';
+    };
+    this.input.onSourceChange = () => {
+      this.updateHelp();
+      this.hud.actionsKey = '';
+    };
     this.gpsMap = new GpsMap(this);
     this.vehicleCustomization = new VehicleCustomization({
       canvas: this.renderer.canvas,
@@ -336,6 +362,20 @@ export class Game {
   /** Pintura e altura compradas (online) aplicadas ao seu carro. */
   applyProfileLook() {
     if (this.session.loggedIn && this.vehicle) this.vehicle.applyLook(this.session.look(this.vehicleId));
+    this.applyTuning();
+  }
+
+  /** Desempenho do que está instalado no carro em uso (conta online ou navegador): turbo e nitro na física. */
+  tuningSetup(carId = this.vehicleId) {
+    return (this.session?.loggedIn ? this.session.look(carId) : this.settings.tuning[carId]) || {};
+  }
+
+  applyTuning() {
+    const ctrl = this.controller;
+    if (!ctrl || !this.vehicleId || !this.nitro) return;
+    ctrl.tuning = tuningFor(this.vehicles.config, this.tuningSetup());
+    if (this.nitro.carId !== this.vehicleId) this.nitro.useCar(this.vehicleId, this.vehicles.config);
+    else if (!this.nitro.active) this.nitro.reload();
   }
 
   /** Troca o carro em uso por outro da garagem (loja/oficina). */
@@ -354,6 +394,8 @@ export class Game {
 
   enterOffline() {
     this.session.offline = true;
+    this.nitro.stop();
+    queueMicrotask(() => this.applyTuning());   // offline: turbo e nitro do navegador
     this.player.setIdentity(null);
     this.iface.setOffline(true);
     $('chip-name').textContent = 'Modo offline';
@@ -619,7 +661,8 @@ export class Game {
     return (s.brake ? STATE_FLAGS.BRAKE : 0) | (s.reverse ? STATE_FLAGS.REVERSE : 0) | (ctrl.lightsMode << STATE_FLAGS.LIGHTS_SHIFT)
       | (ctrl.indicators & 1 ? STATE_FLAGS.IND_L : 0) | (ctrl.indicators & 2 ? STATE_FLAGS.IND_R : 0) | (ctrl.engineOn ? STATE_FLAGS.ENGINE : 0)
       | (onFoot && !this.boating.active ? STATE_FLAGS.ON_FOOT : 0) | (onFoot && !this.boating.active && !this.player.body.grounded ? STATE_FLAGS.AIR : 0)
-      | (this.vehicle?.doorTarget ? STATE_FLAGS.DOOR : 0) | (this.boating.active ? STATE_FLAGS.HIDDEN : 0);
+      | (this.vehicle?.doorTarget ? STATE_FLAGS.DOOR : 0) | (this.boating.active ? STATE_FLAGS.HIDDEN : 0)
+      | (!onFoot && this.nitro.roomFlag ? STATE_FLAGS.NITRO : 0) | (!onFoot && ctrl.throttle > 0.05 ? STATE_FLAGS.THROTTLE : 0);
   }
 
   /**
@@ -655,6 +698,7 @@ export class Game {
       this.setLowering(this.settings.lowering[this.vehicleId] ?? 0);
     }
     this.skidMarks.setWheelPoints(cfg.tireContacts);
+    this.applyTuning();
     if (keep) {
       Object.assign(ctrl.state, keep);
       ctrl.resetMotion();
@@ -972,7 +1016,10 @@ export class Game {
   /** Predefinição Baixa/Média/Alta: ajusta todos os itens gráficos (cada um pode ser mudado depois). */
   setGraphicsPreset(quality) {
     const preset = GRAPHICS_PRESETS[quality];
-    this.updateGraphics({ graphicsQuality: quality, shadowQuality: quality, renderDistance: preset.renderDistance, resolutionScale: 1 });
+    this.updateGraphics({
+      graphicsQuality: quality, shadowQuality: quality, renderDistance: preset.renderDistance, resolutionScale: 1,
+      speedEffects: quality === 'low' ? 'low' : 'high',
+    });
   }
 
   /** Muda itens gráficos, aplica, atualiza o menu e salva. */
@@ -988,6 +1035,7 @@ export class Game {
     const s = this.settings, gl = this.renderer.renderer;
     this.renderer.setQuality(s.graphicsQuality);
     this.renderer.setResolutionScale(s.resolutionScale);
+    this.speedFx.setQuality(s.speedEffects);
     this.lighting.setShadowQuality(s.shadowQuality);
     if (gl.shadowMap.enabled !== s.shadows) {
       gl.shadowMap.enabled = s.shadows;
@@ -1018,6 +1066,8 @@ export class Game {
       this.renderer.render(this.scene, camera);
     }
     lights.forEach((l, i) => (l.visible = visible[i]));
+    this.speedFx.prewarm();                      // sem travada ao passar de 125 km/h ou ligar o nitro
+    this.flames.prewarm(this.renderer.renderer, camera);
   }
 
   /**
@@ -1042,7 +1092,24 @@ export class Game {
 
   updateHelp() {
     this.keyLabelsVersion = (this.keyLabelsVersion + 1) & 0xffff;
+    this.input.context.driving = !!((this.player?.inVehicle && !this.workshop?.active)
+      || (this.boating?.active && this.boating.role === 'pilot'));
+    this.input.context.boating = !!this.boating?.active;
     const k = a => this.input.label(a), city = !!this.world.map?.gps;
+    if (this.input.source === 'gamepad' && this.input.gamepad) {
+      if (this.boating?.active) {
+        this.hud.setHelp(this.boating.role === 'pilot'
+          ? 'LS leme · RT acelerar · LT frear/ré · A pescar · Y sair no píer · Menu pausar'
+          : 'A pescar · Y sair no píer · Menu pausar');
+      } else if (this.player?.inVehicle) {
+        this.hud.setHelp('LS esterçar · RS câmera · RT acelerar · LT frear/ré · Y sair · '
+          + (this.nitro?.kit ? 'A nitro + RT (acima de 50 km/h) · ' : '')
+          + (this.controller?.manual ? 'X/B marchas · ' : '') + 'Menu pausar');
+      } else {
+        this.hud.setHelp('LS mover · RS câmera · A interagir · Y entrar no veículo · Menu pausar');
+      }
+      return;
+    }
     if (this.boating?.active) {
       const boatControls = this.boating.role === 'pilot'
         ? k('accel') + '/' + k('brake') + ' motor · ' + k('left') + '/' + k('right') + ' leme · '
@@ -1055,6 +1122,7 @@ export class Game {
       : '';
     this.hud.setHelp(k('cam') + ' c\xE2mera \xB7 ' + k('reset') + (city ? ' voltar \xE0 rua \xB7 ' : ' voltar \xE0 pista \xB7 ') + k('lights') + ' far\xF3is \xB7 ' +
       k('man') + ' manual \xB7 ' + k('acao') + ' porta/entrar/sair \xB7 ' + k('partida') + ' partida \xB7 ' +
+      (this.nitro?.kit && this.player?.inVehicle ? k('nitro') + ' nitro \xB7 ' : '') +
       (this.player && !this.player.inVehicle ? k('edit') + ' edição \xB7 ' : '') + (city ? k('map') + ' mapa/GPS \xB7 ' : '') + customize + ' \xB7 Esc menu');
   }
 
@@ -1148,11 +1216,12 @@ export class Game {
       const fish = this.fishing.action();
       return [['descer', this.boating.landing() ? 'SAIR DO BARCO' : 'Encoste para sair', key], ...(fish ? [fish] : [])];
     }
-    const list = this.player.availableActions(this.vehicle, this.controller, a => this.input.label(a));
+    const list = this.player.availableActions(this.vehicle, this.controller, (label, action) =>
+      this.#actionButtonLabel(action || label, this.input.label(label)));
     if (this.player.inPassengerSeat) return list;
     const passengerTarget = !this.player.inVehicle && this.mp.inRoom ? this.remote.findPassengerTarget(this.player.body) : null;
-    if (passengerTarget) list.unshift(['entrar-passageiro', 'ENTRAR COMO PASSAGEIRO', key]);
-    if (this.boating.canBoard()) list.unshift(['barco', this.boating.boardLabel, key]);
+    if (passengerTarget) list.unshift(['entrar-passageiro', 'ENTRAR COMO PASSAGEIRO', this.#actionButtonLabel('entrar-passageiro', key)]);
+    if (this.boating.canBoard()) list.unshift(['barco', this.boating.boardLabel, this.#actionButtonLabel('barco', key)]);
     if (this.fishShop.canSell()) list.unshift(['vender', 'Vender peixes', key]);
     if (this.refuel.filling) list.push(['parar', 'Parar de abastecer', '']);
     if (this.#needsTow()) list.push(['guincho', 'Chamar guincho', '']);
@@ -1161,6 +1230,11 @@ export class Game {
     // portão: no fim da lista (a tecla de ação continua entrando/saindo do carro); porta do prédio: na frente
     if (home) this.residence.gateAction ? list.push(home) : list.unshift(home);
     return list;
+  }
+
+  #actionButtonLabel(action, fallback) {
+    if (this.input.source !== 'gamepad' || !this.input.gamepad) return fallback;
+    return ['entrar', 'sair', 'entrar-passageiro', 'sair-passageiro', 'barco', 'descer'].includes(action) ? 'Ⓨ' : 'Ⓐ';
   }
 
   #needsTow() {
@@ -1175,9 +1249,15 @@ export class Game {
   }
 
   frame(dt, now) {
-    const map = this.world.map, ctrl = this.controller, vehicle = this.vehicle, monitor = this.monitor, bench = this.benchmark;
-    if (!map) return;
+    const monitor = this.monitor, bench = this.benchmark;
     if (bench?.running) dt = bench.fixedDt;
+    this.input.update();
+    this.input.context.driving = !!((this.player.inVehicle && !this.workshop.active)
+      || (this.boating.active && this.boating.role === 'pilot'));
+    this.input.context.boating = !!this.boating.active;
+    this.#handleGamepad(dt);
+    const map = this.world.map, ctrl = this.controller, vehicle = this.vehicle;
+    if (!map) return;
     monitor.frameStart(now);
     if (this.matchRoom && this.started) this.#updateDayCycle();
     if (!this.started) {   // menus: só o estúdio com o carro (o cenário do jogo nem é desenhado)
@@ -1198,6 +1278,9 @@ export class Game {
 
     if (this.playing && !this.gpsMap.open && !this.fishShop.open) {
       monitor.begin('physics');
+      const driving = this.player.inVehicle && !this.workshop.active;
+      const padNitro = this.input.nitroButtonDown(driving, ctrl.speedMs * 3.6);
+      this.nitro.update(dt, ctrl, driving && (this.input.isDown('nitro') || padNitro), driving && this.input.value('accel') > 0.05);
       this.#stepPhysics(dt, map);
       if (bench?.running) bench.afterPhysics();
       if (this.remote.count) this.remote.collideLocal(ctrl.state);
@@ -1245,16 +1328,26 @@ export class Game {
       this.skidMarks.update(ctrl.state, map);
       this.hud.setTimerText(map.timerText(now, focus));
       if (map.currentLap !== undefined && map.currentLap !== this.shownLap) this.shownLap = map.currentLap, this.hud.setLap(this.shownLap);
-      this.hud.draw(ctrl, map, focus, this.remote, this.fuel);
+      this.hud.draw(ctrl, map, focus, this.remote, this.fuel, this.nitro);
       this.hud.setDrift(this.drift);
-      const a = this.audioContext;
+      const a = this.audioContext, cam = this.cameraController.camera.position;
       a.engineLevel = ctrl.engineSound, a.throttle = ctrl.throttle, a.engineOn = ctrl.engineOn, a.skid = this.skidMarks.intensity, a.sound = this.vehicles.config.sound;
+      a.boost = ctrl.boostFrac, a.nitro = ctrl.nitroLevel, a.remoteNitro = this.remote.count ? this.remote.nitroLoudness(cam.x, cam.z) : 0;
       this.audio.update(a);
+      if (ctrl.blowOffs !== this.blowOffsHeard) {        // tirou o pé com o turbo cheio
+        if (this.blowOffsHeard !== undefined) this.audio.playBlowOff(ctrl.blowOffBar);
+        this.blowOffsHeard = ctrl.blowOffs;
+      }
+      if (ctrl.nitroOn && !this.nitroHeard) this.audio.playNitroStart();
+      this.nitroHeard = ctrl.nitroOn;
       this.hud.tick(dt);
+    } else if (this.nitro.active) {
+      this.nitro.stop();                         // pausa, mapa aberto, menus: o nitro desliga
     }
 
     if (vehicle) {
       vehicle.update(dt, ctrl);
+      if (ctrl.nitroLevel > 0.02) this.flames.emit(vehicle, this.vehicles.config.tuning?.exhaust, ctrl.state, ctrl.nitroLevel, dt);
       // 1ª pessoa (a pé ou no carro): a câmera fica na cabeça, então o personagem local só projeta sombra
       const firstPerson = !this.boating.active && this.cameraController.mode === CameraMode.COCKPIT && this.started && !this.paused;
       this.player.setView(firstPerson ? 'shadow' : 'full');
@@ -1283,7 +1376,11 @@ export class Game {
     c.fpsYaw = this.player.firstPerson.yaw;
     c.fpsPitch = this.player.firstPerson.pitch;
     c.fpsEye = this.player.firstPerson.getCameraPosition(this.player.body);
+    this.#updateGamepadCamera(dt);
+    this.#updateSpeedFx(dt);
+    c.fovKick = this.speedFx.fovKick;
     this.cameraController.update(dt, c);
+    this.flames.update(dt, this.cameraController.camera, this.renderer.canvas.height);
     if (inClub) this.club.constrainCamera(this.cameraController.camera);
     else this.residence.constrainCamera(this.cameraController.camera);   // dentro do prédio; na garagem, abaixo da laje
     if (this.workshop.active) this.workshop.updateCamera(this.cameraController.camera, dt);
@@ -1304,16 +1401,86 @@ export class Game {
     bench?.endFrame();
   }
 
+  /**
+   * Efeitos de velocidade da câmera: pela velocidade do carro em que você está (dirigindo ou de carona) e
+   * pelo nitro dele. A pé, no barco, na oficina e nos menus, voltam suavemente a zero.
+   */
+  #updateSpeedFx(dt) {
+    let kmh = 0, nitro = 0, vx = 0, vz = 0;
+    if (this.playing && !this.workshop.active && !this.boating.active) {
+      if (this.player.inVehicle) {
+        const ctrl = this.controller, s = ctrl.state;
+        kmh = ctrl.speedMs * 3.6, nitro = ctrl.nitroLevel, vx = s.vx, vz = s.vz;
+      } else if (this.player.inPassengerSeat) {
+        const p = this.remote.players.get(this.player.passengerDriverId);
+        if (p) {
+          const s = p.proxy.state;
+          kmh = Math.abs(s.vf) * 3.6, nitro = p.nitroLevel, vx = Math.sin(s.h) * s.vf, vz = Math.cos(s.h) * s.vf;
+        }
+      }
+    }
+    this.speedFx.update(dt, kmh, nitro, this.cameraController.camera, vx, vz);
+  }
+
   /** Física em passos fixos (~8,5 ms) para ficar estável em qualquer taxa de quadros. */
   #stepPhysics(dt, map) {
     if (this.workshop.active) return;           // na oficina o carro é movido pela própria oficina
     const ctrl = this.controller, input = this.input, driving = this.player.inVehicle, inp = this.physicsInput;
-    inp.accel = driving && ctrl.engineOn && input.isDown('accel');
-    inp.brake = driving && input.isDown('brake');
+    inp.accel = driving && ctrl.engineOn ? input.value('accel') : 0;
+    inp.brake = driving ? input.value('brake') : 0;
     inp.handbrake = !driving || input.isDown('hb');
-    inp.steer = driving ? (input.isDown('right') ? 1 : 0) - (input.isDown('left') ? 1 : 0) : 0;
+    const keyboardSteer = (input.bindings.right.some(code => code && input.down[code]) ? 1 : 0)
+      - (input.bindings.left.some(code => code && input.down[code]) ? 1 : 0);
+    inp.steer = driving
+      ? Math.max(-1, Math.min(1, keyboardSteer + input.axis('leftX') * this.settings.gamepadSteeringSensitivity))
+      : 0;
     const steps = Math.ceil(dt / GAME.physicsStep);
     for (let i = 0; i < steps; i++) PhysicsSystem.step(ctrl, inp, map, dt / steps);
+  }
+
+  #handleGamepad(dt) {
+    const input = this.input;
+    if (!input.gamepad) return;
+    if (input.buttonPressed('start') && this.started) {
+      if (this.paused) this.resume();
+      else this.pause();
+    }
+    if (this.gamepadNavigator.update(dt)) return;
+    if (!this.playing) return;
+    if (input.buttonPressed('rightStick')) this.cameraController.toggleMode();
+    if (input.buttonPressed('back') && !this.vehicleCustomization.open && !this.workshop.active) {
+      if (this.gpsMap.open) this.gpsMap.hide();
+      else if (!this.fishShop.open) this.gpsMap.show(this.focus);
+    }
+    if (this.boating.active && input.buttonPressed('a')) {
+      this.fishing.press();
+      return;
+    }
+    if (input.buttonPressed('y')) this.primaryAction();
+    if (input.buttonPressed('a')) {
+      if (!this.player.inVehicle) this.primaryAction();
+      else if (this.controller.speedMs < 0.5) this.toggleIgnition();
+    }
+    if (this.player.inVehicle && this.controller.manual) {
+      if (input.buttonPressed('x')) this.controller.shiftDown();
+      if (input.buttonPressed('b')) this.controller.shiftUp();
+    }
+  }
+
+  #updateGamepadCamera(dt) {
+    if (!this.playing || !this.input.gamepad || this.workshop.active) return;
+    const x = this.input.axis('rightX'), y = this.input.axis('rightY');
+    if (!x && !y) return;
+    const sensitivity = this.settings.gamepadCameraSensitivity * 2.2 * dt;
+    const vertical = y * (this.settings.gamepadInvertY ? -1 : 1);
+    if (!this.player.inVehicle && this.cameraController.mode === CameraMode.COCKPIT) {
+      this.player.firstPerson.yaw -= x * sensitivity;
+      this.player.firstPerson.pitch = Math.max(-1.55, Math.min(1.55, this.player.firstPerson.pitch + vertical * sensitivity));
+    } else {
+      this.cameraController.lookYaw -= x * sensitivity;
+      this.cameraController.lookPitch = Math.max(-0.45, Math.min(1.1, this.cameraController.lookPitch + vertical * sensitivity));
+      this.cameraController.idleTime = 0;
+    }
   }
 }
 

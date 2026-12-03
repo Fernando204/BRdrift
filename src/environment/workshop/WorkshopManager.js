@@ -7,6 +7,7 @@ import {
 import { CameraMode } from '../../core/Camera.js';
 import { RENDER_LAYERS } from '../../utils/Constants.js';
 import { $ } from '../../utils/Helpers.js';
+import { PerformanceShop } from '../../ui/PerformanceShop.js';
 
 const FADE_MS = 280;
 const DRIVE_IN = 3.4;        // s do portão até o elevador
@@ -44,6 +45,7 @@ export class WorkshopManager {
     this.camLook = new Vector3();
     this.panel = null;
     this.epoch = 0;
+    this.performance = new PerformanceShop(game);   // aba Desempenho: turbo e nitro
     this.#bindPanel();
   }
 
@@ -276,6 +278,7 @@ export class WorkshopManager {
     $('workshop-online').hidden = !online;
     $('workshop-offline').hidden = online;
     $('workshop-car').textContent = g.vehicles.config?.name || '';
+    this.performance.open();
     if (online) {
       g.iface.garage.open();
       $('workshop-coins').textContent = g.session.coins.toLocaleString('pt-BR');

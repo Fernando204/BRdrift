@@ -1,0 +1,53 @@
+package br.com.cargame.tuning;
+
+import br.com.cargame.auth.CurrentUser;
+import br.com.cargame.garage.GarageController.Result;
+import br.com.cargame.garage.ProfileService;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Desempenho na oficina (turbo, kit e cilindro de nitro) e o uso do nitro fora das salas. */
+@RestController
+@RequestMapping("/api")
+public class TuningController {
+    private final TuningService tuning;
+    private final NitroService nitro;
+    private final ProfileService profiles;
+
+    public TuningController(TuningService tuning, NitroService nitro, ProfileService profiles) {
+        this.tuning = tuning;
+        this.nitro = nitro;
+        this.profiles = profiles;
+    }
+
+    public record TurboRequest(String carId, int level) {}
+    public record CarRequest(String carId) {}
+    public record NitroRequest(String carId, boolean on) {}
+
+    /** Turbo: level é o nível que fica no carro (0 = original). */
+    @PostMapping("/garage/turbo")
+    public Result turbo(@CurrentUser String userId, @RequestBody TurboRequest body) {
+        long cost = tuning.turbo(userId, body.carId(), body.level());
+        return new Result(profiles.profile(userId), cost);
+    }
+
+    @PostMapping("/garage/nitro-kit")
+    public Result nitroKit(@CurrentUser String userId, @RequestBody CarRequest body) {
+        long cost = tuning.nitroKit(userId, body.carId());
+        return new Result(profiles.profile(userId), cost);
+    }
+
+    @PostMapping("/garage/nitro-tank")
+    public Result nitroTank(@CurrentUser String userId, @RequestBody CarRequest body) {
+        long cost = tuning.nitroTank(userId, body.carId());
+        return new Result(profiles.profile(userId), cost);
+    }
+
+    /** Apertou (on) ou soltou o nitro, fora das salas online. Devolve o que resta no cilindro. */
+    @PostMapping("/nitro")
+    public NitroService.NitroState use(@CurrentUser String userId, @RequestBody NitroRequest body) {
+        return nitro.use(userId, body.carId(), body.on());
+    }
+}

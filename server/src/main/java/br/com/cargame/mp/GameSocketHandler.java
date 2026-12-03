@@ -2,6 +2,7 @@ package br.com.cargame.mp;
 
 import br.com.cargame.common.ApiException;
 import br.com.cargame.garage.ProfileService;
+import br.com.cargame.tuning.NitroService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -26,13 +27,17 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  *   servidor -> cliente: welcome {you, time, room, players, boat} · join {player} · leave {id} · s {id, p, f}
  *                        · seat/unseat {driver, passenger} · map {id, map} · club_host {seed, host, agents?} · club_snapshot {id, agents}
  *                        · boat_seats {pilot, passengers, state?} · boat_state {id, p} · boat_error {message}
- *                        · look {id, look} · error {code, message} · kicked {message} · pong {time}
+ *                        · look {id, look} · nitro {carId, charge, tank, active, empty} · error {code, message}
+ *                        · kicked {message} · pong {time}
  * Estado "s": 9 números dirigindo (carro) ou 8 a pé (carro estacionado + personagem: posição, direção do
  * corpo e velocidade); os bits de f dizem se está a pé, no ar, com a porta aberta etc. O servidor não
  * interpreta os números, só limita a quantidade e arredonda.
  * O servidor só repassa o estado de cada carro aos outros jogadores da sala que estão no mesmo mapa
  * (pelo túnel dá para ir de Salto de Pirapora à Enseada do Sol sem sair da sala); a aparência (carro,
  * pintura, altura) vem sempre do banco, então ninguém mostra uma pintura que não comprou.
+ * Nitro: o bit 8192 das flags pede o nitro ligado; o NitroService conta o consumo pelo relógio do servidor
+ * e tira o bit do pacote quando não há carga (os outros só veem a chama de quem tem nitro). Ao desligar,
+ * acabar ou recusar, o jogador recebe "nitro" com o que ficou no cilindro.
  */
 @Component
 public class GameSocketHandler extends TextWebSocketHandler {
@@ -42,18 +47,21 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private static final int MAX_BOAT_STATE_VALUES = 15;
     private static final int BOAT_PILOT_FLAG = 2048;
     private static final int BOAT_PASSENGER_FLAG = 4096;
+    private static final int ON_FOOT_FLAG = 128;
     /** Mapas ligados pelo túnel: dentro de uma sala, dá para ir de um ao outro. */
     private static final Set<String> TUNNEL_MAPS = Set.of("salto", "praia");
 
     private final RoomService rooms;
     private final ProfileService profiles;
     private final ObjectMapper json;
+    private final NitroService nitro;
     private final Map<String, Player> online = new ConcurrentHashMap<>();
 
-    public GameSocketHandler(RoomService rooms, ProfileService profiles, ObjectMapper json) {
+    public GameSocketHandler(RoomService rooms, ProfileService profiles, ObjectMapper json, NitroService nitro) {
         this.rooms = rooms;
         this.profiles = profiles;
         this.json = json;
+        this.nitro = nitro;
     }
 
     @Override
@@ -110,6 +118,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         if (player != null && sameSession(player, session)) {
             online.remove(userId);
             leave(player);
+            nitro.stop(userId, System.currentTimeMillis());
         }
     }
 
@@ -140,6 +149,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         JsonNode p = msg.path("p");
         if (room == null || !p.isArray() || p.size() > MAX_STATE_VALUES) return;
         int flags = msg.path("f").asInt(0);
+        flags = nitroFlag(player, flags);
         double[] state = new double[p.size()];
         for (int i = 0; i < p.size(); i++) {
             JsonNode v = p.get(i);
@@ -154,6 +164,19 @@ public class GameSocketHandler extends TextWebSocketHandler {
         for (double d : state) values.add(Math.round(d * 1000) / 1000.0);
         String text = out.toString();
         for (Player other : room.players()) if (other != player && Objects.equals(other.map(), player.map())) other.send(text);
+    }
+
+    /** Nitro pedido no pacote: o servidor conta o consumo e só deixa o bit seguir se houver carga. */
+    private int nitroFlag(Player player, int flags) {
+        boolean want = (flags & NitroService.FLAG) != 0 && (flags & ON_FOOT_FLAG) == 0;
+        if (!want && !nitro.isActive(player.userId())) return flags & ~NitroService.FLAG;
+        String carId = player.look().carId();
+        NitroService.Update u = nitro.update(player.userId(), carId, want, System.currentTimeMillis(), NitroService.SOCKET_MAX_GAP_MS);
+        if (u.report()) {
+            player.send(obj("nitro").put("carId", carId).put("charge", u.charge()).put("tank", u.tank())
+                    .put("active", u.allowed()).put("empty", u.empty()).toString());
+        }
+        return u.allowed() ? flags : flags & ~NitroService.FLAG;
     }
 
     private void requestPassengerSeat(Player passenger, String driverId) {
@@ -323,6 +346,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
 
     /** Depois de passar na oficina ou trocar de carro: recarrega a aparência do banco e avisa a sala. */
     private void refreshLook(Player player) {
+        nitro.stop(player.userId(), System.currentTimeMillis());   // pode ter trocado de carro
         player.look(profiles.selectedLook(player.userId()));
         Room room = player.room();
         if (room == null) return;
@@ -333,6 +357,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
     }
 
     private void leave(Player player) {
+        nitro.stop(player.userId(), System.currentTimeMillis());
         Room room = player.room();
         if (room == null) return;
         if (room.leaveBoat(player.userId())) broadcastBoatInfo(room);

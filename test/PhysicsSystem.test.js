@@ -96,3 +96,23 @@ test('o carro fica apoiado na altura do piso informada pelo mapa (asfalto acima 
   for (let i = 0; i < 60; i++) PhysicsSystem.step(c, input(0), raised, 1 / 120);
   assert.ok(Math.abs(c.state.groundY - 0.04) < 1e-3, `altura ${c.state.groundY}`);
 });
+
+test('aceleração e frenagem analógicas variam progressivamente com o valor do gatilho', () => {
+  const slow = createController({ speed: 0 }), full = createController({ speed: 0 });
+  simulate(slow, input(0, { accel: 0.4 }), 60);
+  simulate(full, input(0, { accel: 1 }), 60);
+  assert.ok(full.state.vf > slow.state.vf && slow.state.vf > 0);
+
+  const lightBrake = createController(), hardBrake = createController();
+  simulate(lightBrake, input(0, { brake: 0.25 }), 60);
+  simulate(hardBrake, input(0, { brake: 0.8 }), 60);
+  assert.ok(hardBrake.state.vf < lightBrake.state.vf);
+});
+
+test('freio analógico primeiro desacelera e então engata a ré no câmbio automático', () => {
+  const c = createController({ speed: 6 });
+  c.manual = false;
+  for (let i = 0; i < 360; i++) PhysicsSystem.step(c, input(0, { brake: 0.7 }), map, 1 / 120);
+  assert.equal(c.gear, -1);
+  assert.ok(c.state.vf < 0, `velocidade ${c.state.vf}`);
+});

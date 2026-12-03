@@ -61,6 +61,8 @@ Os controles podem ser trocados em **Menu → Controles**. Os padrões são:
 | R | voltar à pista/rua |
 | Esc | menu |
 
+Controles Xbox são detectados automaticamente pelo navegador. O analógico esquerdo move/esterça, o direito controla a câmera, RT acelera, LT freia/dá ré, A interage ou ativa o nitro instalado acima de 50 km/h, Y entra/sai do veículo, e X/B reduzem/aumentam marchas no câmbio manual. Menu pausa; A confirma, B volta, LB/RB alternam abas e os analógicos/direcional navegam nas telas. No menu **Controles**, ajuste a sensibilidade da câmera e da direção, a zona morta e a inversão vertical. Teclado e mouse continuam disponíveis e podem ser alternados durante a partida.
+
 ## Desenvolvimento
 
 O código-fonte está em `src/` (módulos ES). O navegador carrega o pacote compilado `dist/game.js`, que vai versionado para o jogo abrir sem compilar nada.
@@ -187,7 +189,7 @@ src/
   systems/
     PhysicsSystem.js       dinâmica do carro (pneus, carga, câmbio, TC/ESC, drift)
     CollisionSystem.js     colisões carro/jogador × obstáculos
-    InputSystem.js         teclado, toque, teclas configuráveis ("binds")
+    InputSystem.js         teclado, toque, Gamepad API e leitura centralizada de controles
     AudioSystem.js         motor, pneus, pisca, motor de arranque (Web Audio)
     VehicleSystem.js       cria e descarta veículos (modelos compartilhados com contagem de uso)
     DriftScoring.js        pontos e combo de drift
@@ -263,6 +265,7 @@ src/
     Interface.js           telas: login, carro inicial, menu (Jogar, Oficina, Loja, Ranking), pausa
     Garage.js              painel da oficina física: pintura por peça/inteira, body-kit, rodas e suspensão, com prévia e carrinho
     Menu.js                opções e controles
+    GamepadNavigator.js    foco, navegação de menus e teclado virtual para controles
     ...                    HUD, mostradores, mapa do GPS, botões de toque
   utils/                   constantes, matemática, helpers (DOM, storage, dispose)
   styles/                  main.css (base), interface.css (menus), menus.css (opções e GPS), hud.css

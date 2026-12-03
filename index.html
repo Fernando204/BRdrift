@@ -91,7 +91,7 @@
       </div>
       <div class="mode-card info-card">
         <div class="mode-icon workshop" aria-hidden="true"></div>
-        <div class="mode-text"><h3>Oficina</h3><p class="muted">A oficina agora fica na cidade: a <b>Auto Mecânica Pirapora</b>, na Rua Belarmino Cerqueira César, em Salto de Pirapora (ícone azul da chave no mapa). Vá de carro até o portão e escolha <b>ENTRAR NA OFICINA</b> para pintar, trocar rodas, body-kit e suspensão.</p></div>
+        <div class="mode-text"><h3>Oficina</h3><p class="muted">A oficina agora fica na cidade: a <b>Auto Mecânica Pirapora</b>, na Rua Belarmino Cerqueira César, em Salto de Pirapora (ícone azul da chave no mapa). Vá de carro até o portão e escolha <b>ENTRAR NA OFICINA</b> para pintar, trocar rodas, body-kit e suspensão, e na aba <b>Desempenho</b> instalar turbo e nitro.</p></div>
       </div>
       <div class="offline-only">
         <div class="section-title">Carro</div>
@@ -130,6 +130,7 @@
       <h2>Opções</h2>
       <div class="row graphic-row"><span>Qualidade gráfica</span><div class="seg" id="o-quality"><button data-v="0">Baixa</button><button data-v="1">Média</button><button data-v="2">Alta</button></div></div>
       <div class="row graphic-row"><span>Sombras</span><div class="seg" id="o-shadow"><button data-v="0">Sem</button><button data-v="1">Baixa</button><button data-v="2">Média</button><button data-v="3">Alta</button></div></div>
+      <div class="row graphic-row"><span>Efeitos de velocidade</span><div class="seg" id="o-speedfx"><button data-v="0">Desligados</button><button data-v="1">Reduzidos</button><button data-v="2">Completos</button></div></div>
       <div class="row graphic-row"><label for="o-res">Resolução</label><span class="distance-control"><input id="o-res" type="range" min="50" max="100" step="5"><output id="o-res-value" for="o-res">100%</output></span></div>
       <div class="row graphic-row"><label for="o-distance">Distância de visão</label><span class="distance-control"><input id="o-distance" type="range" min="250" max="1200" step="50"><output id="o-distance-value" for="o-distance">700 m</output></span></div>
       <div class="row graphic-row"><span>Painel de desempenho (F3)</span><div class="seg" id="o-diag"><button data-v="0">Oculto</button><button data-v="1">Visível</button></div></div>
@@ -148,6 +149,21 @@
       <div id="ctlList"></div>
       <p id="ctlmsg" class="muted small"></p>
       <button class="btn" id="ctlreset">Restaurar padrão</button>
+      <div class="controller-settings">
+        <h3>Controle Xbox</h3>
+        <div class="row"><label for="pad-camera">Sensibilidade da câmera</label><span class="distance-control"><input id="pad-camera" type="range" min="0.25" max="3" step="0.05"><output id="pad-camera-value"></output></span></div>
+        <div class="row"><label for="pad-deadzone">Zona morta dos analógicos</label><span class="distance-control"><input id="pad-deadzone" type="range" min="0" max="0.5" step="0.01"><output id="pad-deadzone-value"></output></span></div>
+        <div class="row"><label for="pad-steering">Sensibilidade da direção</label><span class="distance-control"><input id="pad-steering" type="range" min="0.25" max="2" step="0.05"><output id="pad-steering-value"></output></span></div>
+        <label class="controller-invert"><input id="pad-invert-y" type="checkbox"> Inverter eixo vertical da câmera</label>
+        <div class="controller-mapping">
+          <b>Mapeamento padrão</b>
+          <span>Analógico esquerdo · mover / esterçar</span><span>Analógico direito · câmera</span>
+          <span>Ⓐ · interagir / nitro (dirigindo, acima de 50 km/h)</span><span>Ⓨ · entrar ou sair do veículo</span>
+          <span>Ⓧ / Ⓑ · reduzir / aumentar marcha manual</span><span>LT / RT · frear / acelerar</span>
+          <span>LB / RB · abas · Menu · pausar</span>
+        </div>
+        <button class="btn" id="pad-reset" type="button">Restaurar configurações do controle</button>
+      </div>
     </div>
 
     <div class="car-caption" id="car-caption"></div>
@@ -174,6 +190,7 @@
       <div><small>OFICINA</small><h2 id="workshop-title">Auto Mecânica Pirapora</h2><p class="muted small" id="workshop-car"></p></div>
       <span class="coins" id="workshop-coins" title="Moedas"></span>
     </div>
+    <div class="seg ws-tabs" id="workshop-tabs" role="tablist"><button type="button" data-tab="look" class="on">Visual</button><button type="button" data-tab="perf">Desempenho</button></div>
     <div id="workshop-online">
       <div class="section-title">Pintura <span class="muted small" id="paint-note"></span></div>
       <div class="palette" id="garage-palette"></div>
@@ -216,6 +233,16 @@
         <output id="workshop-lowering-value">Original</output>
       </div>
     </div>
+    <div id="workshop-performance" hidden>
+      <div class="section-title">Desempenho <span class="muted small perf-hint" id="perf-note"></span></div>
+      <div id="perf-stats"></div>
+      <p class="muted small">Toque numa peça para comparar. Os números são medidos com a física do jogo (pé no fundo, pista plana).</p>
+      <div class="section-title">Turbo</div>
+      <div class="perf-items" id="perf-turbo"></div>
+      <div class="section-title">Nitro <span class="muted small perf-hint">segure <kbd id="perf-key">Z</kbd> acelerando</span></div>
+      <div class="perf-items" id="perf-nitro"></div>
+      <p class="form-error" id="perf-error" role="alert"></p>
+    </div>
     <div class="workshop-foot">
       <p class="muted small">Arraste na tela para girar a câmera · roda do mouse aproxima</p>
       <button class="btn wide" id="workshop-exit" type="button">Sair da oficina (Esc)</button>
@@ -223,6 +250,7 @@
   </section>
 </div>
 <div id="toasts" aria-live="polite"></div>
+<div id="controller-status" class="controller-status" hidden></div>
 <div id="fade" aria-hidden="true"></div>
 <div id="travel" hidden aria-live="polite">
   <div class="travel-tunnel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -234,7 +262,7 @@
 <div id="hud">
   <div id="top" class="p"><span class="mPista">Volta <span id="lap">1</span></span><span class="mCidade" id="city-name">📍 Salto de Pirapora · SP</span><span id="clock" hidden></span><b id="time">0:00.000</b><span class="mPista">Melhor: <span id="best">–</span></span><small class="mCidade osm" id="city-credit">Ruas © colaboradores do OpenStreetMap</small></div>
   <canvas id="mini" class="p" width="140" height="140"></canvas>
-  <div id="sp" class="p"><canvas id="gg" width="340" height="170"></canvas></div>
+  <div id="sp" class="p"><canvas id="gg" width="340" height="170"></canvas><canvas id="gt" width="340" height="56" hidden></canvas></div>
   <div id="help" class="p">Q/E setas · H alerta · L faróis · N noite · Shift/Ctrl marchas · T manual · P cor · R pista</div>
   <div id="sg"><span id="sl">◀</span><span id="hl">💡</span><span id="sr">▶</span></div>
   <div id="aim" hidden aria-hidden="true"></div>
@@ -296,7 +324,7 @@
   <div id="tl"><button class="tb big" data-k="left">◀</button><button class="tb big" data-k="right">▶</button></div>
   <div id="tx"><button class="tb sm" data-s="1">↰</button><button class="tb sm" data-s="3">⚠</button><button class="tb sm" data-s="2">↱</button><button class="tb sm" data-f="L">💡</button><button class="tb sm" data-f="N">🌙</button><button class="tb sm" data-a="cam">📷</button><button class="tb sm" data-a="acao">🚪</button><button class="tb sm" data-a="partida">🔑</button><button class="tb sm" data-a="map">🗺</button><button class="tb sm" data-a="reset">↺</button><button class="tb sm" data-a="paint">🎨</button></div>
   <div id="tg"><button class="tb sm" data-g="dn">−</button><button class="tb sm" data-g="mode" id="gm">A</button><button class="tb sm" data-g="up">+</button></div>
-  <div id="tr"><button class="tb" data-k="hb">⤾</button><button class="tb big" data-k="brake">■</button><button class="tb big gas" data-k="accel">▲</button></div>
+  <div id="tr"><button class="tb nos" data-k="nitro" title="Nitro">N₂O</button><button class="tb" data-k="hb">⤾</button><button class="tb big" data-k="brake">■</button><button class="tb big gas" data-k="accel">▲</button></div>
 </div>
 
 <!-- Jogo compilado de src/ (npm run build) -->

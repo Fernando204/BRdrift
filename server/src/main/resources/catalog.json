@@ -7,6 +7,7 @@
       "defaultColor": "#e7e7e3",
       "maxDropCm": 9,
       "tankLiters": 58,
+      "nitro": { "tankKg": 2.3, "flowKgS": 0.092 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
         { "id": "Cabine", "name": "Teto e cabine" },
@@ -35,6 +36,7 @@
       "defaultColor": "#e9e9e6",
       "maxDropCm": 17,
       "tankLiters": 55,
+      "nitro": { "tankKg": 2.3, "flowKgS": 0.092 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
         { "id": "Cabine", "name": "Teto e cabine" },
@@ -57,6 +59,7 @@
       "defaultColor": "#6e1923",
       "maxDropCm": 3,
       "tankLiters": 61,
+      "nitro": { "tankKg": 4.5, "flowKgS": 0.18 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
         { "id": "Cabine", "name": "Teto e colunas" },
@@ -76,6 +79,7 @@
       "defaultColor": "#e9e9e5",
       "maxDropCm": 5,
       "tankLiters": 45,
+      "nitro": { "tankKg": 2.3, "flowKgS": 0.092 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
         { "id": "Teto", "name": "Teto" },
@@ -99,6 +103,7 @@
       "defaultColor": "#141416",
       "maxDropCm": 2,
       "tankLiters": 80,
+      "nitro": { "tankKg": 3.2, "flowKgS": 0.128 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
         { "id": "Teto", "name": "Teto" },
@@ -119,6 +124,7 @@
       "defaultColor": "#141517",
       "maxDropCm": 1,
       "tankLiters": 61,
+      "nitro": { "tankKg": 4.5, "flowKgS": 0.18 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
         { "id": "Teto", "name": "Teto" },
@@ -143,6 +149,7 @@
       "defaultColor": "#ecebe7",
       "maxDropCm": 4,
       "tankLiters": 50,
+      "nitro": { "tankKg": 3.2, "flowKgS": 0.128 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
         { "id": "Carroceria", "name": "Carroceria" },
@@ -165,6 +172,7 @@
       "defaultColor": "#a5161d",
       "maxDropCm": 1,
       "tankLiters": 55,
+      "nitro": { "tankKg": 2.3, "flowKgS": 0.092 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
         { "id": "Teto", "name": "Teto" },
@@ -186,6 +194,7 @@
       "defaultColor": "#5c5f63",
       "maxDropCm": 2,
       "tankLiters": 52,
+      "nitro": { "tankKg": 2.3, "flowKgS": 0.092 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
         { "id": "Teto", "name": "Teto" },
@@ -222,5 +231,14 @@
     { "id": "turbofan", "name": "Turbofan", "price": 750 },
     { "id": "tala_funda", "name": "Tala funda", "price": 850 },
     { "id": "multirraios", "name": "Multirraios dourada", "price": 900 }
-  ]
+  ],
+  "performance": {
+    "turbo": [
+      { "level": 1, "name": "Turbo básico", "price": 900, "description": "Turbina pequena com pouca pressão: enche cedo e dá fôlego nas retomadas." },
+      { "level": 2, "name": "Turbo intermediário", "price": 2000, "description": "Turbina média, intercooler e válvula de alívio: bem mais forte em giro alto." },
+      { "level": 3, "name": "Turbo avançado", "price": 3500, "description": "Turbina grande com a pressão máxima segura para o motor: muito mais força, enche um pouco mais tarde." }
+    ],
+    "nitroKit": { "name": "Kit de nitro", "price": 1500, "description": "Solenoides, bicos e botão no painel. Instalado uma vez, fica no carro mesmo com o cilindro vazio." },
+    "nitroTank": { "name": "Cilindro de nitro", "pricePerKg": 70, "description": "Cilindro cheio de óxido nitroso. Gasta só com o botão apertado; vazio, troque por outro." }
+  }
 }

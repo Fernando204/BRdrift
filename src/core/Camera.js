@@ -134,13 +134,13 @@ export class CameraController {
       const ahead = Math.max(0, 1 - Math.abs(this.lookYaw) * 1.5) * 3;
       cam.position.set(K.x - Math.sin(yaw) * c * dist, lookY + Math.sin(pitch) * dist, K.z - Math.cos(yaw) * c * dist);
       cam.lookAt(K.x + Math.sin(this.heading) * ahead, lookY, K.z + Math.cos(this.heading) * ahead);
-      cam.fov = 62 + Math.min(speed, 50) * 0.4;
+      cam.fov = 62 + Math.min(speed, 50) * 0.4 + (ctx.fovKick || 0);
     } else {
       const model = ctx.vehicleModel;
       cam.position.copy(_eye.fromArray(ctx.cockpitOffset).applyMatrix4(model.matrixWorld));
       model.getWorldQuaternion(_quat);
       cam.quaternion.copy(_quat).multiply(FLIP).multiply(_turnY.setFromAxisAngle(AXIS_Y, this.lookYaw)).multiply(_tiltX.setFromAxisAngle(AXIS_X, this.lookPitch));
-      cam.fov = 72;
+      cam.fov = 72 + (ctx.fovKick || 0);
     }
     cam.updateProjectionMatrix();
   }

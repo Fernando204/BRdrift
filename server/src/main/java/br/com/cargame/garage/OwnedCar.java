@@ -33,6 +33,18 @@ public class OwnedCar {
     /** Rodas já compradas para este carro (trocar entre elas não cobra de novo). */
     private List<String> wheelsOwned = new ArrayList<>();
 
+    /** Nível do turbo instalado (0: original, 1 básico, 2 intermediário, 3 avançado). */
+    private int turbo;
+
+    /** Maior nível de turbo já comprado (trocar para um nível igual ou menor é de graça). */
+    private int turboOwned;
+
+    /** Kit de nitro instalado (comprado uma vez; fica mesmo com o cilindro vazio). */
+    private boolean nitroKit;
+
+    /** Óxido nitroso no cilindro (kg); null: nunca teve. */
+    private Double nitro;
+
     protected OwnedCar() {}
 
     public OwnedCar(String carId) {
@@ -53,4 +65,14 @@ public class OwnedCar {
     public String getWheels() { return wheels; }
     public void setWheels(String wheels) { this.wheels = wheels; }
     public List<String> getWheelsOwned() { return wheelsOwned == null ? (wheelsOwned = new ArrayList<>()) : wheelsOwned; }
+    public int getTurbo() { return turbo; }
+    public void setTurbo(int turbo) { this.turbo = turbo; }
+    public int getTurboOwned() { return turboOwned; }
+    public void setTurboOwned(int turboOwned) { this.turboOwned = turboOwned; }
+    public boolean isNitroKit() { return nitroKit; }
+    public void setNitroKit(boolean nitroKit) { this.nitroKit = nitroKit; }
+    public Double getNitro() { return nitro; }
+    public void setNitro(Double nitro) { this.nitro = nitro; }
+    /** kg no cilindro (0 se nunca teve). */
+    public double nitroCharge() { return nitro == null ? 0 : Math.max(0, nitro); }
 }

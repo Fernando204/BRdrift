@@ -21,6 +21,8 @@ const _v = new Vector3();
 export const STATE_FLAGS = {
   BRAKE: 1, REVERSE: 2, LIGHTS_SHIFT: 2, IND_L: 16, IND_R: 32, ENGINE: 64,
   ON_FOOT: 128, AIR: 256, DOOR: 512, HIDDEN: 1024, BOAT_PILOT: 2048, BOAT_PASSENGER: 4096,
+  // NITRO: nitro ligado (o servidor tira o bit de quem não tem carga); THROTTLE: acelerando (alívio do turbo)
+  NITRO: 8192, THROTTLE: 16384,
 };
 
 /**
@@ -49,6 +51,9 @@ export class RemotePlayers {
     this.localDriverVehicles = new Map();
     this.localMap = null;           // mapa em que você está
     this.onSeatLost = null;
+    this.flames = null;             // NitroFlames (chama do nitro dos outros)
+    this.onNitroStart = null;       // (jogador) ligou o nitro: som do tranco
+    this.onBlowOff = null;          // (jogador, bar) tirou o pé com o turbo cheio: som do alívio
   }
 
   get count() { return this.players.size; }
@@ -117,6 +122,7 @@ export class RemotePlayers {
       proxy: { state: { x: 0, z: 0, h: 0, vf: 0, steer: 0, pitch: 0, roll: 0, brake: false, reverse: false }, lightsMode: 0, indicatorLeftOn: false, indicatorRightOn: false },
       foot: { x: 0, y: 0, z: 0, h: 0, speed: 0, air: false },   // personagem a pé (interpolado)
       onFoot: undefined, passengerDriverId: null, boatRole: null, boatSeat: undefined,
+      nitroOn: false, nitroLevel: 0, throttle: false,
       character: new Character(Appearance.player(name), { npc: false }),
       label: document.createElement('div'),
     };
@@ -338,8 +344,47 @@ export class RemotePlayers {
       p.proxy.indicatorRightOn = blink && !!(f & STATE_FLAGS.IND_R);
       p.vehicle.doorTarget = f & STATE_FLAGS.DOOR ? 1 : 0;
       p.vehicle.update(dt, p.proxy);
+      this.#updatePerformance(p, f, footB, dt);
       this.#updateCharacter(p, A, B, footA, footB, k, f);
     }
+  }
+
+  /**
+   * Nitro e turbo dos outros, pelos bits do estado (sem pacotes a mais): chama no escape com a mesma
+   * entrada progressiva do seu carro, e o alívio do turbo quando ele tira o pé (só se o carro tem turbo).
+   */
+  #updatePerformance(p, f, onFoot, dt) {
+    const tuning = VEHICLES[p.carId]?.tuning, s = p.proxy.state;
+    const nitroOn = !onFoot && !!(f & STATE_FLAGS.NITRO);
+    if (nitroOn && !p.nitroOn) this.onNitroStart?.(p);
+    p.nitroOn = nitroOn;
+    p.nitroLevel += ((nitroOn ? 1 : 0) - p.nitroLevel) * (1 - Math.exp(-dt / (nitroOn ? 0.35 : 0.1)));
+    if (p.nitroLevel < 1e-3) p.nitroLevel = 0;
+    if (p.nitroLevel > 0.02) this.flames?.emit(p.vehicle, tuning?.exhaust, s, p.nitroLevel, dt);
+    const throttle = !onFoot && !!(f & STATE_FLAGS.THROTTLE);
+    if (p.throttle && !throttle && tuning && Math.abs(s.vf) > 8) {
+      const level = Math.max(0, Math.min(3, p.look?.turbo | 0));
+      const bar = (level ? tuning.turbo.bar[level - 1] : 0) + (tuning.turbo.stockBar || 0);
+      if (bar > 0) this.onBlowOff?.(p, bar * 0.8);
+    }
+    p.throttle = throttle;
+  }
+
+  /** O nitro dos outros mais alto que se ouve daqui (0..1, cai com a distância). */
+  nitroLoudness(x, z) {
+    let loud = 0;
+    for (const p of this.players.values()) {
+      if (!p.nitroLevel || !this.#here(p)) continue;
+      const s = p.proxy.state, d = Math.hypot(s.x - x, s.z - z);
+      loud = Math.max(loud, p.nitroLevel / (1 + (d / 15) ** 2));
+    }
+    return loud;
+  }
+
+  /** Volume (0..1) de um som do jogador p ouvido daqui. */
+  loudnessAt(p, x, z) {
+    const s = p.proxy.state;
+    return 1 / (1 + (Math.hypot(s.x - x, s.z - z) / 15) ** 2);
   }
 
   /** Personagem: sentado ao volante ou a pé (posição, direção e velocidade interpoladas). */

@@ -37,6 +37,17 @@ export class VehicleController {
     this.onMessage = null;         // (texto, segundos) => void
     this.onBlink = null;           // (aceso) => void   (som do pisca)
     this.onEngineStart = null;
+    // tunagem (Tuning.js): null = carro original; o turbo e o nitro mexem no torque dentro da física
+    this.tuning = null;
+    this.nitroOn = false;          // pedido do nitro neste quadro (NitroSystem: botão + acelerador + carga)
+    this.nitroLevel = 0;           // 0..1, entra aos poucos
+    this.boostFrac = 0;            // 0..1 da pressão máxima do turbo
+    this.manifold = 0;             // bar no manômetro (negativo = vácuo)
+    this.vacuum = 0;
+    this.lastThrottle = 0;
+    this.blowOffs = 0;             // contador de alívios da válvula (som)
+    this.blowOffBar = 0;
+    this.torqueMul = 1;
   }
 
   /** Velocidade em m/s. */
@@ -58,6 +69,9 @@ export class VehicleController {
     this.gear = 1;
     this.shiftTimer = 0;
     this.rpm = 900;
+    this.nitroOn = false;
+    this.nitroLevel = this.boostFrac = this.manifold = this.vacuum = 0;
+    this.torqueMul = 1;
   }
 
   // ------------------------------------------------------------------ câmbio

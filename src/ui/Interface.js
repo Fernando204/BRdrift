@@ -213,7 +213,7 @@ export class Interface {
     if (tab === 'shop') this.#renderShop();
     if (tab === 'ranking') this.#loadRanking();
     if (tab === 'options') this.game.menu.refresh();
-    if (tab === 'controls') this.game.menu.renderControls();
+    if (tab === 'controls') this.game.menu.renderControls(), this.game.menu.refreshControllerSettings();
   }
 
   #renderOfflineCars() {

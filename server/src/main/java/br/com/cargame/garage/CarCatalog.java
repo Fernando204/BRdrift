@@ -27,9 +27,10 @@ public class CarCatalog {
      * bodyKit: peças à venda para o carro (os ids são os de bodyKit em vehicles.config.js).
      */
     public record Car(String id, String name, int price, boolean starter, String defaultColor, int maxDropCm, double tankLiters,
-                      List<Part> parts, List<KitPart> bodyKit) {
+                      NitroSpec nitro, List<Part> parts, List<KitPart> bodyKit) {
         public Car {
             bodyKit = bodyKit == null ? List.of() : List.copyOf(bodyKit);
+            if (nitro == null) throw new IllegalStateException("Carro sem dados do nitro no catálogo: " + id);
         }
         public Optional<KitPart> kitPart(String id) {
             return bodyKit.stream().filter(k -> k.id().equals(id)).findFirst();
@@ -53,18 +54,48 @@ public class CarCatalog {
      * roda original desse carro (para ele não está à venda: é a "Original").
      */
     public record Wheel(String id, String name, int price, String fromCar) {}
-    private record File(List<Car> cars, List<Wheel> wheels) {}
+    /**
+     * Nitro de cada carro: tamanho do cilindro (kg) e vazão com o botão apertado (kg/s). Os mesmos números
+     * estão em config.tuning.nitro de vehicles.config.js (o jogo prevê o consumo; quem manda é o servidor).
+     */
+    public record NitroSpec(double tankKg, double flowKgS) {}
+    /** Nível do turbo à venda (1 básico, 2 intermediário, 3 avançado); price: preço total do nível. */
+    public record TurboLevel(int level, String name, int price, String description) {}
+    public record Item(String name, int price, String description) {}
+    public record Tank(String name, int pricePerKg, String description) {}
+    /** Peças de desempenho (oficina): turbo, kit de nitro e cilindros. */
+    public record Performance(List<TurboLevel> turbo, Item nitroKit, Tank nitroTank) {
+        public Optional<TurboLevel> turboLevel(int level) {
+            return turbo.stream().filter(t -> t.level() == level).findFirst();
+        }
+        /** Preço acumulado até o nível (0 = original, de graça). */
+        public int turboPrice(int level) {
+            return level <= 0 ? 0 : turboLevel(level).map(TurboLevel::price).orElseThrow();
+        }
+        public int maxTurboLevel() {
+            return turbo.stream().mapToInt(TurboLevel::level).max().orElse(0);
+        }
+        /** Preço de um cilindro cheio para o carro. */
+        public long tankPrice(Car car) {
+            return (long) Math.ceil(car.nitro().tankKg() * nitroTank.pricePerKg() - 1e-9);
+        }
+    }
+    private record File(List<Car> cars, List<Wheel> wheels, Performance performance) {}
 
     private final Map<String, Car> cars = new LinkedHashMap<>();
     private final Map<String, Wheel> wheels = new LinkedHashMap<>();
+    private final Performance performance;
 
     public CarCatalog(ObjectMapper json) throws IOException {
         try (InputStream in = getClass().getResourceAsStream("/catalog.json")) {
             File file = json.readValue(in, File.class);
             for (Car car : file.cars()) cars.put(car.id(), car);
             if (file.wheels() != null) for (Wheel w : file.wheels()) wheels.put(w.id(), w);
+            performance = file.performance();
         }
     }
+
+    public Performance performance() { return performance; }
 
     public List<Car> all() { return List.copyOf(cars.values()); }
 

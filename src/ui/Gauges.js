@@ -1,13 +1,91 @@
-const WIDTH = 340, HEIGHT = 170;
+const WIDTH = 340, HEIGHT = 170, STRIP_HEIGHT = 56;
+const NITRO_STATUS = {
+  ready: ['DISPON\u00cdVEL', '#5ab0ff'],
+  active: ['ATIVO', '#7df9ff'],
+  empty: ['ESGOTADO', '#ff5a4a'],
+};
 
-/** Conta-giros, velocímetro, marcha, câmbio e luzes de TC/ESC num canvas 2D. */
+/**
+ * Conta-giros, velocímetro, marcha, câmbio e luzes de TC/ESC num canvas 2D. Embaixo, numa faixa à parte
+ * (só com turbo ou kit de nitro): o manômetro do turbo (vácuo e pressão em bar) e a carga do nitro.
+ */
 export class Gauges {
-  constructor(canvas) {
+  constructor(canvas, strip = null) {
     this.canvas = canvas;
     this.g = canvas.getContext('2d');
     this.ratio = Math.min(devicePixelRatio, 2);
     canvas.width = WIDTH * this.ratio;
     canvas.height = HEIGHT * this.ratio;
+    this.strip = strip;
+    this.sg = strip?.getContext('2d') || null;
+    this.stripShown = false;
+    if (strip) strip.width = WIDTH * this.ratio, strip.height = STRIP_HEIGHT * this.ratio, strip.hidden = true;
+  }
+
+  /** Manômetro do turbo (meia-lua de -1 bar ao máximo do kit) e o valor em bar ao lado. */
+  #boost(ctrl) {
+    const g = this.sg, T = ctrl.tuning, cx = 44, cy = 48, radius = 34;
+    const top = Math.max(1, Math.ceil((T.maxBar + 0.1) * 2) / 2), min = -1, span = top - min;
+    const ang = v => Math.PI + Math.PI * (Math.max(min, Math.min(top * 1.04, v)) - min) / span;
+    g.lineWidth = 5, g.strokeStyle = 'rgba(255,255,255,.2)';
+    g.beginPath(), g.arc(cx, cy, radius - 4, Math.PI, 2 * Math.PI), g.stroke();
+    g.strokeStyle = '#3ddc84', g.beginPath(), g.arc(cx, cy, radius - 4, ang(0), ang(T.maxBar)), g.stroke();
+    g.strokeStyle = '#ff3b30', g.beginPath(), g.arc(cx, cy, radius - 4, ang(T.maxBar), 2 * Math.PI), g.stroke();
+    g.fillStyle = g.strokeStyle = '#fff', g.lineWidth = 1.2, g.font = '600 8px system-ui,sans-serif';
+    g.textAlign = 'center', g.textBaseline = 'middle';
+    for (let v = min; v <= top + 1e-6; v += 0.5) {
+      const a = ang(v), c = Math.cos(a), s = Math.sin(a), major = Math.abs(v - Math.round(v)) < 1e-6;
+      g.beginPath(), g.moveTo(cx + c * (radius - 9), cy + s * (radius - 9)), g.lineTo(cx + c * (radius - (major ? 15 : 12)), cy + s * (radius - (major ? 15 : 12))), g.stroke();
+      if (major) g.fillText(String(v), cx + c * (radius - 21), cy + s * (radius - 21) + 2);
+    }
+    const a = ang(ctrl.manifold);
+    g.strokeStyle = '#ff4d3a', g.lineWidth = 2.5;
+    g.beginPath(), g.moveTo(cx, cy), g.lineTo(cx + Math.cos(a) * (radius - 8), cy + Math.sin(a) * (radius - 8)), g.stroke();
+    g.fillStyle = '#ff4d3a', g.beginPath(), g.arc(cx, cy, 3.5, 0, 7), g.fill();
+    const bar = Math.round(ctrl.manifold * 100) / 100;
+    if (bar !== this.barValue) this.barValue = bar, this.barText = (bar > 0 ? '+' : '') + bar.toFixed(2).replace('.', ',') + ' bar';
+    g.textAlign = 'left', g.fillStyle = 'rgba(255,255,255,.75)', g.font = '700 9px system-ui,sans-serif';
+    g.fillText(T.level ? 'TURBO ' + ['', 'B\u00c1SICO', 'INTERM.', 'AVAN\u00c7ADO'][T.level] : 'TURBO', 84, 20);
+    g.fillStyle = ctrl.manifold > T.maxBar * 0.85 && ctrl.manifold > 0.2 ? '#3ddc84' : '#fff', g.font = '700 15px system-ui,sans-serif';
+    g.fillText(this.barText, 84, 38);
+  }
+
+  /** Carga do nitro: barra, kg e o estado (disponível, ativo ou esgotado). */
+  #nitro(nitro) {
+    const g = this.sg, x0 = 186, x1 = 330, y = 34, f = nitro.fraction, status = nitro.status;
+    const [text, color] = NITRO_STATUS[status] || NITRO_STATUS.empty;
+    const pulse = status === 'active' ? 0.65 + 0.35 * Math.sin(performance.now() / 60) : 1;
+    g.textAlign = 'left', g.textBaseline = 'middle', g.font = '800 11px system-ui,sans-serif', g.fillStyle = '#fff';
+    g.fillText('N\u2082O', x0, 16);
+    g.textAlign = 'right', g.font = '700 10px system-ui,sans-serif', g.fillStyle = color, g.globalAlpha = pulse;
+    g.fillText(text, x1, 16);
+    g.globalAlpha = 1;
+    g.fillStyle = 'rgba(255,255,255,.16)', g.beginPath(), g.roundRect(x0, y - 5, x1 - x0, 10, 3), g.fill();
+    if (f > 0) {
+      const grad = g.createLinearGradient(x0, 0, x1, 0);
+      grad.addColorStop(0, '#2d6bff'), grad.addColorStop(1, status === 'active' ? '#7df9ff' : '#5ab0ff');
+      g.fillStyle = grad, g.beginPath(), g.roundRect(x0, y - 5, Math.max(4, (x1 - x0) * f), 10, 3), g.fill();
+    }
+    const kg = Math.round(nitro.charge * 10) / 10;
+    if (kg !== this.kgValue || nitro.tank !== this.kgTank) {
+      this.kgValue = kg, this.kgTank = nitro.tank;
+      this.kgText = kg.toFixed(1).replace('.', ',') + ' de ' + String(nitro.tank).replace('.', ',') + ' kg';
+    }
+    g.textAlign = 'left', g.font = '600 9px system-ui,sans-serif', g.fillStyle = 'rgba(255,255,255,.75)';
+    g.fillText(this.kgText, x0, 50);
+  }
+
+  /** Faixa do turbo e do nitro; some quando o carro não tem nenhum dos dois. */
+  #drawStrip(ctrl, nitro) {
+    if (!this.strip) return;
+    const boost = !!ctrl.tuning?.gauge, hasNitro = !!nitro?.kit, show = boost || hasNitro;
+    if (show !== this.stripShown) this.stripShown = show, this.strip.hidden = !show;
+    if (!show) return;
+    const g = this.sg;
+    g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+    g.clearRect(0, 0, WIDTH, STRIP_HEIGHT);
+    if (boost) this.#boost(ctrl);
+    if (hasNitro) this.#nitro(nitro);
   }
 
   #dial(cx, cy, radius, value, max, step, majorEvery, redFrom, text, unit) {
@@ -71,8 +149,8 @@ export class Gauges {
     g.fillStyle = low ? '#ff9f1a' : '#fff', g.fillText(this.litersText, 260, 165);
   }
 
-  /** car: tanque e hodômetro do carro (FuelSystem), ou null nos menus. */
-  draw(ctrl, car = null) {
+  /** car: tanque e hodômetro do carro (FuelSystem), ou null nos menus; nitro: NitroSystem (ou null). */
+  draw(ctrl, car = null, nitro = null) {
     const g = this.g, kmh = ctrl.speedMs * 3.6, rpm = ctrl.rpm, s = ctrl.state;
     g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     g.clearRect(0, 0, WIDTH, HEIGHT);
@@ -88,5 +166,6 @@ export class Gauges {
     if (rpm > 6400 && Math.floor(performance.now() / 90) % 2) g.fillStyle = '#ff3b30', g.beginPath(), g.arc(170, 30, 8, 0, 7), g.fill();
     if (car?.carId) this.#odometer(car);
     if (car?.enabled) this.#fuel(car);
+    this.#drawStrip(ctrl, nitro);
   }
 }

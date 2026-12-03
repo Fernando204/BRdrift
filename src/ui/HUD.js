@@ -6,7 +6,7 @@ import { formatLapTime } from '../utils/MathUtils.js';
 export class HUD {
   constructor() {
     this.root = $('hud');
-    this.gauges = new Gauges($('gg'));
+    this.gauges = new Gauges($('gg'), $('gt'));
     this.minimap = $('mini');
     this.minimapCtx = this.minimap.getContext('2d');
     this.messageTimer = 0;
@@ -170,8 +170,8 @@ export class HUD {
       "<button data-acao='" + id + "'" + (id ? '' : ' disabled') + '>' + text + (key && key !== '—' ? ' <kbd>' + key + '</kbd>' : '') + '</button>').join('');
   }
 
-  draw(ctrl, map, focus, remote, car = null) {
-    this.gauges.draw(ctrl, car);
+  draw(ctrl, map, focus, remote, car = null, nitro = null) {
+    this.gauges.draw(ctrl, car, nitro);
     map.drawMinimap(this.minimapCtx, this.minimap, focus, remote);
   }
 }

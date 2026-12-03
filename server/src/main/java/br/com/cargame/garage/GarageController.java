@@ -36,7 +36,7 @@ public class GarageController {
 
     public record CatalogResponse(List<CarCatalog.Car> cars, List<CarCatalog.Wheel> wheels, int paintPartPrice, double fullPaintDiscount,
                                   int suspensionPricePerCm, double coinsPerPoint, double fuelPricePerLiter,
-                                  List<FishCatalog.Species> fish, int fishBoxSize) {}
+                                  List<FishCatalog.Species> fish, int fishBoxSize, CarCatalog.Performance performance) {}
     public record CarRequest(String carId) {}
     public record PaintRequest(String carId, Map<String, String> colors, String fullColor) {}
     public record SuspensionRequest(String carId, double lowering) {}
@@ -48,7 +48,7 @@ public class GarageController {
     public CatalogResponse catalog() {
         return new CatalogResponse(catalog.all(), catalog.wheels(), economy.paintPartPrice(), economy.fullPaintDiscount(),
                 economy.suspensionPricePerCm(), economy.coinsPerPoint(), fuel.pricePerLiter(),
-                fishCatalog.all(), fishBoxSize);
+                fishCatalog.all(), fishBoxSize, catalog.performance());
     }
 
     @PostMapping("/garage/starter")
