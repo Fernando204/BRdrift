@@ -18,6 +18,7 @@ import { Tunnel } from './city/Tunnel.js';
 import { Coast } from './city/Coast.js';
 import { ClubExterior } from '../club/ClubExterior.js';
 import { WorkshopExterior } from '../workshop/WorkshopExterior.js';
+import { ResidenceExterior } from '../residence/ResidenceExterior.js';
 
 const WALLS = [
   ['#efe4cf', '#f3d9b8', '#e6ecef', '#f2e6a8', '#d9e8cf', '#f0d0c8', '#e2d4ef', '#fafafa'],   // casas
@@ -82,6 +83,7 @@ export class CityMap {
     if (D.litoral) this.features.push(this.fishMarket = new FishMarket(this, D.postos || []));   // peixaria (lugar sorteado)
     if (config.club) this.features.push(this.club = new ClubExterior(this));                     // Astral Night Club (Rua Sorocaba)
     if (config.workshop) this.features.push(this.workshop = new WorkshopExterior(this));         // oficina (Rua Belarmino Cerqueira César)
+    if (config.residence) this.features.push(this.residence = new ResidenceExterior(this));      // prédio do protagonista (Rua Mário Antunes dos Santos)
     this.#buildRoads(roads, D);
     // antes das construções: o terreno dos postos fica livre
     this.stations = new GasStations(this.group, D.postos || (config.id === 'salto' ? POSTOS : []));
@@ -208,11 +210,12 @@ export class CityMap {
     // construções: [x, z, ângulo*10 (graus), largura, profundidade, altura (dm), tipo, cor]
     this.buildingGrid = new Map();
     const addRect = o => this.addObstacle(o);
-    const blocked = (x, z, r) => this.features.some(f => f.blocks?.(x, z, r));
+    // rect (só para construções): o retângulo girado, para quem quiser o teste exato (a residência)
+    const blocked = (x, z, r, rect) => this.features.some(f => f.blocks?.(x, z, r, rect));
     const B = D.construcoes;
     for (let k = 0; k < B.length; k += 8) {
       const x = B[k] / 10, z = B[k + 1] / 10, a = B[k + 2] / 10 * Math.PI / 180, w = B[k + 3] / 10, d = B[k + 4] / 10, h = B[k + 5] / 10, type = B[k + 6], c = B[k + 7];
-      if (this.stations.overlapsLot(x, z, w, d, a) || blocked(x, z, Math.hypot(w, d) / 2)) {   // o lugar é de um posto ou de um extra (o sorteio continua igual para as outras)
+      if (this.stations.overlapsLot(x, z, w, d, a) || blocked(x, z, Math.hypot(w, d) / 2, [x, z, Math.cos(a), Math.sin(a), w / 2, d / 2])) {   // o lugar é de um posto ou de um extra (o sorteio continua igual para as outras)
         if (type === 0) this.rand();
         continue;
       }

@@ -46,6 +46,8 @@ import { ClubManager } from '../environment/club/ClubManager.js';
 import { WorkshopManager } from '../environment/workshop/WorkshopManager.js';
 import { workshopWorldPoint, HEADING_INTO_SHOP } from '../environment/workshop/WorkshopLayout.js';
 import { CLUB_HEADING_TO_BUILDING, clubWorldPoint } from '../environment/club/ClubLayout.js';
+import { ResidenceManager } from '../environment/residence/ResidenceManager.js';
+import { residenceWorldPoint, DEBUG_SPOT as RESIDENCE_DEBUG_SPOT, HEADING_TO_BUILDING as RESIDENCE_HEADING } from '../environment/residence/ResidenceLayout.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol' };
 const TRAVEL_MIN_MS = 1800;
@@ -89,6 +91,7 @@ export class Game {
     this.player = new PlayerController(this.scene, this.renderer.canvas);
     this.club = new ClubManager(this);          // Astral Night Club: exterior no mapa, interior em cena própria
     this.workshop = new WorkshopManager(this);  // Auto Mecânica Pirapora: oficina física (personalização do carro)
+    this.residence = new ResidenceManager(this); // casa do protagonista: prédio na rua, escadaria e apartamento 4
     this.smoke = new TireSmoke(this.scene);
     this.skidMarks = new SkidMarks(this.scene, VEHICLES[this.vehicleId].tireContacts, this.smoke);
     this.input = new InputSystem();
@@ -249,6 +252,7 @@ export class Game {
   get focus() {
     if (this.boating?.active) return this.boating.state;
     if (this.club?.active) return this.club.exteriorFocus;   // dentro da boate: minimapa, GPS e sombras ficam na porta
+    if (this.residence?.active) return this.residence.exteriorFocus;   // dentro do prédio: na garagem
     return this.player.focus(this.controller ? this.controller.state : ORIGIN);
   }
 
@@ -420,7 +424,8 @@ export class Game {
   #onlinePosition() {
     if (!this.matchRoom || !this.session.loggedIn || !this.started || !this.controller || !this.world.mapId) return null;
     const s = this.controller.state, onFoot = !this.player.inVehicle;
-    const b = this.club.active ? this.club.exteriorFocus : this.player.body;   // na boate: a calçada da porta
+    const b = this.club.active ? this.club.exteriorFocus   // na boate: a calçada da porta
+      : this.residence.active ? this.residence.exteriorFocus : this.player.body;   // no prédio: a garagem
     return { map: this.world.mapId, carX: s.x, carZ: s.z, carH: s.h, onFoot, x: onFoot ? b.x : s.x, z: onFoot ? b.z : s.z, h: onFoot ? b.h : s.h };
   }
 
@@ -489,6 +494,7 @@ export class Game {
     if (this.player.inPassengerSeat) this.player.exitPassenger(this.world.map, false);
     if (this.vehicle) this.vehicle.root.visible = true;
     this.club.reset();                          // estava na boate: volta para a rua antes de tudo
+    this.residence.reset();                     // estava no prédio: volta para a garagem
     this.workshop.reset();                      // estava na oficina: o carro volta para o pátio
     this.mp.leave();
     this.club.setSharedInfo(null);
@@ -627,7 +633,8 @@ export class Game {
       v.length = 9;
       v[3] = s.vx; v[4] = s.vz; v[5] = s.steer; v[6] = s.pitch; v[7] = s.roll; v[8] = s.vf;
     } else {
-      const b = this.player.body, c = this.player.character;
+      // dentro do prédio os outros veem o jogador na garagem, diante da porta (o interior não existe para eles)
+      const b = this.residence.active ? this.residence.exteriorFocus : this.player.body, c = this.player.character;
       v.length = 8;
       v[3] = b.x; v[4] = b.z; v[5] = b.y || 0; v[6] = c.netYaw; v[7] = c.netSpeed;
     }
@@ -679,7 +686,8 @@ export class Game {
       this.#setupVehicle(keep);
       if (this.started) this.fuel.useCar(id, this.vehicles.config);   // cada carro tem o seu tanque
       const b = this.player.body;
-      if (!this.player.inVehicle) this.player.character.standIn(this.club.active ? this.club.scene : this.scene, b.x, b.z, b.h, b.y);
+      const room = this.club.active ? this.club.scene : this.residence.active ? this.residence.scene : this.scene;
+      if (!this.player.inVehicle) this.player.character.standIn(room, b.x, b.z, b.h, b.y);
       if (!this.started) this.showroom.show(this.vehicle);
       this.saveSettings();
       this.menu.refresh();
@@ -803,6 +811,7 @@ export class Game {
       return;
     }
     this.club.reset();
+    this.residence.reset();
     this.workshop.reset();
     this.#spawnVehicle(false);
     if (!this.player.inVehicle) this.enterVehicle();
@@ -827,6 +836,11 @@ export class Game {
       ctrl.state.x = spot.x;
       ctrl.state.z = spot.z;
       ctrl.state.h = HEADING_INTO_SHOP;
+    } else if (debug === 'casa' && this.world.map.residence) {
+      const spot = residenceWorldPoint(RESIDENCE_DEBUG_SPOT.u, RESIDENCE_DEBUG_SPOT.v);   // ?debug=casa: na rua, diante do portão do prédio
+      ctrl.state.x = spot.x;
+      ctrl.state.z = spot.z;
+      ctrl.state.h = RESIDENCE_HEADING;
     }
     ctrl.resetMotion();
     this.cameraController.heading = ctrl.state.h;
@@ -847,6 +861,7 @@ export class Game {
       const map = await this.world.setMap(id);
       this.remote.setBoat(map.coast?.vessel || null);
       this.club.setMap(map);
+      this.residence.setMap(map);
       this.workshop.setMap(map);
       this.environment.setRenderDistance(this.settings.renderDistance);
       this.applyWorldDetail();
@@ -1091,6 +1106,7 @@ export class Game {
     if (id === 'club-sair') return void this.club.exit();
     if (id === 'oficina-entrar') return void this.workshop.enter();
     if (id === 'oficina-sair') return void this.workshop.exit();
+    if (id.startsWith('residencia-')) return void this.residence.run(id);
     if (this.workshop.active) return;
     if (id === 'abrir') this.vehicle.doorTarget = 1;
     else if (id === 'fechar') this.vehicle.doorTarget = 0;
@@ -1124,6 +1140,8 @@ export class Game {
     const key = this.input.label('acao');
     const clubAction = this.club.availableAction();   // ENTRAR (na porta da boate) ou SAIR (dentro dela)
     if (this.club.active) return clubAction ? [clubAction] : [];
+    const home = this.residence.availableAction();    // portões, ENTRAR (porta do prédio, do apto 4) ou SAIR
+    if (this.residence.active) return home ? [home] : [];
     const shop = this.workshop.availableAction();     // ENTRAR NA OFICINA (de carro, no portão) ou SAIR dela
     if (this.workshop.active) return shop ? [shop] : [];
     if (this.boating.active) {
@@ -1140,6 +1158,8 @@ export class Game {
     if (this.#needsTow()) list.push(['guincho', 'Chamar guincho', '']);
     if (clubAction) list.unshift(clubAction);
     if (shop) list.unshift(shop);
+    // portão: no fim da lista (a tecla de ação continua entrando/saindo do carro); porta do prédio: na frente
+    if (home) this.residence.gateAction ? list.push(home) : list.unshift(home);
     return list;
   }
 
@@ -1170,10 +1190,10 @@ export class Game {
       return;
     }
     const exploring = !this.player.inVehicle && !this.player.inPassengerSeat && !this.boating.active && this.started && !this.paused && !this.gpsMap.open && !this.fishShop.open;
-    const inClub = this.club.active;
-    this.vehicleCustomization.setActive(exploring && !inClub);   // na boate o carro ficou na rua
+    const inClub = this.club.active, inHome = this.residence.active, indoors = inClub || inHome;
+    this.vehicleCustomization.setActive(exploring && !indoors);   // na boate e no prédio o carro ficou na rua
     this.player.firstPerson.setEnabled(exploring && !this.vehicleCustomization.open);
-    const showEdit = exploring && !inClub && !this.session.loggedIn;   // online, a pintura é paga na oficina
+    const showEdit = exploring && !indoors && !this.session.loggedIn;   // online, a pintura é paga na oficina
     if (showEdit !== this.exploringShown) this.exploringShown = showEdit, this.editModeButton.hidden = !showEdit;
 
     if (this.playing && !this.gpsMap.open && !this.fishShop.open) {
@@ -1193,23 +1213,26 @@ export class Game {
       }
       monitor.end('physics');
       monitor.begin('world');
-      if (!this.player.inVehicle && !this.player.inPassengerSeat && !this.boating.active && !this.club.busy) {   // tela escura da boate: parado
-        const inside = this.club.active;
-        this.player.update(dt, this.input, inside ? this.club.collisionMap : map, inside ? this.club.farVehicle : ctrl.state, this.vehicles.config,
+      if (!this.player.inVehicle && !this.player.inPassengerSeat && !this.boating.active && !this.club.busy && !this.residence.busy) {   // tela escura: parado
+        const room = this.club.active ? this.club : this.residence.active ? this.residence : null;
+        this.player.update(dt, this.input, room ? room.collisionMap : map, room ? room.farVehicle : ctrl.state, this.vehicles.config,
           this.cameraController.camera, this.cameraController.mode === CameraMode.COCKPIT);
-        if (this.remote.count && !inside) this.remote.collideBody(this.player.body);   // carros parados e pessoas da sala
+        if (this.remote.count && !room) this.remote.collideBody(this.player.body);   // carros parados e pessoas da sala
       }
       this.club.update(dt);
+      this.residence.update(dt);
       this.workshop.update(dt);
       this.boating.update(dt);
       this.fishing.update(dt);
       this.fishShop.update(dt);
-      if (!this.club.active) this.boundary.update(dt);
+      if (!this.club.active && !this.residence.active) this.boundary.update(dt);
       ctrl.updateEngine(dt);
       const extra = (this.refuel.filling ? 128 : 0) | (this.#needsTow() ? 256 : 0) | (this.boating.canBoard() ? 512 : 0)
         | (this.boating.active ? 1024 : 0) | (this.boating.landing() ? 2048 : 0);
       const fishKey = this.boating.active ? (this.fishing.action()?.[1] || '') : this.fishShop.canSell() ? 'vender' : '';
-      const clubKey = (this.club.availableAction()?.[0] || '') + (this.workshop.availableAction()?.[0] || '') + (this.workshop.phase || '');
+      const home = this.residence.availableAction();
+      const clubKey = (this.club.availableAction()?.[0] || '') + (this.workshop.availableAction()?.[0] || '') + (this.workshop.phase || '')
+        + (home ? home[0] + home[1] : '');
       const passengerTarget = !this.player.inVehicle && !this.player.inPassengerSeat && this.mp.inRoom
         ? this.remote.findPassengerTarget(this.player.body)?.id || '' : '';
       this.hud.updateActions((this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 12))
@@ -1262,18 +1285,19 @@ export class Game {
     c.fpsEye = this.player.firstPerson.getCameraPosition(this.player.body);
     this.cameraController.update(dt, c);
     if (inClub) this.club.constrainCamera(this.cameraController.camera);
+    else this.residence.constrainCamera(this.cameraController.camera);   // dentro do prédio; na garagem, abaixo da laje
     if (this.workshop.active) this.workshop.updateCamera(this.cameraController.camera, dt);
     characterManager.update(dt, this.cameraController.camera);   // animações, LOD, mãos no volante
     this.vehicleCustomization.update(dt);
     const focus = this.focus;
     this.environment.followCamera(this.cameraController.camera, dt);
-    if (!inClub) map.updateView?.(this.cameraController.camera, focus);   // na boate a cidade não é desenhada
+    if (!indoors) map.updateView?.(this.cameraController.camera, focus);   // na boate e no prédio a cidade não é desenhada
     this.lighting.follow(focus.x, focus.z);
-    this.remote.updateLabels(this.playing && !this.gpsMap.open && !inClub);
+    this.remote.updateLabels(this.playing && !this.gpsMap.open && !indoors);
     if (this.playing && !this.gpsMap.open && !this.fishShop.open) monitor.end('world');
     monitor.begin('render');
     monitor.beginGpu();
-    this.renderer.render(inClub ? this.club.scene : this.scene, this.cameraController.camera);
+    this.renderer.render(inClub ? this.club.scene : inHome ? this.residence.scene : this.scene, this.cameraController.camera);
     monitor.endGpu();
     monitor.end('render');
     monitor.frameEnd();

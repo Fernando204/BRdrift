@@ -25,6 +25,8 @@ export const MAPS = {
     club: true,
     // Auto Mecânica Pirapora: oficina física (personalização do carro), ver environment/workshop/
     workshop: true,
+    // residência do protagonista (prédio do apartamento 4, com garagem): ver environment/residence/
+    residence: true,
     create: (assets, config) => CityMap.create(assets, config),
   },
   praia: {
