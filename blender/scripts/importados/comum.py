@@ -49,13 +49,18 @@ def centros(me):
     return c.reshape(-1, 3)
 
 
-def ilhas(me):
-    """Partes soltas (vértices ligados por arestas): lista de (índices das faces, mínimo, máximo)."""
+def ilhas(me, solda=None):
+    """Partes soltas (vértices ligados por arestas): lista de (índices das faces, mínimo, máximo).
+    solda (m): vértices nessa distância contam como um só (modelos em "sopa de triângulos", sem vértices
+    compartilhados, viram peças de novo)."""
     nv = len(me.vertices)
     ev = np.empty(len(me.edges) * 2, dtype=np.int64)
     me.edges.foreach_get('vertices', ev)
     ev = ev.reshape(-1, 2)
-    lab = np.arange(nv)
+    if solda:
+        _, ident = np.unique(np.round(coords(me) / solda).astype(np.int64), axis=0, return_inverse=True)
+        ev = ident.reshape(-1)[ev]
+    lab = np.arange(nv) if not solda else np.arange(ident.max() + 1)
     while True:                                   # propagação do menor rótulo até estabilizar
         m = np.minimum(lab[ev[:, 0]], lab[ev[:, 1]])
         new = lab.copy()
@@ -70,11 +75,17 @@ def ilhas(me):
     me.polygons.foreach_get('loop_start', ls)
     lv = np.empty(len(me.loops), dtype=np.int64)
     me.loops.foreach_get('vertex_index', lv)
-    flab = lab[lv[ls]]
+    vlab = lab if not solda else lab[ident.reshape(-1)]          # rótulo de cada vértice original
+    flab = vlab[lv[ls]]
     out = []
-    for L in np.unique(flab):
-        p = co[lab == L]
-        out.append((np.nonzero(flab == L)[0], p.min(0), p.max(0)))
+    rotulos = np.unique(flab)
+    ov = np.argsort(vlab, kind='stable'); sv = vlab[ov]
+    of = np.argsort(flab, kind='stable'); sf = flab[of]
+    va, vb = np.searchsorted(sv, rotulos), np.searchsorted(sv, rotulos, side='right')
+    fa, fb = np.searchsorted(sf, rotulos), np.searchsorted(sf, rotulos, side='right')
+    for i in range(len(rotulos)):
+        p = co[ov[va[i]:vb[i]]]
+        out.append((np.sort(of[fa[i]:fb[i]]), p.min(0), p.max(0)))
     return out
 
 
@@ -244,3 +255,144 @@ def exportar(caminho):
 def gltf(v):
     """Ponto do Blender (frente -Y, cima Z) no referencial do modelo no jogo (x = esquerda, y = cima, z = frente)."""
     return [round(float(v[0]), 3), round(float(v[2]), 3), round(float(-v[1]), 3)]
+
+
+def sem_transmissao():
+    """Materiais de terceiros às vezes usam transmissão (KHR_materials_transmission), cara no Three.js:
+    o jogo controla a transparência dos vidros e das lentes por conta própria."""
+    for m in bpy.data.materials:
+        if not m.use_nodes:
+            continue
+        for n in m.node_tree.nodes:
+            if n.type == 'BSDF_PRINCIPLED' and 'Transmission Weight' in n.inputs:
+                n.inputs['Transmission Weight'].default_value = 0.0
+
+
+def alfa_recortado(limite_semi=0.25):
+    """Material cujo alfa vem de uma textura quase só 0 ou 1 (grade, emblema, decalque, atlas do interior)
+    passa a ser recorte (MASK no glTF, com um nó Round) em vez de mistura (BLEND). Em BLEND o Three.js não
+    grava profundidade e ordena por objeto: o interior do Mustang RTR era desenhado por cima do volante.
+    Vidros e lentes ficam como estão."""
+    for m in bpy.data.materials:
+        if not m.node_tree or any(p in m.name for p in ('Vidro', 'Lente', 'Glass')):
+            continue
+        b = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+        if b is None or not b.inputs['Alpha'].links:
+            continue
+        ligacao = b.inputs['Alpha'].links[0]
+        tex = ligacao.from_node
+        if tex.type != 'TEX_IMAGE' or tex.image is None:
+            continue
+        a = np.array(tex.image.pixels[:]).reshape(-1, 4)[:, 3]
+        if ((a > 0.05) & (a < 0.95)).mean() > limite_semi:
+            continue
+        r = m.node_tree.nodes.new('ShaderNodeMath')
+        r.operation = 'ROUND'
+        m.node_tree.links.new(ligacao.from_socket, r.inputs[0])
+        m.node_tree.links.new(r.outputs[0], b.inputs['Alpha'])
+        try:
+            m.surface_render_method = 'DITHERED'
+        except Exception:
+            m.blend_method = 'CLIP'
+
+
+def caixa_de(objs):
+    """Mínimo e máximo (mundo) de uma lista de objetos de malha."""
+    P = np.vstack([coords(o.data) @ np.array(o.matrix_world.to_3x3()).T + np.array(o.matrix_world.translation)
+                   for o in objs if o.type == 'MESH' and len(o.data.vertices)])
+    return P.min(0), P.max(0)
+
+
+def folga_paralama(roda, corpo, raio_pneu, meia_largura):
+    """Distância (m) do topo do pneu até a borda do para-lama logo acima dele: limite do rebaixamento."""
+    c = roda
+    menor = 9.0
+    for o in corpo:
+        p = coords(o.data)
+        sel = (np.abs(p[:, 0] - c[0]) < meia_largura) & (np.abs(p[:, 1] - c[1]) < 0.12) & (p[:, 2] > c[2] + raio_pneu * 0.6)
+        if sel.any():
+            menor = min(menor, float(p[sel, 2].min()))
+    return round(menor - (c[2] + raio_pneu), 3)
+
+
+def secao(arquivo, x0, objs=None):
+    """Corte lateral no plano x = x0: salva em .npy os segmentos [(y, z), (y, z)] onde os triângulos cruzam o
+    plano (desenhe com tools/desenhar_secao.py). Ajuda a achar o assento, o encosto e o painel do motorista."""
+    objs = objs or [o for o in bpy.data.objects if o.type == 'MESH']
+    segs = []
+    for o in objs:
+        me = o.data
+        me.calc_loop_triangles()
+        if not len(me.loop_triangles):
+            continue
+        tv = np.empty(len(me.loop_triangles) * 3, dtype=np.int64)
+        me.loop_triangles.foreach_get('vertices', tv)
+        p = coords(me) @ np.array(o.matrix_world.to_3x3()).T + np.array(o.matrix_world.translation)
+        T = p[tv.reshape(-1, 3)]                                  # (n, 3 vértices, xyz)
+        d = T[:, :, 0] - x0
+        cruza = (d.min(1) < 0) & (d.max(1) > 0)
+        T, d = T[cruza], d[cruza]
+        pts = []
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            da, db = d[:, a], d[:, b]
+            t = np.where(da * db < 0, da / np.where(da - db == 0, 1, da - db), np.nan)
+            pts.append(T[:, a, 1:] + (T[:, b, 1:] - T[:, a, 1:]) * t[:, None])
+        P = np.stack(pts, 1)                                      # (n, 3 arestas, yz), duas válidas por triângulo
+        ok = ~np.isnan(P[:, :, 0])
+        for k in range(len(P)):
+            q = P[k][ok[k]]
+            if len(q) >= 2:
+                segs.append(q[:2])
+    np.save(arquivo, np.array(segs).reshape(-1, 2, 2))
+    return arquivo
+
+
+def mover_tudo(M):
+    """Aplica a matriz M nos vértices de todos os objetos de malha (que ainda estão sem transformação)."""
+    for o in bpy.data.objects:
+        if o.type == 'MESH':
+            o.data.transform(M)
+            o.data.update()
+
+
+def juntar_fixos(prefixo='Fixo_'):
+    """Junta os objetos fixos que usam o mesmo material num só (menos nós no GLB; o jogo funde por material
+    de qualquer forma). Devolve a lista de objetos resultantes."""
+    grupos = {}
+    for o in [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith(prefixo)]:
+        m = o.data.materials[0].name if o.data.materials and o.data.materials[0] else 'sem_material'
+        grupos.setdefault(m, []).append(o)
+    out = []
+    for m, objs in grupos.items():
+        if len(objs) > 1:
+            with bpy.context.temp_override(active_object=objs[0], object=objs[0], selected_objects=objs,
+                                           selected_editable_objects=objs):
+                bpy.ops.object.join()
+        out.append(renomear(objs[0], prefixo + m))
+    return out
+
+
+def limpar_cor(m):
+    """Tira a textura ligada à cor base (a pintura do jogo troca só a cor)."""
+    b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    for link in list(b.inputs['Base Color'].links):
+        m.node_tree.links.remove(link)
+    return m
+
+
+def texturas_ate(lado=512):
+    """Reduz as texturas maiores que `lado` px (o carro é visto de longe; corta o tamanho do GLB)."""
+    for im in bpy.data.images:
+        w, h = im.size
+        if max(w, h) > lado:
+            k = lado / max(w, h)
+            im.scale(max(1, int(w * k)), max(1, int(h * k)))
+
+
+def so_uv0():
+    """Tira os mapas UV extras e as cores por vértice (o jogo usa só o primeiro UV)."""
+    for me in {o.data for o in bpy.data.objects if o.type == 'MESH'}:
+        while len(me.uv_layers) > 1:
+            me.uv_layers.remove(me.uv_layers[-1])
+        for a in list(me.color_attributes):
+            me.color_attributes.remove(a)

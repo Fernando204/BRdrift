@@ -407,4 +407,333 @@ export const VEHICLES = {
     /** Combustível (gasolina): tanque de 80 L; ~6 km/l na cidade e ~9 km/l na estrada. */
     fuel: { tankLiters: 80, cityKmL: 6.0, highwayKmL: 9.0, idleLph: 1.4 },
   },
+
+  mustang_rtr: {
+    name: 'Mustang GT RTR 2015',
+    // modelo "2015 Ford Mustang RTR" (Ddiaz Design, CC-BY-NC-SA-4.0: uso não comercial),
+    // preparado por blender/scripts/importados/mustang_rtr.py
+    model: 'assets/models/vehicles/mustang_rtr/mustang_rtr.glb',
+
+    paintMaterial: 'Pintura_Mustang_RTR',
+    // preto (como no modelo), Oxford White, Race Red, Triple Yellow, Deep Impact Blue, Magnetic
+    colors: ['#141517', '#e8e8e4', '#b3121b', '#e8c419', '#1d3a6d', '#5a5d61'],
+    customizableParts: [
+      { objectName: 'Capo', name: 'Capô', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
+      { objectName: 'Teto', name: 'Teto', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
+      { objectName: 'Carroceria', name: 'Carroceria', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
+      { objectName: 'Porta_Esquerda', name: 'Porta do motorista', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
+      { objectName: 'Porta_Direita', name: 'Porta do passageiro', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
+      { objectName: 'Paralama_Esquerdo', name: 'Para-lama dianteiro esquerdo', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
+      { objectName: 'Paralama_Direito', name: 'Para-lama dianteiro direito', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
+      { objectName: 'Tampa_Porta_Malas', name: 'Tampa do porta-malas', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
+      { objectName: 'Para_Choque_Dianteiro', name: 'Para-choque dianteiro', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
+      { objectName: 'Para_Choque_Traseiro', name: 'Para-choque traseiro', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
+      { objectName: 'Saias_Laterais', name: 'Saias laterais', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
+      { objectName: 'Retrovisor_Esquerdo_Carcaca', name: 'Retrovisor esquerdo', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
+      { objectName: 'Retrovisor_Direito_Carcaca', name: 'Retrovisor direito', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
+    ],
+
+    wheels: {
+      fl: 'Roda_Dianteira_Esquerda',
+      fr: 'Roda_Dianteira_Direita',
+      rl: 'Roda_Traseira_Esquerda',
+      rr: 'Roda_Traseira_Direita',
+    },
+    /** Pinças de freio: esterçam com a roda, mas não giram. */
+    calipers: {
+      fl: 'Pinca_Dianteira_Esquerda',
+      fr: 'Pinca_Dianteira_Direita',
+      rl: 'Pinca_Traseira_Esquerda',
+      rr: 'Pinca_Traseira_Direita',
+    },
+    steeringWheel: 'Volante',
+    door: {
+      hinge: [0.881, 0, 0.727],
+      openAngle: -1.1,
+      interactionAction: 'toggleDoor',
+      standPoint: [1.4, 0.05],
+      // cupê sem coluna: porta longa com vidro, forro e retrovisor
+      parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Borracha', 'Forro_Porta_Esquerda',
+        'Retrovisor_Esquerdo_Base', 'Retrovisor_Esquerdo_Carcaca', 'Retrovisor_Esquerdo_Espelho'],
+    },
+
+    lights: {
+      head: 'Lente_Farol',
+      tail: 'Lente_Vermelha',
+      reverse: 'Lente_Re_Branca',
+      indicator: 'Lente_Ambar',
+      headlightOffset: [0.715, 0.689, 1.976],
+    },
+
+    cockpitCamera: [0.37, 1.14, -0.11],
+    driverSeat: { position: [0.37, -0.349, 0.008], tilt: -0.2, scale: 0.92 },
+    bodyHalfSize: [0.95, 2.4],
+    tireContacts: [[0.799, 1.452, 0], [-0.799, 1.452, 0], [0.811, -1.266, 1], [-0.811, -1.266, 1]],
+
+    physics: {
+      mass: 1680,            // kg (GT 5.0 manual)
+      yawInertia: 2950,      // kg·m²
+      wheelbase: 2.718,      // m (medido no modelo; o real tem 2,720)
+      cgToFront: 1.277,      // m (53% do peso na frente)
+      cgToRear: 1.441,       // m
+      cgHeight: 0.52,        // m
+      trackWidth: 1.61,      // m
+      wheelRadius: 0.35,     // m (rodas aro 19 do RTR, 275/40 R19)
+      /** Câmbio manual de 6 marchas (MT82) com diferencial 3,73: ré 3,53; 1ª 3,66; 2ª 2,43; 3ª 1,69; 4ª 1,32; 5ª 1,00; 6ª 0,65. */
+      gearRatios: [-13.2, 0, 13.65, 9.06, 6.3, 4.92, 3.73, 2.42],
+      maxTorque: 542,        // N·m (V8 5.0 Coyote, 435 hp)
+      idleRpm: 650,
+      redlineRpm: 7000,
+    },
+
+    sound: { baseFrequency: 30, frequencyRange: 110 },
+
+    /** Rebaixamento máximo (m): o RTR já é baixo, sobra ~1,3 cm entre o pneu traseiro e o para-lama. */
+    suspension: { maxDrop: 0.012 },
+
+    /** Combustível (gasolina): tanque de 61 L; 15 mpg (6,4 km/l) na cidade e 25 mpg (10,6 km/l) na estrada (EPA, GT manual). */
+    fuel: { tankLiters: 61, cityKmL: 6.4, highwayKmL: 10.6, idleLph: 1.6 },
+  },
+
+  golf_gti: {
+    name: 'Golf GTI 2014',
+    // modelo "VW Golf GTI Mk7" (vecarz, CC-BY-NC-4.0: uso não comercial),
+    // preparado por blender/scripts/importados/golf_gti.py
+    model: 'assets/models/vehicles/golf_gti/golf_gti.glb',
+
+    paintMaterial: 'Pintura_Golf_GTI',
+    // Pure White (como no modelo), Tornado Red, Deep Black, Carbon Steel, Night Blue, Reflex Silver
+    colors: ['#ecebe7', '#c1121c', '#141416', '#4f5257', '#1c2c4c', '#b8bbbe'],
+    customizableParts: [
+      { objectName: 'Capo', name: 'Capô', materialName: 'Pintura_Golf_GTI', originalColor: '#ecebe7', categories: ['paint'] },
+      { objectName: 'Carroceria', name: 'Carroceria', materialName: 'Pintura_Golf_GTI', originalColor: '#ecebe7', categories: ['paint'] },
+      { objectName: 'Porta_Esquerda', name: 'Porta do motorista', materialName: 'Pintura_Golf_GTI', originalColor: '#ecebe7', categories: ['paint'] },
+      { objectName: 'Porta_Direita', name: 'Porta do passageiro', materialName: 'Pintura_Golf_GTI', originalColor: '#ecebe7', categories: ['paint'] },
+      { objectName: 'Porta_Traseira_Esquerda', name: 'Porta traseira esquerda', materialName: 'Pintura_Golf_GTI', originalColor: '#ecebe7', categories: ['paint'] },
+      { objectName: 'Porta_Traseira_Direita', name: 'Porta traseira direita', materialName: 'Pintura_Golf_GTI', originalColor: '#ecebe7', categories: ['paint'] },
+      { objectName: 'Tampa_Porta_Malas', name: 'Tampa traseira', materialName: 'Pintura_Golf_GTI', originalColor: '#ecebe7', categories: ['paint'] },
+      { objectName: 'Para_Choque_Dianteiro', name: 'Para-choque dianteiro', materialName: 'Pintura_Golf_GTI', originalColor: '#ecebe7', categories: ['paint'] },
+      { objectName: 'Para_Choque_Traseiro', name: 'Para-choque traseiro', materialName: 'Pintura_Golf_GTI', originalColor: '#ecebe7', categories: ['paint'] },
+      { objectName: 'Retrovisor_Esquerdo_Carcaca', name: 'Retrovisor esquerdo', materialName: 'Pintura_Golf_GTI', originalColor: '#ecebe7', categories: ['paint'] },
+      { objectName: 'Retrovisor_Direito_Carcaca', name: 'Retrovisor direito', materialName: 'Pintura_Golf_GTI', originalColor: '#ecebe7', categories: ['paint'] },
+    ],
+
+    wheels: {
+      fl: 'Roda_Dianteira_Esquerda',
+      fr: 'Roda_Dianteira_Direita',
+      rl: 'Roda_Traseira_Esquerda',
+      rr: 'Roda_Traseira_Direita',
+    },
+    calipers: {
+      fl: 'Pinca_Dianteira_Esquerda',
+      fr: 'Pinca_Dianteira_Direita',
+      rl: 'Pinca_Traseira_Esquerda',
+      rr: 'Pinca_Traseira_Direita',
+    },
+    steeringWheel: 'Volante',
+    door: {
+      hinge: [0.802, 0, 0.816],
+      openAngle: -1.1,
+      interactionAction: 'toggleDoor',
+      standPoint: [1.35, 0.2],
+      parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Borracha', 'Forro_Porta_Esquerda',
+        'Retrovisor_Esquerdo_Base', 'Retrovisor_Esquerdo_Carcaca', 'Retrovisor_Esquerdo_Espelho'],
+    },
+
+    lights: {
+      head: 'Lente_Farol',
+      tail: 'Lente_Vermelha',
+      reverse: 'Lente_Re_Branca',
+      indicator: 'Lente_Ambar',
+      headlightOffset: [0.609, 0.69, 1.815],
+    },
+
+    cockpitCamera: [0.35, 1.2, -0.04],
+    driverSeat: { position: [0.35, -0.289, 0.078], tilt: -0.2, scale: 0.92 },
+    bodyHalfSize: [0.9, 2.13],
+    tireContacts: [[0.769, 1.272, 0], [-0.769, 1.272, 0], [0.759, -1.353, 1], [-0.759, -1.353, 1]],
+
+    physics: {
+      mass: 1350,            // kg (GTI 2.0 TSI)
+      yawInertia: 1900,      // kg·m²
+      wheelbase: 2.625,      // m (medido no modelo; o real tem 2,631)
+      cgToFront: 1.024,      // m (61% do peso na frente: motor e tração dianteiros)
+      cgToRear: 1.601,       // m
+      cgHeight: 0.52,        // m
+      trackWidth: 1.528,     // m
+      wheelRadius: 0.322,    // m (225/40 R18)
+      /** Câmbio DSG de 6 marchas: relações totais aproximadas (com os dois diferenciais do DQ250). */
+      gearRatios: [-14.0, 0, 15.5, 9.2, 5.8, 4.0, 3.0, 2.5],
+      maxTorque: 350,        // N·m (2.0 TSI EA888, 220 cv)
+      idleRpm: 750,
+      redlineRpm: 6500,
+    },
+
+    sound: { baseFrequency: 40, frequencyRange: 130 },
+
+    /** Rebaixamento máximo (m): sobram ~4,1 cm entre o pneu e a borda do para-lama. */
+    suspension: { maxDrop: 0.04 },
+
+    /** Combustível (gasolina): tanque de 50 L; ~10 km/l na cidade e ~13,4 km/l na estrada. */
+    fuel: { tankLiters: 50, cityKmL: 10.0, highwayKmL: 13.4, idleLph: 0.9 },
+  },
+
+  gol_g5: {
+    name: 'Gol G5 1.6',
+    // modelo "VW+GOL+G5" (vinishows-1753d1, CC-BY-4.0), preparado por blender/scripts/importados/gol_g5.py
+    model: 'assets/models/vehicles/gol_g5/gol_g5.glb',
+
+    paintMaterial: 'Pintura_Gol',
+    // Vermelho Flash (como no modelo), Branco Cristal, Preto Ninja, Prata Sargas, Azul, Cinza
+    colors: ['#a5161d', '#e9e9e6', '#151517', '#b0b3b6', '#2a4f8f', '#5e6266'],
+    customizableParts: [
+      { objectName: 'Capo', name: 'Capô', materialName: 'Pintura_Gol', originalColor: '#a5161d', categories: ['paint'] },
+      { objectName: 'Teto', name: 'Teto', materialName: 'Pintura_Gol', originalColor: '#a5161d', categories: ['paint'] },
+      { objectName: 'Carroceria', name: 'Carroceria', materialName: 'Pintura_Gol', originalColor: '#a5161d', categories: ['paint'] },
+      { objectName: 'Porta_Esquerda', name: 'Porta do motorista', materialName: 'Pintura_Gol', originalColor: '#a5161d', categories: ['paint'] },
+      { objectName: 'Porta_Direita', name: 'Porta do passageiro', materialName: 'Pintura_Gol', originalColor: '#a5161d', categories: ['paint'] },
+      { objectName: 'Porta_Traseira_Esquerda', name: 'Porta traseira esquerda', materialName: 'Pintura_Gol', originalColor: '#a5161d', categories: ['paint'] },
+      { objectName: 'Porta_Traseira_Direita', name: 'Porta traseira direita', materialName: 'Pintura_Gol', originalColor: '#a5161d', categories: ['paint'] },
+      { objectName: 'Tampa_Porta_Malas', name: 'Tampa traseira', materialName: 'Pintura_Gol', originalColor: '#a5161d', categories: ['paint'] },
+      { objectName: 'Para_Choque_Dianteiro', name: 'Para-choque dianteiro', materialName: 'Pintura_Gol', originalColor: '#a5161d', categories: ['paint'] },
+      { objectName: 'Para_Choque_Traseiro', name: 'Para-choque traseiro', materialName: 'Pintura_Gol', originalColor: '#a5161d', categories: ['paint'] },
+    ],
+
+    wheels: {
+      fl: 'Roda_Dianteira_Esquerda',
+      fr: 'Roda_Dianteira_Direita',
+      rl: 'Roda_Traseira_Esquerda',
+      rr: 'Roda_Traseira_Direita',
+    },
+    steeringWheel: 'Volante',
+    door: {
+      hinge: [0.768, 0, 0.699],
+      openAngle: -1.1,
+      interactionAction: 'toggleDoor',
+      standPoint: [1.3, 0.15],
+      // o vidro da porta do carona não existe no modelo original (janela aberta)
+      parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Borracha', 'Forro_Porta_Esquerda',
+        'Retrovisor_Esquerdo_Carcaca'],
+    },
+
+    lights: {
+      head: 'Lente_Farol',
+      tail: 'Lente_Vermelha',
+      reverse: 'Lente_Re_Branca',
+      indicator: 'Lente_Ambar',
+      headlightOffset: [0.607, 0.722, 1.627],
+    },
+
+    cockpitCamera: [0.341, 1.19, 0.13],
+    driverSeat: { position: [0.341, -0.299, 0.248], tilt: -0.2, scale: 0.92 },
+    bodyHalfSize: [0.84, 1.95],
+    tireContacts: [[0.718, 1.127, 0], [-0.718, 1.127, 0], [0.718, -1.338, 1], [-0.718, -1.338, 1]],
+
+    physics: {
+      mass: 975,             // kg (1.6 VHT, 5 portas)
+      yawInertia: 1170,      // kg·m²
+      wheelbase: 2.465,      // m
+      cgToFront: 0.937,      // m (62% do peso na frente)
+      cgToRear: 1.528,       // m
+      cgHeight: 0.54,        // m
+      trackWidth: 1.435,     // m
+      wheelRadius: 0.317,    // m (medido no modelo)
+      /** Câmbio de 5 marchas com diferencial ~4,24: ré 3,17; 1ª 3,45; 2ª 1,94; 3ª 1,29; 4ª 0,97; 5ª 0,80. */
+      gearRatios: [-13.4, 0, 14.6, 8.2, 5.45, 4.1, 3.4],
+      maxTorque: 153,        // N·m (1.6 VHT Total Flex, 104 cv com etanol)
+      idleRpm: 850,
+      redlineRpm: 6300,
+    },
+
+    sound: { baseFrequency: 42, frequencyRange: 120 },
+
+    /** Rebaixamento máximo (m): sobra ~1,5 cm entre o pneu traseiro e a borda do para-lama. */
+    suspension: { maxDrop: 0.014 },
+
+    /** Combustível (gasolina): tanque de 55 L; ~10,9 km/l na cidade e ~13,9 km/l na estrada. */
+    fuel: { tankLiters: 55, cityKmL: 10.9, highwayKmL: 13.9, idleLph: 0.8 },
+  },
+
+  astra: {
+    name: 'Astra Sedã 2.0',
+    // modelo "02 Chevrolet Astra" (foxcgi, CC-BY-4.0), preparado por blender/scripts/importados/astra.py
+    model: 'assets/models/vehicles/astra/astra.glb',
+
+    paintMaterial: 'Pintura_Astra',
+    // cinza (como no modelo), prata, preto, vermelho, branco, azul
+    colors: ['#5c5f63', '#b5b8bb', '#121315', '#9e1b22', '#e9e9e7', '#1f3a6b'],
+    customizableParts: [
+      { objectName: 'Capo', name: 'Capô', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
+      { objectName: 'Teto', name: 'Teto', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
+      { objectName: 'Carroceria', name: 'Carroceria', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
+      { objectName: 'Porta_Esquerda', name: 'Porta do motorista', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
+      { objectName: 'Porta_Direita', name: 'Porta do passageiro', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
+      { objectName: 'Porta_Traseira_Esquerda', name: 'Porta traseira esquerda', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
+      { objectName: 'Porta_Traseira_Direita', name: 'Porta traseira direita', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
+      { objectName: 'Paralama_Esquerdo', name: 'Para-lama dianteiro esquerdo', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
+      { objectName: 'Paralama_Direito', name: 'Para-lama dianteiro direito', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
+      { objectName: 'Tampa_Porta_Malas', name: 'Tampa do porta-malas', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
+      { objectName: 'Para_Choque_Dianteiro', name: 'Para-choque dianteiro', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
+      { objectName: 'Para_Choque_Traseiro', name: 'Para-choque traseiro', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
+    ],
+
+    wheels: {
+      fl: 'Roda_Dianteira_Esquerda',
+      fr: 'Roda_Dianteira_Direita',
+      rl: 'Roda_Traseira_Esquerda',
+      rr: 'Roda_Traseira_Direita',
+    },
+    calipers: {
+      fl: 'Pinca_Dianteira_Esquerda',
+      fr: 'Pinca_Dianteira_Direita',
+      rl: 'Pinca_Traseira_Esquerda',
+      rr: 'Pinca_Traseira_Direita',
+    },
+    steeringWheel: 'Volante',
+    door: {
+      hinge: [0.802, 0, 0.791],
+      openAngle: -1.1,
+      interactionAction: 'toggleDoor',
+      standPoint: [1.3, 0.2],
+      parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Borracha', 'Forro_Porta_Esquerda',
+        'Retrovisor_Esquerdo_Base', 'Retrovisor_Esquerdo_Carcaca', 'Retrovisor_Esquerdo_Espelho'],
+    },
+
+    lights: {
+      head: 'Lente_Farol',
+      tail: 'Lente_Vermelha',
+      reverse: 'Lente_Re_Branca',     // as duas faixas claras das lanternas
+      indicator: 'Lente_Ambar',
+      headlightOffset: [0.593, 0.639, 1.788],
+    },
+
+    cockpitCamera: [0.372, 1.16, 0.09],
+    driverSeat: { position: [0.372, -0.329, 0.208], tilt: -0.2, scale: 0.92 },
+    bodyHalfSize: [0.85, 2.08],
+    tireContacts: [[0.75, 1.227, 0], [-0.75, 1.227, 0], [0.726, -1.378, 1], [-0.726, -1.378, 1]],
+
+    physics: {
+      mass: 1220,            // kg (sedã 2.0 8V)
+      yawInertia: 1650,      // kg·m²
+      wheelbase: 2.605,      // m
+      cgToFront: 1.016,      // m (61% do peso na frente)
+      cgToRear: 1.589,       // m
+      cgHeight: 0.53,        // m
+      trackWidth: 1.476,     // m
+      wheelRadius: 0.307,    // m (195/60 R15)
+      /** Câmbio F17 de 5 marchas com diferencial ~3,94: ré 3,31; 1ª 3,58; 2ª 2,02; 3ª 1,35; 4ª 0,98; 5ª 0,81. */
+      gearRatios: [-13.0, 0, 14.1, 8.0, 5.3, 3.9, 3.2],
+      maxTorque: 196,        // N·m (2.0 8V Flexpower com etanol)
+      idleRpm: 800,
+      redlineRpm: 6200,
+    },
+
+    sound: { baseFrequency: 40, frequencyRange: 118 },
+
+    /** Rebaixamento máximo (m): sobram ~2,5 cm entre o pneu e a borda do para-lama. */
+    suspension: { maxDrop: 0.02 },
+
+    /** Combustível (gasolina): tanque de 52 L; ~9,5 km/l na cidade e ~12,8 km/l na estrada. */
+    fuel: { tankLiters: 52, cityKmL: 9.5, highwayKmL: 12.8, idleLph: 0.9 },
+  },
 };

@@ -11,7 +11,7 @@
     "optimize:chevette": "node tools/optimize_glb.mjs blender/export/chevette.glb assets/models/vehicles/chevette/chevette.glb",
     "embed": "python tools/embed_assets.py",
     "city": "python tools/gerar_cidade.py",
-    "assets": "npm run optimize:chevette && npm run optimize:mustang && npm run optimize:civic && npm run optimize:porsche && npm run optimize:rodas && npm run embed",
+    "assets": "npm run optimize:chevette && npm run optimize:mustang && npm run optimize:civic && npm run optimize:porsche && npm run optimize:mustang_rtr && npm run optimize:golf_gti && npm run optimize:gol_g5 && npm run optimize:astra && npm run optimize:rodas && npm run embed",
     "optimize:mustang": "node tools/optimize_glb.mjs blender/export/mustang.glb assets/models/vehicles/mustang/mustang.glb",
     "optimize:rodas": "node tools/optimize_glb.mjs blender/export/rodas.glb assets/models/wheels/rodas.glb",
     "characters": "node tools/build_characters.mjs && python tools/embed_assets.py",
@@ -20,7 +20,11 @@
     "characters:animations": "node tools/build_characters.mjs --animations && python tools/embed_assets.py",
     "import:boat": "node tools/import_boat.mjs blender/import/speedboat-v1-lod0.glb assets/models/boats/speedboat.glb",
     "optimize:civic": "node tools/optimize_glb.mjs blender/export/civic_cupe.glb assets/models/vehicles/civic/civic.glb",
-    "optimize:porsche": "node tools/optimize_glb.mjs blender/export/porsche_930.glb assets/models/vehicles/porsche/porsche.glb"
+    "optimize:porsche": "node tools/optimize_glb.mjs blender/export/porsche_930.glb assets/models/vehicles/porsche/porsche.glb",
+    "optimize:mustang_rtr": "node tools/optimize_glb.mjs blender/export/mustang_rtr.glb assets/models/vehicles/mustang_rtr/mustang_rtr.glb",
+    "optimize:golf_gti": "node tools/optimize_glb.mjs blender/export/golf_gti.glb assets/models/vehicles/golf_gti/golf_gti.glb",
+    "optimize:gol_g5": "node tools/optimize_glb.mjs blender/export/gol_g5.glb assets/models/vehicles/gol_g5/gol_g5.glb",
+    "optimize:astra": "node tools/optimize_glb.mjs blender/export/astra.glb assets/models/vehicles/astra/astra.glb"
   },
   "dependencies": {
     "three": "0.170.0"

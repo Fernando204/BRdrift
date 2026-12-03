@@ -64,6 +64,13 @@ export class Vehicle {
       pivot.add(wheel);
       this.wheels[slot] = { pivot, wheel, original: wheel, custom: null, front: slot[0] === 'f' };
     }
+    // pinças de freio (opcional, origem no centro da roda): presas ao pivô, esterçam com a roda mas não giram
+    for (const [slot, name] of Object.entries(cfg.calipers || {})) {
+      const caliper = scene.getObjectByName(name), w = this.wheels[slot];
+      if (!caliper || !w) continue;
+      caliper.position.set(0, 0, 0);
+      w.pivot.add(caliper);
+    }
     // medidas do pneu original (raio, largura e centro no eixo), para encaixar rodas de outros modelos
     this.root.updateMatrixWorld(true);
     for (const w of Object.values(this.wheels)) {

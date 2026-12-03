@@ -110,6 +110,96 @@
         { "id": "Retrovisor_Esquerdo_Carcaca", "name": "Retrovisor esquerdo" },
         { "id": "Retrovisor_Direito_Carcaca", "name": "Retrovisor direito" }
       ]
+    },
+    {
+      "id": "mustang_rtr",
+      "name": "Mustang GT RTR 2015",
+      "price": 3500,
+      "starter": false,
+      "defaultColor": "#141517",
+      "maxDropCm": 1,
+      "tankLiters": 61,
+      "parts": [
+        { "id": "Capo", "name": "Capô" },
+        { "id": "Teto", "name": "Teto" },
+        { "id": "Carroceria", "name": "Carroceria" },
+        { "id": "Porta_Esquerda", "name": "Porta do motorista" },
+        { "id": "Porta_Direita", "name": "Porta do passageiro" },
+        { "id": "Paralama_Esquerdo", "name": "Para-lama dianteiro esquerdo" },
+        { "id": "Paralama_Direito", "name": "Para-lama dianteiro direito" },
+        { "id": "Tampa_Porta_Malas", "name": "Tampa do porta-malas" },
+        { "id": "Para_Choque_Dianteiro", "name": "Para-choque dianteiro" },
+        { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro" },
+        { "id": "Saias_Laterais", "name": "Saias laterais" },
+        { "id": "Retrovisor_Esquerdo_Carcaca", "name": "Retrovisor esquerdo" },
+        { "id": "Retrovisor_Direito_Carcaca", "name": "Retrovisor direito" }
+      ]
+    },
+    {
+      "id": "golf_gti",
+      "name": "Golf GTI 2014",
+      "price": 2200,
+      "starter": false,
+      "defaultColor": "#ecebe7",
+      "maxDropCm": 4,
+      "tankLiters": 50,
+      "parts": [
+        { "id": "Capo", "name": "Capô" },
+        { "id": "Carroceria", "name": "Carroceria" },
+        { "id": "Porta_Esquerda", "name": "Porta do motorista" },
+        { "id": "Porta_Direita", "name": "Porta do passageiro" },
+        { "id": "Porta_Traseira_Esquerda", "name": "Porta traseira esquerda" },
+        { "id": "Porta_Traseira_Direita", "name": "Porta traseira direita" },
+        { "id": "Tampa_Porta_Malas", "name": "Tampa traseira" },
+        { "id": "Para_Choque_Dianteiro", "name": "Para-choque dianteiro" },
+        { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro" },
+        { "id": "Retrovisor_Esquerdo_Carcaca", "name": "Retrovisor esquerdo" },
+        { "id": "Retrovisor_Direito_Carcaca", "name": "Retrovisor direito" }
+      ]
+    },
+    {
+      "id": "gol_g5",
+      "name": "Gol G5 1.6",
+      "price": 900,
+      "starter": false,
+      "defaultColor": "#a5161d",
+      "maxDropCm": 1,
+      "tankLiters": 55,
+      "parts": [
+        { "id": "Capo", "name": "Capô" },
+        { "id": "Teto", "name": "Teto" },
+        { "id": "Carroceria", "name": "Carroceria" },
+        { "id": "Porta_Esquerda", "name": "Porta do motorista" },
+        { "id": "Porta_Direita", "name": "Porta do passageiro" },
+        { "id": "Porta_Traseira_Esquerda", "name": "Porta traseira esquerda" },
+        { "id": "Porta_Traseira_Direita", "name": "Porta traseira direita" },
+        { "id": "Tampa_Porta_Malas", "name": "Tampa traseira" },
+        { "id": "Para_Choque_Dianteiro", "name": "Para-choque dianteiro" },
+        { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro" }
+      ]
+    },
+    {
+      "id": "astra",
+      "name": "Astra Sedã 2.0",
+      "price": 1100,
+      "starter": false,
+      "defaultColor": "#5c5f63",
+      "maxDropCm": 2,
+      "tankLiters": 52,
+      "parts": [
+        { "id": "Capo", "name": "Capô" },
+        { "id": "Teto", "name": "Teto" },
+        { "id": "Carroceria", "name": "Carroceria" },
+        { "id": "Porta_Esquerda", "name": "Porta do motorista" },
+        { "id": "Porta_Direita", "name": "Porta do passageiro" },
+        { "id": "Porta_Traseira_Esquerda", "name": "Porta traseira esquerda" },
+        { "id": "Porta_Traseira_Direita", "name": "Porta traseira direita" },
+        { "id": "Paralama_Esquerdo", "name": "Para-lama dianteiro esquerdo" },
+        { "id": "Paralama_Direito", "name": "Para-lama dianteiro direito" },
+        { "id": "Tampa_Porta_Malas", "name": "Tampa do porta-malas" },
+        { "id": "Para_Choque_Dianteiro", "name": "Para-choque dianteiro" },
+        { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro" }
+      ]
     }
   ],
   "fish": [
