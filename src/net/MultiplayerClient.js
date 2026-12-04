@@ -34,6 +34,7 @@ export class MultiplayerClient {
     this.onBoatSeats = null;     // ({pilot, passengers, state?})
     this.onBoatState = null;     // (values)
     this.onBoatError = null;     // (mensagem)
+    this.onTaxi = null;          // (mensagem taxi_*) estado compartilhado do táxi: passageiros, pedidos, corridas
     this.onNitro = null;         // ({carId, charge, tank, active, empty}) o servidor desligou ou recusou o nitro
     this.onDisconnect = null;    // (motivo)
   }
@@ -111,6 +112,14 @@ export class MultiplayerClient {
   leavePassengerSeat() {
     if (this.inRoom) this.#send({ t: 'unseat' });
   }
+
+  // ------------------------------------------------------------------ táxi (o servidor valida e decide tudo)
+  taxiToggle(on) { this.#send({ t: 'taxi_toggle', on: !!on }); }
+  taxiRequest(dx, dz) { this.#send({ t: 'taxi_request', dx, dz }); }
+  taxiCancelRequest() { this.#send({ t: 'taxi_cancel_request' }); }
+  taxiAccept(id) { this.#send({ t: 'taxi_accept', id }); }
+  taxiBoard() { this.#send({ t: 'taxi_board' }); }
+  taxiCancel() { this.#send({ t: 'taxi_cancel' }); }
 
   requestBoatBoard() {
     if (this.inRoom) this.#send({ t: 'boat_board' });
@@ -193,7 +202,9 @@ export class MultiplayerClient {
       case 'nitro': this.onNitro?.(m); break;
       case 'kicked': this.kickedMessage = m.message; break;
       case 'pong': if (m.time) this.clockOffset = m.time - Date.now(); break;
-      default: break;
+      default:
+        if (m.t?.startsWith('taxi_')) this.onTaxi?.(m);
+        break;
     }
   }
 }

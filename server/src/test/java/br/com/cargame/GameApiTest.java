@@ -1,5 +1,6 @@
 package br.com.cargame;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -12,6 +13,7 @@ import br.com.cargame.auth.UserAccount;
 import br.com.cargame.auth.UserAccountRepository;
 import br.com.cargame.fish.CaughtFish;
 import br.com.cargame.fish.FishBite;
+import br.com.cargame.taxi.TaxiService;
 import java.time.Instant;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
@@ -307,33 +309,66 @@ class GameApiTest {
     }
 
     @Test
-    void corridaDeTaxiPagaPelaDistanciaDaRotaERecusaCorridasImpossiveis() throws Exception {
+    void carreiraDeTaxistaComecaNoNivel1ETabelaVemDoServidor() throws Exception {
         Cookie c = register("Taxista1");
-        // 2 km de rota em 3 minutos: 10 + 60 * 2 = 130 moedas
+        mvc.perform(get("/api/taxi/career").cookie(c)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.xp").value(0)).andExpect(jsonPath("$.level").value(1))
+                .andExpect(jsonPath("$.levelName").value("Novato")).andExpect(jsonPath("$.nextLevelXp").value(1500))
+                .andExpect(jsonPath("$.rides").value(0));
+        mvc.perform(get("/api/taxi/rates")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.levels.length()").value(5)).andExpect(jsonPath("$.levels[4].name").value("Elite"))
+                .andExpect(jsonPath("$.levels[4].reaisPerKm").value(20.0));
+        // o pagamento antigo por requisição do cliente não existe mais: só o servidor mede e paga a corrida
         mvc.perform(post("/api/taxi/fare").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"routeMeters\":2000,\"straightMeters\":1500,\"durationMs\":180000}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.coinsEarned").value(130))
-                .andExpect(jsonPath("$.coins").value(130))
-                .andExpect(jsonPath("$.rides").value(1));
-        // outra corrida logo em seguida, que levaria 3 minutos: sobrepõe a anterior
-        mvc.perform(post("/api/taxi/fare").cookie(c).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"routeMeters\":2000,\"straightMeters\":1500,\"durationMs\":180000}"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("ride_too_fast"));
-        Cookie d = register("Taxista2");
-        // 3 km em 20 s (150 m/s): impossível
-        mvc.perform(post("/api/taxi/fare").cookie(d).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"routeMeters\":3000,\"straightMeters\":2000,\"durationMs\":20000}"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_ride"));
-        // linha reta maior que a rota: impossível
-        mvc.perform(post("/api/taxi/fare").cookie(d).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"routeMeters\":1000,\"straightMeters\":1500,\"durationMs\":100000}"))
-                .andExpect(status().isBadRequest());
-        // além do limite de distância
-        mvc.perform(post("/api/taxi/fare").cookie(d).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"routeMeters\":9000,\"straightMeters\":5000,\"durationMs\":900000}"))
-                .andExpect(status().isBadRequest());
-        mvc.perform(get("/api/taxi/rates")).andExpect(status().isOk()).andExpect(jsonPath("$.perKm").value(60));
+                .andExpect(status().is4xxClientError());
+    }
+
+    @Autowired TaxiService taxiService;
+
+    @Test
+    void pagamentoDeCorridaGravaXpNivelEHistoricoUmaSoVezESobeDeNivel() throws Exception {
+        register("Taxista2");
+        String id = users.findByUsernameKey("taxista2").orElseThrow().getId();
+        // 2 km em 3 min no nível 1: 8 R$/km x 2 km x 5 moedas = 80; XP = 25 + 75 x 2 = 175 (tempo previsto 236 s: sem bônus)
+        var settlement = new TaxiService.Settlement("r1", id, null, "npc", 2000, 2600, 240, 1);
+        var res = taxiService.settle(settlement);
+        assertEquals(80, res.coins());
+        assertEquals(175, res.xp());
+        var u = users.findById(id).orElseThrow();
+        assertEquals(80, u.getCoins());
+        assertEquals(175, u.getTaxiXp());
+        assertEquals(1, u.getTaxiRides());
+        assertEquals(2000, u.getTaxiMeters());
+        assertEquals(1, u.getTaxiHistory().size());
+        // a mesma corrida não é paga duas vezes
+        assertThrows(br.com.cargame.common.ApiException.class, () -> taxiService.settle(settlement));
+        assertEquals(80, users.findById(id).orElseThrow().getCoins());
+        // corridas impossíveis são recusadas: 3 km em 20 s, ou curta demais
+        assertThrows(br.com.cargame.common.ApiException.class, () -> taxiService.settle(new TaxiService.Settlement("r2", id, null, "npc", 3000, 3900, 20, 1)));
+        assertThrows(br.com.cargame.common.ApiException.class, () -> taxiService.settle(new TaxiService.Settlement("r3", id, null, "npc", 50, 65, 60, 1)));
+        // XP quase no nível 2: a próxima corrida sobe de nível e a tarifa seguinte é maior
+        u.setTaxiXp(1450);
+        users.save(u);
+        var up = taxiService.settle(new TaxiService.Settlement("r4", id, null, "npc", 2000, 2600, 240, 1));
+        assertTrue(up.levelUp());
+        assertEquals(2, up.levelAfter());
+        var next = taxiService.settle(new TaxiService.Settlement("r5", id, null, "npc", 2000, 2600, 240, 2));
+        assertEquals(100, next.coins());          // 10 R$/km x 2 km x 5
+        assertEquals(2, taxiService.career(id).level());
+    }
+
+    @Test
+    void passageiroJogadorPagaATarifaEOTaxistaRecebeOQueFoiCobrado() throws Exception {
+        register("Taxista3");
+        register("Passageiro3");
+        String driver = users.findByUsernameKey("taxista3").orElseThrow().getId();
+        String passenger = users.findByUsernameKey("passageiro3").orElseThrow().getId();
+        giveCoins("Passageiro3", 50);
+        var res = taxiService.settle(new TaxiService.Settlement("r1", driver, passenger, "player", 2000, 2600, 240, 1));
+        assertEquals(50, res.coins(), "o passageiro só tinha 50 moedas");
+        assertEquals(0, users.findById(passenger).orElseThrow().getCoins());
+        assertEquals(50, users.findById(driver).orElseThrow().getCoins());
     }
 
     @Test

@@ -22,10 +22,23 @@ export function drawArrow(g, x, y, h, size, fill) {
  * como um ponto, indicando a direção em que ele está. Com `labels`, escreve o nome (mapa do GPS).
  */
 export function drawPlayers(g, remote, P, { size = 7, radius = 0, center = [0, 0], labels = false } = {}) {
-  if (!remote || !remote.count) return;
+  if (!remote || (!remote.count && !remote.taxiPoints?.length)) return;
   g.lineWidth = Math.max(1.5, size / 5);
   g.strokeStyle = '#fff';
   g.lineJoin = 'round';
+  for (const t of remote.taxiPoints || []) {   // táxi: passageiros esperando, embarque e destino da corrida
+    const [tx, ty] = P(t.x, t.z), dx = tx - center[0], dy = ty - center[1], l = Math.hypot(dx, dy);
+    if (radius && l > radius) continue;
+    g.fillStyle = t.color;
+    g.beginPath(), g.arc(tx, ty, size * (t.big ? 0.8 : 0.5), 0, 7), g.fill(), g.stroke();
+    if (labels && t.label) {
+      g.font = '600 12px "Segoe UI", system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.fillStyle = '#fff';
+      g.fillText(t.label, tx, ty - size - 4);
+    }
+  }
+  if (!remote.count) return;
   remote.forEachOnMap((s, name, color) => {
     const [px, py] = P(s.x, s.z);
     let x = px, y = py;

@@ -3,8 +3,6 @@ package br.com.cargame.taxi;
 import br.com.cargame.auth.CurrentUser;
 import br.com.cargame.config.GameProperties;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,18 +17,15 @@ public class TaxiController {
         this.config = props.taxi();
     }
 
-    /** Tabela de preços (o jogo mostra a estimativa da corrida com a mesma fórmula). */
-    public record Rates(int baseFare, int perKm, int minRouteMeters, int maxRouteMeters) {}
-
+    /** Tabela da carreira (níveis, tarifas e regras de XP): o jogo mostra as estimativas com as mesmas fórmulas. */
     @GetMapping("/rates")
-    public Rates rates() {
-        return new Rates(config.baseFare(), config.perKm(), config.minRouteMeters(), config.maxRouteMeters());
+    public GameProperties.Taxi rates() {
+        return config;
     }
 
-    public record FareRequest(double routeMeters, double straightMeters, long durationMs) {}
-
-    @PostMapping("/fare")
-    public TaxiService.FareResult fare(@CurrentUser String userId, @RequestBody FareRequest body) {
-        return taxis.complete(userId, body.routeMeters(), body.straightMeters(), body.durationMs());
+    /** Carreira do jogador logado (a corrida em si é medida e paga pelo servidor, pela sala). */
+    @GetMapping("/career")
+    public TaxiService.Career career(@CurrentUser String userId) {
+        return taxis.career(userId);
     }
 }

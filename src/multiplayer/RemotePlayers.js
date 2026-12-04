@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector3, Box3, Mesh, BoxGeometry, MeshBasicMaterial } from 'three';
 import { Vehicle } from '../vehicles/Vehicle.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { Character } from '../characters/Character.js';
@@ -51,6 +51,8 @@ export class RemotePlayers {
     this.localDriverVehicles = new Map();
     this.localMap = null;           // mapa em que você está
     this.onSeatLost = null;
+    this.taxiPoints = [];           // pontos do táxi desenhados nos mapas (TaxiSystem)
+    this.taxiLevels = new Map();    // id -> nível de quem está em serviço (vale mesmo antes do jogador aparecer)
     this.flames = null;             // NitroFlames (chama do nitro dos outros)
     this.onNitroStart = null;       // (jogador) ligou o nitro: som do tranco
     this.onBlowOff = null;          // (jogador, bar) tirou o pé com o turbo cheio: som do alívio
@@ -121,13 +123,15 @@ export class RemotePlayers {
       id, name, look, map, vehicle: null, carId: null, loading: null, snapshots: [], color: playerColor(id),
       proxy: { state: { x: 0, z: 0, h: 0, vf: 0, steer: 0, pitch: 0, roll: 0, brake: false, reverse: false }, lightsMode: 0, indicatorLeftOn: false, indicatorRightOn: false },
       foot: { x: 0, y: 0, z: 0, h: 0, speed: 0, air: false },   // personagem a pé (interpolado)
-      onFoot: undefined, passengerDriverId: null, boatRole: null, boatSeat: undefined,
+      onFoot: undefined, passengerDriverId: null, boatRole: null, boatSeat: undefined, taxiLevel: 0, sign: null,
       nitroOn: false, nitroLevel: 0, throttle: false,
       character: new Character(Appearance.player(name), { npc: false }),
       label: document.createElement('div'),
     };
     p.label.className = 'player-tag';
     p.label.textContent = name;
+    p.taxiLevel = this.taxiLevels.get(id) || 0;
+    p.label.classList.toggle('taxi', p.taxiLevel > 0);
     this.labelLayer.appendChild(p.label);
     this.players.set(id, p);
     await this.#loadCar(p);
@@ -160,6 +164,38 @@ export class RemotePlayers {
     p.look = look;
     if (look.carId !== p.carId) this.#loadCar(p);
     else p.vehicle?.applyLook(look);
+  }
+
+  /** Taxista em serviço (level > 0) ou não (0): nome com selo e a plaquinha de TÁXI no teto do carro. */
+  setTaxi(id, level) {
+    if (level) this.taxiLevels.set(id, level | 0); else this.taxiLevels.delete(id);
+    const p = this.players.get(id);
+    if (!p) return;
+    p.taxiLevel = level | 0;
+    p.label.classList.toggle('taxi', p.taxiLevel > 0);
+    this.#applySign(p);
+  }
+
+  #applySign(p) {
+    p.sign?.removeFromParent();
+    p.sign?.geometry.dispose();
+    p.sign?.material.dispose();
+    p.sign = null;
+    if (!p.vehicle || !p.taxiLevel) return;
+    const model = p.vehicle.model, box = new Box3().setFromObject(model), root = p.vehicle.root;
+    const top = Math.max(1.2, box.max.y - root.position.y);
+    p.sign = new Mesh(new BoxGeometry(0.55, 0.14, 0.2), new MeshBasicMaterial({ color: 0xffc928 }));
+    p.sign.position.set(0, top + 0.1, 0);
+    model.add(p.sign);
+  }
+
+  /** Onde o jogador está agora (a pé: a pessoa; no carro: o carro; passageiro: o carro do motorista) ou null. */
+  positionOf(id) {
+    const p = this.players.get(id);
+    if (!p || !p.snapshots.length && !p.passengerDriverId) return null;
+    const driver = p.passengerDriverId && this.players.get(p.passengerDriverId);
+    const s = driver ? driver.proxy.state : p.onFoot ? p.foot : p.proxy.state;
+    return { x: s.x, z: s.z };
   }
 
   /** Jogadores com posição conhecida, para os mapas: fn(estado {x, z, h}, nome, cor). A pé, a posição da pessoa. */
@@ -197,10 +233,12 @@ export class RemotePlayers {
     if (p.onFoot === false && !p.passengerDriverId) p.character.sitIn(p.vehicle, 'driver');
     this.#attachPassenger(p);
     this.#attachPassengers(p.id);
+    this.#applySign(p);
   }
 
   #unloadCar(p) {
     if (!p.vehicle) return;
+    p.sign = null;
     for (const [passengerId, driverId] of this.passengerDriver) {
       if (driverId === p.id) {
         this.onSeatLost?.(passengerId, p.id);

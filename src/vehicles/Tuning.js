@@ -32,6 +32,7 @@ export const BLOW_OFF_MIN = 0.3;
 const STOCK_LAG = 0.4;          // turbo de fábrica (sem kit)
 const BOOST_DROP = 0.12;        // s: a pressão cai rápido ao soltar o acelerador
 const VACUUM = -0.65;           // bar no coletor com a borboleta fechada
+const LIFT = 0.05;              // acelerador abaixo disso conta como solto (válvula de alívio)
 
 const smooth = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
@@ -96,7 +97,8 @@ export function powerMultiplier(ctrl, throttle, rpm, engaged, dt) {
     // o nitro aquece os gases do escape: o turbo enche mais depressa com ele ligado
     const tau = target > before ? T.lag * (1 - 0.45 * ctrl.nitroLevel) : BOOST_DROP;
     ctrl.boostFrac += (target - before) * (1 - Math.exp(-dt / tau));
-    if (throttle === 0 && ctrl.lastThrottle > 0 && before * T.maxBar > BLOW_OFF_MIN) {
+    // aliviou o pedal (gatilho analógico quase solto também conta; booleano false vira 0)
+    if (throttle < LIFT && ctrl.lastThrottle >= LIFT && before * T.maxBar > BLOW_OFF_MIN) {
       ctrl.blowOffs++;
       ctrl.blowOffBar = before * T.maxBar;
     }

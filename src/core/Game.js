@@ -33,7 +33,7 @@ import { ApiClient } from '../net/ApiClient.js';
 import { Session } from '../net/Session.js';
 import { MultiplayerClient } from '../net/MultiplayerClient.js';
 import { RemotePlayers, STATE_FLAGS } from '../multiplayer/RemotePlayers.js';
-import { TaxiMode } from '../systems/TaxiMode.js';
+import { TaxiSystem } from '../systems/TaxiSystem.js';
 import { FuelSystem } from '../systems/FuelSystem.js';
 import { Refueling } from '../systems/Refueling.js';
 import { Boundary } from '../systems/Boundary.js';
@@ -127,8 +127,8 @@ export class Game {
     this.remote.onNitroStart = p => this.audio.playNitroStart(hear(p));
     this.remote.onBlowOff = (p, bar) => this.audio.playBlowOff(bar, hear(p));
     this.matchRoom = null;
-    this.taxi = new TaxiMode(this);
-    this.mode = null;                          // solo | room | taxi (partida em andamento)
+    this.taxi = new TaxiSystem(this);          // Modo Táxi multiplayer (estado compartilhado no servidor)
+    this.mode = null;                          // solo | room (partida em andamento)
     this.fuel = new FuelSystem(this);
     this.nitro = new NitroSystem(this);         // kit e cilindro de nitro do carro em uso
     this.nitro.onMessage = (text, seconds) => this.hud.message(text, seconds);
@@ -158,6 +158,7 @@ export class Game {
     this.mp.onState = (id, values, flags) => this.remote.pushState(id, values, flags);
     this.mp.onLook = (id, look) => this.remote.setLook(id, look);
     this.mp.onMap = (id, map) => this.remote.setMap(id, map);
+    this.mp.onTaxi = m => this.taxi.handle(m);
     this.mp.onNitro = m => this.nitro.serverReport(m);   // o servidor desligou, recusou ou contou o nitro
     this.mp.onClubInfo = info => this.club.setSharedInfo(info);
     this.mp.onClubSnapshot = agents => this.club.applySharedSnapshot(agents);
@@ -198,6 +199,7 @@ export class Game {
       } else this.remote.clearPassenger(passenger);
     };
     this.mp.onDisconnect = message => {
+      this.taxi.stop();
       this.club.setSharedInfo(null);
       if (this.player.inPassengerSeat) this.player.exitPassenger(this.world.map, false);
       if (this.vehicle) this.vehicle.root.visible = true;
@@ -417,13 +419,6 @@ export class Game {
     await this.#startMatch(mapId, null, 'solo');
   }
 
-  /** Modo táxi (só na cidade): já começa dentro do carro, com o primeiro passageiro a caminho. */
-  async playTaxi() {
-    await this.#startMatch('salto', null, 'taxi');
-    this.enterVehicle();
-    this.taxi.start();
-  }
-
   /** Sala global ou privada: conecta, entra e monta o mapa da sala. */
   async playRoom(roomId, password) {
     if (!this.session.loggedIn) throw new Error('Entre na sua conta para jogar online.');
@@ -454,6 +449,7 @@ export class Game {
     this.boating.setSharedInfo(welcome.boat);
     this.remote.setBoatSeats(welcome.boat);
     for (const p of welcome.players) this.remote.add(p);
+    this.taxi.start();                          // botões do Modo Táxi (o servidor manda o estado compartilhado)
   }
 
   /** Mapa para voltar numa sala: o salvo, se for o da sala ou estiver ligado a ele pelo túnel. */
@@ -524,7 +520,6 @@ export class Game {
   /** Texto da partida atual (pausa e menu). */
   matchDescription() {
     const map = MAP_NAMES[this.world.mapId] || '';
-    if (this.taxi.active) return `Modo táxi · ${map}`;
     if (!this.matchRoom) return `Treino solo · ${map}`;
     const room = this.matchRoom.isPrivate ? `Sala "${this.matchRoom.name}"` : 'Sala global';
     const here = this.remote.countHere + 1, all = this.remote.count + 1;
@@ -544,7 +539,7 @@ export class Game {
     const online = !!this.matchRoom;
     this.matchRoom = null;
     if (online) this.#useDayCycle(false);
-    if (this.taxi.active) this.taxi.stop();
+    this.taxi.stop();
     this.refuel.reset();
     this.fishing.reset();
     this.fishShop.reset();
@@ -842,7 +837,6 @@ export class Game {
   resume() {
     this.paused = false;
     this.world.map.shiftTimers(performance.now() - this.pausedAt);
-    this.taxi.shiftTimers(performance.now() - this.pausedAt);
     this.iface.hide();
     this.audio.resume();
     this.loop.resetClock();
@@ -1184,6 +1178,7 @@ export class Game {
       const target = this.remote.findPassengerTarget(this.player.body);
       if (target) this.mp.requestPassengerSeat(target.id);
     } else if (id === 'sair-passageiro') this.mp.leavePassengerSeat();
+    else if (id === 'taxi-embarcar') this.taxi.board();
     else if (id === 'partida') this.toggleIgnition();
     else if (id === 'map') this.gpsMap.show(this.focus);
     else if (id === 'cam') this.cameraController.toggleMode();
@@ -1220,6 +1215,8 @@ export class Game {
       this.#actionButtonLabel(action || label, this.input.label(label)));
     if (this.player.inPassengerSeat) return list;
     const passengerTarget = !this.player.inVehicle && this.mp.inRoom ? this.remote.findPassengerTarget(this.player.body) : null;
+    const taxiAction = this.taxi.action();   // embarcar o passageiro NPC que espera ao lado
+    if (taxiAction) list.unshift([taxiAction[0], taxiAction[1], this.#actionButtonLabel(taxiAction[0], key)]);
     if (passengerTarget) list.unshift(['entrar-passageiro', 'ENTRAR COMO PASSAGEIRO', this.#actionButtonLabel('entrar-passageiro', key)]);
     if (this.boating.canBoard()) list.unshift(['barco', this.boating.boardLabel, this.#actionButtonLabel('barco', key)]);
     if (this.fishShop.canSell()) list.unshift(['vender', 'Vender peixes', key]);
@@ -1319,7 +1316,7 @@ export class Game {
       const passengerTarget = !this.player.inVehicle && !this.player.inPassengerSeat && this.mp.inRoom
         ? this.remote.findPassengerTarget(this.player.body)?.id || '' : '';
       this.hud.updateActions((this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 12))
-        + '|' + fishKey + '|' + clubKey + '|passenger:' + passengerTarget
+        + '|' + fishKey + '|' + clubKey + '|passenger:' + passengerTarget + '|taxi:' + (this.taxi.action() ? 1 : 0)
         + '|boat:' + this.boating.pilotId + ':' + this.boating.passengers.length, this.availableActionsBuilder);
       const focus = this.focus;
       if (map.gps) map.gps.update(focus, dt), this.hud.setDestination(map.gps);

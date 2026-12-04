@@ -3,6 +3,7 @@ package br.com.cargame.auth;
 import br.com.cargame.fish.CaughtFish;
 import br.com.cargame.fish.FishBite;
 import br.com.cargame.garage.OwnedCar;
+import br.com.cargame.taxi.TaxiRideRecord;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,6 +41,13 @@ public class UserAccount {
     private long taxiRides;
     private long taxiCoins;
     private Instant lastTaxiAt;
+    /** Carreira de taxista: XP acumulado, distância e tempo transportando passageiros, melhor corrida e histórico. */
+    private long taxiXp;
+    private long taxiMeters;
+    private long taxiSeconds;
+    private long taxiBestRideXp;
+    private String lastTaxiRideId;
+    private List<TaxiRideRecord> taxiHistory = new ArrayList<>();
     /** Onde estava no modo online ao sair (null: nunca jogou online). */
     private SavedPosition lastPosition;
     /** Caixa térmica: peixes pescados ainda não vendidos (limite em game.fishing.box-size). */
@@ -83,6 +91,17 @@ public class UserAccount {
     public void setTaxiCoins(long taxiCoins) { this.taxiCoins = taxiCoins; }
     public Instant getLastTaxiAt() { return lastTaxiAt; }
     public void setLastTaxiAt(Instant lastTaxiAt) { this.lastTaxiAt = lastTaxiAt; }
+    public long getTaxiXp() { return taxiXp; }
+    public void setTaxiXp(long v) { this.taxiXp = v; }
+    public long getTaxiMeters() { return taxiMeters; }
+    public void setTaxiMeters(long v) { this.taxiMeters = v; }
+    public long getTaxiSeconds() { return taxiSeconds; }
+    public void setTaxiSeconds(long v) { this.taxiSeconds = v; }
+    public long getTaxiBestRideXp() { return taxiBestRideXp; }
+    public void setTaxiBestRideXp(long v) { this.taxiBestRideXp = v; }
+    public String getLastTaxiRideId() { return lastTaxiRideId; }
+    public void setLastTaxiRideId(String v) { this.lastTaxiRideId = v; }
+    public List<TaxiRideRecord> getTaxiHistory() { return taxiHistory == null ? (taxiHistory = new ArrayList<>()) : taxiHistory; }
     public SavedPosition getLastPosition() { return lastPosition; }
     public void setLastPosition(SavedPosition lastPosition) { this.lastPosition = lastPosition; }
     public List<CaughtFish> getFishBox() { return fishBox == null ? (fishBox = new ArrayList<>()) : fishBox; }

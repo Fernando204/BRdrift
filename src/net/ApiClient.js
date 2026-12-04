@@ -61,7 +61,7 @@ export class ApiClient {
   fishRelease(ids) { return this.request('POST', '/fish/release', { ids }); }
   fishSell(ids) { return this.request('POST', '/fish/sell', { ids }); }
   taxiRates() { return this.request('GET', '/taxi/rates'); }
-  taxiFare(routeMeters, straightMeters, durationMs) { return this.request('POST', '/taxi/fare', { routeMeters, straightMeters, durationMs }); }
+  taxiCareer() { return this.request('GET', '/taxi/career'); }
   bankDrift(points, durationMs) { return this.request('POST', '/score/drift', { points, durationMs }); }
   leaderboard() { return this.request('GET', '/leaderboard'); }
   rooms() { return this.request('GET', '/rooms'); }

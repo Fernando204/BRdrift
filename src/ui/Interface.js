@@ -1,6 +1,7 @@
 import { $ } from '../utils/Helpers.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { Garage } from './Garage.js';
+import { levelStars, levelTheme } from '../systems/TaxiSystem.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora' };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -138,7 +139,6 @@ export class Interface {
     $('logout').addEventListener('click', () => this.game.logout());
     $('play-global').addEventListener('click', () => this.#play(() => this.game.playRoom('global')));
     $('play-solo').addEventListener('click', () => this.#play(() => this.game.playSolo(this.soloMap)));
-    $('play-taxi').addEventListener('click', () => this.#play(() => this.game.playTaxi()));
     $('solo-map').addEventListener('click', e => {
       const b = e.target.closest('button[data-map]');
       if (!b) return;
@@ -252,8 +252,28 @@ export class Interface {
     }).join('');
   }
 
+  /** Carreira de taxista (servidor): nível, XP até o próximo, corridas, distância e dinheiro. */
+  async #loadTaxiCareer() {
+    const el = $('taxi-career'), s = this.game.session;
+    el.hidden = true;
+    if (!s.loggedIn) return;
+    try {
+      const c = await this.game.api.taxiCareer(), theme = levelTheme(c.level);
+      const pct = c.nextLevelXp ? Math.min(100, (c.xp - c.levelMinXp) / (c.nextLevelXp - c.levelMinXp) * 100) : 100;
+      const n = v => v.toLocaleString('pt-BR');
+      el.style.setProperty('--lv', theme.color);
+      el.innerHTML = `<h3>🚕 Carreira de taxista · <span style="color:${theme.color}">${levelStars(c.level)} ${esc(c.levelName)}</span></h3>` +
+        `<div class="tc-bar"><i style="width:${pct}%"></i></div>` +
+        `<small class="muted">${n(c.xp)} XP${c.nextLevelXp ? ` · faltam ${n(c.nextLevelXp - c.xp)} para o próximo nível` : ' · nível máximo'} · tarifa R$ ${c.reaisPerKm.toFixed(2).replace('.', ',')}/km</small>` +
+        `<div class="tc-grid"><div><b>${n(c.rides)}</b>corridas</div><div><b>${(c.meters / 1000).toFixed(1).replace('.', ',')} km</b>transportados</div>` +
+        `<div><b class="coins">${n(c.coins)}</b>recebidos</div><div><b>${n(c.bestRideXp)}</b>melhor corrida (XP)</div></div>`;
+      el.hidden = false;
+    } catch { /* sem servidor: sem carreira */ }
+  }
+
   async #loadRanking() {
     const s = this.game.session, p = s.profile;
+    this.#loadTaxiCareer();
     if (p) {
       $('my-stats').innerHTML = `<div class="stat"><b>${p.bestDrift.toLocaleString('pt-BR')}</b><span>seu melhor drift</span></div>` +
         `<div class="stat"><b>${p.totalDriftPoints.toLocaleString('pt-BR')}</b><span>pontos no total</span></div>` +

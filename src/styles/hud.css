@@ -19,6 +19,12 @@
 #help{position:fixed;left:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));font-size:12px;opacity:.9;transition:opacity 1.5s;line-height:1.6}
 #pbtn{position:fixed;left:12px;top:calc(116px + env(safe-area-inset-top,0px));border:0;color:#fff;font-size:13px;cursor:pointer;padding:6px 12px;font-family:inherit}
 #bmodo{position:fixed;left:96px;top:calc(116px + env(safe-area-inset-top,0px));border:0;color:#fff;font-size:13px;cursor:pointer;padding:6px 12px;font-family:inherit}
+#btaxi,#bchamar{position:fixed;top:calc(150px + env(safe-area-inset-top,0px));border:0;color:#fff;font-size:13px;cursor:pointer;padding:6px 12px;font-family:inherit}
+#btaxi{left:12px}
+#bchamar{left:196px}
+#btaxi[hidden],#bchamar[hidden]{display:none}
+#btaxi.on{background:rgba(255,201,40,.92);color:#15110a;font-weight:700}
+#btaxi.work{box-shadow:0 0 0 2px #ffc928 inset}
 #editMode{position:fixed;left:225px;top:calc(116px + env(safe-area-inset-top,0px));border:1px solid rgba(255,255,255,.2);color:#fff;font-size:13px;cursor:pointer;padding:6px 12px;font-family:inherit}
 #editMode[aria-pressed="true"]{border-color:rgba(255,255,255,.6);background:rgba(12,16,24,.82)}
 #diag{position:fixed;z-index:50;left:12px;top:calc(160px + env(safe-area-inset-top,0px));margin:0;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.62);color:#d8ffd8;font:11px/1.45 ui-monospace,Consolas,monospace;white-space:pre;pointer-events:none}
@@ -48,11 +54,51 @@
 #posto .posto-tag{font-size:10px;font-weight:800;letter-spacing:.3em;color:#3fd0ae}
 #posto-title{font-size:16px;font-weight:700;margin-top:2px}
 #posto-sub{font-size:13px;opacity:.85;margin-top:2px}
-#taxi{position:fixed;right:12px;top:calc(166px + env(safe-area-inset-top,0px));width:230px;box-sizing:border-box;padding:10px 14px;border-left:4px solid #ffc928}
+#taxi{--lv:#ffc928;position:fixed;right:12px;top:calc(166px + env(safe-area-inset-top,0px));width:250px;box-sizing:border-box;padding:10px 14px;border-left:4px solid var(--lv);pointer-events:auto}
 #taxi[hidden]{display:none}
-#taxi .taxi-tag{font-size:10px;font-weight:800;letter-spacing:.3em;color:#ffc928}
+#taxi .taxi-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#taxi .taxi-tag{font-size:10px;font-weight:800;letter-spacing:.3em;color:var(--lv)}
+#taxi .taxi-level{font-size:11px;font-weight:700;color:var(--lv);letter-spacing:.04em;white-space:nowrap}
+#taxi.elite .taxi-level,#taxi.elite .taxi-tag{text-shadow:0 0 8px rgba(255,201,40,.8)}
 #taxi-title{font-size:16px;font-weight:700;margin-top:2px}
 #taxi-sub{font-size:13px;opacity:.8;margin-top:2px}
+#taxi-info{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12.5px;margin-top:6px}
+#taxi-info:empty{display:none}
+#taxi-info span{opacity:.65}
+#taxi-info b{font-weight:600;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.taxi-xp{position:relative;margin-top:8px;height:14px;border-radius:7px;background:rgba(255,255,255,.12);overflow:hidden}
+.taxi-xp i{display:block;height:100%;width:0;background:var(--lv);border-radius:7px;transition:width .4s}
+.taxi-xp small{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000}
+.taxi-btns{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.taxi-btns:empty{display:none}
+.taxi-btns button{flex:1;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;padding:6px 8px;border-radius:9px;font:600 12.5px inherit;font-family:inherit;cursor:pointer}
+.taxi-btns button.pri{background:var(--lv);border-color:var(--lv);color:#15110a}
+.taxi-btns button[hidden]{display:none}
+/* resultado da corrida */
+#taxi-result{display:flex;align-items:center;justify-content:center;background:rgba(6,9,14,.55);z-index:31}
+#taxi-result[hidden]{display:none}
+.taxi-card{--lv:#ffc928;width:min(420px,92vw);box-sizing:border-box;padding:22px 24px;border-radius:var(--ui-radius);background:var(--ui-panel);border:1px solid var(--ui-line);border-top:4px solid var(--lv);box-shadow:var(--ui-shadow);backdrop-filter:blur(10px);text-align:center}
+.taxi-card h3{margin:6px 0 2px;font-size:22px}
+.tr-badge{display:inline-block;padding:3px 14px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.12em;color:#15110a;background:var(--lv)}
+.tr-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+.tr-grid div{padding:9px;border-radius:10px;background:var(--ui-panel-2);border:1px solid var(--ui-line)}
+.tr-grid b{display:block;font-size:18px}
+.tr-grid span{font-size:11.5px;color:var(--ui-muted)}
+.tr-levelup{margin:6px 0 10px;padding:9px;border-radius:10px;font-weight:800;font-size:16px;color:#15110a;background:var(--lv);animation:trpop .6s ease-out}
+.tr-levelup[hidden]{display:none}
+@keyframes trpop{0%{transform:scale(.7);opacity:0}70%{transform:scale(1.06)}100%{transform:scale(1);opacity:1}}
+.tr-progress{margin:8px 0 16px;text-align:left}
+.tr-bar{height:12px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden}
+.tr-bar i{display:block;height:100%;width:0;background:var(--lv);transition:width 1s ease-out}
+.tr-progress small{display:block;margin-top:4px;color:var(--ui-muted);font-size:12px}
+.taxi-career{margin:0 0 16px;padding:14px 16px;border-radius:12px;background:var(--ui-panel-2);border:1px solid var(--ui-line);border-left:4px solid var(--lv,#ffc928)}
+.taxi-career h3{margin:0 0 8px;font-size:16px}
+.taxi-career .tc-bar{height:10px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden;margin:6px 0 4px}
+.taxi-career .tc-bar i{display:block;height:100%;background:var(--lv,#ffc928)}
+.taxi-career .tc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px;font-size:12px;color:var(--ui-muted)}
+.taxi-career .tc-grid b{display:block;font-size:15px;color:var(--ui-text)}
+.player-tag.taxi{border:1px solid var(--lv,#ffc928);color:#fff}
+.player-tag.taxi:before{content:"🚕 ";}
 #dest{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top,0px));font-size:15px;font-weight:600;white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis}
 #aim{position:fixed;z-index:10;left:50%;top:50%;width:14px;height:14px;transform:translate(-50%,-50%);pointer-events:none}
 #aim:before,#aim:after{content:"";position:absolute;background:rgba(255,255,255,.92);border-radius:2px;box-shadow:0 1px 3px #000}

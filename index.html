@@ -84,10 +84,9 @@
         </div>
         <button class="btn" id="play-solo">Treinar</button>
       </div>
-      <div class="mode-card">
+      <div class="mode-card info-card online-only">
         <div class="mode-icon taxi" aria-hidden="true"></div>
-        <div class="mode-text"><h3>Táxi</h3><p class="muted">Pegue passageiros pela cidade e leve ao destino: quanto mais longe, mais moedas. Gasta combustível. <span class="offline-only">Modo offline: nada é salvo.</span></p></div>
-        <button class="btn" id="play-taxi">Dirigir</button>
+        <div class="mode-text"><h3>Modo Táxi</h3><p class="muted">Dentro da sala global ou de uma sala privada, em Salto de Pirapora, toque em <b>🚕 Modo táxi</b> para trabalhar: aceite passageiros que esperam nas calçadas ou pedidos de outros jogadores (<b>🚖 Chamar táxi</b>). Suba de Novato a Elite e ganhe tarifas maiores. Sua carreira fica salva na aba <b>Ranking</b>.</p></div>
       </div>
       <div class="mode-card info-card">
         <div class="mode-icon workshop" aria-hidden="true"></div>
@@ -123,6 +122,7 @@
     <div class="panel" id="tab-ranking" hidden>
       <h2>Ranking de drift</h2>
       <div class="stats" id="my-stats"></div>
+      <div id="taxi-career" class="taxi-career" hidden></div>
       <table class="ranking"><thead><tr><th>#</th><th>Piloto</th><th>Melhor drift</th><th>Total</th></tr></thead><tbody id="ranking-body"></tbody></table>
     </div>
 
@@ -292,11 +292,36 @@
     </div>
   </div>
   <div id="posto" class="p" hidden><div class="posto-tag">POSTO</div><div id="posto-title"></div><div id="posto-sub"></div></div>
-  <div id="taxi" class="p" hidden><div class="taxi-tag">TÁXI</div><div id="taxi-title"></div><div id="taxi-sub"></div></div>
+  <div id="taxi" class="p" hidden>
+    <div class="taxi-head"><span class="taxi-tag">TÁXI</span><span id="taxi-level" class="taxi-level"></span></div>
+    <div id="taxi-title"></div>
+    <div id="taxi-sub"></div>
+    <div id="taxi-info"></div>
+    <div id="taxi-xp" class="taxi-xp" hidden><i id="taxi-xpbar"></i><small id="taxi-xptext"></small></div>
+    <div class="taxi-btns">
+      <button id="taxi-accept" type="button" class="pri" hidden>Aceitar</button>
+      <button id="taxi-board" type="button" class="pri" hidden>Embarcar</button>
+      <button id="taxi-skip" type="button" hidden>Ignorar</button>
+      <button id="taxi-cancel" type="button" hidden>Cancelar</button>
+    </div>
+  </div>
+  <div id="taxi-result" class="ui" hidden>
+    <div class="taxi-card" role="dialog" aria-labelledby="tr-title">
+      <div class="tr-badge" id="tr-badge"></div>
+      <h3 id="tr-title">Corrida concluída</h3>
+      <p class="muted" id="tr-sub"></p>
+      <div class="tr-grid" id="tr-grid"></div>
+      <div class="tr-levelup" id="tr-levelup" hidden></div>
+      <div class="tr-progress"><div class="tr-bar"><i id="tr-bar"></i></div><small id="tr-progress-text"></small></div>
+      <button id="tr-close" class="btn-primary" type="button">Continuar</button>
+    </div>
+  </div>
   <div id="msg"></div>
   <div id="acao"></div>
   <button id="pbtn" class="p">☰ Menu</button>
   <button id="bmodo" class="p">🚗 Modo normal</button>
+  <button id="btaxi" class="p" hidden aria-pressed="false">🚕 Modo táxi: desligado</button>
+  <button id="bchamar" class="p" hidden>🚖 Chamar táxi</button>
   <button id="editMode" class="p" aria-pressed="true">✎ Edição: ligada</button>
 </div>
 <div id="dest" class="p" hidden></div>

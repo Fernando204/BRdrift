@@ -28,7 +28,7 @@ export function estimatePerformance(config, setup = {}, { nitro = false, maxSeco
   ctrl.tuning = tuningFor(config, { turbo: setup.turbo, nitroKit: setup.nitroKit || nitro });
   ctrl.engineOn = true;
   ctrl.nitroOn = nitro;
-  const input = { accel: true, brake: false, handbrake: false, steer: 0 };
+  const input = { accel: 1, brake: 0, handbrake: false, steer: 0 };
   let t = 0, zeroTo100 = null, quarterMile = null, top = 0, flat = 0, meters = 0;
   while (t < maxSeconds) {
     PhysicsSystem.step(ctrl, input, FLAT, dt);
