@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Drift BR</title>
 <link rel="stylesheet" href="src/styles/main.css">
 <link rel="stylesheet" href="src/styles/menus.css">
@@ -10,6 +10,29 @@
 <link rel="stylesheet" href="src/styles/interface.css">
 </head>
 <body>
+
+<!-- Ícones dos controles de toque (traço na cor do texto: legíveis no claro e no escuro) -->
+<svg class="icons" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="ti-left" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+    <symbol id="ti-right" viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></symbol>
+    <symbol id="ti-gas" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="3"/><path d="M10 7.5h4M10 11h4M10 14.5h4M10 18h4"/></symbol>
+    <symbol id="ti-brake" viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="10" rx="3"/><path d="M8 10v4M12 10v4M16 10v4"/></symbol>
+    <symbol id="ti-hb" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M5 7.2a9 9 0 0 0 0 9.6M19 7.2a9 9 0 0 1 0 9.6M10.6 15.2V8.8h1.9a1.8 1.8 0 0 1 0 3.6h-1.9"/></symbol>
+    <symbol id="ti-cam" viewBox="0 0 24 24"><path d="M3.5 8.5h3.2L8.6 6h6.8l1.9 2.5h3.2V19h-17z"/><circle cx="12" cy="13.2" r="3.3"/></symbol>
+    <symbol id="ti-map" viewBox="0 0 24 24"><path d="m3.5 6.5 5.5-2.2 6 2.2 5.5-2.2v13.2L15 19.7l-6-2.2-5.5 2.2z"/><path d="M9 4.3v13.2M15 6.5v13.2"/></symbol>
+    <symbol id="ti-reset" viewBox="0 0 24 24"><path d="M5 12.5a7 7 0 1 0 2.1-5"/><path d="M6.6 3.8v3.9h3.9"/></symbol>
+    <symbol id="ti-lights" viewBox="0 0 24 24"><path d="M11.5 6C7.4 6 5 8.7 5 12s2.4 6 6.5 6c1 0 1.7-.8 1.7-1.8V7.8c0-1-.7-1.8-1.7-1.8z"/><path d="M16.5 8.2h4M16.5 12h4M16.5 15.8h4"/></symbol>
+    <symbol id="ti-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></symbol>
+    <symbol id="ti-sigl" viewBox="0 0 24 24"><path d="M10 6.5 4.5 12l5.5 5.5M5 12h14.5"/></symbol>
+    <symbol id="ti-sigr" viewBox="0 0 24 24"><path d="M14 6.5 19.5 12 14 17.5M19 12H4.5"/></symbol>
+    <symbol id="ti-hazard" viewBox="0 0 24 24"><path d="M12 3.8 21 19.5H3z"/><path d="m12 9.6 4 7H8z"/></symbol>
+    <symbol id="ti-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 1 1 9.4 4.5a6.2 6.2 0 0 0 10.1 10.1z"/></symbol>
+    <symbol id="ti-paint" viewBox="0 0 24 24"><path d="M12 3.5s-6 6.4-6 10.3a6 6 0 0 0 12 0c0-3.9-6-10.3-6-10.3z"/><path d="M9.3 14.3a2.8 2.8 0 0 0 2.4 2.6"/></symbol>
+    <symbol id="ti-up" viewBox="0 0 24 24"><path d="M12 18.5v-13M6.5 11 12 5.5l5.5 5.5"/></symbol>
+    <symbol id="ti-down" viewBox="0 0 24 24"><path d="M12 5.5v13M6.5 13 12 18.5l5.5-5.5"/></symbol>
+  </defs>
+</svg>
 
 <!-- Interface (menus): fica sobre o estúdio 3D do carro, separada do cenário do jogo -->
 <div id="ui" class="ui">
@@ -71,6 +94,11 @@
         <div class="mode-text"><h3>Partida em andamento</h3><p class="muted" id="resume-info"></p></div>
         <button class="btn-primary" id="resume-play">Continuar</button>
         <button class="btn danger" id="resume-exit">Sair</button>
+      </div>
+      <div class="mode-card app-online-card" id="app-online-card" hidden>
+        <div class="mode-icon global" aria-hidden="true"></div>
+        <div class="mode-text"><h3>Jogar online</h3><p class="muted">Você está na versão offline do app: treino solo nos três mapas, sem conta. Com internet, entre na sala global e salve moedas, carros e a carreira de taxista.</p></div>
+        <button class="btn-primary" id="app-go-online" type="button">Conectar</button>
       </div>
       <div class="mode-card online-only">
         <div class="mode-icon global" aria-hidden="true"></div>
@@ -260,7 +288,30 @@
 
 <!-- Painel durante o jogo -->
 <div id="hud">
+  <div id="hudtl">
   <div id="top" class="p"><span class="mPista">Volta <span id="lap">1</span></span><span class="mCidade" id="city-name">📍 Salto de Pirapora · SP</span><span id="clock" hidden></span><b id="time">0:00.000</b><span class="mPista">Melhor: <span id="best">–</span></span><small class="mCidade osm" id="city-credit">Ruas © colaboradores do OpenStreetMap</small></div>
+  <div id="hudbtns">
+    <button id="pbtn" class="p">☰ Menu</button>
+    <button id="bmodo" class="p">🚗 Modo normal</button>
+    <button id="btaxi" class="p" hidden aria-pressed="false">🚕 Modo táxi: desligado</button>
+    <button id="bchamar" class="p" hidden>🚖 Chamar táxi</button>
+    <button id="editMode" class="p" aria-pressed="true">✎ Edição: ligada</button>
+    <button id="peixes" class="p" type="button" hidden title="Caixa térmica">🐟 0/10</button>
+  </div>
+  <div id="taxi" class="p" hidden>
+    <div class="taxi-head"><span class="taxi-tag">TÁXI</span><span id="taxi-level" class="taxi-level"></span></div>
+    <div id="taxi-title"></div>
+    <div id="taxi-sub"></div>
+    <div id="taxi-info"></div>
+    <div id="taxi-xp" class="taxi-xp" hidden><i id="taxi-xpbar"></i><small id="taxi-xptext"></small></div>
+    <div class="taxi-btns">
+      <button id="taxi-accept" type="button" class="pri" hidden>Aceitar</button>
+      <button id="taxi-board" type="button" class="pri" hidden>Embarcar</button>
+      <button id="taxi-skip" type="button" hidden>Ignorar</button>
+      <button id="taxi-cancel" type="button" hidden>Cancelar</button>
+    </div>
+  </div>
+  </div>
   <canvas id="mini" class="p" width="140" height="140"></canvas>
   <div id="sp" class="p"><canvas id="gg" width="340" height="170"></canvas><canvas id="gt" width="340" height="56" hidden></canvas></div>
   <div id="help" class="p">Q/E setas · H alerta · L faróis · N noite · Shift/Ctrl marchas · T manual · P cor · R pista</div>
@@ -279,7 +330,6 @@
       <button id="pesca-puxar" type="button">Puxar (segure)</button>
     </div>
   </div>
-  <button id="peixes" class="p" type="button" hidden title="Caixa térmica">🐟 0/10</button>
   <div id="caixa" class="ui" hidden>
     <div class="caixa-card" role="dialog" aria-labelledby="caixa-title">
       <div class="caixa-head"><b id="caixa-title">Peixaria</b><span id="caixa-count" class="muted small"></span><button id="caixa-close" type="button" aria-label="Fechar">✕</button></div>
@@ -292,19 +342,6 @@
     </div>
   </div>
   <div id="posto" class="p" hidden><div class="posto-tag">POSTO</div><div id="posto-title"></div><div id="posto-sub"></div></div>
-  <div id="taxi" class="p" hidden>
-    <div class="taxi-head"><span class="taxi-tag">TÁXI</span><span id="taxi-level" class="taxi-level"></span></div>
-    <div id="taxi-title"></div>
-    <div id="taxi-sub"></div>
-    <div id="taxi-info"></div>
-    <div id="taxi-xp" class="taxi-xp" hidden><i id="taxi-xpbar"></i><small id="taxi-xptext"></small></div>
-    <div class="taxi-btns">
-      <button id="taxi-accept" type="button" class="pri" hidden>Aceitar</button>
-      <button id="taxi-board" type="button" class="pri" hidden>Embarcar</button>
-      <button id="taxi-skip" type="button" hidden>Ignorar</button>
-      <button id="taxi-cancel" type="button" hidden>Cancelar</button>
-    </div>
-  </div>
   <div id="taxi-result" class="ui" hidden>
     <div class="taxi-card" role="dialog" aria-labelledby="tr-title">
       <div class="tr-badge" id="tr-badge"></div>
@@ -318,11 +355,6 @@
   </div>
   <div id="msg"></div>
   <div id="acao"></div>
-  <button id="pbtn" class="p">☰ Menu</button>
-  <button id="bmodo" class="p">🚗 Modo normal</button>
-  <button id="btaxi" class="p" hidden aria-pressed="false">🚕 Modo táxi: desligado</button>
-  <button id="bchamar" class="p" hidden>🚖 Chamar táxi</button>
-  <button id="editMode" class="p" aria-pressed="true">✎ Edição: ligada</button>
 </div>
 <div id="dest" class="p" hidden></div>
 <pre id="diag" hidden aria-live="off"></pre>
@@ -344,12 +376,39 @@
   <small id="gpsosm">© colaboradores do OpenStreetMap</small>
 </div>
 
-<!-- Controles de toque (aparecem só em celulares/tablets) -->
+<!-- Controles de toque (celulares, tablets e o app Android). Direção à esquerda, pedais à direita e o
+     resto discreto no topo; segurar = data-k, tocar = data-s/f/g/a. Porta, entrar/sair e partida ficam nos
+     botões contextuais (#acao), que mudam conforme a situação. -->
 <div id="touch">
-  <div id="tl"><button class="tb big" data-k="left">◀</button><button class="tb big" data-k="right">▶</button></div>
-  <div id="tx"><button class="tb sm" data-s="1">↰</button><button class="tb sm" data-s="3">⚠</button><button class="tb sm" data-s="2">↱</button><button class="tb sm" data-f="L">💡</button><button class="tb sm" data-f="N">🌙</button><button class="tb sm" data-a="cam">📷</button><button class="tb sm" data-a="acao">🚪</button><button class="tb sm" data-a="partida">🔑</button><button class="tb sm" data-a="map">🗺</button><button class="tb sm" data-a="reset">↺</button><button class="tb sm" data-a="paint">🎨</button></div>
-  <div id="tg"><button class="tb sm" data-g="dn">−</button><button class="tb sm" data-g="mode" id="gm">A</button><button class="tb sm" data-g="up">+</button></div>
-  <div id="tr"><button class="tb nos" data-k="nitro" title="Nitro">N₂O</button><button class="tb" data-k="hb">⤾</button><button class="tb big" data-k="brake">■</button><button class="tb big gas" data-k="accel">▲</button></div>
+  <div id="tl" class="tzone">
+    <button class="tb steer" data-k="left" type="button" aria-label="Virar à esquerda"><svg><use href="#ti-left"/></svg></button>
+    <button class="tb steer" data-k="right" type="button" aria-label="Virar à direita"><svg><use href="#ti-right"/></svg></button>
+  </div>
+  <div id="tr" class="tzone">
+    <button class="tb nos" data-k="nitro" type="button" aria-label="Nitro (segurar)">N₂O</button>
+    <button class="tb hb" data-k="hb" type="button" aria-label="Freio de mão"><svg><use href="#ti-hb"/></svg></button>
+    <button class="tb brake" data-k="brake" type="button" aria-label="Frear / ré"><svg><use href="#ti-brake"/></svg></button>
+    <button class="tb gas" data-k="accel" type="button" aria-label="Acelerar"><svg><use href="#ti-gas"/></svg></button>
+  </div>
+  <div id="tg">
+    <button class="tb sm" data-g="up" type="button" aria-label="Subir marcha"><svg><use href="#ti-up"/></svg></button>
+    <button class="tb sm" data-g="dn" type="button" aria-label="Descer marcha"><svg><use href="#ti-down"/></svg></button>
+  </div>
+  <div id="tx">
+    <button class="tb sm" data-a="cam" type="button" aria-label="Trocar câmera"><svg><use href="#ti-cam"/></svg></button>
+    <button class="tb sm" data-a="map" type="button" aria-label="Mapa / GPS"><svg><use href="#ti-map"/></svg></button>
+    <button class="tb sm" data-a="reset" type="button" aria-label="Voltar à pista"><svg><use href="#ti-reset"/></svg></button>
+    <button class="tb sm" data-f="L" id="tlights" type="button" aria-label="Faróis"><svg><use href="#ti-lights"/></svg></button>
+    <button class="tb sm" data-x="more" id="tmore" type="button" aria-label="Mais controles" aria-expanded="false"><svg><use href="#ti-more"/></svg></button>
+    <div id="txmore">
+      <button class="tb sm" data-s="1" type="button" aria-label="Seta esquerda"><svg><use href="#ti-sigl"/></svg></button>
+      <button class="tb sm" data-s="3" type="button" aria-label="Pisca-alerta"><svg><use href="#ti-hazard"/></svg></button>
+      <button class="tb sm" data-s="2" type="button" aria-label="Seta direita"><svg><use href="#ti-sigr"/></svg></button>
+      <button class="tb sm gm" data-g="mode" id="gm" type="button" aria-label="Câmbio automático ou manual">A</button>
+      <button class="tb sm" data-f="N" type="button" aria-label="Dia / noite"><svg><use href="#ti-moon"/></svg></button>
+      <button class="tb sm" data-a="paint" type="button" aria-label="Trocar pintura"><svg><use href="#ti-paint"/></svg></button>
+    </div>
+  </div>
 </div>
 
 <!-- Jogo compilado de src/ (npm run build) -->

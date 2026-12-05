@@ -154,11 +154,14 @@ export class HUD {
     const key = (ctrl.indicatorLeftOn ? 1 : 0) | (ctrl.indicatorRightOn ? 2 : 0) | (ctrl.lightsMode << 2) | (ctrl.manual ? 16 : 0);
     if (key === this.signalsKey) return;
     this.signalsKey = key;
-    const el = this.signalEls || (this.signalEls = { sl: $('sl'), sr: $('sr'), hl: $('hl'), gm: $('gm') });
+    const el = this.signalEls || (this.signalEls = { sl: $('sl'), sr: $('sr'), hl: $('hl'), gm: $('gm'), lights: $('tlights') });
     el.sl.classList.toggle('on', ctrl.indicatorLeftOn);
     el.sr.classList.toggle('on', ctrl.indicatorRightOn);
     el.hl.className = ctrl.lightsMode === 2 ? 'hi' : ctrl.lightsMode ? 'lo' : '';
     el.gm.textContent = ctrl.manual ? 'M' : 'A';
+    // controles de toque: botão dos faróis aceso e as marchas +/− só no câmbio manual
+    el.lights.className = el.lights.className.replace(/\s*\b(lo|hi)\b/g, '') + (ctrl.lightsMode === 2 ? ' hi' : ctrl.lightsMode ? ' lo' : '');
+    document.body.classList.toggle('manual', !!ctrl.manual);
   }
 
   /** Botões de ação contextuais (só refaz o HTML quando mudam). */
@@ -171,6 +174,8 @@ export class HUD {
   }
 
   draw(ctrl, map, focus, remote, car = null, nitro = null) {
+    const kit = !!nitro?.kit;   // botão N₂O (toque) só aparece com o kit de nitro instalado
+    if (kit !== this.nitroKit) this.nitroKit = kit, document.body.classList.toggle('nitro-kit', kit);
     this.gauges.draw(ctrl, car, nitro);
     map.drawMinimap(this.minimapCtx, this.minimap, focus, remote);
   }

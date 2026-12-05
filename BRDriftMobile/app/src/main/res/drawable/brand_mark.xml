@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paralelogramo da marca (o mesmo .brand-mark do menu do jogo) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <path android:pathData="M10.5,1L27,1Q29.6,1 29,3.6L24.4,26.4Q23.8,29 21.2,29L3,29Q0.4,29 1,26.4L5.6,3.6Q6.2,1 8.8,1Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0" android:startY="0"
+                android:endX="30" android:endY="30"
+                android:startColor="#FFFF4D3A"
+                android:endColor="#FFFF8A3D" />
+        </aapt:attr>
+    </path>
+</vector>

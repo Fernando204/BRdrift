@@ -135,33 +135,6 @@ body:not(.cidade) .mCidade{display:none}
 body.cidade #time{font-size:17px;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.cidade #mini{border-radius:50%}
 
-/* Controles de toque */
-#touch{display:none;position:fixed;inset:0;pointer-events:none;z-index:5}
-#touch>*{position:fixed;display:flex;gap:10px;pointer-events:auto}
-#tl{left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px))}
-#tr{right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));align-items:flex-end}
-#tx{left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(4,46px);gap:8px}
-#tg{right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(108px + env(safe-area-inset-bottom,0px))}
-.tb{width:64px;height:64px;border-radius:50%;border:0;background:var(--panel);color:#fff;font-size:24px;padding:0;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
-.tb.big{width:82px;height:82px;font-size:30px}
-.tb.sm{width:46px;height:46px;font-size:18px}
-.tb.gas{background:rgba(255,77,58,.78)}
-.tb.nos{background:rgba(45,107,255,.7);font-size:15px;font-weight:800}
-.tb:active{background:rgba(255,255,255,.38)}
-body.touch #sp{top:calc(12px + env(safe-area-inset-top,0px));bottom:auto;right:auto;left:50%;transform:translateX(-50%);text-align:center;padding:6px 14px}
-body.touch #gg{width:230px;height:115px}
-body.touch #gt{width:230px;height:38px}
-body.touch #mini{width:96px;height:96px}
-body.touch #help{display:none}
-body.touch #sg{bottom:auto;top:calc(140px + env(safe-area-inset-top,0px))}
-@media (max-aspect-ratio:1/1){
-  #tx{left:12px;transform:none;bottom:calc(108px + env(safe-area-inset-bottom,0px))}
-  body.touch #gg{width:190px;height:95px}
-  body.touch #gt{width:190px;height:31px}
-  body.touch #mini{display:none}
-  body.touch #sg{top:calc(116px + env(safe-area-inset-top,0px))}
-}
-
 /* pesca (barco da Enseada do Sol) */
 #pesca{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(262px + env(safe-area-inset-bottom,0px));min-width:260px;max-width:min(420px,90vw);box-sizing:border-box;padding:9px 16px 11px;border-left:4px solid #2d8fd6;text-align:center}
 #pesca[hidden]{display:none}
@@ -207,3 +180,154 @@ body.touch #sg{bottom:auto;top:calc(140px + env(safe-area-inset-top,0px))}
 .caixa-foot span{flex:1;font-size:15px}
 .caixa-foot b{color:var(--ui-gold);font-size:18px;margin-left:4px}
 
+/* ------------------------------------------------------------------ Controles de toque e HUD do celular
+   Só valem com body.touch (celular, tablet e o app Android): o computador continua como antes.
+   Direção no canto inferior esquerdo, pedais no direito, painel compacto embaixo no centro e o resto
+   discreto no topo, para deixar o meio da tela livre. Botões de vidro: fundo quase transparente, borda
+   clara e contorno escuro (legíveis no céu claro e no asfalto escuro). Sem backdrop-filter aqui: o
+   desfoque seria refeito a cada quadro sobre o WebGL. */
+.icons{position:absolute;width:0;height:0;overflow:hidden}
+#touch{display:none;position:fixed;inset:0;pointer-events:none;z-index:5}
+#touch>*{position:fixed;display:flex;pointer-events:auto}
+/* menus, pausa e oficina abertos: nada de pedais por cima (aparecem só dirigindo/andando) */
+#ui:not([hidden])~#touch,#workshop:not([hidden])~#touch{display:none!important}
+body.touch{
+  --sat:max(env(safe-area-inset-top,0px),var(--app-inset-top,0px));
+  --sab:max(env(safe-area-inset-bottom,0px),var(--app-inset-bottom,0px));
+  --sal:max(env(safe-area-inset-left,0px),var(--app-inset-left,0px));
+  --sar:max(env(safe-area-inset-right,0px),var(--app-inset-right,0px));
+  --u:clamp(58px,20vh,96px);           /* botões do polegar */
+  --s:clamp(34px,10.5vh,46px);         /* botões secundários */
+  --mini:clamp(70px,23vh,124px);       /* minimapa */
+  --edge:clamp(10px,2.8vh,22px);       /* distância das bordas */
+  --glass:rgba(10,14,22,.24);
+  --glass-on:rgba(255,255,255,.26);
+  --rim:rgba(255,255,255,.58);
+  --rim-shadow:0 0 0 1px rgba(0,0,0,.2),0 2px 10px rgba(0,0,0,.22);
+}
+.tb{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:var(--u);height:var(--u);padding:0;border-radius:50%;
+  border:1.5px solid var(--rim);background:var(--glass);color:#fff;box-shadow:var(--rim-shadow);
+  font:800 14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.02em;text-shadow:0 1px 2px rgba(0,0,0,.6);
+  touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;
+  transition:transform .08s ease-out,background-color .08s,border-color .08s}
+.tb svg{flex:none;width:46%;height:46%;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;
+  filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.55));pointer-events:none;overflow:visible}
+.tb.down,.tb.tap{background:var(--glass-on);border-color:#fff;transform:scale(.93)}
+.tb.sm{width:var(--s);height:var(--s);font-size:13px}
+.tb.sm svg{width:54%;height:54%;stroke-width:2}
+
+/* direção (polegar esquerdo) */
+#tl{left:calc(var(--edge) + var(--sal));bottom:calc(var(--edge) + var(--sab));gap:calc(var(--u) * .16)}
+.tb.steer{width:calc(var(--u) * 1.08);border-radius:calc(var(--u) * .34)}
+.tb.steer svg{width:42%;height:42%;stroke-width:2.8}
+
+/* pedais, freio de mão e nitro (polegar direito): acelerador alto na ponta, freio ao lado */
+#tr{right:calc(var(--edge) + var(--sar));bottom:calc(var(--edge) + var(--sab));display:block;
+  width:calc(var(--u) * 2.08);height:calc(var(--u) * 1.88)}
+body.nitro-kit #tr{height:calc(var(--u) * 2.3)}
+#tr .tb{position:absolute}
+.tb.gas{right:0;bottom:0;width:calc(var(--u) * .92);height:calc(var(--u) * 1.42);border-radius:calc(var(--u) * .46);
+  border-color:rgba(255,140,120,.8)}
+.tb.gas svg{width:48%;height:48%}
+.tb.gas.down{background:rgba(255,77,58,.34);border-color:#ffb3a6}
+.tb.brake{right:calc(var(--u) * 1.08);bottom:0}
+.tb.brake svg{width:52%;height:52%}
+.tb.hb{right:calc(var(--u) * 1.22);bottom:calc(var(--u) * 1.16);width:calc(var(--u) * .72);height:calc(var(--u) * .72)}
+.tb.hb svg{width:58%;height:58%;stroke-width:1.9}
+.tb.nos{display:none;right:calc(var(--u) * .1);bottom:calc(var(--u) * 1.58);width:calc(var(--u) * .72);height:calc(var(--u) * .72);
+  border-color:rgba(120,170,255,.85);color:#cfe1ff;font-size:calc(var(--u) * .19)}
+body.nitro-kit .tb.nos{display:flex}
+.tb.nos.down{background:rgba(45,107,255,.38);border-color:#cfe1ff}
+
+/* câmbio manual: + e − ao lado do freio (só no manual) */
+#tg{display:none;right:calc(var(--edge) + var(--sar) + var(--u) * 2.24);bottom:calc(var(--edge) + var(--sab));
+  flex-direction:column;gap:calc(var(--u) * .14)}
+body.manual #tg{display:flex}
+#tg .tb{width:calc(var(--u) * .62);height:calc(var(--u) * .62)}
+/* tela estreita (640×360) ou quase quadrada (4:3): + e − sobem ao lado do freio de mão, longe do painel */
+@media (max-width:760px),(max-aspect-ratio:3/2){
+  #tg{bottom:calc(var(--edge) + var(--sab) + var(--u) + 8px)}
+}
+
+/* barra discreta no topo, ao lado do minimapa; "⋯" abre setas, alerta, câmbio, dia/noite e pintura */
+#tx{top:calc(8px + var(--sat));right:calc(var(--edge) + var(--sar) + var(--mini) + 10px);gap:6px;align-items:flex-start}
+#txmore{position:absolute;top:calc(100% + 6px);right:0;display:none;gap:6px}
+#tx.open #txmore{display:flex}
+#tmore[aria-expanded="true"]{background:var(--glass-on);border-color:#fff}
+#tlights.lo{color:#b6f08f;border-color:rgba(182,240,143,.9)}
+#tlights.hi{color:#8fd0ff;border-color:#8fd0ff;box-shadow:var(--rim-shadow),0 0 12px rgba(90,176,255,.55)}
+.tb.gm{font-size:15px}
+body:not(.cidade) #tx [data-a="map"]{display:none}
+
+/* HUD no celular */
+body.touch #help{display:none}
+body.touch #hud .p,body.touch #dest{backdrop-filter:none;-webkit-backdrop-filter:none}
+body.touch #hudtl{position:fixed;left:calc(var(--edge) + var(--sal));top:calc(8px + var(--sat));z-index:4;display:flex;flex-direction:column;
+  align-items:flex-start;gap:6px;max-width:min(42vw,340px);pointer-events:none}
+body.touch #hudtl>*{position:static;pointer-events:auto}
+body.touch #hudbtns{display:flex;flex-wrap:wrap;gap:6px}
+body.touch #hudbtns>button{position:static;display:inline-flex;align-items:center;box-sizing:border-box;height:var(--s);margin:0;padding:0 12px;
+  border-radius:999px;border:1.5px solid var(--rim);background:var(--glass);box-shadow:var(--rim-shadow);color:#fff;
+  font:600 12.5px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap;
+  -webkit-tap-highlight-color:transparent}
+body.touch #hudbtns>button[hidden]{display:none}
+/* realce do toque pelo JS (.tap): o :active do Android só aparece ~100 ms depois e some em toques rápidos */
+body.touch #hudbtns>button.tap{background:var(--glass-on);border-color:#fff}
+body.touch #btaxi.on{background:rgba(255,201,40,.9);border-color:#ffc928;color:#15110a;text-shadow:none}
+body.touch #editMode[aria-pressed="true"]{border-color:#fff;background:rgba(255,255,255,.18)}
+body.touch #peixes.cheia{box-shadow:var(--rim-shadow),inset 0 0 0 2px #ffb15a}
+body.touch #top{padding:5px 11px;border-radius:12px;font-size:11.5px;line-height:1.35;background:rgba(8,12,18,.42)}
+body.touch #top b{font-size:15px}
+body.touch.cidade #time{font-size:13px;max-width:min(42vw,300px)}
+body.touch #top .osm{font-size:9px}
+body.touch #taxi{width:min(240px,40vw);padding:8px 11px;font-size:12px}
+body.touch #taxi-title{font-size:14px}
+body.touch #taxi-sub{font-size:12px}
+body.touch #taxi-info{font-size:11.5px}
+body.touch .taxi-btns button{padding:7px 8px}
+body.touch #mini{top:calc(8px + var(--sat));right:calc(var(--edge) + var(--sar));width:var(--mini);height:var(--mini);padding:0;
+  border:1.5px solid rgba(255,255,255,.35);box-sizing:border-box}
+body.touch .hud-coins{right:calc(var(--edge) + var(--sar));top:calc(var(--mini) + 16px + var(--sat));padding:4px 10px;font-size:13px}
+body.touch #dest{top:calc(54px + var(--sat));max-width:34vw;padding:5px 12px;font-size:13px;border-radius:12px}
+
+/* conta-giros e velocímetro compactos, embaixo no centro (o tamanho do canvas vem do Gauges.setCompact) */
+body.touch #sp{top:auto;right:auto;left:50%;bottom:calc(6px + var(--sab));transform:translateX(-50%);padding:4px 8px 3px;
+  border-radius:16px;background:rgba(8,12,18,.36);border:1px solid rgba(255,255,255,.1);text-align:center;pointer-events:none}
+body.touch #gt{border-top:0;margin-top:1px}
+body.touch #sg{top:auto;bottom:calc(26px + var(--sab));width:calc(var(--gauge-w,212px) + 64px);justify-content:space-between;gap:0;
+  font-size:17px;pointer-events:none}
+body.touch #hl{display:none}
+
+/* ações contextuais (porta, entrar/sair, partida, oficina...): coluna acima dos pedais */
+body.touch #acao{left:auto;right:calc(var(--edge) + var(--sar));bottom:calc(var(--edge) + var(--sab) + var(--u) * 2.02);transform:none;
+  flex-direction:column;align-items:flex-end;gap:6px}
+body.touch.nitro-kit #acao{bottom:calc(var(--edge) + var(--sab) + var(--u) * 2.44)}
+body.touch #acao button{padding:8px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.62);background:rgba(10,14,22,.5);
+  box-shadow:var(--rim-shadow);font:700 13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;backdrop-filter:none;
+  -webkit-tap-highlight-color:transparent}
+body.touch #acao button.tap{background:var(--glass-on);border-color:#fff}
+body.touch #acao kbd{display:none}
+
+/* mensagens e painéis passageiros: menores, sem cobrir o carro */
+body.touch #msg{top:calc(17% + var(--sat));max-width:62vw;padding:7px 14px;font-size:15px;white-space:normal;text-align:center}
+body.touch .drift{top:calc(54px + var(--sat))}
+body.touch .drift-points{font-size:34px}
+body.touch #posto,body.touch #pesca{bottom:calc(88px + var(--sab));min-width:0;width:max-content;max-width:min(380px,36vw);padding:7px 12px}
+body.touch #posto-title,body.touch #pesca-title{font-size:14px}
+body.touch #posto-sub,body.touch #pesca-sub{font-size:12px}
+body.touch #barco{right:auto;left:50%;transform:translateX(-50%);bottom:calc(6px + var(--sab));min-width:0;padding:6px 14px;text-align:center}
+body.touch #barco b{font-size:22px}
+
+/* app Android: nada de menu de toque longo nem destaque azul nos toques */
+body.app{-webkit-touch-callout:none}
+body.app *{-webkit-tap-highlight-color:transparent}
+
+/* celular em pé (site no navegador): mesmos grupos, tamanhos pela largura */
+@media (max-aspect-ratio:1/1){
+  body.touch{--u:clamp(54px,17vw,84px);--s:clamp(34px,10vw,44px);--mini:clamp(64px,20vw,96px)}
+  #tx{top:calc(var(--mini) + 16px + var(--sat));right:calc(var(--edge) + var(--sar));flex-direction:column}
+  #txmore{top:0;right:calc(100% + 6px);flex-direction:column}
+  body.touch #hudtl{max-width:calc(100vw - var(--mini) - var(--s) - 48px)}
+  body.touch #sp{bottom:calc(var(--edge) + var(--sab) + var(--u) * 2.5)}
+  body.touch #sg{bottom:calc(var(--edge) + var(--sab) + var(--u) * 2.5 + 20px)}
+}

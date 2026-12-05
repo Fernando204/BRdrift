@@ -2,10 +2,14 @@ import { Game } from './core/Game.js';
 import { Character } from './characters/Character.js';
 import { Appearance } from './characters/Appearance.js';
 import { characterManager } from './characters/CharacterManager.js';
+import { appBridge } from './platform/AppBridge.js';
 
 /** Ponto de entrada: cria o jogo e começa a carregar o mapa e o carro. */
 const game = new Game();
 game.load();
+
+// app Android: o botão Voltar pergunta ao jogo se havia algo para fechar (BRDriftGame.back())
+if (appBridge.inApp) window.BRDriftGame = { back: () => game.appBack() };
 
 // inspeção pelo console só quando pedida na URL (?bench=... ou ?debug)
 const params = new URLSearchParams(location.search);

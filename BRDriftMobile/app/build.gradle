@@ -1,0 +1,101 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Assinatura da versão de loja (opcional): crie BRDriftMobile/keystore.properties com
+// storeFile, storePassword, keyAlias e keyPassword. Sem o arquivo, o release sai sem assinatura.
+def keystoreFile = rootProject.file('keystore.properties')
+def keystore = new Properties()
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
+
+android {
+    namespace 'com.brdrift.mobile'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.brdrift.mobile'
+        minSdk 24          // Android 7.0: WebView atualizável pela Play Store, com WebGL 2
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+
+        // endereço da versão online; para testar com o servidor local (build de debug):
+        // ./gradlew assembleDebug -Pbrdrift.onlineUrl=http://localhost:8080/  e  adb reverse tcp:8080 tcp:8080
+        def onlineUrl = providers.gradleProperty('brdrift.onlineUrl').getOrElse('https://brdrift-online.onrender.com/')
+        buildConfigField 'String', 'ONLINE_URL', "\"${onlineUrl}\""
+    }
+
+    signingConfigs {
+        if (keystoreFile.exists()) {
+            release {
+                storeFile rootProject.file(keystore['storeFile'])
+                storePassword keystore['storePassword']
+                keyAlias keystore['keyAlias']
+                keyPassword keystore['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keystoreFile.exists()) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    // os modelos GLB já vêm comprimidos (meshopt): guardados sem zip, a WebView lê direto do APK
+    androidResources {
+        noCompress 'glb'
+    }
+}
+
+dependencies {
+    // WebViewAssetLoader: serve a cópia offline em https://appassets.androidplatform.net
+    implementation 'androidx.webkit:webkit:1.11.0'
+}
+
+// ---------------------------------------------------------------------------------------------
+// Versão offline: copia o jogo para app/src/main/assets/game antes de cada build.
+// Só o que o navegador carrega: index.html, os CSS, dist/game.js e os binários de assets/
+// (as cópias assets/**/*.js em base64 servem só para abrir por file:// e ficam de fora).
+// ---------------------------------------------------------------------------------------------
+def gameDir = file(providers.gradleProperty('brdrift.gameDir').getOrElse('../..'))
+def gameAssetsDir = file('src/main/assets/game')
+
+def syncGameAssets = tasks.register('syncGameAssets', Sync) {
+    group = 'brdrift'
+    description = 'Copia o jogo (index.html, CSS, dist/game.js e assets) para a versão offline do app.'
+    from(gameDir) {
+        include 'index.html'
+        include 'src/styles/*.css'
+        include 'dist/game.js'
+        include 'assets/**'
+        exclude 'assets/**/*.js'
+    }
+    into gameAssetsDir
+    onlyIf {
+        if (new File(gameDir, 'index.html').exists()) return true
+        logger.warn("BRDrift: pasta do jogo não encontrada em ${gameDir}; usando a cópia que já está em ${gameAssetsDir}.")
+        return false
+    }
+    doFirst {
+        if (!new File(gameDir, 'dist/game.js').exists()) {
+            throw new GradleException("BRDrift: falta ${gameDir}/dist/game.js. Rode 'npm run build' na pasta do jogo.")
+        }
+    }
+}
+
+tasks.named('preBuild') {
+    dependsOn syncGameAssets
+}

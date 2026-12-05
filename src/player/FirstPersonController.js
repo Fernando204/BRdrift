@@ -20,6 +20,7 @@ export const FPS_CONFIG = Object.freeze({
   turnSmoothing: 12,          // 1/s: o corpo vira suavemente para a direção do movimento (~0,1 s)
   maxTurnRate: 14,            // rad/s: limite do giro do corpo (nada de meia-volta instantânea)
   turnInPlace: 0.9,           // rad: parado em 1ª pessoa, o corpo só acompanha a mira além deste ângulo
+  touchTurnRate: 2.1,         // rad/s: ◀ ▶ da tela de toque em 1ª pessoa (~120°/s)
 });
 
 /**
@@ -116,7 +117,12 @@ export class FirstPersonController {
       return;
     }
 
-    const movement = input.movement?.();
+    // tela de toque em 1ª pessoa: ◀ ▶ giram a visão (o arrasto na tela ajusta a mira); andar de lado
+    // fica para o teclado e o analógico. Em 3ª pessoa eles continuam movendo o personagem.
+    const touchTurn = firstPersonView && input.touched
+      ? (input.touched('left') ? 1 : 0) - (input.touched('right') ? 1 : 0) : 0;
+    if (touchTurn) this.yaw += touchTurn * FPS_CONFIG.touchTurnRate * dt;
+    const movement = input.movement?.(!firstPersonView);
     const forwardInput = movement ? movement.forward : (input.isDown('accel') ? 1 : 0) - (input.isDown('brake') ? 1 : 0);
     const rightInput = movement ? movement.right : (input.isDown('right') ? 1 : 0) - (input.isDown('left') ? 1 : 0);
     const basis = cameraBasis(camera, this.yaw, this.basis || (this.basis = {}));

@@ -2,6 +2,7 @@ import { $ } from '../utils/Helpers.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { Garage } from './Garage.js';
 import { levelStars, levelTheme } from '../systems/TaxiSystem.js';
+import { appBridge } from '../platform/AppBridge.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora' };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,6 +87,9 @@ export class Interface {
       }
     });
     $('auth-offline').addEventListener('click', () => this.game.enterOffline());
+    // cópia offline do app Android: o cartão "Jogar online" pede ao app para abrir a versão online
+    $('app-online-card').hidden = !appBridge.canGoOnline;
+    $('app-go-online').addEventListener('click', () => appBridge.goOnline());
   }
 
   #setAuthMode(mode) {
@@ -103,7 +107,8 @@ export class Interface {
     $('auth-offline').hidden = !offlineAvailable;
     this.#setAuthMode(this.authMode);
     this.show('auth');
-    setTimeout(() => $('auth-user').focus(), 50);
+    // no celular o foco automático abriria o teclado por cima da tela inteira
+    if (!document.body.classList.contains('touch')) setTimeout(() => $('auth-user').focus(), 50);
   }
 
   // ------------------------------------------------------------------ carro inicial

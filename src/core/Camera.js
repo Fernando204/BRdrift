@@ -26,6 +26,8 @@ export class CameraController {
     this.dragging = false;
     this.idleTime = 0;
     this.menuAngle = 0;
+    /** (dx, dy, evento) => true se o arrasto já foi usado (ex.: 1ª pessoa no toque, a pé ou no carro). */
+    this.onDrag = null;
     this.#bindPointer(canvas);
   }
 
@@ -46,9 +48,11 @@ export class CameraController {
     });
     canvas.addEventListener('pointermove', e => {
       if (e.pointerId !== pointerId) return;
-      this.lookYaw += (e.clientX - lastX) * 0.006;
-      this.lookPitch = clamp(this.lookPitch + (e.clientY - lastY) * 0.004, -0.35, 0.9);
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
       lastX = e.clientX, lastY = e.clientY, this.idleTime = 0;
+      if (this.onDrag?.(dx, dy, e)) return;
+      this.lookYaw += dx * 0.006;
+      this.lookPitch = clamp(this.lookPitch + dy * 0.004, -0.35, 0.9);
     });
     for (const type of ['pointerup', 'pointercancel']) {
       canvas.addEventListener(type, e => {

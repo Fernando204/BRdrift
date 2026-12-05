@@ -29,6 +29,7 @@ import { PerformanceMonitor } from './PerformanceMonitor.js';
 import { Benchmark } from './Benchmark.js';
 import { DiagnosticsPanel } from '../ui/DiagnosticsPanel.js';
 import { $ } from '../utils/Helpers.js';
+import { appBridge } from '../platform/AppBridge.js';
 import { ApiClient } from '../net/ApiClient.js';
 import { Session } from '../net/Session.js';
 import { MultiplayerClient } from '../net/MultiplayerClient.js';
@@ -258,6 +259,25 @@ export class Game {
     });
     this.#bindInput();
     this.touch = new TouchControls(this);
+    // 1ª pessoa no toque: arrastar o dedo para a direita olha para a direita (e para cima, olha para
+    // cima), no mesmo sentido da câmera de fora. A pé o arrasto gira a mira, como o mouse preso no
+    // computador; no banco do carro, a olhada em volta (que volta sozinha para a frente). O mouse
+    // continua como era.
+    this.cameraController.onDrag = (dx, dy, e) => {
+      const cam = this.cameraController, fp = this.player.firstPerson;
+      if (e.pointerType === 'mouse' || cam.mode !== CameraMode.COCKPIT || this.workshop.active) return false;
+      if (fp.enabled) {
+        fp.yaw -= dx * TOUCH_LOOK;
+        fp.pitch = Math.max(-1.55, Math.min(1.55, fp.pitch - dy * TOUCH_LOOK));
+        return true;
+      }
+      if (!this.player.inVehicle || this.boating.active) return false;
+      cam.lookYaw -= dx * 0.006;
+      cam.lookPitch = Math.max(-0.35, Math.min(0.9, cam.lookPitch - dy * 0.004));
+      return true;
+    };
+    // app Android: indo para segundo plano (ligação, tela desligada) o jogo pausa e o som para
+    if (appBridge.inApp) document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing) this.pause(); });
 
     $('bmodo').addEventListener('pointerdown', e => { e.preventDefault(); this.setDriveMode(!this.settings.driftMode, true); });
     $('editMode').addEventListener('pointerdown', e => {
@@ -402,6 +422,7 @@ export class Game {
     this.iface.setOffline(true);
     $('chip-name').textContent = 'Modo offline';
     $('chip-avatar').textContent = '?';
+    $('logout').hidden = !this.api.available;   // sem servidor (file:// ou cópia do app) não há conta para sair
     this.iface.show('hub');
   }
 
@@ -799,9 +820,29 @@ export class Game {
     input.on('edit', () => { if (!this.player.inVehicle && !this.session.loggedIn) this.setEditMode(!this.editMode); });
   }
 
+  /**
+   * Botão Voltar do Android: faz o mesmo que o Esc (fecha mapa, peixaria, oficina, pausa/continua).
+   * Fora do jogo volta para a aba "Jogar". Retorna false quando não havia nada a fechar (o app pode sair).
+   */
+  appBack() {
+    if (this.fishShop.open || this.gpsMap.open || this.menu.capture) {
+      this.input.interceptor('Escape', { preventDefault() {} });
+      return true;
+    }
+    if (this.started) {
+      this.input.onEscape();
+      return true;
+    }
+    if (this.iface.screen === 'hub' && this.iface.tab !== 'play') {
+      this.iface.showTab('play');
+      return true;
+    }
+    return false;
+  }
+
   // ------------------------------------------------------------------ fluxo de partida
   start() {
-    if (document.body.classList.contains('touch')) {
+    if (document.body.classList.contains('touch') && !appBridge.inApp) {   // o app Android já é tela cheia
       try {
         const p = document.documentElement.requestFullscreen?.();
         p?.then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
@@ -820,7 +861,7 @@ export class Game {
     this.cameraController.heading = this.player.body.h;
     this.cameraController.mode = CameraMode.COCKPIT;
     this.updateHelp();
-    this.hud.message('Pressione ' + this.input.label('partida') + ' para dar partida', 4);
+    this.hud.message(this.#startHint(true), 4);
     this.hud.fadeHelpLater();
   }
 
@@ -1149,7 +1190,13 @@ export class Game {
     this.cameraController.mode = CameraMode.COCKPIT;
     this.cameraController.reset(this.controller.state.h);
     this.updateHelp();
-    this.hud.message('Pressione ' + this.input.label('partida') + ' (ou 🔑) para dar partida', 3);
+    this.hud.message(this.#startHint(false), 3);
+  }
+
+  /** Dica da partida: no celular é o botão "Dar partida" (ações à direita); no teclado, a tecla. */
+  #startHint(onFoot) {
+    if (!document.body.classList.contains('touch')) return 'Pressione ' + this.input.label('partida') + ' para dar partida';
+    return (onFoot ? 'Entre no carro e toque em' : 'Toque em') + ' “Dar partida”';
   }
 
   exitVehicle() {
@@ -1426,8 +1473,8 @@ export class Game {
     inp.accel = driving && ctrl.engineOn ? input.value('accel') : 0;
     inp.brake = driving ? input.value('brake') : 0;
     inp.handbrake = !driving || input.isDown('hb');
-    const keyboardSteer = (input.bindings.right.some(code => code && input.down[code]) ? 1 : 0)
-      - (input.bindings.left.some(code => code && input.down[code]) ? 1 : 0);
+    // teclado e botões ◀ ▶ da tela de toque (o analógico do controle entra com a sensibilidade dele)
+    const keyboardSteer = (input.held('right') ? 1 : 0) - (input.held('left') ? 1 : 0);
     inp.steer = driving
       ? Math.max(-1, Math.min(1, keyboardSteer + input.axis('leftX') * this.settings.gamepadSteeringSensitivity))
       : 0;
@@ -1482,3 +1529,4 @@ export class Game {
 }
 
 const ORIGIN = { x: 0, z: 0, h: 0, vx: 0, vz: 0 };
+const TOUCH_LOOK = 0.0055;   // rad por pixel arrastado: um arrasto de ~300 px (um terço da tela) gira uns 90°

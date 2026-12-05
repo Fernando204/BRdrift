@@ -1,4 +1,7 @@
 const WIDTH = 340, HEIGHT = 170, STRIP_HEIGHT = 56;
+// painel compacto das telas de toque: dois arcos pequenos (rpm e km/h) com a marcha no meio
+const COMPACT_WIDTH = 212, COMPACT_HEIGHT = 62, COMPACT_STRIP = 15;
+const ARC_START = Math.PI * 0.78, ARC_SWEEP = Math.PI * 1.44;
 const NITRO_STATUS = {
   ready: ['DISPON\u00cdVEL', '#5ab0ff'],
   active: ['ATIVO', '#7df9ff'],
@@ -14,12 +17,38 @@ export class Gauges {
     this.canvas = canvas;
     this.g = canvas.getContext('2d');
     this.ratio = Math.min(devicePixelRatio, 2);
+    this.compact = false;
+    this.scale = 1;
+    this.width = WIDTH;
+    this.height = HEIGHT;
+    this.stripHeight = STRIP_HEIGHT;
     canvas.width = WIDTH * this.ratio;
     canvas.height = HEIGHT * this.ratio;
     this.strip = strip;
     this.sg = strip?.getContext('2d') || null;
     this.stripShown = false;
     if (strip) strip.width = WIDTH * this.ratio, strip.height = STRIP_HEIGHT * this.ratio, strip.hidden = true;
+  }
+
+  /**
+   * Painel compacto (telas de toque): bem menor e baixo, para ficar embaixo no centro sem cobrir a pista.
+   * scale aumenta o tamanho na tela (tablets) sem perder nitidez.
+   */
+  setCompact(compact, scale = 1) {
+    if (compact === this.compact && scale === this.scale) return;
+    this.compact = compact;
+    this.scale = compact ? scale : 1;
+    this.width = compact ? COMPACT_WIDTH : WIDTH;
+    this.height = compact ? COMPACT_HEIGHT : HEIGHT;
+    this.stripHeight = compact ? COMPACT_STRIP : STRIP_HEIGHT;
+    const ratio = this.ratio * this.scale;
+    const size = (el, w, h) => {
+      el.width = Math.round(w * ratio), el.height = Math.round(h * ratio);
+      el.style.width = compact ? w * this.scale + 'px' : '';
+      el.style.height = compact ? h * this.scale + 'px' : '';
+    };
+    size(this.canvas, this.width, this.height);
+    if (this.strip) size(this.strip, this.width, this.stripHeight);
   }
 
   /** Manômetro do turbo (meia-lua de -1 bar ao máximo do kit) e o valor em bar ao lado. */
@@ -81,11 +110,83 @@ export class Gauges {
     const boost = !!ctrl.tuning?.gauge, hasNitro = !!nitro?.kit, show = boost || hasNitro;
     if (show !== this.stripShown) this.stripShown = show, this.strip.hidden = !show;
     if (!show) return;
-    const g = this.sg;
-    g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-    g.clearRect(0, 0, WIDTH, STRIP_HEIGHT);
+    const g = this.sg, ratio = this.ratio * this.scale;
+    g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    g.clearRect(0, 0, this.width, this.stripHeight);
+    if (this.compact) return this.#compactStrip(ctrl, boost, hasNitro ? nitro : null);
     if (boost) this.#boost(ctrl);
     if (hasNitro) this.#nitro(nitro);
+  }
+
+  /** Versão compacta da faixa: pressão do turbo e carga do nitro em duas barras finas. */
+  #compactStrip(ctrl, boost, nitro) {
+    const g = this.sg, y = 8, half = this.width / 2;
+    g.textBaseline = 'middle', g.lineCap = 'round', g.lineWidth = 4;
+    const bar = (x0, x1, f, color) => {
+      g.strokeStyle = 'rgba(255,255,255,.16)', g.beginPath(), g.moveTo(x0, y), g.lineTo(x1, y), g.stroke();
+      if (f > 0.01) g.strokeStyle = color, g.beginPath(), g.moveTo(x0, y), g.lineTo(x0 + (x1 - x0) * Math.min(1, f), y), g.stroke();
+    };
+    if (boost) {
+      const T = ctrl.tuning, x1 = nitro ? half - 40 : this.width - 44;
+      g.textAlign = 'left', g.font = '700 8px system-ui,sans-serif', g.fillStyle = 'rgba(255,255,255,.7)';
+      g.fillText('TURBO', 4, y);
+      bar(36, x1, (ctrl.manifold + 1) / (Math.max(0.1, T.maxBar) + 1), ctrl.manifold > 0 ? '#3ddc84' : 'rgba(255,255,255,.45)');
+      const bar100 = Math.round(ctrl.manifold * 100) / 100;
+      if (bar100 !== this.barValue) this.barValue = bar100, this.barText = (bar100 > 0 ? '+' : '') + bar100.toFixed(2).replace('.', ',') + ' bar';
+      g.font = '700 9px system-ui,sans-serif', g.fillStyle = '#fff', g.fillText(this.barText, x1 + 5, y);
+    }
+    if (nitro) {
+      const [, color] = NITRO_STATUS[nitro.status] || NITRO_STATUS.empty, x0 = boost ? half + 28 : 34;
+      g.textAlign = 'left', g.font = '800 9px system-ui,sans-serif', g.fillStyle = color;
+      g.fillText('N₂O', x0 - 26, y);
+      bar(x0, this.width - 6, nitro.fraction, color);
+    }
+  }
+
+  /** Arco do painel compacto: trilho, faixa vermelha, preenchimento até o valor e o número no meio. */
+  #arc(cx, cy, r, fraction, redFrom, color, text, unit) {
+    const g = this.g, end = ARC_START + ARC_SWEEP;
+    g.lineCap = 'round', g.lineWidth = 4.5;
+    g.strokeStyle = 'rgba(255,255,255,.17)';
+    g.beginPath(), g.arc(cx, cy, r, ARC_START, end), g.stroke();
+    if (redFrom < 1) {
+      g.lineCap = 'butt', g.strokeStyle = 'rgba(255,59,48,.6)';
+      g.beginPath(), g.arc(cx, cy, r, ARC_START + ARC_SWEEP * redFrom, end), g.stroke();
+      g.lineCap = 'round';
+    }
+    const f = Math.max(0, Math.min(1.02, fraction));
+    if (f > 0.004) {
+      g.strokeStyle = color, g.lineWidth = 5;
+      g.beginPath(), g.arc(cx, cy, r, ARC_START, ARC_START + ARC_SWEEP * f), g.stroke();
+    }
+    g.textAlign = 'center', g.textBaseline = 'middle', g.fillStyle = '#fff';
+    g.font = '700 16px system-ui,sans-serif', g.fillText(text, cx, cy + 1);
+    g.font = '600 7.5px system-ui,sans-serif', g.fillStyle = 'rgba(255,255,255,.72)';
+    g.fillText(unit, cx, cy + r * 0.86);
+  }
+
+  /** Painel compacto: conta-giros à esquerda, velocímetro à direita, marcha e modos no centro. */
+  #drawCompact(ctrl, car) {
+    const g = this.g, kmh = ctrl.speedMs * 3.6, rpm = ctrl.rpm, s = ctrl.state, cx = this.width / 2;
+    const shift = rpm > 6400, flash = shift && Math.floor(performance.now() / 90) % 2;
+    const rpmText = (rpm / 1e3).toFixed(1), kmhText = Math.round(kmh);
+    this.#arc(31, 30, 26, rpm / 8000, 7 / 8, shift ? '#ff6a3d' : '#ffffff', rpmText, 'x1000 rpm');
+    this.#arc(this.width - 31, 30, 26, kmh / 240, 1, '#5ab0ff', kmhText, 'km/h');
+    g.textAlign = 'center', g.textBaseline = 'middle';
+    g.fillStyle = flash ? '#ff3b30' : '#fff', g.font = '800 27px system-ui,sans-serif';
+    g.fillText(ctrl.gear < 0 ? 'R' : ctrl.gear === 0 ? 'N' : ctrl.gear, cx, 22);
+    g.font = '700 7.5px system-ui,sans-serif';
+    g.fillStyle = ctrl.manual ? '#ffb020' : '#9fe870';
+    g.fillText(ctrl.manual ? 'MANUAL' : 'AUTO', cx - (s.esc || s.tc ? 12 : 0), 41);
+    if (s.esc || s.tc) g.fillStyle = '#ffb020', g.fillText(s.esc ? 'ESC' : 'TC', cx + 21, 41);
+    g.fillStyle = ctrl.driftMode ? '#ff6b4a' : '#8fd3ff';
+    g.fillText(ctrl.driftMode ? 'DRIFT' : 'NORMAL', cx, 51);
+    if (car?.enabled) {   // combustível: barrinha embaixo da marcha (laranja e piscando na reserva)
+      const f = Math.max(0, Math.min(1, car.fraction)), low = car.inReserve, x0 = cx - 20, w = 40;
+      const blink = low && Math.floor(performance.now() / 500) % 2 === 0;
+      g.fillStyle = 'rgba(255,255,255,.18)', g.fillRect(x0, 58, w, 3);
+      g.fillStyle = low ? (blink ? '#ffcf7a' : '#ff9f1a') : '#fff', g.fillRect(x0, 58, w * f, 3);
+    }
   }
 
   #dial(cx, cy, radius, value, max, step, majorEvery, redFrom, text, unit) {
@@ -152,8 +253,13 @@ export class Gauges {
   /** car: tanque e hodômetro do carro (FuelSystem), ou null nos menus; nitro: NitroSystem (ou null). */
   draw(ctrl, car = null, nitro = null) {
     const g = this.g, kmh = ctrl.speedMs * 3.6, rpm = ctrl.rpm, s = ctrl.state;
-    g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-    g.clearRect(0, 0, WIDTH, HEIGHT);
+    g.setTransform(this.ratio * this.scale, 0, 0, this.ratio * this.scale, 0, 0);
+    g.clearRect(0, 0, this.width, this.height);
+    if (this.compact) {
+      this.#drawCompact(ctrl, car);
+      this.#drawStrip(ctrl, nitro);
+      return;
+    }
     this.#dial(80, 86, 74, rpm / 1e3, 8, 1, 1, 7, (rpm / 1e3).toFixed(1), 'x1000 rpm');
     this.#dial(260, 86, 74, kmh, 240, 20, 2, 0, Math.round(kmh), 'km/h');
     g.textAlign = 'center', g.textBaseline = 'middle', g.fillStyle = '#fff', g.font = '700 40px system-ui,sans-serif';

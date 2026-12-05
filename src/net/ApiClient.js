@@ -1,3 +1,5 @@
+import { appBridge } from '../platform/AppBridge.js';
+
 /**
  * Cliente da API REST do servidor (Spring Boot). A sessão vai num cookie HttpOnly, que o
  * navegador envia sozinho; o JavaScript nunca vê o token.
@@ -11,9 +13,12 @@ export class ApiError extends Error {
 }
 
 export class ApiClient {
-  /** O jogo só fala com o servidor quando é servido por ele (http/https, não file://). */
+  /**
+   * O jogo só fala com o servidor quando é servido por ele (http/https, não file://). A cópia local
+   * do app Android também é https, mas não tem servidor por trás.
+   */
   get available() {
-    return location.protocol === 'http:' || location.protocol === 'https:';
+    return (location.protocol === 'http:' || location.protocol === 'https:') && !appBridge.offlineBundle;
   }
 
   async request(method, path, body, keepalive = false) {

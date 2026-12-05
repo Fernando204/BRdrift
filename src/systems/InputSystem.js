@@ -180,13 +180,23 @@ export class InputSystem {
     return !!(this.gamepad && driving && speedKmh > 50 && this.buttonDown('a'));
   }
 
-  movement() {
-    const forward = -this.axis('leftY')
-      + (this.bindings.accel.some(code => code && this.down[code]) ? 1 : 0)
-      - (this.bindings.brake.some(code => code && this.down[code]) ? 1 : 0);
-    const right = this.axis('leftX')
-      + (this.bindings.right.some(code => code && this.down[code]) ? 1 : 0)
-      - (this.bindings.left.some(code => code && this.down[code]) ? 1 : 0);
+  /** Tecla da ação ou botão de toque ("@ação") pressionado (sem o controle). */
+  held(action, touch = true) {
+    return this.bindings[action].some(code => code && this.down[code]) || (touch && !!this.down['@' + action]);
+  }
+
+  /** Botão de toque da ação pressionado (só o toque). */
+  touched(action) {
+    return !!this.down['@' + action];
+  }
+
+  /**
+   * Movimento a pé (frente/trás, esquerda/direita), de -1 a 1.
+   * @param touchSides false: ◀ ▶ da tela de toque não entram no movimento (em 1ª pessoa eles giram a visão)
+   */
+  movement(touchSides = true) {
+    const forward = -this.axis('leftY') + (this.held('accel') ? 1 : 0) - (this.held('brake') ? 1 : 0);
+    const right = this.axis('leftX') + (this.held('right', touchSides) ? 1 : 0) - (this.held('left', touchSides) ? 1 : 0);
     this.movementInput.forward = Math.max(-1, Math.min(1, forward));
     this.movementInput.right = Math.max(-1, Math.min(1, right));
     return this.movementInput;
