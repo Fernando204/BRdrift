@@ -115,7 +115,10 @@ export class Garage {
     this.render();
   }
 
-  /** Instala ou tira uma peça do body-kit (na ordem do catálogo). */
+  /**
+   * Instala ou tira uma peça do body-kit (na ordem do catálogo). Peças do mesmo grupo (as duas opções de
+   * aerofólio) são alternativas: instalar uma tira a outra.
+   */
   #toggleKit(id) {
     const car = this.session.carInfo(this.carId);
     const on = new Set(this.kit);
@@ -125,6 +128,10 @@ export class Garage {
     } else {
       on.add(id);
       for (const part of this.#replacedBy([id])) delete this.pending[part];   // a peça original some: não pinta
+      const group = car?.bodyKit?.find(k => k.id === id)?.group;
+      for (const other of car?.bodyKit || []) {
+        if (group && other.id !== id && other.group === group && on.delete(other.id)) delete this.pending[other.id];   // a outra opção sai
+      }
     }
     this.kit = (car?.bodyKit || []).map(k => k.id).filter(k => on.has(k));
     this.#preview();

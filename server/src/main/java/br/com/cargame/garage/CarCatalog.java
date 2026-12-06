@@ -20,8 +20,10 @@ public class CarCatalog {
     /**
      * Peça do body-kit: comprada uma vez, depois pode ser tirada e recolocada de graça. Pode ser pintada
      * (a cor fica em colors com o id da peça); sem cor própria, usa a cor da peça paintFrom.
+     * group (opcional): peças do mesmo grupo são opções da mesma coisa (dois aerofólios, por exemplo) e só uma
+     * delas fica instalada por vez.
      */
-    public record KitPart(String id, String name, int price, String paintFrom) {}
+    public record KitPart(String id, String name, int price, String paintFrom, String group) {}
     /**
      * starter: pode ser escolhido de graça no primeiro acesso (os outros só na loja); tankLiters: tanque do carro real;
      * bodyKit: peças à venda para o carro (os ids são os de bodyKit em vehicles.config.js).

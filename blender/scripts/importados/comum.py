@@ -231,12 +231,13 @@ def triangulos(objs=None):
     return n
 
 
-def exportar(caminho):
-    """Exporta todos os objetos da cena como GLB (Y para cima), sem câmeras nem luzes."""
+def exportar(caminho, tipos=('MESH',)):
+    """Exporta todos os objetos da cena como GLB (Y para cima), sem câmeras nem luzes.
+    tipos: o que entra no arquivo (só malhas, por padrão; o Chevette também tem vazios, curvas e textos)."""
     vl = bpy.context.view_layer
     for o in vl.objects:
         o.hide_set(False)
-        o.select_set(o.type == 'MESH')
+        o.select_set(o.type in tipos)
     vl.objects.active = next(o for o in vl.objects if o.type == 'MESH')   # o exportador exige um objeto ativo
     props = {p.identifier for p in bpy.ops.export_scene.gltf.get_rna_type().properties}
     kw = dict(filepath=caminho, export_format='GLB', use_selection=True, export_yup=True, export_apply=True,

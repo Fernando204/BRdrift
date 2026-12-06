@@ -117,8 +117,13 @@ public class GarageService {
         if (installed == null) throw ApiException.badRequest("invalid_kit", "Lista de peças inválida.");
         CarCatalog.Car car = catalog.get(carId);
         Set<String> wanted = new LinkedHashSet<>(installed);
-        for (String id : wanted)
+        Set<String> grupos = new LinkedHashSet<>();
+        for (String id : wanted) {
             if (id == null || car.kitPart(id).isEmpty()) throw ApiException.badRequest("unknown_kit_part", "Peça do body-kit desconhecida: " + id);
+            String grupo = car.kitPart(id).get().group();
+            if (grupo != null && !grupos.add(grupo))
+                throw ApiException.badRequest("kit_conflict", "Só uma opção de " + grupo + " pode ficar instalada por vez.");
+        }
         UserAccount user = profiles.user(userId);
         OwnedCar owned = owned(user, carId);
         long cost = bodyKitCost(car, owned.getKitOwned(), wanted);

@@ -22,7 +22,8 @@
         { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro", "defaultColor": "#242424" }
       ],
       "bodyKit": [
-        { "id": "aerofolio", "name": "Aerofólio", "price": 450, "paintFrom": "Tampa_Porta_Malas" },
+        { "id": "aerofolio", "name": "Aerofólio GT", "price": 450, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "aerofolio_classico", "name": "Aerofólio clássico", "price": 350, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
         { "id": "parachoque_dianteiro", "name": "Para-choque dianteiro esportivo", "price": 600, "paintFrom": "Carroceria" },
         { "id": "parachoque_traseiro", "name": "Para-choque traseiro com difusor", "price": 550, "paintFrom": "Carroceria" },
         { "id": "saias", "name": "Saias laterais", "price": 400, "paintFrom": "Carroceria" }
@@ -95,7 +96,8 @@
         { "id": "Retrovisor_Direito_Carcaca", "name": "Retrovisor direito" }
       ],
       "bodyKit": [
-        { "id": "aerofolio", "name": "Aerofólio", "price": 500, "paintFrom": "Tampa_Porta_Malas" },
+        { "id": "aerofolio", "name": "Aerofólio GT", "price": 500, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "aerofolio_classico", "name": "Aerofólio clássico", "price": 400, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
         { "id": "parachoque_dianteiro", "name": "Para-choque dianteiro esportivo", "price": 650, "paintFrom": "Carroceria" },
         { "id": "parachoque_traseiro", "name": "Para-choque traseiro com difusor", "price": 600, "paintFrom": "Carroceria" },
         { "id": "saias", "name": "Saias laterais", "price": 450, "paintFrom": "Carroceria" }
@@ -216,7 +218,8 @@
         { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro" }
       ],
       "bodyKit": [
-        { "id": "aerofolio", "name": "Aerofólio", "price": 480, "paintFrom": "Tampa_Porta_Malas" },
+        { "id": "aerofolio", "name": "Aerofólio GT", "price": 480, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "aerofolio_classico", "name": "Aerofólio clássico", "price": 380, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
         { "id": "parachoque_dianteiro", "name": "Para-choque dianteiro esportivo", "price": 620, "paintFrom": "Carroceria" },
         { "id": "parachoque_traseiro", "name": "Para-choque traseiro com difusor", "price": 580, "paintFrom": "Carroceria" },
         { "id": "saias", "name": "Saias laterais", "price": 420, "paintFrom": "Carroceria" }

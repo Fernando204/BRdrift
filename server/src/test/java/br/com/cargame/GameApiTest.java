@@ -213,7 +213,7 @@ class GameApiTest {
         Cookie c = register("Tunador1");
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cars[0].kit.length()").value(0));
-        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.cars[0].bodyKit.length()").value(4))
+        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.cars[0].bodyKit.length()").value(5))
                 .andExpect(jsonPath("$.cars[1].bodyKit.length()").value(0));
         // sem moedas não instala
         mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
@@ -270,14 +270,14 @@ class GameApiTest {
         Cookie c = register("Tunador2");
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
                 .andExpect(status().isOk());
-        // o catálogo traz as 4 peças do kit para os dois carros novos, com preço próprio (o do Chevette não muda)
+        // o catálogo traz as peças do kit (4 + a 2ª opção de aerofólio) para os dois carros novos, com preço próprio (o do Chevette não muda)
         mvc.perform(get("/api/catalog"))
-                .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit.length()").value(4))
+                .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit.length()").value(5))
                 .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit[0].id").value("aerofolio"))
                 .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit[0].price").value(500))
-                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit.length()").value(4))
-                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[1].id").value("parachoque_dianteiro"))
-                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[1].price").value(620))
+                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit.length()").value(5))
+                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[2].id").value("parachoque_dianteiro"))
+                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[2].price").value(620))
                 .andExpect(jsonPath("$.cars[?(@.id=='chevette')].bodyKit[0].price").value(450));
         giveCoins("Tunador2", 10000);
         for (String car : new String[] {"civic", "astra"}) {
@@ -308,6 +308,58 @@ class GameApiTest {
         mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"astra\",\"colors\":{\"saias\":\"#151618\"}}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("kit_not_owned"));
+    }
+
+    @Test
+    void aerofolioClassicoEhOpcaoDoAerofolioGtEOsDoisNaoFicamJuntos() throws Exception {
+        Cookie c = register("Tunador3");
+        mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
+                .andExpect(status().isOk());
+        // os três carros têm as duas opções, no mesmo grupo, cada uma com o seu preço
+        mvc.perform(get("/api/catalog"))
+                .andExpect(jsonPath("$.cars[?(@.id=='chevette')].bodyKit[0].group").value("aerofolio"))
+                .andExpect(jsonPath("$.cars[?(@.id=='chevette')].bodyKit[1].id").value("aerofolio_classico"))
+                .andExpect(jsonPath("$.cars[?(@.id=='chevette')].bodyKit[1].group").value("aerofolio"))
+                .andExpect(jsonPath("$.cars[?(@.id=='chevette')].bodyKit[1].price").value(350))
+                .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit[1].id").value("aerofolio_classico"))
+                .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit[1].price").value(400))
+                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[1].id").value("aerofolio_classico"))
+                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[1].price").value(380));
+        giveCoins("Tunador3", 10000);
+        // só o clássico: 350
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"installed\":[\"aerofolio_classico\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(350)).andExpect(jsonPath("$.profile.coins").value(9650));
+        // os dois ao mesmo tempo: recusado, sem cobrar nada
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"installed\":[\"aerofolio\",\"aerofolio_classico\"]}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("kit_conflict"));
+        // trocar pelo GT cobra só o GT (450) e o clássico continua comprado; voltar para o clássico é grátis
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"installed\":[\"aerofolio\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(450)).andExpect(jsonPath("$.profile.coins").value(9200))
+                .andExpect(jsonPath("$.profile.cars[0].kit.length()").value(1))
+                .andExpect(jsonPath("$.profile.cars[0].kitOwned.length()").value(2));
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"installed\":[\"aerofolio_classico\",\"saias\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(400)).andExpect(jsonPath("$.profile.coins").value(8800))
+                .andExpect(jsonPath("$.profile.cars[0].kit[0]").value("aerofolio_classico"));
+        // o clássico se pinta como qualquer peça do kit (150)
+        mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"colors\":{\"aerofolio_classico\":\"#151618\"}}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(150))
+                .andExpect(jsonPath("$.profile.cars[0].colors.aerofolio_classico").value("#151618"));
+        // Civic e Astra: preço próprio do clássico; o kit de um carro não vale no outro
+        for (String car : new String[] {"civic", "astra"}) {
+            mvc.perform(post("/api/shop/buy").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"" + car + "\"}"))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"civic\",\"installed\":[\"aerofolio_classico\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(400));
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"astra\",\"installed\":[\"aerofolio_classico\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(380));
     }
 
     @Test

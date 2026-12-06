@@ -9,10 +9,16 @@
 # e as mostra quando instaladas (vehicles.config.js -> bodyKit). Os materiais são os do próprio carro:
 # a pintura (Pintura_<carro>, que o jogo tinge com a cor da peça) e o Plástico_Preto.
 #
+# Cada carro tem duas opções de aerofólio: o GT (asa alta sobre hastes, Kit_Aerofolio) e o clássico
+# (lâmina larga e grossa, com o bordo de fuga levantado, apoiada em dois pés largos na tampa; Kit_Aerofolio_Classico).
+# O clássico também existe no Chevette (cujas outras peças foram feitas à mão, fora deste script).
+#
 # Uso (Blender), com o .blend do carro aberto:
 #   ns = {'__file__': r'<repo>/blender/scripts/importados/body_kit.py'}
-#   exec(open(ns['__file__'], encoding='utf-8').read(), ns); ns['run']('civic_cupe')   # ou 'astra'
-# Roda no .blend aberto, recria os Kit_*, exporta o GLB (sem mexer no resto do modelo) e salva o .blend.
+#   exec(open(ns['__file__'], encoding='utf-8').read(), ns)
+#   ns['run']('civic_cupe')                                    # 'astra', 'civic_cupe' ou 'chevette': todas as peças do script
+#   ns['run']('astra', partes=('aerofolio_classico',))        # só uma peça (as outras Kit_* ficam como estão)
+# Roda no .blend aberto, recria só os Kit_* pedidos, exporta o GLB (sem mexer no resto do modelo) e salva o .blend.
 import bpy, bmesh, math, os
 import numpy as np
 from mathutils import Vector
@@ -50,6 +56,8 @@ CARROS = {
                   z_fundo=0.172),
         asa=dict(pos=0.60, corda=0.255, altura=0.150, passo=7.0, fx=0.60, placa_h=0.085, placa_t=0.014,
                  haste=dict(larg=0.060, esp=0.028), folga_borda=0.012, camber=0.05, espessura=0.13),
+        asa2=dict(curva=0.018, margem_x=0.030, avanco=0.010, corda=0.270, esp=0.064, folga=0.036, passo=9.0, lip=0.022,
+                  pe=dict(larg=0.100, margem=0.022, u0=0.06, u1=0.94)),
     ),
     'astra': dict(
         blend='astra.blend', glb='astra.glb', pintura='Pintura_Astra',
@@ -73,6 +81,15 @@ CARROS = {
                   z_fundo=0.172),
         asa=dict(pos=0.50, corda=0.225, altura=0.130, passo=6.0, fx=0.58, placa_h=0.080, placa_t=0.014,
                  haste=dict(larg=0.055, esp=0.028), folga_borda=0.010, camber=0.04, espessura=0.12),
+        asa2=dict(curva=0.018, margem_x=0.030, avanco=0.095, corda=0.215, esp=0.058, folga=0.030, passo=9.0, lip=0.020,
+                  pe=dict(larg=0.090, margem=0.020, u0=0.06, u1=0.94)),
+    ),
+    # O Chevette só ganha o aerofólio clássico por aqui: as outras peças dele já existiam (a tampa é curta e plana).
+    'chevette': dict(
+        blend='chevette.blend', glb='chevette.glb', pintura='Pintura_Branca', partes=('aerofolio_classico',),
+        tipos_glb=('MESH', 'EMPTY', 'CURVE', 'FONT'),      # o modelo tem rodas e volante em vazios, borrachas em curvas, emblemas em texto
+        asa2=dict(curva=0.018, margem_x=0.030, avanco=-0.020, corda=0.250, esp=0.060, folga=0.036, passo=8.0, lip=0.020,
+                  pe=dict(larg=0.096, margem=0.022, u0=0.06, u1=0.94)),
     ),
 }
 
@@ -577,10 +594,107 @@ def aerofolio(K, P, colecao, cor):
     return m.objeto(P['nome'], [cor, PRETO], colecao)
 
 
+def aerofolio_classico(K, P, colecao, cor):
+    """Aerofólio clássico, de tampa: lâmina larga e grossa (chata embaixo, abaulada em cima, bordo de fuga levantado)
+    que cobre a largura da tampa e se apoia em dois pés largos. Nasce na base do vidro traseiro: o bordo de ataque
+    vem da medição de onde a tampa começa, a altura vem da maior elevação (tampa ou vidro) sob a lâmina e os pés
+    pousam na tampa. Fica toda na cor da carroceria."""
+    raio, tampa = K['raio_sup'], Raio([K['tampa']])
+    pts = mundo(bpy.data.objects[K['tampa']])
+    meia = float(np.abs(pts[:, 0]).max()) - P['margem_x']
+    # onde a tampa começa (a que altura y o vidro termina): primeira acerto de cima para baixo no meio da tampa
+    ini = None
+    for y in np.arange(float(pts[:, 1].min()), float(pts[:, 1].max()), 0.004):
+        if any(tampa((x, y, 3.0), (0, 0, -1), 6) is not None for x in (-0.25, 0.0, 0.25)):
+            ini = float(y)
+            break
+    if ini is None:
+        ini = float(pts[:, 1].min())
+    c, esp, ang = P['corda'], P['esp'], math.radians(P['passo'])
+    y_le = ini - P['avanco']
+    ca, sa = math.cos(ang), math.sin(ang)
+
+    def z_sup(x, y):
+        q = raio((x, y, 3.0), (0, 0, -1), 6)
+        return q.z if q is not None else None
+
+    # linha da barriga da lâmina (z em função de y): reta inclinada com o bordo de fuga mais baixo
+    tg = sa / ca
+    folga_u = 0.4 * esp                       # a barriga fica até 0,4*esp abaixo da linha da corda
+    z_le = -1e9
+    for x in np.linspace(-meia, meia, 15):
+        for y in np.linspace(y_le, y_le + c * ca, 9):
+            z = z_sup(x, y)
+            if z is not None:
+                z_le = max(z_le, z + P['folga'] + folga_u + (y - y_le) * tg)
+
+    # seção: u = fração da corda; espessura NACA, 60% para cima (abaulado) e 40% para baixo; lábio levantado no fim
+    n = 26
+    us = (1 - np.cos(np.linspace(0, math.pi, n))) / 2
+    yt = 5 * (0.2969 * np.sqrt(us) - 0.1260 * us - 0.3516 * us ** 2 + 0.2843 * us ** 3 - 0.1036 * us ** 4)
+    yt = yt / yt.max() * esp                   # espessura total máxima = esp
+    lip = np.array([P['lip'] * suave((u - 0.80) / 0.20) for u in us])
+    cima = [(u * c, 0.6 * t + l) for u, t, l in zip(us, yt, lip)]
+    baixo = [(u * c, -0.4 * t) for u, t in zip(us, yt)]
+    sec = cima + baixo[::-1][1:-1]
+
+    def yz(u, v):                              # corda inclinada: ponto (u, v) da seção -> (y, z) do mundo
+        return (y_le + u * ca - v * sa, z_le - u * sa + v * ca)
+
+    poligono = [yz(u, v) for u, v in sec]
+    cy = sum(p[0] for p in poligono) / len(poligono)
+    cz = sum(p[1] for p in poligono) / len(poligono)
+    # pontas arredondadas em planta: a seção encolhe no último trecho de cada lado
+    r = 0.040
+    xs = [-meia + r * (1 - math.cos(a)) for a in np.linspace(0, math.pi / 2, 5)]
+    xs = xs[:-1] + list(np.linspace(-meia + r, meia - r, 9)) + [-v for v in xs[:-1][::-1]]
+    dz = lambda x: P.get('curva', 0.0) * (x / meia) ** 2            # as pontas ficam um pouco mais altas que o meio
+    aneis = []
+    for x in xs:
+        ex = abs(x) - (meia - r)
+        e = 1.0 if ex <= 0 else math.sqrt(max(0.0, 1 - (ex / r) ** 2)) * 0.78 + 0.22
+        aneis.append([Vector((x, cy + (y - cy) * e, cz + (z - cz) * e + dz(x))) for y, z in poligono])
+    m = Malha()
+    m.varrer(aneis, lambda i, j: 0)
+    # pés: blocos largos entre a tampa e a barriga da lâmina, junto às pontas; a base fica só onde há tampa
+    F = P['pe']
+
+    def z_tampa(x, y):
+        q = tampa((x, y, 3.0), (0, 0, -1), 6)
+        return q.z if q is not None else None
+
+    for s in (-1, 1):
+        xc = s * (meia - F['margem'] - F['larg'] / 2)
+        topo_y = [yz(u * c, -0.4 * float(np.interp(u, us, yt)))[0] for u in (F['u0'], F['u1'])]
+        topo_z = [yz(u * c, -0.4 * float(np.interp(u, us, yt)))[1] + 0.016 + dz(xc) for u in (F['u0'], F['u1'])]
+        sobre = [y for y in np.linspace(topo_y[0], topo_y[1], 24) if z_tampa(xc, y) is not None]
+        if not sobre:
+            continue
+        ya, yb = max(topo_y[0] + 0.015, min(sobre) + 0.008), min(topo_y[1] - 0.020, max(sobre) - 0.014)
+        za, zb = z_tampa(xc, ya), z_tampa(xc, yb)
+        za = (za if za is not None else z_le - 0.10) - 0.014
+        zb = (zb if zb is not None else z_le - 0.10) - 0.014
+        pe = [(ya, za), (yb, zb), (topo_y[1], topo_z[1]), (topo_y[0], topo_z[0])]
+        m.prisma(pe, xc - F['larg'] / 2, xc + F['larg'] / 2, 0)
+    return m.objeto(P['nome'], [cor, PRETO], colecao)
+
+
 # ------------------------------------------------------------------------------------------------ geral
-def limpar():
+NOMES = {
+    'aerofolio': ['Kit_Aerofolio'],
+    'aerofolio_classico': ['Kit_Aerofolio_Classico'],
+    'parachoque_dianteiro': ['Kit_Para_Choque_Dianteiro'],
+    'parachoque_traseiro': ['Kit_Para_Choque_Traseiro'],
+    'saias': ['Kit_Saia_Lateral_Esquerda', 'Kit_Saia_Lateral_Direita'],
+}
+TODAS = ('aerofolio', 'aerofolio_classico', 'parachoque_dianteiro', 'parachoque_traseiro', 'saias')
+
+
+def limpar(partes):
+    """Apaga só os Kit_* das peças que vão ser refeitas (as outras ficam como estão) e devolve a coleção Body_Kit."""
+    velhos = {n for p in partes for n in NOMES[p]}
     for o in list(bpy.data.objects):
-        if o.name.startswith('Kit_'):
+        if o.name in velhos:
             me = o.data
             bpy.data.objects.remove(o)
             if me.users == 0:
@@ -599,14 +713,26 @@ def eixos():
     return float((d[:, 1].min() + d[:, 1].max()) / 2), float((t[:, 1].min() + t[:, 1].max()) / 2), float((d[:, 2].max() - d[:, 2].min()) / 2)
 
 
-def construir(carro, partes=('aerofolio', 'parachoque_dianteiro', 'parachoque_traseiro', 'saias')):
+def glass_nomes():
+    """Vidros da carroceria (não as lentes das lanternas): contam como superfície ao medir a altura sob o aerofólio."""
+    out = []
+    for o in bpy.data.objects:
+        if o.type == 'MESH' and not o.name.startswith('Kit_') and any(m and m.name.startswith('Vidro') and 'Lanterna' not in m.name for m in o.data.materials):
+            out.append(o.name)
+    return out
+
+
+def construir(carro, partes=None):
     cfg = CARROS[carro]
-    col = limpar()
+    partes = tuple(partes or cfg.get('partes', TODAS))
+    col = limpar(partes)
     cor = cfg['pintura']
-    yf, yt, raio_roda = eixos()
     K = dict(tampa='Tampa_Porta_Malas', raio_tampa=Raio(['Tampa_Porta_Malas', 'Carroceria', 'Teto']),
-             raio_corpo=Raio(corpo_nomes()))
+             raio_sup=Raio(['Tampa_Porta_Malas', 'Carroceria', 'Teto', 'Cabine'] + glass_nomes()))
     feitos = {}
+    if any(p in partes for p in ('parachoque_dianteiro', 'parachoque_traseiro', 'saias')):
+        K['raio_corpo'] = Raio(corpo_nomes())
+        yf, yt, raio_roda = eixos()
     if 'parachoque_dianteiro' in partes:
         P = dict(cfg['frente'], nome='Kit_Para_Choque_Dianteiro')
         S = Superficie(P['objeto'], yf, -1, P['z_ref'], P.get('z_max', 9.0))
@@ -624,6 +750,9 @@ def construir(carro, partes=('aerofolio', 'parachoque_dianteiro', 'parachoque_tr
     if 'aerofolio' in partes:
         P = dict(cfg['asa'], nome='Kit_Aerofolio')
         feitos['Kit_Aerofolio'] = aerofolio(K, P, col, cor)
+    if 'aerofolio_classico' in partes:
+        P = dict(cfg['asa2'], nome='Kit_Aerofolio_Classico')
+        feitos['Kit_Aerofolio_Classico'] = aerofolio_classico(K, P, col, cor)
     bpy.context.view_layer.update()           # sem isso o exportador não enxerga os objetos recém-criados
     for n, o in feitos.items():
         o.data.calc_loop_triangles()
@@ -631,11 +760,11 @@ def construir(carro, partes=('aerofolio', 'parachoque_dianteiro', 'parachoque_tr
     return feitos
 
 
-def run(carro, exportar=True):
+def run(carro, exportar=True, partes=None):
     cfg = CARROS[carro]
-    feitos = construir(carro)
+    feitos = construir(carro, partes)
     if exportar:
         out = os.path.join(C['REPO'], 'blender', 'export', cfg['glb'])
-        print('glb', C['exportar'](out))
+        print('glb', C['exportar'](out, cfg.get('tipos_glb', ('MESH',))))
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(C['REPO'], 'blender', cfg['blend']), compress=True)
     return feitos
