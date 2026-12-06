@@ -1,5 +1,6 @@
 import { $ } from '../utils/Helpers.js';
 import { appBridge } from '../platform/AppBridge.js';
+import { Vehicle } from '../vehicles/Vehicle.js';
 
 const SLOP = 28;   // px: o polegar pode escorregar um pouco para fora do botão sem soltá-lo
 
@@ -77,6 +78,7 @@ export class TouchControls {
     if (appBridge.inApp) document.body.classList.add('app');
     $('touch').style.display = 'block';
     this.game.renderer.enableLowPower();
+    Vehicle.setSimpleGlass(true);   // sem a passada de "transmission" (pesada e instável nas GPUs de celular)
     this.#fitGauges();
     addEventListener('resize', () => this.#fitGauges());
     this.game.resize();

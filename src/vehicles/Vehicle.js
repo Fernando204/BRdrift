@@ -10,6 +10,16 @@ const _center = new Vector3();
 const _size = new Vector3();
 
 /**
+ * Vidro e lentes dos carros usam "transmission" (refração): o Three.js desenha o carro uma segunda vez
+ * numa textura MSAA de ponto flutuante, com mipmaps, a cada quadro. No celular isso pesa e, nas GPUs
+ * Adreno (que têm a extensão WEBGL_multisampled_render_to_texture, seguindo outro caminho do Three.js),
+ * deixa a tela piscando com o carro de fora (3ª pessoa). Em telas de toque o vidro vira transparência comum.
+ */
+const GLASS_OPACITY = 0.5;       // lente que no modelo é opaca + transmission: fica translúcida
+const liveVehicles = new Set();
+let simpleGlass = false;
+
+/**
  * Parte visual de um veículo: monta o modelo glTF (rodas, volante e porta móveis; o resto é
  * fundido por material para reduzir chamadas de desenho), luzes e animações.
  */
@@ -42,12 +52,51 @@ export class Vehicle {
     this.#setupHeadlights();
     this.root.traverse(o => o.layers.set(RENDER_LAYERS.VEHICLE));
     for (const light of this.headlights) light.layers.enable(RENDER_LAYERS.WORLD);
+    liveVehicles.add(this);
+    this.#applyGlass();
 
     this.doorAngle = 0;
     this.doorTarget = 0;
     this.wheelSpin = 0;
     this.steeringAngle = 0;          // ângulo animado do volante (com mola)
     this.steeringVelocity = 0;
+  }
+
+  /** Liga/desliga o vidro simples (sem "transmission") em todos os carros, os já criados e os próximos. */
+  static setSimpleGlass(on) {
+    simpleGlass = !!on;
+    for (const vehicle of liveVehicles) vehicle.#applyGlass();
+  }
+
+  /** Quantos materiais deste carro ainda usam "transmission" (para testes). */
+  get transmissiveMaterials() {
+    const found = new Set();
+    this.root.traverse(o => {
+      if (o.isMesh) for (const m of [].concat(o.material)) if (m.transmission > 0) found.add(m);
+    });
+    return found.size;
+  }
+
+  #applyGlass() {
+    const seen = new Set();
+    this.root.traverse(o => {
+      if (!o.isMesh) return;
+      for (const m of [].concat(o.material)) {
+        if (seen.has(m)) continue;
+        seen.add(m);
+        const original = m.userData.fullGlass;
+        if (simpleGlass && !original && m.transmission > 0) {
+          m.userData.fullGlass = { transmission: m.transmission, transparent: m.transparent, opacity: m.opacity };
+          m.transmission = 0;
+          if (!m.transparent) m.transparent = true, m.opacity = Math.min(m.opacity, GLASS_OPACITY);
+          m.needsUpdate = true;
+        } else if (!simpleGlass && original) {
+          Object.assign(m, original);
+          delete m.userData.fullGlass;
+          m.needsUpdate = true;
+        }
+      }
+    });
   }
 
   #setupMovingParts() {
@@ -429,6 +478,7 @@ export class Vehicle {
   /** Libera só o que é deste carro (geometrias fundidas e materiais copiados); o modelo carregado fica. */
   dispose() {
     this.disposed = true;
+    liveVehicles.delete(this);
     // personagens sentados usam materiais compartilhados com os outros: saem antes de liberar o carro
     for (const o of [...this.model.children]) if (o.userData.isCharacter) o.removeFromParent();
     const materials = new Set();
