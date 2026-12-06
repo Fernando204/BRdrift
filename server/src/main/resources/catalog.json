@@ -93,6 +93,12 @@
         { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro" },
         { "id": "Retrovisor_Esquerdo_Carcaca", "name": "Retrovisor esquerdo" },
         { "id": "Retrovisor_Direito_Carcaca", "name": "Retrovisor direito" }
+      ],
+      "bodyKit": [
+        { "id": "aerofolio", "name": "Aerofólio", "price": 500, "paintFrom": "Tampa_Porta_Malas" },
+        { "id": "parachoque_dianteiro", "name": "Para-choque dianteiro esportivo", "price": 650, "paintFrom": "Carroceria" },
+        { "id": "parachoque_traseiro", "name": "Para-choque traseiro com difusor", "price": 600, "paintFrom": "Carroceria" },
+        { "id": "saias", "name": "Saias laterais", "price": 450, "paintFrom": "Carroceria" }
       ]
     },
     {
@@ -208,6 +214,12 @@
         { "id": "Tampa_Porta_Malas", "name": "Tampa do porta-malas" },
         { "id": "Para_Choque_Dianteiro", "name": "Para-choque dianteiro" },
         { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro" }
+      ],
+      "bodyKit": [
+        { "id": "aerofolio", "name": "Aerofólio", "price": 480, "paintFrom": "Tampa_Porta_Malas" },
+        { "id": "parachoque_dianteiro", "name": "Para-choque dianteiro esportivo", "price": 620, "paintFrom": "Carroceria" },
+        { "id": "parachoque_traseiro", "name": "Para-choque traseiro com difusor", "price": 580, "paintFrom": "Carroceria" },
+        { "id": "saias", "name": "Saias laterais", "price": 420, "paintFrom": "Carroceria" }
       ]
     }
   ],

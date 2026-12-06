@@ -316,6 +316,17 @@ export const VEHICLES = {
       { objectName: 'Retrovisor_Direito_Carcaca', name: 'Retrovisor direito', materialName: 'Pintura_Civic', originalColor: '#e9e9e5', categories: ['paint'] },
     ],
 
+    /**
+     * Body-kit (aerofólio GT, para-choques e saias do Civic): as peças Kit_* do modelo foram feitas sob medida para este carro
+     * (blender/scripts/importados/body_kit.py), em cima dos contornos dele. Ver o do Chevette.
+     */
+    bodyKit: {
+      aerofolio: { objects: ['Kit_Aerofolio'], paintFrom: 'Tampa_Porta_Malas' },
+      parachoque_dianteiro: { objects: ['Kit_Para_Choque_Dianteiro'], replaces: ['Para_Choque_Dianteiro'], paintFrom: 'Carroceria' },
+      parachoque_traseiro: { objects: ['Kit_Para_Choque_Traseiro'], replaces: ['Para_Choque_Traseiro'], paintFrom: 'Carroceria' },
+      saias: { objects: ['Kit_Saia_Lateral_Esquerda', 'Kit_Saia_Lateral_Direita'], paintFrom: 'Carroceria' },
+    },
+
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
       fr: 'Roda_Dianteira_Direita',
@@ -762,6 +773,17 @@ export const VEHICLES = {
       { objectName: 'Para_Choque_Dianteiro', name: 'Para-choque dianteiro', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
       { objectName: 'Para_Choque_Traseiro', name: 'Para-choque traseiro', materialName: 'Pintura_Astra', originalColor: '#5c5f63', categories: ['paint'] },
     ],
+
+    /**
+     * Body-kit (aerofólio, para-choques e saias do Astra; o para-choque dianteiro traz também o nariz do original): as peças Kit_* do modelo foram feitas sob medida para este carro
+     * (blender/scripts/importados/body_kit.py), em cima dos contornos dele. Ver o do Chevette.
+     */
+    bodyKit: {
+      aerofolio: { objects: ['Kit_Aerofolio'], paintFrom: 'Tampa_Porta_Malas' },
+      parachoque_dianteiro: { objects: ['Kit_Para_Choque_Dianteiro'], replaces: ['Para_Choque_Dianteiro'], paintFrom: 'Carroceria' },
+      parachoque_traseiro: { objects: ['Kit_Para_Choque_Traseiro'], replaces: ['Para_Choque_Traseiro'], paintFrom: 'Carroceria' },
+      saias: { objects: ['Kit_Saia_Lateral_Esquerda', 'Kit_Saia_Lateral_Direita'], paintFrom: 'Carroceria' },
+    },
 
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',

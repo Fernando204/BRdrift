@@ -266,6 +266,51 @@ class GameApiTest {
     }
 
     @Test
+    void bodyKitDoCivicEDoAstraTemPrecoProprioEFicaPorCarro() throws Exception {
+        Cookie c = register("Tunador2");
+        mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
+                .andExpect(status().isOk());
+        // o catálogo traz as 4 peças do kit para os dois carros novos, com preço próprio (o do Chevette não muda)
+        mvc.perform(get("/api/catalog"))
+                .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit.length()").value(4))
+                .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit[0].id").value("aerofolio"))
+                .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit[0].price").value(500))
+                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit.length()").value(4))
+                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[1].id").value("parachoque_dianteiro"))
+                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[1].price").value(620))
+                .andExpect(jsonPath("$.cars[?(@.id=='chevette')].bodyKit[0].price").value(450));
+        giveCoins("Tunador2", 10000);
+        for (String car : new String[] {"civic", "astra"}) {
+            mvc.perform(post("/api/shop/buy").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"" + car + "\"}"))
+                    .andExpect(status().isOk());
+        }
+        // 10000 - Civic (1200) - Astra (1100) = 7700; Civic: aerofólio (500) + saias (450)
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"civic\",\"installed\":[\"aerofolio\",\"saias\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(950)).andExpect(jsonPath("$.profile.coins").value(6750))
+                .andExpect(jsonPath("$.profile.cars[?(@.carId=='civic')].kit.length()").value(2));
+        // Astra: para-choque dianteiro (620); o kit comprado do Civic não vale no Astra (aerofólio do Astra custa 480)
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"astra\",\"installed\":[\"parachoque_dianteiro\",\"aerofolio\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(1100)).andExpect(jsonPath("$.profile.coins").value(5650))
+                .andExpect(jsonPath("$.profile.cars[?(@.carId=='astra')].kitOwned.length()").value(2))
+                .andExpect(jsonPath("$.profile.cars[?(@.carId=='civic')].kitOwned.length()").value(2));
+        // voltar o Civic ao original é grátis e não mexe no Astra
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"civic\",\"installed\":[]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0)).andExpect(jsonPath("$.profile.coins").value(5650))
+                .andExpect(jsonPath("$.profile.cars[?(@.carId=='civic')].kit.length()").value(0))
+                .andExpect(jsonPath("$.profile.cars[?(@.carId=='astra')].kit.length()").value(2));
+        // pintar o aerofólio comprado do Astra: 150; peça que o Astra não comprou (saias) não pinta
+        mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"astra\",\"colors\":{\"aerofolio\":\"#151618\"}}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(150));
+        mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"astra\",\"colors\":{\"saias\":\"#151618\"}}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("kit_not_owned"));
+    }
+
+    @Test
     void driftViraMoedasComLimites() throws Exception {
         Cookie c = register("Piloto5");
         mvc.perform(post("/api/score/drift").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"points\":5000,\"durationMs\":8000}"))
