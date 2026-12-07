@@ -140,7 +140,8 @@ export class Game {
     this.boundary = new Boundary(this);         // fim do mapa: leva de volta para trás (sem parede invisível)
     this.fuel.onEmpty = () => this.hud.message('Pane seca! Acabou o combustível: chame o guincho', 5);
     this.fuel.onReserve = () => this.hud.message(this.refuel.guideToNearest()
-      ? 'Combustível na reserva: o GPS mostra o posto mais perto' : 'Combustível na reserva: procure um posto', 4);
+      ? 'Combustível na reserva: o GPS mostra o posto mais perto'
+      : this.world.map?.reserveHint || 'Combustível na reserva: procure um posto', 5);
     // fechou a aba: grava o que resta no tanque e, online, onde o jogador estava
     addEventListener('pagehide', () => { this.nitro.stop(true); this.fuel.flush(true); this.#savePosition(true); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.nitro.stop(true), this.fuel.flush(true), this.#savePosition(true); });
@@ -534,9 +535,8 @@ export class Game {
     this.showroom.release(this.scene);
     this.#spawnVehicle(false);
     this.start();
-    // combustível: salas online e táxi, só na cidade (o circuito não tem posto); o treino solo não gasta
     this.fuel.useCar(this.vehicleId, this.vehicles.config);
-    this.fuel.setEnabled(mode !== 'solo' && !!this.world.map.stations);
+    this.fuel.setEnabled(this.#fuelOn(this.world.map));
     this.world.map.stations?.setPrice(this.fuel.price);
   }
 
@@ -629,7 +629,7 @@ export class Game {
         this.cameraController.heading = s.h;
       }
       if (engine && !ctrl.engineOn) ctrl.engineOn = true;
-      this.fuel.setEnabled(this.mode !== 'solo' && !!map.stations);
+      this.fuel.setEnabled(this.#fuelOn(map));
       map.stations?.setPrice(this.fuel.price);
       this.taxi.onMapChanged();
       this.skidMarks.clear();
@@ -644,8 +644,25 @@ export class Game {
       el.classList.remove('on');
       setTimeout(() => { el.hidden = true; }, 380);
       this.traveling = false;
-      this.hud.message(this.world.map?.welcome || 'Bem-vindo a ' + (MAP_NAMES[this.world.mapId] || ''), 3);
+      // chegou com o tanque na reserva num mapa com posto: o GPS já mostra o mais perto
+      const guided = this.fuel.inReserve && !this.fuel.empty && this.refuel.guideToNearest();
+      this.hud.message(guided ? 'Combustível na reserva: o GPS mostra o posto mais perto'
+        : this.world.map?.welcome || 'Bem-vindo a ' + (MAP_NAMES[this.world.mapId] || ''), guided ? 4 : 3);
     }
+  }
+
+  /**
+   * Combustível: gasta nas salas online e no táxi, nos mapas com posto e na rodovia (cujo guincho leva ao
+   * posto de Salto); o circuito (sem posto) e o treino solo não gastam.
+   */
+  #fuelOn(map) {
+    return this.mode !== 'solo' && !!(map?.stations || map?.usesFuel);
+  }
+
+  /** Pane seca num mapa sem posto (a rodovia): o guincho atravessa o túnel e deixa o carro no posto mais perto de lá. */
+  async towAcross(mapId) {
+    await this.travelTo(mapId, { name: 'Guincho' });
+    if (this.world.mapId === mapId) this.refuel.tow();
   }
 
   /** Volta ao menu principal (sai da sala, se estiver em uma). */
@@ -1163,7 +1180,7 @@ export class Game {
     this.hud.setHelp(k('cam') + ' c\xE2mera \xB7 ' + k('reset') + (city ? ' voltar \xE0 rua \xB7 ' : ' voltar \xE0 pista \xB7 ') + k('lights') + ' far\xF3is \xB7 ' +
       k('man') + ' manual \xB7 ' + k('acao') + ' porta/entrar/sair \xB7 ' + k('partida') + ' partida \xB7 ' +
       (this.nitro?.kit && this.player?.inVehicle ? k('nitro') + ' nitro \xB7 ' : '') +
-      (this.player && !this.player.inVehicle ? k('edit') + ' edição \xB7 ' : '') + (city ? k('map') + ' mapa/GPS \xB7 ' : '') + k('hud') + ' ocultar interface' + customize + ' \xB7 Esc menu');
+      (this.player && !this.player.inVehicle ? k('edit') + ' edição \xB7 ' : '') + (city ? k('map') + ' mapa/GPS \xB7 ' : this.world.map?.fullMapView ? k('map') + ' mapa \xB7 ' : '') + k('hud') + ' ocultar interface' + customize + ' \xB7 Esc menu');
   }
 
   /**
@@ -1297,7 +1314,8 @@ export class Game {
   }
 
   #needsTow() {
-    return this.player.inVehicle && this.fuel.empty && this.controller.speedMs < 1 && !!this.world.map?.stations;
+    const map = this.world.map;
+    return this.player.inVehicle && this.fuel.empty && this.controller.speedMs < 1 && !!(map?.stations || map?.towTo) && !this.traveling;
   }
 
   // ------------------------------------------------------------------ quadro

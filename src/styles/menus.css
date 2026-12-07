@@ -40,3 +40,4 @@ input[type=range]{width:150px}
 #gps .btn{width:auto;margin:0;padding:10px 16px}
 #gpszoom .btn{width:46px;font-size:22px;padding:4px}
 #gpsosm{position:fixed;left:10px;bottom:8px;font-size:11px;opacity:.7}
+#gpslimpa[hidden],#gpsosm[hidden]{display:none}

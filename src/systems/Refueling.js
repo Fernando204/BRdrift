@@ -57,10 +57,15 @@ export class Refueling {
   }
 
   // ------------------------------------------------------------------ guincho e GPS
-  /** Pane seca: o guincho deixa o carro na bomba do posto mais perto. */
+  /** Pane seca: o guincho deixa o carro na bomba do posto mais perto (num mapa sem posto, no de outro mapa). */
   tow() {
     const st = this.stations, g = this.game;
-    if (!st || !g.fuel.empty) return;
+    if (!g.fuel.empty) return;
+    if (!st) {
+      const to = g.world.map?.towTo;
+      if (to) g.towAcross(to);
+      return;
+    }
     const s = g.controller.state, station = st.nearest(s.x, s.z), bay = BAYS[0];
     const p = st.toWorld(station, bay.u, bay.v);
     s.x = p.x, s.z = p.z, s.h = st.heading(station, 1, 0);

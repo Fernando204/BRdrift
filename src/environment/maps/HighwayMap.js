@@ -140,6 +140,10 @@ export class HighwayMap {
     this.fogFar = 1100;
     this.groundScale = 14;              // gramado do continente até a boca do túnel (o resto some no mar)
     this.half = 14000;
+    // combustível: gasta como na cidade; não há posto na ponte, então o guincho leva ao posto de Salto
+    this.usesFuel = true;
+    this.towTo = 'salto';
+    this.reserveHint = 'Na reserva: o posto mais perto é em Salto, pelo túnel';
     this.assetUrls = [];
     this.group = new Group();
     this.rects = [];                    // obstáculos retangulares (paredes e encostas do túnel)
@@ -886,7 +890,93 @@ export class HighwayMap {
     g.beginPath(), g.moveTo(W / 2, W / 2 - 8), g.lineTo(W / 2 + 5.5, W / 2 + 6), g.lineTo(W / 2 - 5.5, W / 2 + 6), g.closePath(), g.fill();
   }
 
-  drawFullMap() {}
+  // ------------------------------------------------------------------ mapa em tela cheia (tecla M)
+  fullMapBackground = '#173f5c';      // o mar (a GpsMap pinta o fundo antes de chamar drawFullMap)
+  fullMapMinScale = 0.012;            // px por metro: dá para ver a ponte inteira
+
+  /** Texto do topo do mapa (sem GPS: aqui só há uma estrada). */
+  fullMapInfo(focus) {
+    return 'Você está no ' + this.timerText(0, focus).replace('Rodovia do Mar · ', '') +
+      ' · arraste para mover · roda do mouse ou pinça para zoom · M ou Esc fecha';
+  }
+
+  /** Vista inicial do mapa: a ponte inteira, do túnel ao retorno. */
+  fullMapView(W, H) {
+    let x0 = Infinity, x1 = -Infinity, z0 = START_Z - 150, z1 = this.ringCenter.z + RING.r + 50;
+    for (let i = 0; i <= N; i += 10) x0 = Math.min(x0, this.X[i]), x1 = Math.max(x1, this.X[i]);
+    x0 -= 300, x1 += 300;
+    const s = Math.min(W * 0.85 / (x1 - x0), (H - 150) / (z1 - z0));
+    return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, s: Math.max(this.fullMapMinScale, s) };
+  }
+
+  /** Mapa em tela cheia: continente, ilhas, a ponte com os quilômetros, o túnel, o retorno e os jogadores. */
+  drawFullMap(g, project, scale, focus, remote) {
+    const out = [0, 0], P = (x, z) => project(x, z, out), w = this.#miniW;
+    const at = (s, l = 0) => { const p = this.world(s, l, w); return [...P(p.x, p.z)]; };
+    g.save();
+    g.lineCap = g.lineJoin = 'round';
+    // continente (z menor que a linha d'água fica para cima na tela) e ilhas
+    const yShore = P(0, SHORE_Z)[1];
+    g.fillStyle = '#2e5028';
+    g.fillRect(-5e4, yShore - 5e4, 1e5, 5e4);
+    for (const isl of this.islands) {
+      const [x, y] = P(isl.x, isl.z), r = Math.max(1.5, isl.r * 0.8 * scale);
+      g.fillStyle = '#d6c496', g.beginPath(), g.arc(x, y, r, 0, 7), g.fill();
+      if (r > 4) g.fillStyle = '#4f7d3f', g.beginPath(), g.arc(x, y, r * 0.6, 0, 7), g.fill();
+    }
+    // a ponte: contorno escuro, tabuleiro claro e, de perto, a mureta central amarela
+    const step = scale < 0.1 ? 100 : scale < 1 ? 20 : 10;
+    const line = () => {
+      g.beginPath();
+      for (let s = -60; ; s = Math.min(s + step, RING_ENTRY)) {
+        const [x, y] = at(s);
+        s === -60 ? g.moveTo(x, y) : g.lineTo(x, y);
+        if (s >= RING_ENTRY) break;
+      }
+      g.stroke();
+    };
+    const deckW = Math.max(3, DECK * 2 * scale);
+    g.strokeStyle = '#0c2436', g.lineWidth = deckW + 3, line();
+    g.strokeStyle = '#e3e5e8', g.lineWidth = deckW, line();
+    if (deckW > 8) g.strokeStyle = '#ffd84a', g.lineWidth = Math.max(1, 0.9 * scale), line();
+    // retorno com a ilha do farol
+    const [rx, ry] = P(this.ringCenter.x, this.ringCenter.z), rr = Math.max(4, RING.r * scale);
+    g.fillStyle = '#0c2436', g.beginPath(), g.arc(rx, ry, rr + 1.5, 0, 7), g.fill();
+    g.fillStyle = '#e3e5e8', g.beginPath(), g.arc(rx, ry, rr, 0, 7), g.fill();
+    if (RING.island * scale > 2) g.fillStyle = '#4f7d3f', g.beginPath(), g.arc(rx, ry, RING.island * scale, 0, 7), g.fill();
+    // torres do trecho estaiado
+    for (const s of STAY_TOWERS) {
+      const a = at(s, -DECK - 1), b = at(s, DECK + 1);
+      g.strokeStyle = '#5b636b', g.lineWidth = Math.max(2, 3 * scale), g.beginPath(), g.moveTo(...a), g.lineTo(...b), g.stroke();
+    }
+    this.tunnel.drawMapTop(g, (x, z) => [...P(x, z)], scale);
+    // quilômetros e nomes, do lado direito da ponte
+    g.font = '600 12px system-ui, sans-serif';
+    g.textBaseline = 'middle';
+    g.lineWidth = 3, g.strokeStyle = 'rgba(8,20,30,.85)';
+    const label = (text, s, color = '#fff', dx = 0) => {
+      const [x, y] = at(s);
+      g.fillStyle = color;
+      g.strokeText(text, x + deckW / 2 + 8 + dx, y), g.fillText(text, x + deckW / 2 + 8 + dx, y);
+    };
+    const kmStep = scale < 0.03 ? 5 : scale < 0.08 ? 2 : 1;
+    for (let k = kmStep; k < 25; k += kmStep) {
+      const [x, y] = at(k * 1000);
+      g.fillStyle = '#fff', g.beginPath(), g.arc(x, y, 2.5, 0, 7), g.fill();
+      label('km ' + k, k * 1000, '#dfe7ee');
+    }
+    g.font = '700 13px system-ui, sans-serif';
+    label('Túnel do Mar → Salto de Pirapora', 0, '#ffd84a', 6);
+    label('Ponte estaiada', (STAY_TOWERS[0] + STAY_TOWERS[1]) / 2, '#ffffff', 40);
+    label('Retorno (farol) · km 25', RING_S, '#ffd84a', rr - deckW / 2);
+    g.restore();
+    drawPlayers(g, remote, P, { size: 10, labels: true });
+    const [cx, cy] = P(focus.x, focus.z), fx = Math.sin(focus.h), fz = Math.cos(focus.h);
+    g.fillStyle = '#ff4d3a', g.strokeStyle = '#fff', g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(cx + fx * 11, cy + fz * 11), g.lineTo(cx - fx * 7 + fz * 7, cy - fz * 7 - fx * 7), g.lineTo(cx - fx * 3, cy - fz * 3), g.lineTo(cx - fx * 7 - fz * 7, cy - fz * 7 + fx * 7);
+    g.closePath(), g.fill(), g.stroke();
+  }
 
   dispose() {
     for (const geo of [this.box, this.column, this.wire, this.plate]) geo?.dispose();

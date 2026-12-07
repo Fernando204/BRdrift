@@ -3,7 +3,8 @@ import { clamp } from '../utils/MathUtils.js';
 
 /**
  * Mapa em tela cheia (tecla M): arrastar move, roda/pinça dá zoom, clique numa rua marca o destino,
- * botão direito limpa. Só existe em mapas com GPS (a cidade).
+ * botão direito limpa. O destino só existe em mapas com GPS (a cidade); os que só desenham o mapa
+ * (a rodovia, com fullMapView) abrem sem ele.
  */
 export class GpsMap {
   constructor(game) {
@@ -14,6 +15,7 @@ export class GpsMap {
     this.dragged = false;
     this.canvas = $('gpscv');
     this.ctx = this.canvas.getContext('2d');
+    this.info = $('gpsinfo').innerHTML;   // instruções do GPS (a cidade)
     this.#bind();
   }
 
@@ -22,13 +24,20 @@ export class GpsMap {
   }
 
   show(focus) {
-    if (!this.gps) {
+    const map = this.game.world.map;
+    if (!this.gps && !map?.fullMapView) {
       this.game.hud.message('O mapa com GPS est\xE1 dispon\xEDvel em Salto de Pirapora', 2.5);
       return;
     }
     this.open = true;
     this.game.input.releaseAll();
-    Object.assign(this.view, { x: focus.x, z: focus.z, s: Math.min(innerWidth, innerHeight) / 1400 });
+    Object.assign(this.view, this.gps
+      ? { x: focus.x, z: focus.z, s: Math.min(innerWidth, innerHeight) / 1400 }
+      : map.fullMapView(innerWidth, innerHeight, focus));
+    // sem GPS: sem destino (nem o botão de limpar) e sem o crédito do OpenStreetMap
+    $('gpslimpa').hidden = $('gpsosm').hidden = !this.gps;
+    if (this.gps) $('gpsinfo').innerHTML = this.info;
+    else $('gpsinfo').textContent = map.fullMapInfo?.(focus) || 'Arraste para mover \xB7 roda do mouse ou pin\xE7a para zoom \xB7 M ou Esc fecha';
     $('gps').hidden = false;
     this.#resize();
   }
@@ -51,7 +60,7 @@ export class GpsMap {
     if (!this.open) return;
     const g = this.ctx, r = this.canvas.width / innerWidth, W = innerWidth, H = innerHeight, v = this.view;
     g.setTransform(r, 0, 0, r, 0, 0);
-    g.fillStyle = '#1d2a1f';
+    g.fillStyle = this.game.world.map.fullMapBackground || '#1d2a1f';
     g.fillRect(0, 0, W, H);
     this.game.world.map.drawFullMap(g, (x, z, out) => (out[0] = W / 2 + (x - v.x) * v.s, out[1] = H / 2 + (z - v.z) * v.s, out), v.s, this.game.focus, this.game.remote);
   }
@@ -59,8 +68,9 @@ export class GpsMap {
   #zoom(f, mx, my) {
     const W = innerWidth, H = innerHeight, v = this.view;
     const wx = v.x + (mx - W / 2) / v.s, wz = v.z + (my - H / 2) / v.s;
-    v.s = clamp(v.s * f, 0.06, 5);
-    const L = this.game.world.map.half;
+    const map = this.game.world.map;
+    v.s = clamp(v.s * f, map.fullMapMinScale ?? 0.06, 5);
+    const L = map.half;
     v.x = clamp(wx - (mx - W / 2) / v.s, -L, L);
     v.z = clamp(wz - (my - H / 2) / v.s, -L, L);
     this.draw();
@@ -98,6 +108,7 @@ export class GpsMap {
         if (!this.pointers.size) this.dragged = false;
         return;
       }
+      if (!this.gps) return;              // mapa sem GPS: clicar não marca nada
       if (p.button === 2) {
         this.gps.clear();
         this.draw();
@@ -111,7 +122,7 @@ export class GpsMap {
     c.addEventListener('pointercancel', release);
     c.addEventListener('wheel', e => { e.preventDefault(); this.#zoom(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
     $('gpsfecha').onclick = () => this.hide();
-    $('gpslimpa').onclick = () => { this.gps.clear(); this.draw(); };
+    $('gpslimpa').onclick = () => { this.gps?.clear(); this.draw(); };
     $('gpsmais').onclick = () => this.#zoom(1.4, innerWidth / 2, innerHeight / 2);
     $('gpsmenos').onclick = () => this.#zoom(1 / 1.4, innerWidth / 2, innerHeight / 2);
     addEventListener('resize', () => this.open && this.#resize());
