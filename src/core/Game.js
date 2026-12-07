@@ -55,9 +55,9 @@ import { CLUB_HEADING_TO_BUILDING, clubWorldPoint } from '../environment/club/Cl
 import { ResidenceManager } from '../environment/residence/ResidenceManager.js';
 import { residenceWorldPoint, DEBUG_SPOT as RESIDENCE_DEBUG_SPOT, HEADING_TO_BUILDING as RESIDENCE_HEADING } from '../environment/residence/ResidenceLayout.js';
 
-const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol' };
+const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar' };
 const TRAVEL_MIN_MS = 1800;
-const TUNNEL_MAPS = ['salto', 'praia'];   // ligados pelo túnel (dentro de uma sala dá para ir de um ao outro)
+const TUNNEL_MAPS = ['salto', 'praia', 'rodovia'];   // ligados por túneis (dentro de uma sala dá para ir de um ao outro)
 const SAVE_POSITION_EVERY = 15;           // s: grava a posição online de tempos em tempos   // a tela do túnel fica pelo menos isso (dá tempo de ver a animação)
 
 /**
@@ -199,6 +199,8 @@ export class Game {
         this.vehicle.root.visible = true;
       } else this.remote.clearPassenger(passenger);
     };
+    // qualquer mudança de saldo (oficina, loja de desempenho, peixaria, táxi, combustível, drift) chega ao contador do HUD
+    this.session.onChange(p => { if (p) this.hud.setCoins(p.coins); });
     this.mp.onDisconnect = message => {
       this.taxi.stop();
       this.club.setSharedInfo(null);
@@ -571,6 +573,7 @@ export class Game {
     this.paused = false;
     this.drift.reset();
     this.hud.hide();
+    this.setInterfaceHidden(false);             // a próxima partida começa com a interface à vista
     if (this.gpsMap.open) this.gpsMap.hide();
     this.input.releaseAll();
     this.audio.suspend();
@@ -613,9 +616,10 @@ export class Game {
     this.boating.reset();
     await this.fuel.flush();
     await new Promise(r => setTimeout(r, 380));
+    const from = this.world.mapId;                // sai pelo túnel que leva de volta para cá
     try {
       await this.selectMap(mapId);
-      const map = this.world.map, arrival = map.tunnelArrival?.();
+      const map = this.world.map, arrival = map.tunnelArrival?.(from);
       if (arrival) {
         const s = ctrl.state;
         ctrl.resetMotion();
@@ -640,7 +644,7 @@ export class Game {
       el.classList.remove('on');
       setTimeout(() => { el.hidden = true; }, 380);
       this.traveling = false;
-      this.hud.message('Bem-vindo a ' + (MAP_NAMES[this.world.mapId] || ''), 3);
+      this.hud.message(this.world.map?.welcome || 'Bem-vindo a ' + (MAP_NAMES[this.world.mapId] || ''), 3);
     }
   }
 
@@ -816,6 +820,7 @@ export class Game {
     input.on('acao', () => this.primaryAction());
     input.on('partida', () => this.toggleIgnition());
     input.on('diag', () => { this.settings.diagnostics = this.diagnostics.toggle(); this.saveSettings(); });
+    input.on('hud', () => this.setInterfaceHidden(!this.interfaceHidden));
     input.on('modo', () => this.setDriveMode(!this.settings.driftMode, true));
     input.on('edit', () => { if (!this.player.inVehicle && !this.session.loggedIn) this.setEditMode(!this.editMode); });
   }
@@ -1158,7 +1163,17 @@ export class Game {
     this.hud.setHelp(k('cam') + ' c\xE2mera \xB7 ' + k('reset') + (city ? ' voltar \xE0 rua \xB7 ' : ' voltar \xE0 pista \xB7 ') + k('lights') + ' far\xF3is \xB7 ' +
       k('man') + ' manual \xB7 ' + k('acao') + ' porta/entrar/sair \xB7 ' + k('partida') + ' partida \xB7 ' +
       (this.nitro?.kit && this.player?.inVehicle ? k('nitro') + ' nitro \xB7 ' : '') +
-      (this.player && !this.player.inVehicle ? k('edit') + ' edição \xB7 ' : '') + (city ? k('map') + ' mapa/GPS \xB7 ' : '') + customize + ' \xB7 Esc menu');
+      (this.player && !this.player.inVehicle ? k('edit') + ' edição \xB7 ' : '') + (city ? k('map') + ' mapa/GPS \xB7 ' : '') + k('hud') + ' ocultar interface' + customize + ' \xB7 Esc menu');
+  }
+
+  /**
+   * Tecla 9: tela limpa, só o jogo. Esconde HUD, botões (inclusive os de toque), nomes dos jogadores,
+   * avisos e o painel de desempenho; telas abertas de propósito (pausa, oficina, mapa, peixaria,
+   * resultado do táxi) continuam aparecendo. Ver body.ui-hidden em hud.css.
+   */
+  setInterfaceHidden(hidden) {
+    this.interfaceHidden = hidden;
+    document.body.classList.toggle('ui-hidden', hidden);
   }
 
   setEditMode(enabled, silent = false) {

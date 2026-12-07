@@ -27,7 +27,7 @@ export class ForestRing {
 
   /** Árvores do anel, sorteadas sempre iguais: [x, z, escala, copa redonda]. */
   trees() {
-    const rand = seededRandom(7719), out = [], net = this.map.network, tunnel = this.map.tunnel;
+    const rand = seededRandom(7719), out = [], net = this.map.network, tunnels = this.map.tunnels || [];
     for (let r = this.inner; r < this.outer; r += SPACING) {
       const n = Math.floor(2 * Math.PI * r / SPACING);
       for (let i = 0; i < n; i++) {
@@ -35,7 +35,7 @@ export class ForestRing {
         const x = Math.sin(a) * rr, z = Math.cos(a) * rr, s = 0.85 + rand() * 0.8, round = rand() < 0.45;
         const p = net.nearest(x, z);
         if (p && p[0] - p[2][4] < ROAD_CLEARANCE) continue;
-        if (tunnel?.blocks(x, z, 3)) continue;
+        if (tunnels.some(t => t.blocks(x, z, 3))) continue;
         out.push([x, z, s, round]);
       }
     }
@@ -62,11 +62,11 @@ export class ForestRing {
     wall.position.y = H / 2 - 0.5;
     group.add(wall);
 
-    // cancelas onde as ruas saem do círculo (a do túnel continua)
+    // cancelas onde as ruas saem do círculo (as dos túneis continuam)
     const parts = { post: [], bar: [] }, m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), one = new Vector3(1, 1, 1);
-    const tunnel = this.map.tunnel, widths = this.map.network.halfWidths;
+    const tunnels = this.map.tunnels || [], widths = this.map.network.halfWidths;
     for (const e of this.map.roadEnds) {
-      if (tunnel && Math.hypot(e.x - tunnel.x, e.z - tunnel.z) < 160) continue;
+      if (tunnels.some(t => Math.hypot(e.x - t.x, e.z - t.z) < 160)) continue;
       const len = Math.hypot(e.dx, e.dz) || 1, dx = e.dx / len, dz = e.dz / len;
       const hw = widths[e.c] + 0.6, cx = e.x - dx * 1.5, cz = e.z - dz * 1.5, ang = Math.atan2(dx, dz);
       q.setFromAxisAngle(up, ang);

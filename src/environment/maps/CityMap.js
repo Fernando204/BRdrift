@@ -78,7 +78,10 @@ export class CityMap {
     this.network = new RoadNetwork(roads, D.larguras);
     this.features = [];
     if (config.forest) this.features.push(this.forest = new ForestRing(this, config.forest));
-    if (D.tunel || config.tunnel) this.features.push(this.tunnel = new Tunnel(this, D.tunel || config.tunnel));
+    // túneis para outros mapas (Salto tem dois: para a praia e para a Rodovia do Mar)
+    this.tunnels = [].concat(D.tunel || config.tunnel || []).map(def => new Tunnel(this, def));
+    this.tunnel = this.tunnels[0] || null;
+    this.features.push(...this.tunnels);
     if (D.litoral) this.features.push(this.coast = new Coast(this, D.litoral, boatModel));
     if (D.litoral) this.features.push(this.fishMarket = new FishMarket(this, D.postos || []));   // peixaria (lugar sorteado)
     if (config.club) this.features.push(this.club = new ClubExterior(this));                     // Astral Night Club (Rua Sorocaba)
@@ -313,12 +316,16 @@ export class CityMap {
 
   /** Túnel em que o carro entrou (para viajar ao outro mapa), ou null. */
   tunnelAt(state) {
-    return this.tunnel?.contains(state) ? this.tunnel : null;
+    return this.tunnels.find(t => t.contains(state)) || null;
   }
 
-  /** Onde o carro aparece ao chegar pelo túnel (saindo dele), ou null se o mapa não tem túnel. */
-  tunnelArrival() {
-    return this.tunnel ? this.tunnel.arrival() : null;
+  /**
+   * Onde o carro aparece ao chegar pelo túnel (saindo dele): pelo túnel que leva de volta ao mapa de
+   * onde ele veio (`from`); null se o mapa não tem túnel.
+   */
+  tunnelArrival(from) {
+    const tunnel = this.tunnels.find(t => t.to === from) || this.tunnel;
+    return tunnel ? tunnel.arrival() : null;
   }
 
   /** Distâncias de visão e de LOD, densidade distante e sombras (opções gráficas). */

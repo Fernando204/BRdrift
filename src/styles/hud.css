@@ -331,3 +331,14 @@ body.app *{-webkit-tap-highlight-color:transparent}
   body.touch #sp{bottom:calc(var(--edge) + var(--sab) + var(--u) * 2.5)}
   body.touch #sg{bottom:calc(var(--edge) + var(--sab) + var(--u) * 2.5 + 20px)}
 }
+
+/* tecla 9: tela limpa, só o jogo. Some tudo o que fica por cima da cena durante a partida (HUD, botões,
+   controles de toque, nomes dos jogadores, avisos e o painel F3); o que o jogador abre de propósito
+   (pausa, oficina, mapa do GPS, peixaria, resultado da corrida de táxi, personalização) continua. */
+body.ui-hidden #hud > :not(#caixa):not(#taxi-result),
+body.ui-hidden #dest,
+body.ui-hidden #tags,
+body.ui-hidden #touch,
+body.ui-hidden #toasts,
+body.ui-hidden #diag,
+body.ui-hidden #controller-status{display:none !important}

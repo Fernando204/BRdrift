@@ -20,6 +20,7 @@ export class HUD {
 
   show() {
     this.root.style.display = 'block';
+    $('hud-coins').hidden = this.coins == null;   // volta junto (a oficina esconde o HUD inteiro enquanto está aberta)
   }
 
   hide() {
@@ -59,13 +60,17 @@ export class HUD {
   driftBanked(points) { this.#holdDrift('banked', points.toLocaleString('pt-BR')); }
   driftFail() { this.#holdDrift('fail'); }
 
-  /** Moedas no canto (null esconde: modo offline). */
+  /** Moedas no canto (null esconde: modo offline e treino solo). Vale até a próxima chamada, mesmo com o HUD escondido e mostrado de novo. */
   showCoins(coins) {
+    this.coins = coins;
     $('hud-coins').hidden = coins == null;
     if (coins != null) this.setCoins(coins);
   }
 
+  /** Novo saldo (só muda o número: se as moedas não estão à vista, continuam escondidas). */
   setCoins(coins) {
+    if (this.coins == null) return;
+    this.coins = coins;
     $('hud-coins').textContent = coins.toLocaleString('pt-BR');
   }
 

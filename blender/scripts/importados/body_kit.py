@@ -81,8 +81,8 @@ CARROS = {
                   z_fundo=0.172),
         asa=dict(pos=0.50, corda=0.225, altura=0.130, passo=6.0, fx=0.58, placa_h=0.080, placa_t=0.014,
                  haste=dict(larg=0.055, esp=0.028), folga_borda=0.010, camber=0.04, espessura=0.12),
-        asa2=dict(curva=0.018, margem_x=0.030, avanco=0.095, corda=0.215, esp=0.058, folga=0.030, passo=9.0, lip=0.020,
-                  pe=dict(larg=0.090, margem=0.020, u0=0.06, u1=0.94)),
+        asa2=dict(modelo='astra_g', corda=0.185, esp=0.044, esp_pe=0.074, folga=0.042, passo=8.0, raio=0.075, arco=0.012,
+                  flare=0.045, curva_planta=0.030, lip=0.009, balanco=0.004),
     ),
     # O Chevette só ganha o aerofólio clássico por aqui: as outras peças dele já existiam (a tampa é curta e plana).
     'chevette': dict(
@@ -679,6 +679,104 @@ def aerofolio_classico(K, P, colecao, cor):
     return m.objeto(P['nome'], [cor, PRETO], colecao)
 
 
+def aerofolio_astra(K, P, colecao, cor):
+    """Aerofólio do Astra G (desenho próprio, no estilo do de fábrica): uma peça só, em arco. Uma lâmina fina e
+    ligeiramente abaulada, com a planta curvada para a frente nas pontas, que desce nas duas extremidades em
+    suportes integrados (a mesma seção varrida por um caminho em U invertido, sem emenda entre lâmina e suporte)
+    até pousar nos cantos da tampa. Sob a lâmina fica uma folga: por ela se vê o vidro e a tampa.
+    A altura sai da medição (maior elevação de tampa ou vidro sob a peça) e os pés pousam onde há tampa."""
+    # superfícies sob a peça: tampa, vidro e também a borracha preta que contorna o vidro (ela fica um pouco acima da tampa)
+    raio = Raio(['Tampa_Porta_Malas', 'Carroceria', 'Teto', 'Cabine'] + glass_nomes() + [o.name for o in bpy.data.objects if o.name.startswith('Fixo_Plastico_Preto')])
+    tampa = Raio([K['tampa']])
+    pts = mundo(bpy.data.objects[K['tampa']])
+    y_min, y_max = float(pts[:, 1].min()), float(pts[:, 1].max())
+
+    def z_sup(x, y):
+        q = raio((x, y, 3.0), (0, 0, -1), 6)
+        return q.z if q is not None else None
+
+    def z_tampa(x, y):
+        q = tampa((x, y, 3.0), (0, 0, -1), 6)
+        return q.z if q is not None else None
+
+    def faixa_tampa(x):
+        """(y onde a tampa começa, y onde termina) nessa posição lateral."""
+        ys = [float(y) for y in np.arange(y_min, y_max, 0.004) if z_tampa(x, y) is not None]
+        return (min(ys), max(ys)) if ys else (None, None)
+
+    c, esp, esp_pe = P['corda'], P['esp'], P['esp_pe']
+    ang = math.radians(P['passo'])
+    ca, sa = math.cos(ang), math.sin(ang)
+    Y = Vector((0, ca, -sa))                               # direção da corda (o bordo de fuga fica mais baixo)
+    _, fim0 = faixa_tampa(0.0)
+    y_te = fim0 + P['balanco']                             # o bordo de fuga acompanha o fim da tampa
+    y_ref = y_te - c / 2                                   # meio da corda da lâmina
+    # posição lateral dos pés: o mais para fora em que ainda há tampa debaixo da peça inteira
+    meia_tampa = float(np.abs(pts[:, 0]).max())
+    xf = None
+    for x in np.arange(meia_tampa - 0.03, 0.3, -0.01):
+        ini, fim = faixa_tampa(x)
+        if ini is None:
+            continue
+        # onde a tampa aparece de fato (o vidro cobre o começo dela nas laterais): a partir dali o pé pode pousar
+        livre = next((float(y) for y in np.arange(ini, fim, 0.004)
+                      if (z_sup(x, y) is not None and abs(z_sup(x, y) - z_tampa(x, y)) < 0.002)), ini)
+        ya = max(y_ref - c / 2 - P['flare'], livre + 0.014)
+        if all(z_tampa(x + dx, y) is not None for dx in (-esp_pe * 0.6, esp_pe * 0.6) for y in (ya, y_te - 0.02)):
+            xf, y_pe_a = float(x), ya
+            break
+    if xf is None:
+        xf, y_pe_a = meia_tampa - 0.08, y_ref - c / 2
+    dy = lambda x: -P['curva_planta'] * (x / xf) ** 2     # as pontas ficam mais para a frente (acompanha a traseira)
+    # altura da lâmina: acima de tudo (tampa e vidro) que há sob a sua projeção
+    z_b = -1e9
+    for x in np.linspace(-xf, xf, 17):
+        for y in np.linspace(y_ref - c / 2, y_te, 8):
+            z = z_sup(x, y + dy(x))
+            if z is not None:
+                z_b = max(z_b, z + P['folga'] + 0.45 * esp / ca + (y - y_ref) * (sa / ca))
+    arco = lambda x: P['arco'] * (1 - (x / xf) ** 2)
+    z_pe = min(z for z in (z_tampa(xf + dx, y) for dx in (-esp_pe / 2, esp_pe / 2) for y in (y_pe_a, y_te - 0.02)) if z is not None) - 0.030
+    R = P['raio']
+    # caminho em U invertido no plano XZ: pé esquerdo, curva, lâmina, curva, pé direito
+    cam = []
+    for z in np.linspace(z_pe, z_b + arco(-xf) - R, 6)[:-1]:
+        cam.append((-xf, z))
+    for a in np.linspace(math.pi, math.pi / 2, 9):
+        cam.append((-xf + R + R * math.cos(a), z_b + arco(-xf + R) - R + R * math.sin(a)))
+    for x in np.linspace(-xf + R, xf - R, 15)[1:-1]:
+        cam.append((x, z_b + arco(x)))
+    for a in np.linspace(math.pi / 2, 0, 9):
+        cam.append((xf - R + R * math.cos(a), z_b + arco(xf - R) - R + R * math.sin(a)))
+    for z in np.linspace(z_b + arco(xf) - R, z_pe, 6)[1:]:
+        cam.append((xf, z))
+    # seção: u = fração da corda; espessura NACA (arredondada na frente, fina atrás), mais cheia para o lado de fora
+    n = 22
+    us = (1 - np.cos(np.linspace(0, math.pi, n))) / 2
+    yt = 5 * (0.2969 * np.sqrt(us) - 0.1260 * us - 0.3516 * us ** 2 + 0.2843 * us ** 3 - 0.1036 * us ** 4)
+    yt = np.clip(yt / yt.max(), 0.0, None)                  # o polinômio dá -1e-17 no bordo de fuga: potência fracionária viraria NaN
+    aneis = []
+    for i, (x, z) in enumerate(cam):
+        a, b = cam[max(i - 1, 0)], cam[min(i + 1, len(cam) - 1)]
+        T = Vector((b[0] - a[0], 0, b[1] - a[1])).normalized()
+        N = T.cross(Y).normalized()                         # "para cima" na lâmina, "para fora" nos suportes
+        w = min(1.0, abs(T.z) ** 2)                         # 0 na lâmina, 1 nos suportes
+        e = esp + (esp_pe - esp) * w
+        fr = y_pe_a - (y_ref + dy(xf))                      # onde o bordo de ataque do pé começa (relativo ao meio da corda nessa ponta)
+        a_ = (-c / 2) * (1 - w) + (fr / ca) * w
+        b_ = c / 2
+        lip = P['lip'] * (1 - w)
+        C = Vector((x, y_ref + dy(x), z))
+        enc = yt ** (1 - 0.55 * w)                          # nos suportes a seção fica mais cheia (menos "lâmina")
+        cima = [(a_ + u * (b_ - a_), 0.5 * t * e + (lip * suave((u - 0.80) / 0.20))) for u, t in zip(us, enc)]
+        baixo = [(a_ + u * (b_ - a_), -0.5 * t * e) for u, t in zip(us, enc)]
+        sec = cima + baixo[::-1][1:-1]
+        aneis.append([C + Y * p + N * v for p, v in sec])
+    m = Malha()
+    m.varrer(aneis, lambda i, j: 0)
+    return m.objeto(P['nome'], [cor, PRETO], colecao)
+
+
 # ------------------------------------------------------------------------------------------------ geral
 NOMES = {
     'aerofolio': ['Kit_Aerofolio'],
@@ -752,7 +850,8 @@ def construir(carro, partes=None):
         feitos['Kit_Aerofolio'] = aerofolio(K, P, col, cor)
     if 'aerofolio_classico' in partes:
         P = dict(cfg['asa2'], nome='Kit_Aerofolio_Classico')
-        feitos['Kit_Aerofolio_Classico'] = aerofolio_classico(K, P, col, cor)
+        modelo = {'astra_g': aerofolio_astra}.get(P.get('modelo'), aerofolio_classico)   # o Astra tem desenho próprio
+        feitos['Kit_Aerofolio_Classico'] = modelo(K, P, col, cor)
     bpy.context.view_layer.update()           # sem isso o exportador não enxerga os objetos recém-criados
     for n, o in feitos.items():
         o.data.calc_loop_triangles()

@@ -9,14 +9,18 @@ import { seededRandom } from '../../../utils/MathUtils.js';
 /**
  * Túnel no fim de uma estrada: a boca de concreto na encosta de um morro e o tubo iluminado por dentro.
  * Entrando de carro além de TRIGGER metros, o jogo viaja para o mapa `to` (tela de carregamento) e o
- * carro sai pela boca do túnel do outro mapa.
+ * carro sai pela boca do túnel do outro mapa que leva de volta para cá.
  *
  * Referencial do túnel: d ao longo dele (0 = boca, positivo para dentro) e l para o lado.
  * O morro é um relevo (altura por ponto) que sobe atrás da boca, com um "corte" vertical onde fica a
  * parede de concreto: por isso, olhando pela boca, aparece o tubo, e não o morro.
+ *
+ * Definição: { x, z, h } ou { road, radius, near? } (ponto em que a estrada cruza o raio; `near` escolhe
+ * entre vários cruzamentos da mesma estrada), { to, name, destination }, e opcionalmente `width` (11 m:
+ * mão dupla; a rodovia usa um túnel largo, de quatro faixas, com a abóbada achatada) e `arrivalLane`
+ * (deslocamento lateral de quem chega pelo túnel: na rodovia, a faixa da direita, não o canteiro).
  */
-const W = 11, WALL_H = 4.6, ARCH = W / 2, LENGTH = 70, TRIGGER = 12;
-const FACE_W = 40, FACE_H = 15;
+const WALL_H = 4.6, LENGTH = 70, TRIGGER = 12;
 const HILL = { peak: 40, rx: 70, rz: 60, z: 60 };
 
 export class Tunnel {
@@ -25,8 +29,14 @@ export class Tunnel {
     this.to = def.to ?? def.para;
     this.name = def.name ?? def.nome ?? 'Túnel';
     this.destination = def.destination ?? def.destino ?? '';
+    this.W = def.width ?? 11;
+    this.archH = Math.min(this.W / 2, def.archHeight ?? 5.5);   // 11 m: semicírculo; mais largo: elipse
+    this.faceW = this.W + 29;
+    this.faceH = WALL_H + this.archH + 4.9;
+    this.extra = (this.W - 11) / 2;                             // morro e encostas crescem com a largura
+    this.arrivalLane = def.arrivalLane ?? 0;
     let { x, z, h } = def;
-    if (def.road) ({ x, z, h } = findPortal(map, def.road, def.radius));
+    if (def.road) ({ x, z, h } = findPortal(map, def.road, def.radius, def.near));
     this.x = x, this.z = z, this.h = h;
     this.fx = Math.sin(h), this.fz = Math.cos(h);     // para dentro do túnel
     this.lx = Math.cos(h), this.lz = -Math.sin(h);    // para o lado (eixo x do grupo girado)
@@ -46,19 +56,19 @@ export class Tunnel {
   /** O carro entrou o bastante no túnel? */
   contains(s) {
     const p = this.local(s.x, s.z);
-    return p.d > TRIGGER && p.d < LENGTH && Math.abs(p.l) < W / 2;
+    return p.d > TRIGGER && p.d < LENGTH && Math.abs(p.l) < this.W / 2;
   }
 
-  /** Chegada por este túnel: um pouco fora da boca, de frente para a estrada. */
+  /** Chegada por este túnel: um pouco fora da boca, de frente para a estrada (na faixa `arrivalLane`). */
   arrival() {
-    const p = this.world(0, -14);
+    const p = this.world(this.arrivalLane, -14);
     return { x: p.x, z: p.z, h: this.h + Math.PI };
   }
 
   /** Área do morro (sem construções nem árvores geradas). */
   blocks(x, z, r) {
     const p = this.local(x, z);
-    return p.d > -32 - r && p.d < 165 + r && Math.abs(p.l) < 112 + r;
+    return p.d > -32 - r && p.d < 165 + r && Math.abs(p.l) < 112 + this.extra + r;
   }
 
   build() {
@@ -72,10 +82,11 @@ export class Tunnel {
     }, 0.25, 0.25);
     const concrete = new MeshStandardMaterial({ map: concreteTex, roughness: 0.9 });
 
+    const W = this.W, ARCH = this.archH, FACE_W = this.faceW, FACE_H = this.faceH;
     // boca: parede com o arco recortado
     const s = new Shape();
     s.moveTo(-FACE_W / 2, 0), s.lineTo(-W / 2, 0), s.lineTo(-W / 2, WALL_H);
-    s.absarc(0, WALL_H, W / 2, Math.PI, 0, true);
+    s.absellipse(0, WALL_H, W / 2, ARCH, Math.PI, 0, true, 0);
     s.lineTo(W / 2, 0), s.lineTo(FACE_W / 2, 0), s.lineTo(FACE_W / 2, FACE_H), s.lineTo(-FACE_W / 2, FACE_H), s.closePath();
     const face = new Mesh(new ExtrudeGeometry(s, { depth: 1.6, bevelEnabled: false, curveSegments: 20 }), concrete);
     face.position.z = -0.6;
@@ -85,13 +96,14 @@ export class Tunnel {
     const inner = new MeshStandardMaterial({ color: 0x6d6c68, roughness: 0.85, side: DoubleSide });
     const wallL = new PlaneGeometry(LENGTH, WALL_H); wallL.rotateY(Math.PI / 2); wallL.translate(-W / 2, WALL_H / 2, LENGTH / 2);
     const wallR = new PlaneGeometry(LENGTH, WALL_H); wallR.rotateY(-Math.PI / 2); wallR.translate(W / 2, WALL_H / 2, LENGTH / 2);
-    const vault = new CylinderGeometry(ARCH, ARCH, LENGTH, 24, 1, true, Math.PI / 2, Math.PI);
-    vault.rotateX(Math.PI / 2), vault.translate(0, WALL_H, LENGTH / 2);
+    const vault = new CylinderGeometry(W / 2, W / 2, LENGTH, 24, 1, true, Math.PI / 2, Math.PI);
+    vault.rotateX(Math.PI / 2), vault.scale(1, ARCH / (W / 2), 1), vault.translate(0, WALL_H, LENGTH / 2);
     const tube = new Mesh(mergeGeometries([wallL, wallR, vault]), inner);
     [wallL, wallR, vault].forEach(g => g.dispose());
     const lamps = [];
     for (let d = 4; d < LENGTH; d += 7) {
       lamps.push(new BoxGeometry(0.5, 0.12, 1.4).translate(0, WALL_H + ARCH - 0.2, d));
+      if (W > 16) for (const side of [-1, 1]) lamps.push(new BoxGeometry(0.5, 0.12, 1.4).translate(side * W / 4, WALL_H + ARCH * 0.866 - 0.2, d));   // túnel largo: uma fileira sobre cada mão
       for (const side of [-1, 1]) lamps.push(new BoxGeometry(0.08, 0.1, 0.8).translate(side * (W / 2 - 0.05), 3.4, d + 3.5));
     }
     this.lampMaterial = new MeshStandardMaterial({ color: 0xfff1c4, emissive: 0xffd27a, emissiveIntensity: 2.2 });
@@ -109,11 +121,11 @@ export class Tunnel {
       g.font = 'bold 30px system-ui,sans-serif', g.fillText('→ ' + this.destination, w / 2, 94);
     });
     this.signMaterial = new MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0, roughness: 0.5 });
-    const sign = new Mesh(new PlaneGeometry(9, 2.25), this.signMaterial);
+    const sign = new Mesh(new PlaneGeometry(W > 16 ? 12 : 9, W > 16 ? 3 : 2.25), this.signMaterial);
     sign.rotation.y = Math.PI, sign.position.set(0, WALL_H + ARCH + 2.4, -0.62);
 
     // morro
-    const hill = new Mesh(hillGeometry(), new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+    const hill = new Mesh(hillGeometry(FACE_W, this.extra), new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
     hill.receiveShadow = true;
 
     group.add(face, tube, lampMesh, end, sign, hill);
@@ -126,9 +138,9 @@ export class Tunnel {
       this.map.addObstacle([c.x, c.z, this.lx, this.lz, (l1 - l0) / 2, (d1 - d0) / 2]);
     };
     for (const side of [-1, 1]) {
-      const a = W / 2 + 0.3, b = 105;
+      const a = W / 2 + 0.3, b = 105 + this.extra, f = FACE_W / 2 + 6;
       side < 0 ? rect(-b, -a, -0.8, 150) : rect(a, b, -0.8, 150);
-      side < 0 ? rect(-b, -26, -28, -0.8) : rect(26, b, -28, -0.8);
+      side < 0 ? rect(-b, -f, -28, -0.8) : rect(f, b, -28, -0.8);
     }
     rect(-W / 2, W / 2, LENGTH, LENGTH + 3);
   }
@@ -139,7 +151,7 @@ export class Tunnel {
 
   /** Símbolo do túnel nos mapas (arco escuro na boca), por cima das ruas. */
   drawMapTop(g, P, k) {
-    const [x, y] = P(this.x, this.z), r = Math.max(5, 9 * k * 4);
+    const [x, y] = P(this.x, this.z), r = Math.max(5, 9 * k * 4 * this.W / 11);
     g.save();
     g.translate(x, y);
     g.rotate(-Math.atan2(this.fx, this.fz) + Math.PI);
@@ -150,9 +162,13 @@ export class Tunnel {
   }
 }
 
-/** Ponto em que a estrada com esse nome cruza o raio dado (de dentro para fora) e o rumo dela ali. */
-function findPortal(map, roadName, radius) {
+/**
+ * Ponto em que a estrada com esse nome cruza o raio dado (de dentro para fora) e o rumo dela ali.
+ * Se ela cruza o raio mais de uma vez, `near` ([x, z]) escolhe o cruzamento mais perto dele.
+ */
+function findPortal(map, roadName, radius, near) {
   const R2 = radius * radius;
+  let best = null, bestD = Infinity;
   for (const r of map.network.roads) {
     if (map.names[r.n] !== roadName) continue;
     const P = r.P;
@@ -163,9 +179,13 @@ function findPortal(map, roadName, radius) {
       if (!ina) [ax, az, bx, bz] = [bx, bz, ax, az];   // de dentro (a) para fora (b)
       const dx = bx - ax, dz = bz - az, A = dx * dx + dz * dz, B = 2 * (ax * dx + az * dz), C = ax * ax + az * az - R2;
       const t = (-B + Math.sqrt(Math.max(0, B * B - 4 * A * C))) / (2 * A);
-      return { x: ax + dx * t, z: az + dz * t, h: Math.atan2(dx, dz) };
+      const p = { x: ax + dx * t, z: az + dz * t, h: Math.atan2(dx, dz) };
+      if (!near) return p;
+      const d = Math.hypot(p.x - near[0], p.z - near[1]);
+      if (d < bestD) best = p, bestD = d;
     }
   }
+  if (best) return best;
   throw new Error(`Estrada do túnel não encontrada: ${roadName}`);
 }
 
@@ -173,18 +193,19 @@ function findPortal(map, roadName, radius) {
  * Relevo do morro no referencial do túnel: x para o lado, z para dentro. Sobe atrás da boca (corte
  * vertical em z = 0 na largura da parede) e desce nos flancos, que avançam um pouco para a frente.
  */
-function hillGeometry() {
+function hillGeometry(FACE_W, extra) {
   const xs = [], zs = [-34, -24, -14, -6, -0.6, -0.55, 6, 14, 24, 36, 50, 66, 84, 104, 126, 150, 172];
-  for (let x = -110; x <= 110; x += 5) xs.push(x);
+  const X = 110 + Math.ceil(extra / 5) * 5, RX = HILL.rx + extra;
+  for (let x = -X; x <= X; x += 5) xs.push(x);
   const rand = seededRandom(4242), H = (x, z) => {
-    const base = HILL.peak * Math.exp(-((x / HILL.rx) ** 2 + ((Math.max(z, 0) - HILL.z) / HILL.rz) ** 2));
+    const base = HILL.peak * Math.exp(-((x / RX) ** 2 + ((Math.max(z, 0) - HILL.z) / HILL.rz) ** 2));
     if (z >= -0.55) return base;
     const open = Math.min(1, Math.max(0, (Math.abs(x) - FACE_W / 2 - 2) / 18));   // na frente da boca fica plano
     return base * open * Math.exp(-((z / 22) ** 2));
   };
   const pos = [], col = [], idx = [], c = new Color(), grass = new Color(0x4f7a37), dark = new Color(0x2f5226), rock = new Color(0x8a857a);
   for (const z of zs) for (const x of xs) {
-    const h = H(x, z), edge = Math.abs(x) > 104 || z > 166 || z < -30;
+    const h = H(x, z), edge = Math.abs(x) > X - 6 || z > 166 || z < -30;
     const y = edge ? -1.5 : h + (h > 1 ? (rand() - 0.5) * 2.2 : 0);
     pos.push(x, y, z);
     const steep = Math.abs(H(x, z + 3) - H(x, z - 3)) > 6 || (z > -1 && z < 7 && Math.abs(x) < FACE_W / 2 + 4);

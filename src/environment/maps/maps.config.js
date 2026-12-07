@@ -1,5 +1,6 @@
 import { TrackMap } from './TrackMap.js';
 import { CityMap } from './CityMap.js';
+import { HighwayMap } from './HighwayMap.js';
 
 /**
  * Mapas disponíveis. Para adicionar um mapa: crie uma classe com a mesma interface de
@@ -19,8 +20,12 @@ export const MAPS = {
     attribution: 'Ruas © colaboradores do OpenStreetMap',
     // anel de mata em volta da cidade (raios em m a partir do Calçadão); o carro roda dentro de `limit`
     forest: { inner: 3080, outer: 3330, limit: 3200 },
-    // túnel na saída leste (Rodovia João Guimarães) para a cidade da praia
-    tunnel: { road: 'Rodovia João Guimarães', radius: 3110, to: 'praia', name: 'Túnel da Serra', destination: 'Enseada do Sol' },
+    // túneis: na saída leste (Rodovia João Guimarães) para a cidade da praia e na saída noroeste
+    // (Rodovia João Leme dos Santos) para a Rodovia do Mar
+    tunnel: [
+      { road: 'Rodovia João Guimarães', radius: 3110, to: 'praia', name: 'Túnel da Serra', destination: 'Enseada do Sol' },
+      { road: 'Rodovia João Leme dos Santos', near: [-2450, 1920], radius: 3110, to: 'rodovia', name: 'Túnel do Mar', destination: 'Rodovia do Mar' },
+    ],
     // Astral Night Club, na Rua Sorocaba (saída para a SLR-403, sentido Sorocaba): ver environment/club/
     club: true,
     // Auto Mecânica Pirapora: oficina física (personalização do carro), ver environment/workshop/
@@ -36,5 +41,13 @@ export const MAPS = {
     data: 'assets/maps/enseada_do_sol/enseada_do_sol.json',
     attribution: 'Cidade fictícia',
     create: (assets, config) => CityMap.create(assets, config),
+  },
+  // 25 km de ponte sobre o mar, só pelo Túnel do Mar (Salto de Pirapora): não aparece na escolha de mapas
+  rodovia: {
+    id: 'rodovia',
+    name: 'Rodovia do Mar',
+    title: 'Rodovia do Mar',
+    attribution: 'Ponte de 25 km sobre o mar · 2 faixas em cada sentido',
+    create: (assets, config) => HighwayMap.create(assets, config),
   },
 };

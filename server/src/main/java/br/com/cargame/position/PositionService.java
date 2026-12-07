@@ -12,8 +12,9 @@ import org.springframework.stereotype.Service;
 /** Última posição do jogador no modo online (o jogo grava ao sair e de tempos em tempos). */
 @Service
 public class PositionService {
-    private static final Set<String> MAPS = Set.of("circuito", "salto", "praia");
-    private static final double MAX_COORD = 5000;
+    private static final Set<String> MAPS = Set.of("circuito", "salto", "praia", "rodovia");
+    /** A Rodovia do Mar vai de z = -12,5 km a +12,6 km (as cidades cabem em ±3,5 km). */
+    private static final double MAX_COORD = 15000;
 
     private final UserAccountRepository users;
 

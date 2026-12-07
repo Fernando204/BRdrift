@@ -24,7 +24,7 @@ export const SHORE_X0 = -1800, SHORE_DX = 25, SHORE_N = 145;   // mesma amostrag
 
 const VERTEX = /* glsl */`
 #include <fog_pars_vertex>
-uniform float uTime, uAmp, uFlat, uHalf;
+uniform float uTime, uAmp, uFlat, uHalf, uLevel;
 uniform vec4 uW[4];
 uniform float uShore[${SHORE_N}];
 uniform vec2 uCenter;
@@ -51,7 +51,7 @@ void main() {
     n.x -= w.x * st * C; n.z -= w.y * st * C; n.y -= st * S;
   }
   float base = mix(${(SAND_Y + 0.012).toFixed(3)}, ${SEA_Y.toFixed(3)}, smoothstep(-6.0, 8.0, d));   // a lâmina desce até a areia
-  vec3 p = vec3(wp.x + off.x, base + off.y, wp.z + off.z);
+  vec3 p = vec3(wp.x + off.x, base + off.y + uLevel, wp.z + off.z);
   vWorld = p; vN = normalize(n); vH = off.y; vD = d;
   vec4 mvPosition = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mvPosition;
@@ -107,15 +107,20 @@ export class SeaWater {
   /**
    * @param shoreZ  z da linha d'água em x
    * @param farGeometry malha do mar até o horizonte (a partir da linha d'água)
+   * @param options level: altura da água em relação à da praia (a Rodovia do Mar passa bem acima dela);
+   *                alwaysNear: ondas de perto em qualquer lugar (não só perto da costa); amp: altura das ondas
    */
-  constructor(shoreZ, farGeometry) {
+  constructor(shoreZ, farGeometry, { level = 0, alwaysNear = false, amp = AMP } = {}) {
     this.shoreZ = shoreZ;
+    this.level = level;
+    this.amp = amp;
+    this.alwaysNear = alwaysNear;
     const shore = new Float32Array(SHORE_N);
     for (let i = 0; i < SHORE_N; i++) shore[i] = shoreZ(SHORE_X0 + i * SHORE_DX);
     this.clip = { x0: SHORE_X0, dx: SHORE_DX, values: shore };
     const sun = new Vector3(...SUN_DIRECTION).normalize();
     this.shared = {
-      uTime: { value: 0 }, uAmp: { value: AMP }, uNight: { value: 0 }, uHalf: { value: GRID / 2 },
+      uTime: { value: 0 }, uAmp: { value: amp }, uNight: { value: 0 }, uHalf: { value: GRID / 2 }, uLevel: { value: level },
       uCenter: { value: new Vector2() }, uUseNear: { value: 1 },
       uW: { value: WAVES.map(w => new Vector4(...w)) },
       uShore: { value: shore },
@@ -150,7 +155,7 @@ export class SeaWater {
     this.shared.uTime.value = t;
     if (!camera) return;
     const x = camera.position.x, z = camera.position.z;
-    const nearShore = Math.abs(z - this.shoreZ(x)) < GRID * 0.9 && camera.position.y < 160;
+    const nearShore = (this.alwaysNear || Math.abs(z - this.shoreZ(x)) < GRID * 0.9) && camera.position.y - this.level < 160;
     this.near.visible = nearShore;
     this.shared.uUseNear.value = nearShore ? 1 : 0;
     if (!nearShore) return;
@@ -168,9 +173,9 @@ export class SeaWater {
     let y = 0;
     for (const [dx, dz, st, len] of WAVES) {
       const k = 2 * Math.PI / len, c = Math.sqrt(9.8 / k);
-      y += st * AMP * calm / k * Math.sin(k * (dx * x + dz * z - c * t));
+      y += st * this.amp * calm / k * Math.sin(k * (dx * x + dz * z - c * t));
     }
-    return SEA_Y + y;
+    return SEA_Y + this.level + y;
   }
 }
 
