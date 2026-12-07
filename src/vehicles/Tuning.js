@@ -1,28 +1,33 @@
+import { engineFor, lookup, nitroTorque } from './engine/EngineModel.js';
+import { TURBO_TEXT } from './engine/Parts.js';
+
 /**
- * Tunagem de desempenho: turbo (três níveis) e nitro, aplicados na física de verdade. A cada passo,
- * PhysicsSystem multiplica o torque do motor pelo fator calculado aqui, então o ganho passa pelo câmbio,
- * pelo controle de tração e pelo limite de aderência dos pneus como o torque original.
+ * Tunagem de desempenho aplicada na física de verdade: a cada passo, PhysicsSystem pede o torque do motor
+ * aqui, então o ganho passa pelo câmbio, pelo controle de tração e pelo limite de aderência dos pneus.
  *
- * Os parâmetros de cada carro ficam em vehicles.config.js (config.tuning): potência de ficha, tração,
- * pressão de cada nível do turbo, ganho por bar, giro em que o turbo começa a encher, limite do motor
- * (maxTorqueMul) e o nitro (cilindro, vazão e ganho).
+ * Dois tipos de carro:
+ *  - com motor modelado (config.engine: Chevette, Civic, Astra, Mustangs e Porsche): o torque vem da curva
+ *    calculada em engine/EngineModel.js para as peças instaladas (aspirado e com o turbo cheio em cada
+ *    giro); aqui entram só as dinâmicas: o turbo enche com atraso até a pressão que a turbina sustenta
+ *    naquele giro, o intercooler esquenta em puxadas longas e o nitro soma potência constante;
+ *  - os demais (Gol, Saveiro, Golf): física antiga, o torque original × multiplicador do turbo e do nitro.
  *
- * Turbo: a pressão segue um alvo que depende do giro (o turbo só enche acima de spoolRpm), do acelerador e
- * da carga (em ponto morto quase não enche), com atraso (turbo maior = mais atraso e enche mais tarde).
- * Soltar o acelerador com pressão alta abre a válvula de alívio (blow-off): ctrl.blowOffs conta os alívios
- * para o som. O manômetro mostra a pressão e, sem acelerar, o vácuo do coletor.
+ * Turbo: a pressão segue um alvo que depende do giro, do acelerador e da carga (em ponto morto quase não
+ * enche), com atraso (turbo maior = mais atraso). Soltar o acelerador com pressão alta abre a válvula de
+ * alívio (blow-off): ctrl.blowOffs conta os alívios para o som. O manômetro mostra a pressão e, sem acelerar,
+ * o vácuo do coletor.
  *
  * Nitro: com o botão apertado (e acelerando, como o interruptor de borboleta toda aberta dos kits reais)
  * o ganho entra aos poucos (~0,35 s) e sai rápido ao soltar. Também enche o turbo mais depressa.
  */
 export const TURBO_LEVELS = [
-  { level: 0, name: 'Sem turbo', short: 'Original' },
-  { level: 1, name: 'Turbo básico', short: 'Básico', lag: 0.3, spoolExtra: 0 },
-  { level: 2, name: 'Turbo intermediário', short: 'Intermediário', lag: 0.36, spoolExtra: 150 },
-  { level: 3, name: 'Turbo avançado', short: 'Avançado', lag: 0.42, spoolExtra: 300 },
+  { level: 0, name: TURBO_TEXT[0].name, short: 'Original' },
+  { level: 1, name: TURBO_TEXT[1].name, short: 'Básico', lag: 0.3, spoolExtra: 0 },
+  { level: 2, name: TURBO_TEXT[2].name, short: 'Intermediário', lag: 0.36, spoolExtra: 150 },
+  { level: 3, name: TURBO_TEXT[3].name, short: 'Avançado', lag: 0.42, spoolExtra: 300 },
 ];
 
-/** Faixa de giro (rpm) entre o turbo começar a encher e chegar à pressão total. */
+/** Faixa de giro (rpm) entre o turbo começar a encher e chegar à pressão total (física antiga). */
 export const SPOOL_RANGE = 1500;
 /** Constantes de tempo do nitro (s): entrada progressiva e corte ao soltar. */
 export const NITRO_RISE = 0.35;
@@ -38,45 +43,92 @@ const smooth = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 /**
  * Parâmetros prontos para a física a partir do carro e do que está instalado nele.
- * @param setup { turbo: 0..3, nitroKit: bool }
- * @returns null para carros sem config.tuning (a física fica como a original)
+ * @param setup { turbo: 0..3, nitroKit: bool, parts: {categoria: opção}, boost: bar }
+ * @returns null para carros sem config.tuning
  */
 export function tuningFor(config, setup = {}) {
   const t = config?.tuning;
   if (!t) return null;
   const level = Math.max(0, Math.min(3, Math.trunc(Number(setup.turbo) || 0)));
+  const engine = engineFor(config, setup);
+  const fwd = t.drivetrain === 'FWD', nitroKit = !!setup.nitroKit;
+  if (engine) {
+    return {
+      level, engine, nitroKit, fwd,
+      stockTorque: engineFor(config, {}).peak.torque,
+      kitBar: level ? engine.boostTarget - (config.engine.turbo?.bar || 0) : 0,
+      stockBar: config.engine.turbo?.bar || 0,
+      maxBar: engine.maxBar,
+      lag: engine.lag,
+      gauge: engine.gauge,
+    };
+  }
   const lv = TURBO_LEVELS[level];
   const kitBar = level ? t.turbo.bar[level - 1] : 0, stockBar = t.turbo.stockBar || 0;
   return {
     level,
+    engine: null,
     kitBar,
     stockBar,
     maxBar: kitBar + stockBar,
     gainPerBar: t.turbo.gainPerBar,
     spoolStart: t.turbo.spoolRpm + (lv.spoolExtra || 0),
     lag: lv.lag ?? STOCK_LAG,
-    nitroKit: !!setup.nitroKit,
+    nitroKit,
     nitroGain: t.nitro.gain,
     maxMul: t.maxTorqueMul,
-    fwd: t.drivetrain === 'FWD',
+    fwd,
     gauge: kitBar + stockBar > 0,     // tem turbo (de fábrica ou do kit): mostra o manômetro
   };
 }
 
-/** Multiplicador de torque com o turbo cheio (e o nitro, se pedido), já limitado pelo motor. */
+/** Multiplicador de torque com o turbo cheio (e o nitro, se pedido), já limitado pelo motor (física antiga). */
 export function peakMultiplier(tuning, nitro = false) {
   if (!tuning) return 1;
+  if (tuning.engine) {
+    const e = tuning.engine;
+    return (nitro && tuning.nitroKit ? e.nitroPeak.torque : e.peak.torque) / tuning.stockTorque;
+  }
   return Math.min(tuning.maxMul, 1 + tuning.gainPerBar * tuning.kitBar + (nitro && tuning.nitroKit ? tuning.nitroGain : 0));
 }
 
-/** Potência (cv) e torque (N·m) de pico com a tunagem; a base é a ficha do carro. */
+/** Potência (cv) e torque (N·m) de pico com a tunagem. */
 export function peakFigures(config, tuning, nitro = false) {
+  const e = tuning?.engine || engineFor(config, {});
+  if (e) {
+    const n = nitro && tuning?.nitroKit, p = n ? e.nitroPeak : e.peak;
+    return { powerCv: Math.round(p.powerCv), torque: Math.round(p.torque), powerRpm: p.powerRpm, torqueRpm: e.peak.torqueRpm, mul: 1 };
+  }
   const mul = peakMultiplier(tuning, nitro);
   return { powerCv: Math.round((config.tuning?.powerCv ?? 0) * mul), torque: Math.round(config.physics.maxTorque * mul), mul };
 }
 
+/** Nitro: entra aos poucos e corta rápido. */
+function updateNitro(ctrl, kit, dt) {
+  const want = ctrl.nitroOn && kit ? 1 : 0;
+  const tauN = want > ctrl.nitroLevel ? NITRO_RISE : NITRO_FALL;
+  ctrl.nitroLevel += (want - ctrl.nitroLevel) * (1 - Math.exp(-dt / tauN));
+  if (!want && ctrl.nitroLevel < 1e-3) ctrl.nitroLevel = 0;
+}
+
+/** Pressão do turbo rumo ao alvo (fração de maxBar), alívio ao tirar o pé e vácuo do coletor. */
+function updateBoost(ctrl, maxBar, lag, target, throttle, rpm, dt) {
+  const before = ctrl.boostFrac;
+  // o nitro aquece os gases do escape: o turbo enche mais depressa com ele ligado
+  const tau = target > before ? lag * (1 - 0.45 * ctrl.nitroLevel) : BOOST_DROP;
+  ctrl.boostFrac += (target - before) * (1 - Math.exp(-dt / tau));
+  // aliviou o pedal (gatilho analógico quase solto também conta; booleano false vira 0)
+  if (throttle < LIFT && ctrl.lastThrottle >= LIFT && before * maxBar > BLOW_OFF_MIN) {
+    ctrl.blowOffs++;
+    ctrl.blowOffBar = before * maxBar;
+  }
+  const vacuumTarget = throttle ? 0 : VACUUM * Math.min(1, rpm / 2500);
+  ctrl.vacuum += (vacuumTarget - ctrl.vacuum) * (1 - Math.exp(-dt / 0.15));
+  ctrl.manifold = ctrl.boostFrac * maxBar + ctrl.vacuum;
+}
+
 /**
- * Avança o turbo e o nitro por um passo da física e devolve o multiplicador do torque do motor.
+ * Física antiga: avança o turbo e o nitro por um passo e devolve o multiplicador do torque do motor.
  * @param ctrl     VehicleController (lê tuning, nitroOn; atualiza boostFrac, manifold, nitroLevel, blowOffs)
  * @param throttle 0..1
  * @param rpm      giro do motor neste passo
@@ -84,27 +136,10 @@ export function peakFigures(config, tuning, nitro = false) {
  */
 export function powerMultiplier(ctrl, throttle, rpm, engaged, dt) {
   const T = ctrl.tuning;
-  // nitro: entra aos poucos e corta rápido
-  const want = ctrl.nitroOn && T.nitroKit ? 1 : 0;
-  const tauN = want > ctrl.nitroLevel ? NITRO_RISE : NITRO_FALL;
-  ctrl.nitroLevel += (want - ctrl.nitroLevel) * (1 - Math.exp(-dt / tauN));
-  if (!want && ctrl.nitroLevel < 1e-3) ctrl.nitroLevel = 0;
-
+  updateNitro(ctrl, T.nitroKit, dt);
   if (T.gauge) {
     const spool = smooth((rpm - T.spoolStart) / SPOOL_RANGE);
-    const target = spool * throttle * (engaged ? 1 : 0.25);
-    const before = ctrl.boostFrac;
-    // o nitro aquece os gases do escape: o turbo enche mais depressa com ele ligado
-    const tau = target > before ? T.lag * (1 - 0.45 * ctrl.nitroLevel) : BOOST_DROP;
-    ctrl.boostFrac += (target - before) * (1 - Math.exp(-dt / tau));
-    // aliviou o pedal (gatilho analógico quase solto também conta; booleano false vira 0)
-    if (throttle < LIFT && ctrl.lastThrottle >= LIFT && before * T.maxBar > BLOW_OFF_MIN) {
-      ctrl.blowOffs++;
-      ctrl.blowOffBar = before * T.maxBar;
-    }
-    const vacuumTarget = throttle ? 0 : VACUUM * Math.min(1, rpm / 2500);
-    ctrl.vacuum += (vacuumTarget - ctrl.vacuum) * (1 - Math.exp(-dt / 0.15));
-    ctrl.manifold = ctrl.boostFrac * T.maxBar + ctrl.vacuum;
+    updateBoost(ctrl, T.maxBar, T.lag, spool * throttle * (engaged ? 1 : 0.25), throttle, rpm, dt);
   } else {
     ctrl.boostFrac = 0;
     ctrl.manifold = 0;
@@ -113,4 +148,34 @@ export function powerMultiplier(ctrl, throttle, rpm, engaged, dt) {
   const mul = Math.min(T.maxMul, 1 + T.gainPerBar * T.kitBar * ctrl.boostFrac + T.nitroGain * ctrl.nitroLevel);
   ctrl.torqueMul = mul;
   return mul;
+}
+
+/**
+ * Motor modelado: avança turbo, intercooler e nitro por um passo e devolve o torque do motor (N·m) com o
+ * acelerador no fundo neste giro (a física multiplica pelo acelerador).
+ * @param E  motor montado (EngineModel), o do ctrl.tuning ou o original do carro
+ */
+export function engineTorque(ctrl, E, throttle, rpm, engaged, dt) {
+  const t = E.table;
+  updateNitro(ctrl, !!ctrl.tuning?.nitroKit, dt);
+  const na = lookup(t, t.na, rpm);
+  let torque = na;
+  if (E.gauge) {
+    // pressão que a turbina sustenta neste giro (em regime) é o alvo; a pressão real chega com atraso
+    const ss = lookup(t, t.boost, rpm);
+    updateBoost(ctrl, E.maxBar, E.lag, ss / E.maxBar * throttle * (engaged ? 1 : 0.25), throttle, rpm, dt);
+    const frac = ss > 0.01 ? Math.min(1, Math.max(0, ctrl.boostFrac * E.maxBar / ss)) : 0;
+    // intercooler esquentando numa puxada longa (pressão alta por muitos segundos)
+    if (E.soak) ctrl.icHeat += (Math.max(0, ctrl.boostFrac - 0.3) / 0.7 - ctrl.icHeat) * (1 - Math.exp(-dt / E.soakTime));
+    torque += (lookup(t, t.full, rpm) - na) * frac * (1 - E.soak * ctrl.icHeat);
+  } else {
+    ctrl.boostFrac = 0;
+    ctrl.manifold = 0;
+  }
+  ctrl.lastThrottle = throttle;
+  if (ctrl.nitroLevel) torque += nitroTorque(E, rpm) * ctrl.nitroLevel;
+  torque = Math.min(torque, E.torqueCap);
+  ctrl.engineTorque = torque;
+  ctrl.torqueMul = na > 1 ? torque / na : 1;
+  return torque;
 }

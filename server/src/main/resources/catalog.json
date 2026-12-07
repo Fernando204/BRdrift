@@ -254,6 +254,24 @@
       { "level": 3, "name": "Turbo avançado", "price": 3500, "description": "Turbina grande com a pressão máxima segura para o motor: muito mais força, enche um pouco mais tarde." }
     ],
     "nitroKit": { "name": "Kit de nitro", "price": 1500, "description": "Solenoides, bicos e botão no painel. Instalado uma vez, fica no carro mesmo com o cilindro vazio." },
-    "nitroTank": { "name": "Cilindro de nitro", "pricePerKg": 70, "description": "Cilindro cheio de óxido nitroso. Gasta só com o botão apertado; vazio, troque por outro." }
+    "nitroTank": { "name": "Cilindro de nitro", "pricePerKg": 70, "description": "Cilindro cheio de óxido nitroso. Gasta só com o botão apertado; vazio, troque por outro." },
+    "parts": {
+      "cars": ["chevette", "mustang", "civic", "porsche", "mustang_rtr", "astra"],
+      "stockTurbo": ["porsche"],
+      "maxBoost": 2.2,
+      "categories": [
+        { "id": "intake", "prices": [250, 700] },
+        { "id": "exhaust", "prices": [300, 800] },
+        { "id": "head", "prices": [1400] },
+        { "id": "cam", "prices": [600, 1200] },
+        { "id": "pistons", "prices": [1100, 1100] },
+        { "id": "rods", "prices": [900] },
+        { "id": "crank", "prices": [1300] },
+        { "id": "injectors", "prices": [350, 700] },
+        { "id": "fuelPump", "prices": [400] },
+        { "id": "ecu", "prices": [500, 1600] },
+        { "id": "intercooler", "prices": [700, 1200] }
+      ]
+    }
   }
 }

@@ -65,8 +65,38 @@ public class CarCatalog {
     public record TurboLevel(int level, String name, int price, String description) {}
     public record Item(String name, int price, String description) {}
     public record Tank(String name, int pricePerKg, String description) {}
-    /** Peças de desempenho (oficina): turbo, kit de nitro e cilindros. */
-    public record Performance(List<TurboLevel> turbo, Item nitroKit, Tank nitroTank) {
+    /**
+     * Peça de motor à venda (oficina): id da categoria (os de PART_CATEGORIES em src/vehicles/engine/Parts.js, onde
+     * ficam os nomes e o efeito de cada opção) e o preço de cada opção (1, 2...; a 0 é a original, de graça).
+     */
+    public record PartCategory(String id, List<Integer> prices) {
+        public PartCategory {
+            prices = prices == null ? List.of() : List.copyOf(prices);
+        }
+        public int options() { return prices.size(); }
+        public int price(int option) { return option <= 0 ? 0 : prices.get(option - 1); }
+    }
+    /**
+     * Preparação do motor: só para os carros com motor modelado no jogo (cars; config.engine em
+     * vehicles.config.js); stockTurbo: os que já vêm com turbo de fábrica; maxBoost: maior pressão que a ECU
+     * programável deixa ajustar (bar, a do maior kit).
+     */
+    public record EngineParts(List<String> cars, List<String> stockTurbo, double maxBoost, List<PartCategory> categories) {
+        public EngineParts {
+            cars = cars == null ? List.of() : List.copyOf(cars);
+            stockTurbo = stockTurbo == null ? List.of() : List.copyOf(stockTurbo);
+            categories = categories == null ? List.of() : List.copyOf(categories);
+        }
+        public boolean supports(String carId) { return cars.contains(carId); }
+        public Optional<PartCategory> category(String id) {
+            return categories.stream().filter(c -> c.id().equals(id)).findFirst();
+        }
+    }
+    /** Peças de desempenho (oficina): turbo, kit de nitro, cilindros e a preparação do motor. */
+    public record Performance(List<TurboLevel> turbo, Item nitroKit, Tank nitroTank, EngineParts parts) {
+        public Performance {
+            if (parts == null) parts = new EngineParts(List.of(), List.of(), 0, List.of());
+        }
         public Optional<TurboLevel> turboLevel(int level) {
             return turbo.stream().filter(t -> t.level() == level).findFirst();
         }

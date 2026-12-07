@@ -10,10 +10,13 @@ import { GAME } from '../utils/Constants.js';
  *  - b: combustível por energia entregue (acelerar, subir de velocidade, vencer o ar e os pneus).
  * Sem acelerar, engrenado e rodando (freio-motor), a injeção corta o combustível: vazão zero.
  *
- * a e b são calibrados para cada carro simulando a própria física do jogo, dirigindo como o jogador
- * (acelerador no pé: liga/desliga), num ciclo urbano (para e anda a 40 e 60 km/h) e num rodoviário
- * (90 km/h). Assim os km/l no jogo ficam perto dos do carro real (config.fuel.cityKmL / highwayKmL),
- * com a marcha lenta perto da típica do motor (config.fuel.idleLph, ±40%).
+ * a e b são calibrados para cada carro simulando a própria física do jogo num ciclo urbano (para e anda a
+ * 40 e 60 km/h) e num rodoviário (90 km/h). Assim os km/l no jogo ficam perto dos do carro real
+ * (config.fuel.cityKmL / highwayKmL), com a marcha lenta perto da típica do motor (config.fuel.idleLph, ±40%).
+ * Nos carros com a física antiga o motorista da simulação dirige como o jogador (acelerador liga/desliga).
+ * Nos carros com motor modelado (config.engine), que têm freio-motor, inércia e trocas de marcha de verdade,
+ * ele dosa o acelerador como nos testes de consumo do carro real (os km/l de ficha são de direção suave):
+ * quem dirige no jogo "pé no fundo e freio" gasta mais, como no carro de verdade.
  */
 const FLAT = {
   surfaceUnder(_state, out) { out.onRoad = true; out.distance = 0; out.height = 0; return out; },
@@ -23,8 +26,15 @@ const FLAT = {
 };
 // [velocidade alvo (km/h; 0 = freia e fica parado), segundos, medir?]
 const CITY = [[0, 10], [60, 25], [0, 12], [40, 20], [0, 12], [60, 25], [0, 12], [40, 20], [0, 8]];
+// motor modelado: trechos mais longos entre as paradas (~1,6 parada por km, como os ciclos de medição de
+// consumo urbano), com o acelerador dosado
+const CITY_SMOOTH = [[0, 20], [50, 60], [0, 20], [60, 70], [0, 20], [40, 50], [0, 20]];
+/** Ciclo urbano de calibração do carro. */
+export const cityCycle = config => (config.engine ? CITY_SMOOTH : CITY);
 const HIGHWAY = [[90, 40, false], [90, 150]];
 const cache = new Map();
+/** Marcha lenta do carro (a do motor modelado, se houver). */
+const idleRpm = config => config.engine?.idle ?? config.physics.idleRpm;
 
 /** Corte de combustível: sem acelerar, engrenado, rodando e acima da marcha lenta (o motor é girado pelas rodas). */
 export const fuelCut = ctrl => ctrl.throttle === 0 && ctrl.gear !== 0 && ctrl.rpm > 1300 && Math.abs(ctrl.state.vf) > 2;
@@ -34,18 +44,19 @@ export const fuelCut = ctrl => ctrl.throttle === 0 && ctrl.gear !== 0 && ctrl.rp
  * Devolve ∫giro (milhares de rpm × h), ∫potência (kWh) e a distância (km), só nas fases medidas.
  */
 export function simulateDrive(config, phases) {
-  const ctrl = new VehicleController(config), dt = GAME.physicsStep;
+  const ctrl = new VehicleController(config), dt = GAME.physicsStep, idle = idleRpm(config);
   ctrl.engineOn = true;
   const input = { accel: false, brake: false, handbrake: false, steer: 0 };
   let krpmH = 0, kWh = 0, meters = 0;
   for (const [target, seconds, measure = true] of phases) {
     for (let t = 0; t < seconds; t += dt) {
       const v = ctrl.state.vf * 3.6;
-      input.accel = target > 0 && v < target;
+      // motor modelado: acelerador dosado perto da velocidade alvo; física antiga: liga/desliga
+      input.accel = target > 0 && v < target && (config.engine ? Math.min(1, (target - v) / 6 + 0.15) : true);
       input.brake = target === 0 && v > 5;          // solta o freio no fim (senão o câmbio automático engata a ré)
       PhysicsSystem.step(ctrl, input, FLAT, dt);
       if (!measure) continue;
-      if (!fuelCut(ctrl)) krpmH += Math.max(ctrl.rpm, config.physics.idleRpm) / 1000 * dt / 3600;
+      if (!fuelCut(ctrl)) krpmH += Math.max(ctrl.rpm, idle) / 1000 * dt / 3600;
       kWh += (ctrl.enginePower || 0) / 1000 * dt / 3600;
       meters += Math.hypot(ctrl.state.vx, ctrl.state.vz) * dt;
     }
@@ -56,8 +67,8 @@ export function simulateDrive(config, phases) {
 /** Coeficientes a (L/h por 1000 rpm) e b (L/kWh) do carro, calibrados uma vez por modelo. */
 export function fuelModel(config) {
   if (cache.has(config)) return cache.get(config);
-  const F = config.fuel, idle = config.physics.idleRpm / 1000;
-  const c = simulateDrive(config, CITY), h = simulateDrive(config, HIGHWAY);
+  const F = config.fuel, idle = idleRpm(config) / 1000;
+  const c = simulateDrive(config, cityCycle(config)), h = simulateDrive(config, HIGHWAY);
   const Fc = c.km / F.cityKmL, Fh = h.km / F.highwayKmL;   // litros que o carro real gastaria
   // erro relativo nos dois ciclos (mínimos quadrados), com a e b dentro de limites plausíveis
   const rows = [[c.krpmH / Fc, c.kWh / Fc], [h.krpmH / Fh, h.kWh / Fh]];

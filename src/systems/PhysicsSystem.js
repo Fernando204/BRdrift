@@ -1,13 +1,20 @@
 import { clamp } from '../utils/MathUtils.js';
 import { GRAVITY } from '../utils/Constants.js';
 import { CollisionSystem } from './CollisionSystem.js';
-import { powerMultiplier } from '../vehicles/Tuning.js';
+import { powerMultiplier, engineTorque } from '../vehicles/Tuning.js';
+import { lookup } from '../vehicles/engine/EngineModel.js';
 
 /**
  * Dinâmica do carro: modelo de bicicleta com pneus (Magic Formula simplificada), transferência de carga,
  * círculo de atrito, motor/câmbio e, no modo normal, controle de tração (TC) e de estabilidade (ESC).
  *
  * Os números foram calibrados no jogo; mude com cuidado e teste nos dois modos.
+ *
+ * Motor e transmissão: nos carros com motor modelado (ctrl.engine, ver engine/EngineModel.js) o torque vem
+ * da curva calculada para as peças instaladas, as trocas do câmbio automático, o giro de arrancada e o corte
+ * de giro vêm do motor, o freio-motor do atrito e do bombeamento, e entram o rendimento da transmissão, a
+ * inércia do motor e das rodas (massa equivalente: m + (I_motor·relação² + 4·I_roda) / raio²), o arrasto
+ * (½·ρ·Cx·A·v²) e a resistência à rolagem do carro. Os outros carros seguem com a física antiga.
  */
 const tireDrift = (load, shape, slip) => -load * Math.sin(shape * Math.atan(11 * slip));
 const surface = { onRoad: true, distance: 0, height: 0 };   // reaproveitado a cada passo (sem alocação)
@@ -20,7 +27,7 @@ export class PhysicsSystem {
    * @param map    mapa ativo (piso, obstáculos, limites)
    */
   static step(ctrl, input, map, dt) {
-    const K = ctrl.state, P = ctrl.physics, drift = ctrl.driftMode;
+    const K = ctrl.state, P = ctrl.physics, drift = ctrl.driftMode, E = ctrl.engine;
     const mass = P.mass, wb = P.wheelbase, cgF = P.cgToFront, cgR = P.cgToRear, R = P.wheelRadius, ratios = P.gearRatios;
     const staticFront = mass * GRAVITY * cgR / wb, staticRear = mass * GRAVITY * cgF / wb;
     const rpmAt = (gear, v) => Math.abs(v) / R * Math.abs(ratios[gear + 1]) * 9.549;
@@ -47,9 +54,18 @@ export class PhysicsSystem {
       if (ctrl.gear < 1 && accel && vLong > -1.5) ctrl.setGear(1);
       else if (brake && !accel && vLong < 1.5 && ctrl.gear !== -1) ctrl.setGear(-1);
       if (ctrl.gear >= 1 && ctrl.autoShiftTimer <= 0) {
-        const rpm = rpmAt(ctrl.gear, speed);
-        if (ctrl.gear < ratios.length - 2 && rpm > 6300) ctrl.setGear(ctrl.gear + 1), ctrl.autoShiftTimer = 0.5;
-        else if (ctrl.gear > 1 && (rpm < 2e3 || (accel && rpm < 3200 && rpmAt(ctrl.gear - 1, speed) < 6e3))) ctrl.setGear(ctrl.gear - 1), ctrl.autoShiftTimer = 0.5;
+        const rpm = rpmAt(ctrl.gear, speed), S = E?.shift, top = ctrl.gear >= ratios.length - 2;
+        if (S) {
+          // motor modelado: como um automático de verdade, a troca depende do pé. Pé no fundo troca no giro de
+          // melhor aceleração; acelerando de leve (ou sem acelerar) troca cedo, desde que o giro na marcha de
+          // cima não fique baixo demais; reduz só com o giro baixo ou com o pé no fundo (kickdown)
+          const pedal = Math.min(1, +accel || 0), up = S.cruise + (S.up[ctrl.gear] - S.cruise) * pedal * pedal;
+          if (!top && rpm > up && rpmAt(ctrl.gear + 1, speed) > S.downLow + 300) ctrl.setGear(ctrl.gear + 1), ctrl.autoShiftTimer = 0.5;
+          else if (ctrl.gear > 1 && (rpm < S.downLow || (pedal > 0.85 && rpm < S.kick && rpmAt(ctrl.gear - 1, speed) < S.up[ctrl.gear - 1] - 300))) ctrl.setGear(ctrl.gear - 1), ctrl.autoShiftTimer = 0.5;
+        } else {
+          if (!top && rpm > 6300) ctrl.setGear(ctrl.gear + 1), ctrl.autoShiftTimer = 0.5;
+          else if (ctrl.gear > 1 && (rpm < 2e3 || (accel && rpm < 3200 && rpmAt(ctrl.gear - 1, speed) < 6e3))) ctrl.setGear(ctrl.gear - 1), ctrl.autoShiftTimer = 0.5;
+        }
       }
     }
     let throttle = 0, braking = 0;
@@ -81,15 +97,24 @@ export class PhysicsSystem {
     const loadF = staticFront - transfer, loadR = staticRear + transfer;
     const ratio = ratios[ctrl.gear + 1];
     const wheelRpm = rpmAt(ctrl.gear, vLong);
-    const engineRpm = ctrl.gear === 0 ? 900 + throttle * 6100 : Math.max(wheelRpm, 900 + throttle * 2600);
-    const limiter = clamp((7200 - engineRpm) / 400, 0, 1);
-    const torqueCurve = Math.max(0.25, 1 - ((engineRpm - 4800) / 4200) ** 2);
-    // turbo e nitro (Tuning.js): multiplicam o torque do motor; sem tunagem, 1
-    const power = ctrl.tuning ? powerMultiplier(ctrl, throttle, engineRpm, ratio !== 0 && ctrl.shiftTimer <= 0, dt) : 1;
-    let drive = ratio === 0 || ctrl.shiftTimer > 0 ? 0 : Math.sign(ratio) * P.maxTorque * torqueCurve * power * throttle * Math.abs(ratio) * 0.9 / R * limiter;
+    const idle = E ? E.idle : 900, cut = E ? E.limiter : 7200, eff = E ? E.driveline : 0.9;
+    // em ponto morto o giro sobe livre; engrenado, o giro mínimo de arrancada é o da embreagem patinando
+    const engineRpm = ctrl.gear === 0 ? idle + throttle * (cut - 100 - idle) : Math.max(wheelRpm, idle + throttle * ((E ? E.launchRpm : 3500) - idle));
+    const limiter = clamp((cut - engineRpm) / (E ? 150 : 400), 0, 1);
+    const engaged = ratio !== 0 && ctrl.shiftTimer <= 0;
+    let power = 1, torque;
+    if (E) torque = engineTorque(ctrl, E, throttle, engineRpm, engaged, dt);
+    else {
+      // física antiga: curva genérica; turbo e nitro (Tuning.js) multiplicam o torque (sem tunagem, 1)
+      if (ctrl.tuning) power = powerMultiplier(ctrl, throttle, engineRpm, engaged, dt);
+      torque = P.maxTorque * Math.max(0.25, 1 - ((engineRpm - 4800) / 4200) ** 2) * power;
+    }
+    let drive = ratio === 0 || ctrl.shiftTimer > 0 ? 0 : Math.sign(ratio) * torque * throttle * Math.abs(ratio) * eff / R * limiter;
     if (ctrl.gear === -1) { drive *= 0.6; if (vLong < -12) drive = 0; }
-    // tração dianteira: o torque extra fica limitado pela aderência do eixo da frente (que alivia ao acelerar)
-    if (power > 1 && drive > 0 && ctrl.tuning.fwd) drive = Math.max(drive / power, Math.min(drive, 0.9 * 1.3 * grip * loadF));
+    // limitador de velocidade da ECU original (Mustang GT)
+    if (E?.speedLimit && drive > 0) drive *= clamp(E.speedLimit / 3.6 - vLong, 0, 1);
+    // tração dianteira: a força fica limitada pela aderência do eixo da frente (que alivia ao acelerar)
+    if (drive > 0 && (E ? E.fwd : power > 1 && ctrl.tuning.fwd)) drive = Math.max(E ? 0 : drive / power, Math.min(drive, 0.9 * 1.3 * grip * loadF));
 
     // controle de tração (modo normal): respeita o círculo de atrito traseiro e corta torque se a traseira escorrega
     K.tc = false;
@@ -103,10 +128,12 @@ export class PhysicsSystem {
       drive = limited;
     }
     // potência na saída do motor (W): torque que chega às rodas convertido de volta × giro (consumo de combustível)
-    ctrl.enginePower = ratio === 0 ? 0 : Math.abs(drive) * R / (Math.abs(ratio) * 0.9) * engineRpm * Math.PI / 30;
-    const engineBrake = ratio === 0 ? 0 : -dir * longFade * ((1 - throttle) * (150 + wheelRpm * 0.12) + Math.max(0, wheelRpm - 7200) * 1.5);
+    ctrl.enginePower = ratio === 0 ? 0 : Math.abs(drive) * R / (Math.abs(ratio) * eff) * engineRpm * Math.PI / 30;
+    // freio-motor: atrito e bombeamento com a borboleta fechada (motor modelado) e o corte acima do limite
+    const engineBrake = ratio === 0 ? 0 : -dir * longFade * ((1 - throttle) * (E ? lookup(E.table, E.table.brake, wheelRpm) * Math.abs(ratio) / R : 150 + wheelRpm * 0.12) + Math.max(0, wheelRpm - cut) * 1.5);
     ctrl.rpm += (engineRpm - ctrl.rpm) * Math.min(1, dt * 10);
-    const resistance = -dir * longFade * (150 + 0.42 * vLong * vLong + (surface.onRoad ? 0 : 900));
+    const rolling = E ? E.crr * mass * GRAVITY + 0.6 * E.cda * vLong * vLong : 150 + 0.42 * vLong * vLong;
+    const resistance = -dir * longFade * (rolling + (surface.onRoad ? 0 : 900));
     const brakeForce = -dir * longFade * braking * 11e3;
     const capF = 1.3 * grip * loadF, capR = 1.3 * grip * loadR;
     const longF = clamp(brakeForce * 0.6, -0.9 * capF, 0.9 * capF);
@@ -127,7 +154,9 @@ export class PhysicsSystem {
 
     // integração no referencial do carro
     const cs = Math.cos(steer), sn = Math.sin(steer);
-    const accLong = (longF * cs - latF * sn + longR + resistance + engineBrake) / mass;
+    // massa equivalente: o motor (engrenado) e as rodas também precisam ser acelerados
+    const massLong = E ? mass + ((engaged ? E.inertia * ratio * ratio : 0) + 4 * E.wheelInertia) / (R * R) : mass;
+    const accLong = (longF * cs - latF * sn + longR + resistance + engineBrake) / massLong;
     const accLat = (latF * cs + longF * sn + latR) / mass;
     const nl = vLong + accLong * dt, nt = vLat + accLat * dt, rc = Math.cos(yaw * dt), rs = Math.sin(yaw * dt);
     yaw += (cgF * (latF * cs + longF * sn) - cgR * latR) / P.yawInertia * dt;
@@ -193,6 +222,6 @@ export class PhysicsSystem {
     K.slipRear = rear;
 
     map.updateProgress(K);
-    ctrl.engineSound = 0.25 + 0.75 * clamp(ctrl.rpm / 7e3, 0, 1.05);
+    ctrl.engineSound = 0.25 + 0.75 * clamp(ctrl.rpm / (E ? E.limiter * 0.97 : 7e3), 0, 1.05);
   }
 }

@@ -1,6 +1,7 @@
 import { Vector3, Box3, Mesh, BoxGeometry, MeshBasicMaterial } from 'three';
 import { Vehicle } from '../vehicles/Vehicle.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
+import { engineFor } from '../vehicles/engine/EngineModel.js';
 import { Character } from '../characters/Character.js';
 import { Appearance } from '../characters/Appearance.js';
 import { CollisionSystem } from '../systems/CollisionSystem.js';
@@ -401,8 +402,10 @@ export class RemotePlayers {
     if (p.nitroLevel > 0.02) this.flames?.emit(p.vehicle, tuning?.exhaust, s, p.nitroLevel, dt);
     const throttle = !onFoot && !!(f & STATE_FLAGS.THROTTLE);
     if (p.throttle && !throttle && tuning && Math.abs(s.vf) > 8) {
-      const level = Math.max(0, Math.min(3, p.look?.turbo | 0));
-      const bar = (level ? tuning.turbo.bar[level - 1] : 0) + (tuning.turbo.stockBar || 0);
+      const level = Math.max(0, Math.min(3, p.look?.turbo | 0)), config = VEHICLES[p.carId];
+      // motor modelado: a pressão que o turbo dele mantém (kit, peças e o ajuste da ECU, como no carro dele)
+      const bar = config.engine ? engineFor(config, { turbo: level, parts: p.look?.parts, boost: p.look?.boost }).boostTarget
+        : (level ? tuning.turbo.bar[level - 1] : 0) + (tuning.turbo.stockBar || 0);
       if (bar > 0) this.onBlowOff?.(p, bar * 0.8);
     }
     p.throttle = throttle;

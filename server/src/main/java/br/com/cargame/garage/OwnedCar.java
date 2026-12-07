@@ -45,6 +45,15 @@ public class OwnedCar {
     /** Óxido nitroso no cilindro (kg); null: nunca teve. */
     private Double nitro;
 
+    /** Peças de motor instaladas: {categoria: opção (1, 2...)}; as ausentes estão com a original. */
+    private Map<String, Integer> parts = new LinkedHashMap<>();
+
+    /** Opções já compradas de cada categoria (bit 0 = opção 1, bit 1 = opção 2): recolocar não cobra de novo. */
+    private Map<String, Integer> partsOwned = new LinkedHashMap<>();
+
+    /** Pressão do turbo ajustada na ECU programável (bar); null: a da wastegate do kit. */
+    private Double boost;
+
     protected OwnedCar() {}
 
     public OwnedCar(String carId) {
@@ -73,6 +82,16 @@ public class OwnedCar {
     public void setNitroKit(boolean nitroKit) { this.nitroKit = nitroKit; }
     public Double getNitro() { return nitro; }
     public void setNitro(Double nitro) { this.nitro = nitro; }
+    public Map<String, Integer> getParts() { return parts == null ? (parts = new LinkedHashMap<>()) : parts; }
+    public Map<String, Integer> getPartsOwned() { return partsOwned == null ? (partsOwned = new LinkedHashMap<>()) : partsOwned; }
+    public Double getBoost() { return boost; }
+    public void setBoost(Double boost) { this.boost = boost; }
+    /** Opção instalada da categoria (0 = original). */
+    public int part(String category) { return getParts().getOrDefault(category, 0); }
+    /** Já comprou essa opção da categoria (a original é de todos). */
+    public boolean ownsPart(String category, int option) {
+        return option <= 0 || (getPartsOwned().getOrDefault(category, 0) & (1 << (option - 1))) != 0;
+    }
     /** kg no cilindro (0 se nunca teve). */
     public double nitroCharge() { return nitro == null ? 0 : Math.max(0, nitro); }
 }

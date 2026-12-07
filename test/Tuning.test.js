@@ -4,17 +4,23 @@ import { readFileSync } from 'node:fs';
 import { VEHICLES } from '../src/vehicles/vehicles.config.js';
 import { VehicleController } from '../src/vehicles/VehicleController.js';
 import { PhysicsSystem } from '../src/systems/PhysicsSystem.js';
-import { tuningFor, powerMultiplier, peakMultiplier, BLOW_OFF_MIN } from '../src/vehicles/Tuning.js';
+import { tuningFor, powerMultiplier, peakMultiplier, engineTorque, BLOW_OFF_MIN } from '../src/vehicles/Tuning.js';
 import { estimatePerformance } from '../src/vehicles/PerformanceEstimate.js';
 import { NitroSystem } from '../src/systems/NitroSystem.js';
 import { speedFxIntensity } from '../src/core/SpeedEffects.js';
 import { GAME } from '../src/utils/Constants.js';
+import { PART_IDS, partCategory, TURBO_KITS } from '../src/vehicles/engine/Parts.js';
 
 // Turbo e nitro entram na física de verdade (torque do motor → câmbio → tração → pneus). Estes testes
 // garantem que cada peça melhora todos os carros, que o motor respeita o limite de cada um e que o
 // nitro só gasta (e só funciona) com carga.
 
 const CARS = Object.keys(VEHICLES);
+// carros com motor modelado (config.engine) e os que seguem com a física antiga
+const MODELED = CARS.filter(id => VEHICLES[id].engine);
+const LEGACY = CARS.filter(id => !VEHICLES[id].engine);
+// preparação que dá suporte ao turbo (alimentação, ECU, intercooler, motor forjado)
+const SUPPORT = { injectors: 2, fuelPump: 1, ecu: 2, intercooler: 2, pistons: 2, rods: 1, crank: 1, exhaust: 2, intake: 1, head: 1 };
 const FLAT = {
   surfaceUnder(_s, out) { out.onRoad = true; out.distance = 0; out.height = 0; return out; },
   forEachObstacleNear() {},
@@ -48,6 +54,19 @@ test('o cilindro de nitro de cada carro é o mesmo no jogo e no catálogo do ser
   assert.ok(prices[0] < prices[1] && prices[1] < prices[2], 'turbo maior custa mais');
 });
 
+test('as peças de motor do catálogo do servidor são as do jogo, só nos carros com motor modelado', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../server/src/main/resources/catalog.json', import.meta.url), 'utf8'));
+  const parts = catalog.performance.parts;
+  assert.deepEqual([...parts.cars].sort(), Object.keys(VEHICLES).filter(id => VEHICLES[id].engine).sort());
+  assert.deepEqual([...parts.stockTurbo].sort(), parts.cars.filter(id => VEHICLES[id].engine.turbo).sort());
+  assert.deepEqual(parts.categories.map(c => c.id), PART_IDS);
+  for (const c of parts.categories) {
+    assert.equal(c.prices.length, partCategory(c.id).options.length - 1, c.id);
+    assert.ok(c.prices.every(p => Number.isInteger(p) && p > 0), c.id);
+  }
+  assert.equal(parts.maxBoost, Math.max(...TURBO_KITS.filter(Boolean).map(k => k.maxBar)));
+});
+
 test('sem peças, a física é exatamente a original (multiplicador 1)', () => {
   for (const id of CARS) {
     const run = tuned => {
@@ -62,8 +81,8 @@ test('sem peças, a física é exatamente a original (multiplicador 1)', () => {
   }
 });
 
-test('cada nível de turbo deixa todos os carros mais rápidos (vel. máxima e 0–100)', () => {
-  for (const id of CARS) {
+test('física antiga: cada nível de turbo deixa o carro mais rápido (vel. máxima e 0–100)', () => {
+  for (const id of LEGACY) {
     const runs = [0, 1, 2, 3].map(turbo => estimatePerformance(VEHICLES[id], { turbo }));
     for (let i = 1; i < 4; i++) {
       assert.ok(runs[i].topSpeed > runs[i - 1].topSpeed + 2, `${id}: vel. máx. nível ${i} (${runs[i].topSpeed} vs ${runs[i - 1].topSpeed})`);
@@ -88,6 +107,16 @@ test('o nitro acelera mais e dá velocidade máxima maior, com e sem turbo', () 
   }
 });
 
+test('motor modelado: com a preparação de suporte, cada turbo maior dá mais potência e o carro fica mais rápido', () => {
+  for (const id of MODELED) {
+    const power = [0, 1, 2, 3].map(turbo => tuningFor(VEHICLES[id], { turbo, parts: turbo ? SUPPORT : {} }).engine.peak.powerCv);
+    for (let i = 1; i < 4; i++) assert.ok(power[i] > power[i - 1] + 5, `${id}: ${power.map(Math.round)} cv`);
+    const stock = estimatePerformance(VEHICLES[id], {}), big = estimatePerformance(VEHICLES[id], { turbo: 3, parts: SUPPORT });
+    assert.ok(big.topSpeed > stock.topSpeed + 10 || VEHICLES[id].engine.speedLimit, `${id}: máx ${stock.topSpeed} → ${big.topSpeed}`);
+    assert.ok(big.zeroTo100 < stock.zeroTo100 - 0.2, `${id}: 0–100 ${stock.zeroTo100} → ${big.zeroTo100}`);
+  }
+});
+
 /** Controlador só com o necessário para powerMultiplier. */
 function rig(id, setup) {
   const ctrl = new VehicleController(VEHICLES[id]);
@@ -96,7 +125,7 @@ function rig(id, setup) {
 }
 
 test('o nitro entra aos poucos e corta rápido ao soltar', () => {
-  const ctrl = rig('chevette', { nitroKit: true }), dt = 1 / 120;
+  const ctrl = rig('gol_g5', { nitroKit: true }), dt = 1 / 120;
   ctrl.nitroOn = true;
   let t = 0;
   for (; t < 0.1; t += dt) powerMultiplier(ctrl, 1, 5000, true, dt);
@@ -107,7 +136,7 @@ test('o nitro entra aos poucos e corta rápido ao soltar', () => {
   for (let s = 0; s < 0.3; s += dt) powerMultiplier(ctrl, 1, 5000, true, dt);
   assert.ok(ctrl.nitroLevel < 0.06, `0,3 s depois de soltar: ${ctrl.nitroLevel}`);
   // sem o kit o botão não faz nada
-  const noKit = rig('chevette', { nitroKit: false });
+  const noKit = rig('gol_g5', { nitroKit: false });
   noKit.nitroOn = true;
   for (let s = 0; s < 1; s += dt) powerMultiplier(noKit, 1, 5000, true, dt);
   assert.equal(noKit.nitroLevel, 0);
@@ -116,16 +145,16 @@ test('o nitro entra aos poucos e corta rápido ao soltar', () => {
 
 test('o turbo tem atraso, enche só acima do giro de trabalho e o maior demora mais', () => {
   const dt = 1 / 120, fill = level => {
-    const ctrl = rig('civic', { turbo: level });
+    const ctrl = rig('saveiro', { turbo: level });
     for (let t = 0; t < 0.2; t += dt) powerMultiplier(ctrl, 1, 6000, true, dt);
     return ctrl.boostFrac;
   };
   assert.ok(fill(1) > fill(3), 'turbo avançado enche mais devagar');
   assert.ok(fill(3) < 0.5, 'nada de pressão instantânea');
-  const low = rig('civic', { turbo: 2 });
+  const low = rig('saveiro', { turbo: 2 });
   for (let t = 0; t < 3; t += dt) powerMultiplier(low, 1, 1500, true, dt);
   assert.ok(low.boostFrac < 0.01, 'em giro baixo não enche');
-  const full = rig('civic', { turbo: 2 });
+  const full = rig('saveiro', { turbo: 2 });
   for (let t = 0; t < 3; t += dt) powerMultiplier(full, 1, 6500, true, dt);
   assert.ok(full.boostFrac > 0.97);
   assert.ok(Math.abs(full.manifold - full.tuning.maxBar) < 0.05, `manômetro ${full.manifold}`);
@@ -147,14 +176,42 @@ test('tirar o pé com o turbo cheio abre a válvula de alívio (uma vez); sem pr
   assert.equal(idle.blowOffs, 0);
 });
 
-test('turbo avançado com nitro respeita o limite de torque de cada motor', () => {
-  for (const id of CARS) {
+test('motor modelado: o turbo enche com atraso até a pressão que a turbina sustenta naquele giro', () => {
+  const dt = 1 / 120, E = id => tuningFor(VEHICLES.civic, { turbo: id, parts: SUPPORT }).engine;
+  const run = (level, rpm, seconds) => {
+    const ctrl = rig('civic', { turbo: level, parts: SUPPORT });
+    for (let t = 0; t < seconds; t += dt) engineTorque(ctrl, ctrl.tuning.engine, 1, rpm, true, dt);
+    return ctrl;
+  };
+  // a turbina grande enche mais tarde (menos pressão a 3.500 rpm) e demora mais (atraso)
+  assert.ok(E(3).table.boost[70] < E(1).table.boost[70], 'pressão a 3.500 rpm: turbo grande < pequeno');
+  assert.ok(run(3, 6500, 0.2).boostFrac < run(1, 6500, 0.2).boostFrac, 'o grande demora mais');
+  const full = run(2, 6500, 3);
+  assert.ok(Math.abs(full.manifold - full.tuning.engine.points[130].boost) < 0.05, `manômetro ${full.manifold}`);
+  assert.ok(full.engineTorque > tuningFor(VEHICLES.civic, {}).engine.peak.torque * 1.2, 'com pressão o torque sobe');
+  for (let t = 0; t < 1; t += dt) engineTorque(full, full.tuning.engine, 0, 3000, true, dt);
+  assert.ok(full.manifold < -0.3, `vácuo ${full.manifold}`);
+});
+
+test('física antiga: turbo avançado com nitro respeita o limite de torque de cada motor', () => {
+  for (const id of LEGACY) {
     const ctrl = rig(id, { turbo: 3, nitroKit: true }), dt = 1 / 120;
     ctrl.nitroOn = true;
     let max = 0;
     for (let t = 0; t < 3; t += dt) max = Math.max(max, powerMultiplier(ctrl, 1, 6500, true, dt));
     assert.ok(max <= VEHICLES[id].tuning.maxTorqueMul + 1e-9, `${id}: ${max}`);
     assert.ok(peakMultiplier(ctrl.tuning, true) <= VEHICLES[id].tuning.maxTorqueMul + 1e-9);
+  }
+});
+
+test('motor modelado: turbo, nitro e pressão no máximo nunca passam do limite mecânico do motor', () => {
+  for (const id of MODELED) {
+    const ctrl = rig(id, { turbo: 3, nitroKit: true, parts: { ...SUPPORT, rods: 0, pistons: 0 }, boost: 5 }), dt = 1 / 120, E = ctrl.tuning.engine;
+    ctrl.nitroOn = true;
+    let max = 0;
+    for (let rpm = 2000; rpm <= E.limiter; rpm += 250) for (let t = 0; t < 0.5; t += dt) max = Math.max(max, engineTorque(ctrl, E, 1, rpm, true, dt));
+    assert.ok(max <= E.torqueCap + 1e-6, `${id}: ${max} > ${E.torqueCap}`);
+    assert.ok(E.nitroPeak.torque <= E.torqueCap + 1e-6);
   }
 });
 

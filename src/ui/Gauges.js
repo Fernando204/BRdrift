@@ -2,6 +2,8 @@ const WIDTH = 340, HEIGHT = 170, STRIP_HEIGHT = 56;
 // painel compacto das telas de toque: dois arcos pequenos (rpm e km/h) com a marcha no meio
 const COMPACT_WIDTH = 212, COMPACT_HEIGHT = 62, COMPACT_STRIP = 15;
 const ARC_START = Math.PI * 0.78, ARC_SWEEP = Math.PI * 1.44;
+// conta-giros da física antiga: escala de 8000 rpm, faixa vermelha a partir de 7000 e luz de troca em 6400
+const RPM_SCALE_LEGACY = { max: 8, red: 7, shift: 6400 };
 const NITRO_STATUS = {
   ready: ['DISPON\u00cdVEL', '#5ab0ff'],
   active: ['ATIVO', '#7df9ff'],
@@ -165,12 +167,27 @@ export class Gauges {
     g.fillText(unit, cx, cy + r * 0.86);
   }
 
+  /**
+   * Escala do conta-giros do motor atual: fundo de escala e faixa vermelha (milhares de rpm) e o giro da luz de
+   * troca. No motor modelado vêm do corte de giro dele (que muda com a ECU e as peças internas); na física
+   * antiga, a escala fixa de 8000 rpm.
+   */
+  #rpmScale(ctrl) {
+    const E = ctrl.engine;
+    if (!E) return RPM_SCALE_LEGACY;
+    if (this.rpmScaleOf !== E) {
+      this.rpmScaleOf = E;
+      this.rpmScaleValue = { max: Math.max(7, Math.ceil((E.limiter + 700) / 1000)), red: Math.floor(E.limiter / 500) / 2, shift: E.limiter - 300 };
+    }
+    return this.rpmScaleValue;
+  }
+
   /** Painel compacto: conta-giros à esquerda, velocímetro à direita, marcha e modos no centro. */
   #drawCompact(ctrl, car) {
-    const g = this.g, kmh = ctrl.speedMs * 3.6, rpm = ctrl.rpm, s = ctrl.state, cx = this.width / 2;
-    const shift = rpm > 6400, flash = shift && Math.floor(performance.now() / 90) % 2;
+    const g = this.g, kmh = ctrl.speedMs * 3.6, rpm = ctrl.rpm, s = ctrl.state, cx = this.width / 2, scale = this.#rpmScale(ctrl);
+    const shift = rpm > scale.shift, flash = shift && Math.floor(performance.now() / 90) % 2;
     const rpmText = (rpm / 1e3).toFixed(1), kmhText = Math.round(kmh);
-    this.#arc(31, 30, 26, rpm / 8000, 7 / 8, shift ? '#ff6a3d' : '#ffffff', rpmText, 'x1000 rpm');
+    this.#arc(31, 30, 26, rpm / 1000 / scale.max, scale.red / scale.max, shift ? '#ff6a3d' : '#ffffff', rpmText, 'x1000 rpm');
     this.#arc(this.width - 31, 30, 26, kmh / 240, 1, '#5ab0ff', kmhText, 'km/h');
     g.textAlign = 'center', g.textBaseline = 'middle';
     g.fillStyle = flash ? '#ff3b30' : '#fff', g.font = '800 27px system-ui,sans-serif';
@@ -260,7 +277,8 @@ export class Gauges {
       this.#drawStrip(ctrl, nitro);
       return;
     }
-    this.#dial(80, 86, 74, rpm / 1e3, 8, 1, 1, 7, (rpm / 1e3).toFixed(1), 'x1000 rpm');
+    const scale = this.#rpmScale(ctrl);
+    this.#dial(80, 86, 74, rpm / 1e3, scale.max, 1, 1, scale.red, (rpm / 1e3).toFixed(1), 'x1000 rpm');
     this.#dial(260, 86, 74, kmh, 240, 20, 2, 0, Math.round(kmh), 'km/h');
     g.textAlign = 'center', g.textBaseline = 'middle', g.fillStyle = '#fff', g.font = '700 40px system-ui,sans-serif';
     g.fillText(ctrl.gear < 0 ? 'R' : ctrl.gear === 0 ? 'N' : ctrl.gear, 170, 78);
@@ -269,7 +287,7 @@ export class Gauges {
     if (s.esc || s.tc) g.fillStyle = '#ffb020', g.font = '700 11px system-ui,sans-serif', g.fillText(s.esc ? 'ESC' : 'TC', 170, 124);
     g.fillStyle = ctrl.driftMode ? '#ff6b4a' : '#8fd3ff', g.font = '600 10px system-ui,sans-serif';
     g.fillText(ctrl.driftMode ? 'DRIFT' : 'NORMAL', 170, 142);
-    if (rpm > 6400 && Math.floor(performance.now() / 90) % 2) g.fillStyle = '#ff3b30', g.beginPath(), g.arc(170, 30, 8, 0, 7), g.fill();
+    if (rpm > scale.shift && Math.floor(performance.now() / 90) % 2) g.fillStyle = '#ff3b30', g.beginPath(), g.arc(170, 30, 8, 0, 7), g.fill();
     if (car?.carId) this.#odometer(car);
     if (car?.enabled) this.#fuel(car);
     this.#drawStrip(ctrl, nitro);

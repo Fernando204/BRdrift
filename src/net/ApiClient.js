@@ -53,6 +53,10 @@ export class ApiClient {
   bodyKit(carId, installed) { return this.request('POST', '/garage/bodykit', { carId, installed }); }
   wheels(carId, wheels) { return this.request('POST', '/garage/wheels', { carId, wheels }); }
   turbo(carId, level) { return this.request('POST', '/garage/turbo', { carId, level }); }
+  /** Peça de motor: option é a opção que fica no carro (0 = original). */
+  part(carId, part, option) { return this.request('POST', '/garage/part', { carId, part, option }); }
+  /** Pressão do turbo na ECU programável (bar; null volta para a da wastegate). */
+  boost(carId, bar) { return this.request('POST', '/garage/boost', { carId, bar }); }
   nitroKit(carId) { return this.request('POST', '/garage/nitro-kit', { carId }); }
   nitroTank(carId) { return this.request('POST', '/garage/nitro-tank', { carId }); }
   /** Apertou (on) ou soltou o nitro fora das salas: o servidor conta o consumo e devolve o que resta. */

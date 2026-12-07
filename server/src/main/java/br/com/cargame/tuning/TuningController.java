@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Desempenho na oficina (turbo, kit e cilindro de nitro) e o uso do nitro fora das salas. */
+/** Desempenho na oficina (turbo, peças de motor, pressão do turbo, kit e cilindro de nitro) e o uso do nitro fora das salas. */
 @RestController
 @RequestMapping("/api")
 public class TuningController {
@@ -25,12 +25,28 @@ public class TuningController {
     public record TurboRequest(String carId, int level) {}
     public record CarRequest(String carId) {}
     public record NitroRequest(String carId, boolean on) {}
+    public record PartRequest(String carId, String part, int option) {}
+    public record BoostRequest(String carId, Double bar) {}
 
     /** Turbo: level é o nível que fica no carro (0 = original). */
     @PostMapping("/garage/turbo")
     public Result turbo(@CurrentUser String userId, @RequestBody TurboRequest body) {
         long cost = tuning.turbo(userId, body.carId(), body.level());
         return new Result(profiles.profile(userId), cost);
+    }
+
+    /** Peça de motor: option é a opção que fica no carro (0 = original). */
+    @PostMapping("/garage/part")
+    public Result part(@CurrentUser String userId, @RequestBody PartRequest body) {
+        long cost = tuning.part(userId, body.carId(), body.part(), body.option());
+        return new Result(profiles.profile(userId), cost);
+    }
+
+    /** Pressão do turbo na ECU programável (bar; null volta para a da wastegate). De graça. */
+    @PostMapping("/garage/boost")
+    public Result boost(@CurrentUser String userId, @RequestBody BoostRequest body) {
+        tuning.boost(userId, body.carId(), body.bar());
+        return new Result(profiles.profile(userId), 0);
     }
 
     @PostMapping("/garage/nitro-kit")

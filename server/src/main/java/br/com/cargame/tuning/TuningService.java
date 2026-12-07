@@ -15,13 +15,21 @@ import org.springframework.stereotype.Service;
  *   recolocar um nível já pago é de graça;
  * - kit de nitro: comprado uma vez por carro; fica instalado mesmo com o cilindro vazio e vem sem carga;
  * - cilindro de nitro: troca o cilindro do carro por um cheio (tamanho de cada carro no catálogo), pelo preço
- *   do cilindro inteiro. Precisa do kit; com o cilindro cheio não vende.
+ *   do cilindro inteiro. Precisa do kit; com o cilindro cheio não vende;
+ * - peças de motor (só nos carros com motor modelado): cada opção de cada categoria é comprada uma vez; trocar
+ *   entre as já compradas ou voltar para a original é de graça. O efeito de cada peça é calculado no jogo
+ *   (src/vehicles/engine), o servidor guarda o que está instalado e cobra;
+ * - pressão do turbo: ajustável só com a ECU programável (opção 2 do gerenciamento) e um turbo instalado; trocar
+ *   de turbo ou tirar a ECU volta para a pressão da wastegate do kit.
  */
 @Service
 public class TuningService {
     private final UserAccountRepository users;
     private final CarCatalog catalog;
     private final NitroService nitro;
+    /** Opção do gerenciamento que é a ECU programável (controle eletrônico da wastegate). */
+    private static final int ECU_PROGRAMMABLE = 2;
+    private static final double MIN_BOOST = 0.2;
 
     public TuningService(UserAccountRepository users, CarCatalog catalog, NitroService nitro) {
         this.users = users;
@@ -44,6 +52,7 @@ public class TuningService {
         long cost = turboCost(owned, level);
         charge(user, cost);
         if (level > owned.getTurboOwned()) owned.setTurboOwned(level);
+        if (level != owned.getTurbo()) owned.setBoost(null);   // outro kit, outra wastegate
         owned.setTurbo(level);
         users.save(user);
         return cost;
@@ -76,6 +85,53 @@ public class TuningService {
         owned.setNitro(tank);
         users.save(user);
         return cost;
+    }
+
+    /** Preço de deixar a categoria na opção pedida (0 se é a original ou já foi comprada). */
+    public long partCost(OwnedCar owned, CarCatalog.PartCategory category, int option) {
+        return owned.ownsPart(category.id(), option) ? 0 : category.price(option);
+    }
+
+    public long part(String userId, String carId, String categoryId, int option) {
+        CarCatalog.EngineParts parts = catalog.performance().parts();
+        catalog.get(carId);
+        if (!parts.supports(carId)) throw ApiException.badRequest("parts_unsupported", "Este carro não aceita peças de motor.");
+        CarCatalog.PartCategory category = parts.category(categoryId)
+                .orElseThrow(() -> ApiException.badRequest("invalid_part", "Peça inválida."));
+        if (option < 0 || option > category.options()) throw ApiException.badRequest("invalid_part", "Opção de peça inválida.");
+        UserAccount user = user(userId);
+        OwnedCar owned = owned(user, carId);
+        long cost = partCost(owned, category, option);
+        charge(user, cost);
+        if (option > 0) {
+            owned.getPartsOwned().merge(category.id(), 1 << (option - 1), (a, b) -> a | b);
+            owned.getParts().put(category.id(), option);
+        } else {
+            owned.getParts().remove(category.id());
+        }
+        if ("ecu".equals(category.id()) && option != ECU_PROGRAMMABLE) owned.setBoost(null);
+        users.save(user);
+        return cost;
+    }
+
+    /** Pressão do turbo ajustada na ECU programável (bar); null volta para a da wastegate. */
+    public void boost(String userId, String carId, Double bar) {
+        CarCatalog.EngineParts parts = catalog.performance().parts();
+        catalog.get(carId);
+        if (!parts.supports(carId)) throw ApiException.badRequest("parts_unsupported", "Este carro não aceita peças de motor.");
+        UserAccount user = user(userId);
+        OwnedCar owned = owned(user, carId);
+        if (bar != null) {
+            if (owned.part("ecu") != ECU_PROGRAMMABLE)
+                throw ApiException.badRequest("ecu_required", "Ajustar a pressão do turbo precisa da ECU programável.");
+            if (owned.getTurbo() <= 0 && !parts.stockTurbo().contains(carId))
+                throw ApiException.badRequest("turbo_required", "Instale um turbo antes de ajustar a pressão.");
+            if (bar.isNaN() || bar < MIN_BOOST || bar > parts.maxBoost())
+                throw ApiException.badRequest("invalid_boost", "Pressão do turbo inválida.");
+            bar = Math.round(bar * 100) / 100.0;
+        }
+        owned.setBoost(bar);
+        users.save(user);
     }
 
     private UserAccount user(String userId) {

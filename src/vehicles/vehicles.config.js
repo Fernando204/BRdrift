@@ -122,6 +122,37 @@ export const VEHICLES = {
       nitro: { tankKg: 2.3, flowKgS: 0.092, gain: 0.5 },
       exhaust: [[-0.42, 0.26, -2.06]],
     },
+
+    /**
+     * Motor de verdade (src/vehicles/engine/EngineModel.js): só nos carros com este bloco a física usa o
+     * modelo de motor (curva de torque calculada, câmbio, inércia, ar e rolagem). Os outros carros seguem
+     * com a física antiga.
+     *  - geometria: cilindros, diâmetro e curso (mm), taxa de compressão; alimentação: carb | mpfi | cis;
+     *  - idle / limiter: marcha lenta e corte de giro da ECU original (rpm);
+     *  - cam: perfil do comando (giro em que enche melhor, VE no pico, largura abaixo/acima, rpm); vtec: o
+     *    segundo perfil e o giro em que a ECU troca;
+     *  - flow: perda de pressão de cada trecho (admissão, cabeçote, escape) na potência máxima original;
+     *  - eff: qualidade da combustão; friction: fator do atrito; knockLimit: índice de detonação tolerado;
+     *  - limits: torque que pistões, bielas e virabrequim aguentam (N·m) e giros máximos (molas, bielas, virabrequim);
+     *  - inertia: virabrequim + volante + embreagem (kg·m²); wheelInertia: cada roda com pneu (kg·m²);
+     *  - driveline: rendimento do câmbio e diferencial; aero: área frontal × Cx (m²) e resistência à rolagem;
+     *  - nitroShotCv: potência do kit de nitro (cv constante acima de nitroFromRpm);
+     *  - ref: ficha do carro real (cv, N·m, giros, 0–100 e velocidade máxima), usada na calibração e nos testes.
+     */
+    engine: {
+      name: '1.6/S OHC 8V a gasolina (carburador)',
+      layout: 'I4', cylinders: 4, bore: 82, stroke: 75.7, compression: 8.5,
+      fuelSystem: 'carb', idle: 900, limiter: 6300,
+      cam: { rpm: 3600, ve: 0.97, low: 3530, high: 7250 },
+      flow: { intake: 0.1, head: 0.1, exhaust: 0.07 },
+      eff: 0.8, friction: 1, knockLimit: 10.3,
+      limits: { pistons: 200, rods: 190, crank: 240, valvetrainRpm: 6500, rodsRpm: 6800, crankRpm: 7200 },
+      inertia: 0.12, wheelInertia: 0.8, driveline: 0.88,
+      aero: { cda: 0.82, crr: 0.013 },
+      nitroShotCv: 40,
+      ref: { powerCv: 73, powerRpm: 5800, torque: 125.5, torqueRpm: 3200, zeroTo100: 16, topSpeed: 150,
+        source: 'Ficha GM Chevette SL 1.6/S gasolina: 73 cv a 5.800 rpm, 12,8 kgfm a 3.200 rpm, taxa 8,5:1, ~150 km/h, 0–100 ~16 s' },
+    },
   },
 
   saveiro: {
@@ -292,6 +323,22 @@ export const VEHICLES = {
       nitro: { tankKg: 4.5, flowKgS: 0.18, gain: 0.4 },
       exhaust: [[0.54, 0.357, -2.2], [-0.54, 0.357, -2.2]],
     },
+
+    // V8 289 4V "A-code": números líquidos (SAE net ≈ 82% dos 225 hp brutos da época)
+    engine: {
+      name: 'V8 289 (4,7 L) carburador de corpo quádruplo',
+      layout: 'V8', cylinders: 8, bore: 101.6, stroke: 72.9, compression: 10,
+      fuelSystem: 'carb', idle: 700, limiter: 5800,
+      cam: { rpm: 3770, ve: 0.914, low: 4320, high: 3660 },
+      flow: { intake: 0.08, head: 0.079, exhaust: 0.1 },
+      eff: 0.78, friction: 1, knockLimit: 10,
+      limits: { pistons: 520, rods: 480, crank: 560, valvetrainRpm: 6000, rodsRpm: 6300, crankRpm: 6800 },
+      inertia: 0.28, wheelInertia: 1.0, driveline: 0.88,
+      aero: { cda: 1.0, crr: 0.015 },
+      nitroShotCv: 100,
+      ref: { powerCv: 190, powerRpm: 4600, torque: 340, torqueRpm: 3000, zeroTo100: 8.5, topSpeed: 185,
+        source: 'Ford 289 4V (A-code) 1965: 225 hp brutos a 4.800 rpm e 305 lb·ft a 3.200 rpm, taxa 10:1; convertidos para líquidos' },
+    },
   },
 
   civic: {
@@ -392,6 +439,23 @@ export const VEHICLES = {
       nitro: { tankKg: 2.3, flowKgS: 0.092, gain: 0.45 },
       exhaust: [[-0.5, 0.3, -2.2]],
     },
+
+    // D16Y8 SOHC VTEC: perfil manso até ~5.500 rpm e o de potência acima (o "VTEC entrou")
+    engine: {
+      name: 'D16Y8 1.6 SOHC VTEC 16V',
+      layout: 'I4', cylinders: 4, bore: 75, stroke: 90, compression: 9.6,
+      fuelSystem: 'mpfi', idle: 750, limiter: 7200,
+      cam: { rpm: 4740, ve: 1.005, low: 5300, high: 6030 },
+      vtec: { rpm: 5500, cam: { rpm: 5870, ve: 1.099, low: 3500, high: 4125 } },
+      flow: { intake: 0.05, head: 0.05, exhaust: 0.06 },
+      eff: 0.85, friction: 0.9, knockLimit: 11.3,
+      limits: { pistons: 260, rods: 240, crank: 330, valvetrainRpm: 7600, rodsRpm: 8000, crankRpm: 8500 },
+      inertia: 0.1, wheelInertia: 0.85, driveline: 0.92,
+      aero: { cda: 0.68, crr: 0.012 },
+      nitroShotCv: 50,
+      ref: { powerCv: 129, powerRpm: 6600, torque: 145, torqueRpm: 5500, zeroTo100: 9, topSpeed: 190,
+        source: 'Honda Civic EX cupê 1996 (D16Y8): 127 hp a 6.600 rpm, 107 lb·ft a 5.500 rpm, taxa 9,6:1' },
+    },
   },
 
   porsche: {
@@ -475,6 +539,23 @@ export const VEHICLES = {
       maxTorqueMul: 1.6,
       nitro: { tankKg: 3.2, flowKgS: 0.128, gain: 0.35 },
       exhaust: [[0.42, 0.24, -2.08], [-0.42, 0.24, -2.08]],
+    },
+
+    // 930/50 3.0 boxer arrefecido a ar, turbo KKK K27 de 0,8 bar sem intercooler, injeção mecânica K-Jetronic
+    engine: {
+      name: '3.0 boxer 6 turbo (930/50)',
+      layout: 'F6', cylinders: 6, bore: 95, stroke: 70.4, compression: 6.5,
+      fuelSystem: 'cis', idle: 950, limiter: 6800,
+      cam: { rpm: 2700, ve: 1.166, low: 6740, high: 7360 },
+      turbo: { bar: 0.8, ic: 0, kitScale: 1.3, kit: { level: 0, size: 'KKK K27 de fábrica', wastegate: 'externa', choke: 1.6, full: 1.127, onset: 0.386, eta: 0.68, turbine: 1.3, maxBar: 1.2, lag: 0.55, ic: 0 } },
+      flow: { intake: 0.042, head: 0.0302, exhaust: 0.06 },
+      eff: 0.85, friction: 0.95, knockLimit: 11.3,
+      limits: { pistons: 470, rods: 520, crank: 650, valvetrainRpm: 7200, rodsRpm: 7600, crankRpm: 8000 },
+      inertia: 0.15, wheelInertia: 1.0, driveline: 0.91,
+      aero: { cda: 0.78, crr: 0.013 },
+      nitroShotCv: 80,
+      ref: { powerCv: 260, powerRpm: 5500, torque: 343, torqueRpm: 4000, zeroTo100: 5.5, topSpeed: 250,
+        source: 'Porsche 911 Turbo 3.0 (930) 1975: 260 PS a 5.500 rpm, 343 N·m a 4.000 rpm, taxa 6,5:1, 0,8 bar, 250 km/h' },
     },
   },
 
@@ -572,6 +653,22 @@ export const VEHICLES = {
       maxTorqueMul: 1.6,
       nitro: { tankKg: 4.5, flowKgS: 0.18, gain: 0.3 },
       exhaust: [[0.6, 0.315, -2.22], [-0.6, 0.315, -2.22]],
+    },
+
+    // V8 5.0 Coyote (2ª geração, 2015): 4 válvulas por cilindro, comando variável Ti-VCT
+    engine: {
+      name: 'V8 5.0 Coyote 32V Ti-VCT',
+      layout: 'V8', cylinders: 8, bore: 92.2, stroke: 92.7, compression: 11,
+      fuelSystem: 'mpfi', idle: 650, limiter: 7000, speedLimit: 250,
+      cam: { rpm: 5270, ve: 1.159, low: 7350, high: 5070 },
+      flow: { intake: 0.04, head: 0.03, exhaust: 0.05 },
+      eff: 0.85, friction: 0.85, knockLimit: 12,
+      limits: { pistons: 780, rods: 760, crank: 950, valvetrainRpm: 7500, rodsRpm: 7800, crankRpm: 8200 },
+      inertia: 0.22, wheelInertia: 1.3, driveline: 0.9,
+      aero: { cda: 0.84, crr: 0.012 },
+      nitroShotCv: 150,
+      ref: { powerCv: 441, powerRpm: 6500, torque: 542, torqueRpm: 4250, zeroTo100: 4.6, topSpeed: 250,
+        source: 'Ford Mustang GT 2015 (5.0 Coyote): 435 hp a 6.500 rpm, 400 lb·ft a 4.250 rpm, taxa 11:1; velocidade limitada eletronicamente' },
     },
   },
 
@@ -854,6 +951,22 @@ export const VEHICLES = {
       maxTorqueMul: 1.8,
       nitro: { tankKg: 2.3, flowKgS: 0.092, gain: 0.45 },
       exhaust: [[0.395, 0.23, -2.08]],
+    },
+
+    // 2.0 8V Família II (Flexpower) a gasolina: comando manso, muito torque em giro baixo
+    engine: {
+      name: '2.0 SOHC 8V Família II (gasolina)',
+      layout: 'I4', cylinders: 4, bore: 86, stroke: 86, compression: 10,
+      fuelSystem: 'mpfi', idle: 800, limiter: 6300,
+      cam: { rpm: 4240, ve: 1.037, low: 8950, high: 4130 },
+      flow: { intake: 0.05, head: 0.036, exhaust: 0.06 },
+      eff: 0.82, friction: 0.95, knockLimit: 11,
+      limits: { pistons: 320, rods: 300, crank: 380, valvetrainRpm: 6600, rodsRpm: 7000, crankRpm: 7200 },
+      inertia: 0.14, wheelInertia: 0.95, driveline: 0.92,
+      aero: { cda: 0.7, crr: 0.012 },
+      nitroShotCv: 60,
+      ref: { powerCv: 121, powerRpm: 5200, torque: 179.5, torqueRpm: 2600, zeroTo100: 9.8, topSpeed: 198,
+        source: 'Chevrolet Astra Sedã 2.0 8V Flexpower (gasolina): 121 cv a 5.200 rpm, 18,3 kgfm a 2.600 rpm, 9,8 s, 198 km/h' },
     },
   },
 };

@@ -1,5 +1,6 @@
 import { $ } from '../utils/Helpers.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
+import { engineFor } from '../vehicles/engine/EngineModel.js';
 import { Garage } from './Garage.js';
 import { levelStars, levelTheme } from '../systems/TaxiSystem.js';
 import { appBridge } from '../platform/AppBridge.js';
@@ -131,7 +132,7 @@ export class Interface {
     return `<div class="car-card ${extraClass}"><h3>${esc(cfg.name)}</h3>` +
       `<div class="car-art ${kind}" style="--car-color:${cfg.colors[0]}"></div>` +
       `<div class="specs"><div class="spec"><b>${p.mass} kg</b><span>peso</span></div>` +
-      `<div class="spec"><b>${p.maxTorque} N·m</b><span>torque</span></div>` +
+      `<div class="spec"><b>${cfg.engine ? Math.round(engineFor(cfg, {}).peak.torque) : p.maxTorque} N·m</b><span>torque</span></div>` +
       `<div class="spec"><b>${p.wheelbase.toFixed(2)} m</b><span>entre-eixos</span></div></div>${actions}</div>`;
   }
 

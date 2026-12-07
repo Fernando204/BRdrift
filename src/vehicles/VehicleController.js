@@ -1,3 +1,5 @@
+import { engineFor } from './engine/EngineModel.js';
+
 /**
  * Estado e comandos do motorista: câmbio (manual/automático), partida, faróis, setas e modo de condução.
  * A dinâmica (forças e movimento) fica em PhysicsSystem; a parte visual em Vehicle.
@@ -6,6 +8,8 @@ export class VehicleController {
   constructor(config) {
     this.config = config;
     this.physics = config.physics;
+    // motor original modelado (EngineModel) dos carros com config.engine; null = física antiga
+    this.stockEngine = engineFor(config, {});
     this.state = {
       x: 0, z: 0, h: 0,            // posição e rumo
       vx: 0, vz: 0,                // velocidade no mundo
@@ -21,7 +25,7 @@ export class VehicleController {
     };
     this.gear = 1;
     this.manual = false;
-    this.rpm = 900;
+    this.rpm = this.stockEngine?.idle ?? 900;
     this.throttle = 0;
     this.engineSound = 0.25;
     this.steerInput = 0;
@@ -48,6 +52,13 @@ export class VehicleController {
     this.blowOffs = 0;             // contador de alívios da válvula (som)
     this.blowOffBar = 0;
     this.torqueMul = 1;
+    this.engineTorque = 0;         // N·m no virabrequim (motor modelado)
+    this.icHeat = 0;               // 0..1: intercooler aquecido por pressão alta prolongada
+  }
+
+  /** Motor modelado em uso (com as peças instaladas) ou null nos carros com a física antiga. */
+  get engine() {
+    return this.tuning ? this.tuning.engine : this.stockEngine;
   }
 
   /** Velocidade em m/s. */
@@ -68,15 +79,16 @@ export class VehicleController {
     s.vx = s.vz = s.steer = s.vf = s.r = s.ax = s.ay = 0;
     this.gear = 1;
     this.shiftTimer = 0;
-    this.rpm = 900;
+    this.rpm = this.engine?.idle ?? 900;
     this.nitroOn = false;
-    this.nitroLevel = this.boostFrac = this.manifold = this.vacuum = 0;
+    this.nitroLevel = this.boostFrac = this.manifold = this.vacuum = this.icHeat = 0;
     this.torqueMul = 1;
   }
 
   // ------------------------------------------------------------------ câmbio
   setGear(g) {
-    if (g !== this.gear) this.gear = g, this.shiftTimer = 0.15;
+    // troca com o pedal da embreagem: corte de torque (mais longo num câmbio manual de verdade)
+    if (g !== this.gear) this.gear = g, this.shiftTimer = this.engine?.shiftTime ?? 0.15;
   }
 
   #toManual() {

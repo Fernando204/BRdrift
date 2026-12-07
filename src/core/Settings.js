@@ -1,6 +1,7 @@
 import { storage } from '../utils/Helpers.js';
 import { STORAGE_KEYS } from '../utils/Constants.js';
 import { clamp } from '../utils/MathUtils.js';
+import { normalizeParts } from '../vehicles/engine/Parts.js';
 
 /**
  * Opções do jogador salvas entre partidas.
@@ -45,7 +46,8 @@ export class Settings {
     this.gamepadDeadzone = typeof saved.padDz === 'number' ? clamp(saved.padDz, 0, 0.5) : 0.16;
     this.gamepadInvertY = !!saved.padInvY;
     this.gamepadSteeringSensitivity = typeof saved.padSteer === 'number' ? clamp(saved.padSteer, 0.25, 2) : 1;
-    // desempenho de cada carro no jogo offline (online fica na conta): nível do turbo, kit e kg de nitro
+    // desempenho de cada carro no jogo offline (online fica na conta): nível do turbo, kit e kg de nitro, peças de
+    // motor instaladas ({categoria: opção}) e a pressão ajustada na ECU programável (bar; ausente: a do kit)
     this.tuning = {};
     if (saved.tune && typeof saved.tune === 'object') {
       for (const [id, t] of Object.entries(saved.tune)) {
@@ -54,7 +56,9 @@ export class Settings {
           turbo: clamp(Math.trunc(+t.turbo || 0), 0, 3),
           nitroKit: !!t.nitroKit,
           nitro: typeof t.nitro === 'number' && t.nitro >= 0 ? t.nitro : 0,
+          parts: normalizeParts(t.parts),
         };
+        if (typeof t.boost === 'number' && Number.isFinite(t.boost)) this.tuning[id].boost = clamp(t.boost, 0.2, 2.2);
       }
     }
     this.renderDistance = typeof saved.renderDistance === 'number'

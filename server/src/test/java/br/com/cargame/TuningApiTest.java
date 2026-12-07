@@ -109,6 +109,64 @@ class TuningApiTest {
     }
 
     @Test
+    void pecaDeMotorCompradaUmaVezTrocarERecolocarEDeGraca() throws Exception {
+        Cookie c = playerWithChevette("Preparador1", 3000);
+        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.performance.parts.categories[0].id").value("intake"));
+        // comando bravo (opção 2): 1200
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"cam\",\"option\":2}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(1200))
+                .andExpect(jsonPath("$.profile.coins").value(1800))
+                .andExpect(jsonPath("$.profile.cars[0].parts.cam").value(2))
+                .andExpect(jsonPath("$.profile.cars[0].partsOwned.cam").value(2));
+        // o de rua (opção 1) é outra peça: 600; voltar para o bravo e para o original é de graça
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"cam\",\"option\":1}")
+                .andExpect(jsonPath("$.cost").value(600)).andExpect(jsonPath("$.profile.cars[0].partsOwned.cam").value(3));
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"cam\",\"option\":2}").andExpect(jsonPath("$.cost").value(0));
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"cam\",\"option\":0}")
+                .andExpect(jsonPath("$.cost").value(0)).andExpect(jsonPath("$.profile.cars[0].parts.cam").doesNotExist());
+        // sem moedas não instala; peça ou opção que não existe
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"crank\",\"option\":1}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("insufficient_coins"));
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"head\",\"option\":2}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_part"));
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"spoiler\",\"option\":1}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_part"));
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.coins").value(1200))
+                .andExpect(jsonPath("$.cars[0].partsOwned.cam").value(3));
+    }
+
+    @Test
+    void pressaoDoTurboSoComEcuProgramavelETurboEVoltaAoTrocarDeKit() throws Exception {
+        Cookie c = playerWithChevette("Preparador2", 10000);
+        postJson(c, "/api/garage/boost", "{\"carId\":\"chevette\",\"bar\":1.2}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("ecu_required"));
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"ecu\",\"option\":2}").andExpect(jsonPath("$.cost").value(1600));
+        postJson(c, "/api/garage/boost", "{\"carId\":\"chevette\",\"bar\":1.2}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("turbo_required"));
+        postJson(c, "/api/garage/turbo", "{\"carId\":\"chevette\",\"level\":3}").andExpect(status().isOk());
+        postJson(c, "/api/garage/boost", "{\"carId\":\"chevette\",\"bar\":3.0}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_boost"));
+        postJson(c, "/api/garage/boost", "{\"carId\":\"chevette\",\"bar\":1.234}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0))
+                .andExpect(jsonPath("$.profile.cars[0].boost").value(1.23));
+        // outro kit: volta para a wastegate dele
+        postJson(c, "/api/garage/turbo", "{\"carId\":\"chevette\",\"level\":2}")
+                .andExpect(jsonPath("$.profile.cars[0].boost").doesNotExist());
+        postJson(c, "/api/garage/boost", "{\"carId\":\"chevette\",\"bar\":1.0}").andExpect(status().isOk());
+        // tirar a ECU programável também
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"ecu\",\"option\":1}")
+                .andExpect(jsonPath("$.profile.cars[0].boost").doesNotExist());
+    }
+
+    @Test
+    void carroSemMotorModeladoNaoAceitaPecasDeMotor() throws Exception {
+        Cookie c = playerWithChevette("Preparador3", 50000);
+        postJson(c, "/api/shop/buy", "{\"carId\":\"gol_g5\"}").andExpect(status().isOk());
+        postJson(c, "/api/garage/part", "{\"carId\":\"gol_g5\",\"part\":\"intake\",\"option\":1}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("parts_unsupported"));
+    }
+
+    @Test
     void turboSemMoedasNaoInstala() throws Exception {
         Cookie c = playerWithChevette("Turbinado2", 500);
         postJson(c, "/api/garage/turbo", "{\"carId\":\"chevette\",\"level\":1}")

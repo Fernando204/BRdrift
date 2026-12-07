@@ -297,6 +297,49 @@
 .ui .perf-act:disabled{opacity:.5;cursor:not-allowed}
 .perf-act .coins{font-size:12px}
 .perf-hint{font-weight:500;letter-spacing:0;text-transform:none}
+.perf-table small{font-size:10px;font-weight:500;color:var(--ui-muted)}
+/* dinamômetro: potência (laranja, eixo da esquerda) e torque (azul, eixo da direita); tracejado = comparação */
+.perf-dyno{display:block;width:100%;height:auto;margin:8px 0 2px;border-radius:10px;background:rgba(0,0,0,.22);border:1px solid var(--ui-line)}
+.perf-dyno .grid{stroke:rgba(255,255,255,.08);stroke-width:1}
+.perf-dyno .ax{fill:var(--ui-muted);font-size:8px;dominant-baseline:middle}
+.perf-dyno .ax.cv,.perf-dyno .lg.cv{fill:#ff9a6b}
+.perf-dyno .ax.nm,.perf-dyno .lg.nm{fill:#8fc8ff}
+.perf-dyno .lg{font-size:8.5px;font-weight:700;dominant-baseline:middle}
+.perf-dyno path{fill:none;stroke-width:2;stroke-linejoin:round}
+.perf-dyno path.cv{stroke:#ff7a45}
+.perf-dyno path.nm{stroke:#5ab0ff}
+.perf-dyno path.dash{stroke-dasharray:4 3;stroke-width:1.6;opacity:.95}
+.perf-dyno path.dash.cv{stroke:#ffc2a3}
+.perf-dyno path.dash.nm{stroke:#c4e2ff}
+.perf-dyno circle.cv{fill:#ff7a45}
+.perf-dyno circle.nm{fill:#5ab0ff}
+/* motor: ficha, carga nas peças internas e avisos */
+.perf-engine{margin:6px 0 10px;padding:10px 12px;border-radius:10px;border:1px solid var(--ui-line);background:rgba(255,255,255,.03);font-size:12px}
+.perf-spec{display:flex;flex-direction:column;gap:2px;color:var(--ui-muted)}
+.perf-spec b{color:var(--ui-text);font-size:13px}
+.perf-stresses{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.perf-stress{display:grid;grid-template-columns:80px 1fr 40px;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+.perf-stress b{text-align:right}
+.perf-bar{height:7px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
+.perf-bar i{display:block;height:100%;border-radius:4px;background:var(--ui-ok)}
+.perf-stress.warn .perf-bar i{background:#ffb020}
+.perf-stress.bad .perf-bar i{background:#ff5a4a}
+.perf-stress.bad b{color:#ff8a7a}
+.perf-warn{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.perf-warn li{padding:5px 8px;border-radius:7px;line-height:1.35;background:rgba(90,176,255,.1);color:#cfe3ff}
+.perf-warn li.warn{background:rgba(255,176,32,.12);color:#ffd27a}
+.perf-warn li.bad{background:rgba(255,90,74,.13);color:#ffb0a6}
+/* opções de cada peça (original, 1, 2) */
+.perf-opts{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 2px}
+.ui .perf-opt{flex:1 1 30%;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:6px 8px;border-radius:8px;border:1px solid var(--ui-line);background:rgba(255,255,255,.04);color:var(--ui-text);font:inherit;font-size:11.5px;line-height:1.25;text-align:left;cursor:pointer}
+.ui .perf-opt small{font-size:10.5px;color:var(--ui-muted);font-variant-numeric:tabular-nums}
+.ui .perf-opt.inst{border-color:rgba(61,220,132,.5)}
+.ui .perf-opt.inst small{color:var(--ui-ok)}
+.ui .perf-opt.sel{border-color:#5ab0ff;background:rgba(90,176,255,.1)}
+.perf-note{display:block;margin-top:4px;color:#ffd27a}
+.perf-boost{display:flex;align-items:center;gap:10px;margin:8px 0 4px}
+.perf-boost input{flex:1;accent-color:#5ab0ff}
+.perf-boost output{min-width:64px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 .mode-icon.workshop{background-color:rgba(31,95,191,.22);background-image:linear-gradient(45deg,transparent 42%,#ffd23f 42% 58%,transparent 58%),radial-gradient(circle at 30% 30%,#ffd23f 0 7px,transparent 8px),radial-gradient(circle at 70% 70%,#ffd23f 0 7px,transparent 8px)}
 .info-card{border-style:dashed}
 @media (max-width: 760px){
