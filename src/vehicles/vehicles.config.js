@@ -74,7 +74,9 @@ export const VEHICLES = {
     driverSeat: { position: [0.37, -0.36, -0.12], tilt: -0.2, scale: 0.92 },
     /** Meias dimensões da carroceria para colisão com o jogador a pé. */
     bodyHalfSize: [0.82, 2.12],
-    neon: { y: 0.052, widthScale: 0.98, lengthScale: 0.96 },
+    /** Neon inferior (m, referencial do carro): metade da largura dos tubos laterais, z do tubo dianteiro e do traseiro,
+     *  altura, alcance do brilho no asfalto e arredondamento dos cantos. Medidas deste modelo (ver neonLayout em Neon.js). */
+    neon: { halfWidth: 0.54, front: 1.77, rear: -1.45, y: 0.060, radius: 0.90, corner: 0.14 },
     /** Pontos de contato dos pneus para marcas/fumaça: [lateral, longitudinal, 0 dianteiro | 1 traseiro]. */
     tireContacts: [[0.655, 1.385, 0], [-0.655, 1.385, 0], [0.685, -1.005, 1], [-0.685, -1.005, 1]],
 
@@ -208,6 +210,9 @@ export const VEHICLES = {
     // para a cabeça e as costas não atravessarem a parede traseira (d = 2,80 m)
     driverSeat: { position: [0.37, -0.28, -0.152], tilt: -0.12, scale: 0.92 },
     bodyHalfSize: [0.86, 2.25],
+    /** Neon inferior (m, referencial do carro): metade da largura dos tubos laterais, z do tubo dianteiro e do traseiro,
+     *  altura, alcance do brilho no asfalto e arredondamento dos cantos. Medidas deste modelo (ver neonLayout em Neon.js). */
+    neon: { halfWidth: 0.59, front: 1.90, rear: -1.75, y: 0.065, radius: 0.85, corner: 0.12 },
     tireContacts: [[0.715, 1.4465, 0], [-0.715, 1.4465, 0], [0.71, -1.3035, 1], [-0.71, -1.3035, 1]],
 
     physics: {
@@ -289,6 +294,9 @@ export const VEHICLES = {
     cockpitCamera: [0.38, 1.047, -0.33],
     driverSeat: { position: [0.38, -0.463, -0.19], tilt: -0.15, scale: 0.92 },
     bodyHalfSize: [0.88, 2.31],
+    /** Neon inferior (m, referencial do carro): metade da largura dos tubos laterais, z do tubo dianteiro e do traseiro,
+     *  altura, alcance do brilho no asfalto e arredondamento dos cantos. Medidas deste modelo (ver neonLayout em Neon.js). */
+    neon: { halfWidth: 0.61, front: 1.88, rear: -1.81, y: 0.050, radius: 0.85, corner: 0.16 },
     tireContacts: [[0.728, 1.432, 0], [-0.728, 1.432, 0], [0.73, -1.365, 1], [-0.73, -1.365, 1]],
 
     physics: {
@@ -405,7 +413,9 @@ export const VEHICLES = {
     cockpitCamera: [0.396, 1.14, -0.25],
     driverSeat: { position: [0.396, -0.35, -0.132], tilt: -0.2, scale: 0.92 },
     bodyHalfSize: [0.9, 2.25],
-    neon: { y: 0.058, widthScale: 0.97, lengthScale: 0.95 },
+    /** Neon inferior (m, referencial do carro): metade da largura dos tubos laterais, z do tubo dianteiro e do traseiro,
+     *  altura, alcance do brilho no asfalto e arredondamento dos cantos. Medidas deste modelo (ver neonLayout em Neon.js). */
+    neon: { halfWidth: 0.67, front: 1.85, rear: -1.73, y: 0.055, radius: 0.85, corner: 0.16 },
     tireContacts: [[0.787, 1.396, 0], [-0.787, 1.396, 0], [0.787, -1.282, 1], [-0.787, -1.282, 1]],
 
     physics: {
@@ -507,6 +517,9 @@ export const VEHICLES = {
     cockpitCamera: [0.36, 1.11, -0.25],
     driverSeat: { position: [0.36, -0.38, -0.132], tilt: -0.2, scale: 0.92 },
     bodyHalfSize: [0.88, 2.14],
+    /** Neon inferior (m, referencial do carro): metade da largura dos tubos laterais, z do tubo dianteiro e do traseiro,
+     *  altura, alcance do brilho no asfalto e arredondamento dos cantos. Medidas deste modelo (ver neonLayout em Neon.js). */
+    neon: { halfWidth: 0.59, front: 1.67, rear: -1.50, y: 0.050, radius: 0.75, corner: 0.18 },
     tireContacts: [[0.714, 1.222, 0], [-0.714, 1.222, 0], [0.73, -1.052, 1], [-0.73, -1.052, 1]],
 
     physics: {
@@ -621,6 +634,9 @@ export const VEHICLES = {
     cockpitCamera: [0.37, 1.14, -0.11],
     driverSeat: { position: [0.37, -0.349, 0.008], tilt: -0.2, scale: 0.92 },
     bodyHalfSize: [0.95, 2.4],
+    /** Neon inferior (m, referencial do carro): metade da largura dos tubos laterais, z do tubo dianteiro e do traseiro,
+     *  altura, alcance do brilho no asfalto e arredondamento dos cantos. Medidas deste modelo (ver neonLayout em Neon.js). */
+    neon: { halfWidth: 0.68, front: 1.90, rear: -1.72, y: 0.050, radius: 0.85, corner: 0.16 },
     tireContacts: [[0.799, 1.452, 0], [-0.799, 1.452, 0], [0.811, -1.266, 1], [-0.811, -1.266, 1]],
 
     physics: {
@@ -730,6 +746,9 @@ export const VEHICLES = {
     cockpitCamera: [0.35, 1.2, -0.04],
     driverSeat: { position: [0.35, -0.289, 0.078], tilt: -0.2, scale: 0.92 },
     bodyHalfSize: [0.9, 2.13],
+    /** Neon inferior (m, referencial do carro): metade da largura dos tubos laterais, z do tubo dianteiro e do traseiro,
+     *  altura, alcance do brilho no asfalto e arredondamento dos cantos. Medidas deste modelo (ver neonLayout em Neon.js). */
+    neon: { halfWidth: 0.65, front: 1.72, rear: -1.78, y: 0.055, radius: 0.85, corner: 0.14 },
     tireContacts: [[0.769, 1.272, 0], [-0.769, 1.272, 0], [0.759, -1.353, 1], [-0.759, -1.353, 1]],
 
     physics: {
@@ -816,6 +835,9 @@ export const VEHICLES = {
     cockpitCamera: [0.341, 1.19, 0.13],
     driverSeat: { position: [0.341, -0.299, 0.248], tilt: -0.2, scale: 0.92 },
     bodyHalfSize: [0.84, 1.95],
+    /** Neon inferior (m, referencial do carro): metade da largura dos tubos laterais, z do tubo dianteiro e do traseiro,
+     *  altura, alcance do brilho no asfalto e arredondamento dos cantos. Medidas deste modelo (ver neonLayout em Neon.js). */
+    neon: { halfWidth: 0.60, front: 1.58, rear: -1.60, y: 0.055, radius: 0.85, corner: 0.14 },
     tireContacts: [[0.718, 1.127, 0], [-0.718, 1.127, 0], [0.718, -1.338, 1], [-0.718, -1.338, 1]],
 
     physics: {
@@ -887,7 +909,7 @@ export const VEHICLES = {
         model: 'assets/models/aerofolio.glb',
         // pontas (os apoios) sobre a tampa do porta-malas, dentro da largura dela (±0,62 m), um pouco atrás do
         // vidro; a lâmina passa 2–3 cm da borda traseira da tampa, como o aerofólio do kit
-        modelTransform: { width: 1.24, position: [0, 1.08, -1.971], rotationY: Math.PI / 2 },
+        modelTransform: { width: 1.24, position: [0, 1.0, -1.931], rotationY: Math.PI / 2 },
         paintFrom: 'Tampa_Porta_Malas',
       },
       parachoque_dianteiro: { objects: ['Kit_Para_Choque_Dianteiro'], replaces: ['Para_Choque_Dianteiro'], paintFrom: 'Carroceria' },
@@ -928,7 +950,9 @@ export const VEHICLES = {
     cockpitCamera: [0.372, 1.16, 0.09],
     driverSeat: { position: [0.372, -0.329, 0.208], tilt: -0.2, scale: 0.92 },
     bodyHalfSize: [0.85, 2.08],
-    neon: { y: 0.055, widthScale: 0.96, lengthScale: 0.94 },
+    /** Neon inferior (m, referencial do carro): metade da largura dos tubos laterais, z do tubo dianteiro e do traseiro,
+     *  altura, alcance do brilho no asfalto e arredondamento dos cantos. Medidas deste modelo (ver neonLayout em Neon.js). */
+    neon: { halfWidth: 0.60, front: 1.68, rear: -1.73, y: 0.058, radius: 0.85, corner: 0.14 },
     tireContacts: [[0.75, 1.227, 0], [-0.75, 1.227, 0], [0.726, -1.378, 1], [-0.726, -1.378, 1]],
 
     physics: {
@@ -950,7 +974,7 @@ export const VEHICLES = {
     sound: { baseFrequency: 40, frequencyRange: 118 },
 
     /** Rebaixamento máximo (m): sobram ~2,5 cm entre o pneu e a borda do para-lama. */
-    suspension: { maxDrop: 0.02 },
+    suspension: { maxDrop: 0.10 },
 
     /** Combustível (gasolina): tanque de 52 L; ~9,5 km/l na cidade e ~12,8 km/l na estrada. */
     fuel: { tankLiters: 52, cityKmL: 9.5, highwayKmL: 12.8, idleLph: 0.9 },

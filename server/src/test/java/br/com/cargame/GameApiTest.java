@@ -331,6 +331,59 @@ class GameApiTest {
     }
 
     @Test
+    void neonPersisteNaContaEValidaOsDados() throws Exception {
+        String neonOn = "{\"carId\":\"chevette\",\"enabled\":true,\"color\":\"#12ab9f\"}";
+        // sem login não grava
+        mvc.perform(post("/api/garage/neon").contentType(MediaType.APPLICATION_JSON).content(neonOn))
+                .andExpect(status().isUnauthorized());
+
+        Cookie c = register("NeonPersiste");
+        mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\"}"))
+                .andExpect(status().isOk());
+
+        // padrão: desligado e azul elétrico
+        mvc.perform(get("/api/me").cookie(c))
+                .andExpect(jsonPath("$.cars[0].neonEnabled").value(false))
+                .andExpect(jsonPath("$.cars[0].neonColor").value("#2563eb"));
+
+        // qualquer tonalidade vale (não só a paleta); gravar é grátis e não mexe nas moedas
+        mvc.perform(post("/api/garage/neon").cookie(c).contentType(MediaType.APPLICATION_JSON).content(neonOn))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0));
+
+        // ao voltar para o jogo (novo GET do perfil) a escolha continua
+        mvc.perform(get("/api/me").cookie(c))
+                .andExpect(jsonPath("$.cars[0].neonEnabled").value(true))
+                .andExpect(jsonPath("$.cars[0].neonColor").value("#12ab9f"));
+
+        // desligar mantém a última cor
+        mvc.perform(post("/api/garage/neon").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"enabled\":false,\"color\":\"#12ab9f\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/me").cookie(c))
+                .andExpect(jsonPath("$.cars[0].neonEnabled").value(false))
+                .andExpect(jsonPath("$.cars[0].neonColor").value("#12ab9f"));
+
+        // formatos que não são "#rrggbb" são recusados e não alteram o que estava salvo
+        for (String bad : new String[] {"#fff", "12ab9f", "#12ab9g", "", "#12ab9f00", "red"}) {
+            mvc.perform(post("/api/garage/neon").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"carId\":\"chevette\",\"enabled\":true,\"color\":\"" + bad + "\"}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_neon_color"));
+        }
+        mvc.perform(post("/api/garage/neon").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"enabled\":true}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_neon_color"));
+        mvc.perform(get("/api/me").cookie(c))
+                .andExpect(jsonPath("$.cars[0].neonEnabled").value(false))
+                .andExpect(jsonPath("$.cars[0].neonColor").value("#12ab9f"));
+
+        // só vale para carro da própria garagem
+        mvc.perform(post("/api/garage/neon").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"civic\",\"enabled\":true,\"color\":\"#12ab9f\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("not_owned"));
+    }
+
+    @Test
     void aerofolioClassicoEhOpcaoDoAerofolioGtEOsDoisNaoFicamJuntos() throws Exception {
         Cookie c = register("Tunador3");
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))

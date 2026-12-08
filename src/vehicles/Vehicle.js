@@ -1,8 +1,8 @@
-import { Group, Mesh, Vector3, Quaternion, Color, SpotLight, DoubleSide, Float32BufferAttribute, BufferAttribute, Box3, PlaneGeometry, ShaderMaterial, MeshBasicMaterial, AdditiveBlending } from 'three';
+import { Group, Mesh, Vector2, Vector3, Quaternion, Color, SpotLight, DoubleSide, Float32BufferAttribute, BufferAttribute, Box3, BoxGeometry, PlaneGeometry, ShaderMaterial, MeshBasicMaterial, AdditiveBlending } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { wheelLibrary } from './WheelLibrary.js';
-import { DEFAULT_NEON_COLOR } from './Neon.js';
+import { DEFAULT_NEON_COLOR, NEON_INTENSITY, neonLayout, normalizeNeonColor } from './Neon.js';
 
 const KEEP_ATTRIBUTES = ['position', 'normal', 'uv'];
 const UP = new Vector3(0, 1, 0);
@@ -50,8 +50,8 @@ export class Vehicle {
     this.#setupMovingParts();
     this.#prepareCustomizableParts();
     this.#prepareBodyKit();
-    this.#prepareNeon();
     this.#mergeStaticMeshes();
+    this.#prepareNeon();   // depois da fusão: o neon fica na raiz, fora das malhas que são fundidas
     this.#setupHeadlights();
     this.root.traverse(o => o.layers.set(RENDER_LAYERS.VEHICLE));
     for (const light of this.headlights) light.layers.enable(RENDER_LAYERS.WORLD);
@@ -307,52 +307,82 @@ export class Vehicle {
     }
   }
 
-  /** Neon inferior eficiente: faixas emissivas finas nas bordas e um único plano difuso no asfalto. */
+  /**
+   * Neon inferior, sem nenhuma luz real na cena (duas chamadas de desenho por carro, e só se o neon estiver ligado):
+   *  1. um plano no asfalto com shader: a distância até o retângulo dos tubos vira um halo difuso que perde força
+   *     com a distância (forte junto à saia, fraco embaixo do carro, nada longe). É ele que "ilumina" o chão;
+   *  2. os quatro tubos, numa malha só de caixas finas, que aparecem sob a saia quando a câmera está baixa.
+   * Tudo fica na raiz do carro, e não na carroceria: acompanha posição e rumo, mas não balança com a
+   * rolagem/arfagem, não desce junto com o rebaixamento (o halo fica no chão) e não entra nas medidas do modelo.
+   * As medidas vêm de neonLayout(config): cada carro usa as dele.
+   */
   #prepareNeon() {
-    const [width = 0.85, length = 2.1] = this.config.bodyHalfSize || [];
-    const neon = this.config.neon || {};
-    const y = neon.y ?? 0.055;
-    const w = width * (neon.widthScale ?? 0.96);
-    const l = length * (neon.lengthScale ?? 0.94);
-    const color = new Color(DEFAULT_NEON_COLOR);
+    const L = neonLayout(this.config);
+    const uniforms = {
+      uColor: { value: new Color(DEFAULT_NEON_COLOR) },
+      uStrength: { value: NEON_INTENSITY.day },
+      uHalf: { value: new Vector2(L.halfWidth, L.halfLength) },
+      uRadius: { value: L.radius },
+      uCorner: { value: L.corner },
+      uReach: { value: L.margin },
+    };
     this.neon = new Group();
     this.neon.name = 'Underglow';
     this.neon.visible = false;
     this.neon.renderOrder = 3;
-    this.model.add(this.neon);
+    this.root.add(this.neon);
 
-    const sideColor = color.clone();
-    const strips = [];
-    for (const side of [-1, 1]) {
-      const strip = new Mesh(new PlaneGeometry(0.055, l * 1.72), new MeshBasicMaterial({ color: sideColor, transparent: true, opacity: 0.72, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
-      strip.rotation.x = -Math.PI / 2;
-      strip.position.set(side * w, y, 0);
-      strips.push(strip);
-      this.neon.add(strip);
-    }
-    for (const side of [-1, 1]) {
-      const strip = new Mesh(new PlaneGeometry(w * 1.55, 0.055), new MeshBasicMaterial({ color: sideColor, transparent: true, opacity: 0.72, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
-      strip.rotation.x = -Math.PI / 2;
-      strip.position.set(0, y, side * l);
-      strips.push(strip);
-      this.neon.add(strip);
-    }
-
-    const glow = new Mesh(new PlaneGeometry(w * 2.7, l * 2.35), new ShaderMaterial({
+    const glow = new Mesh(new PlaneGeometry(2 * (L.halfWidth + L.margin), 2 * (L.halfLength + L.margin)), new ShaderMaterial({
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
-      side: DoubleSide,
-      uniforms: { uColor: { value: color }, uStrength: { value: 0.24 } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uStrength; void main(){ vec2 p=(vUv-0.5)*2.0; float d=dot(p,p); float edge=exp(-d*4.0); gl_FragColor=vec4(uColor,edge*uStrength); }',
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,   // sem briga com o asfalto
+      uniforms,
+      vertexShader: `
+        varying vec2 vLocal;
+        void main() {
+          vLocal = position.xy;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        varying vec2 vLocal;
+        uniform vec3 uColor;
+        uniform vec2 uHalf;
+        uniform float uStrength, uRadius, uCorner, uReach;
+        void main() {
+          // distância até o retângulo arredondado dos tubos (negativa dentro dele)
+          vec2 q = abs(vLocal) - (uHalf - vec2(uCorner));
+          float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uCorner;
+          float away = max(d, 0.0);
+          float glow = 0.55 * exp(-away / (uRadius * 0.22)) + 0.45 * exp(-away / uRadius);   // núcleo + halo largo
+          glow *= mix(0.32, 1.0, smoothstep(-0.3, 0.0, d));                                   // sob o carro: mais fraco
+          glow *= 1.0 - smoothstep(uReach * 0.55, uReach, away);                              // some antes da borda do plano
+          gl_FragColor = vec4(uColor, 0.85 * glow * uStrength);
+          #include <colorspace_fragment>
+        }`,
     }));
-    glow.position.y = 0.018;
+    glow.name = 'UnderglowGround';
     glow.rotation.x = -Math.PI / 2;
+    glow.position.set(0, 0.02, L.centerZ);
     this.neon.add(glow);
-    this.neonStrips = strips;
-    this.neonGlow = glow;
+
+    const tube = 0.045, parts = [];
+    for (const side of [-1, 1]) {
+      parts.push(new BoxGeometry(tube, tube, 2 * L.halfLength).translate(side * L.halfWidth, L.y, L.centerZ));   // laterais
+      parts.push(new BoxGeometry(2 * L.halfWidth, tube, tube).translate(0, L.y, side > 0 ? L.front : L.rear));   // frente e trás
+    }
+    const tubes = new Mesh(mergeGeometries(parts, false), new MeshBasicMaterial({
+      color: DEFAULT_NEON_COLOR, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false, toneMapped: false,
+    }));
+    parts.forEach(g => g.dispose());
+    tubes.name = 'UnderglowTubes';
+    this.neon.add(tubes);
+
+    this.neonUniforms = uniforms;
+    this.neonTubes = tubes;
     this.neonNight = false;
+    this.neonEnabled = false;
+    this.neonColor = DEFAULT_NEON_COLOR;
   }
 
   /** Funde todas as malhas estáticas que usam o mesmo material numa só (menos chamadas de desenho). */
@@ -425,7 +455,6 @@ export class Vehicle {
     const max = this.config.suspension?.maxDrop ?? 0;
     this.rideDrop = Math.min(Math.max(drop, 0), max);
     this.model.position.y = -this.rideDrop;      // só a carroceria desce; as rodas (na raiz) ficam no chão
-    if (this.neon) this.neon.position.y = this.rideDrop;
     for (const w of Object.values(this.wheels)) w.pivot.position.y = w.pivot.userData.baseY;
     this.root.updateMatrixWorld(true);
   }
@@ -434,17 +463,18 @@ export class Vehicle {
     for (const material of this.paintMaterials) material.color.set(hex);
   }
 
+  /** Liga/desliga o neon inferior e escolhe a cor ("#rrggbb"; cor inválida volta para a padrão). */
   setNeon(enabled, hex = DEFAULT_NEON_COLOR) {
     if (!this.neon) return;
     this.neonEnabled = !!enabled;
     this.neon.visible = this.neonEnabled;
-    const color = /^#[\da-f]{6}$/i.test(hex) ? hex : DEFAULT_NEON_COLOR;
-    const value = new Color(color);
-    for (const strip of this.neonStrips || []) strip.material.color.copy(value);
-    if (this.neonGlow) this.neonGlow.material.uniforms.uColor.value.copy(value);
+    this.neonColor = normalizeNeonColor(hex);
+    this.neonUniforms.uColor.value.set(this.neonColor);
+    this.neonTubes.material.color.set(this.neonColor);
     this.#applyNeonIntensity();
   }
 
+  /** À noite o neon aparece com força total; de dia fica mais contido. */
   setNeonNight(night) {
     this.neonNight = !!night;
     this.#applyNeonIntensity();
@@ -452,9 +482,9 @@ export class Vehicle {
 
   #applyNeonIntensity() {
     if (!this.neon) return;
-    const intensity = this.neonNight ? 1 : 0.48;
-    for (const strip of this.neonStrips || []) strip.material.opacity = 0.72 * intensity;
-    if (this.neonGlow) this.neonGlow.material.uniforms.uStrength.value = 0.24 * intensity;
+    const k = this.neonNight ? NEON_INTENSITY.night : NEON_INTENSITY.day;
+    this.neonUniforms.uStrength.value = k;
+    this.neonTubes.material.opacity = 0.9 * k;
   }
 
   /**

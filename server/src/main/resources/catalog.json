@@ -200,7 +200,7 @@
       "price": 1100,
       "starter": false,
       "defaultColor": "#5c5f63",
-      "maxDropCm": 2,
+      "maxDropCm": 10,
       "tankLiters": 52,
       "nitro": { "tankKg": 2.3, "flowKgS": 0.092 },
       "parts": [
