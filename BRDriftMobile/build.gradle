@@ -1,4 +1,0 @@
-// Android Gradle Plugin 8.5 (Gradle 8.7, JDK 17): abre no Android Studio Koala (2024.1) ou mais novo.
-plugins {
-    id 'com.android.application' version '8.5.0' apply false
-}

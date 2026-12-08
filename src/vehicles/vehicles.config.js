@@ -885,7 +885,9 @@ export const VEHICLES = {
       aerofolio_personalizado: {
         objects: [],
         model: 'assets/models/aerofolio.glb',
-        modelTransform: { width: 1.45, position: [0, 1.22, -1.75], rotationY: Math.PI / 2 },
+        // pontas (os apoios) sobre a tampa do porta-malas, dentro da largura dela (±0,62 m), um pouco atrás do
+        // vidro; a lâmina passa 2–3 cm da borda traseira da tampa, como o aerofólio do kit
+        modelTransform: { width: 1.24, position: [0, 1.08, -1.971], rotationY: Math.PI / 2 },
         paintFrom: 'Tampa_Porta_Malas',
       },
       parachoque_dianteiro: { objects: ['Kit_Para_Choque_Dianteiro'], replaces: ['Para_Choque_Dianteiro'], paintFrom: 'Carroceria' },
