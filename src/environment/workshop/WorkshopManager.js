@@ -8,6 +8,7 @@ import { CameraMode } from '../../core/Camera.js';
 import { RENDER_LAYERS } from '../../utils/Constants.js';
 import { $ } from '../../utils/Helpers.js';
 import { PerformanceShop } from '../../ui/PerformanceShop.js';
+import { DEFAULT_NEON_COLOR, NEON_PALETTE } from '../../vehicles/Neon.js';
 
 const FADE_MS = 280;
 const DRIVE_IN = 3.4;        // s do portão até o elevador
@@ -258,6 +259,16 @@ export class WorkshopManager {
   // ------------------------------------------------------------------ interface
   #bindPanel() {
     $('workshop-exit')?.addEventListener('click', () => this.exit());
+    const neonPalette = $('workshop-neon-palette');
+    for (const color of NEON_PALETTE) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.neon = color;
+      button.title = color;
+      button.setAttribute('aria-label', `Neon ${color}`);
+      button.style.background = color;
+      neonPalette?.appendChild(button);
+    }
     $('workshop-colors')?.addEventListener('click', e => {
       const b = e.target.closest('button[data-color]');
       if (!b) return;
@@ -270,6 +281,19 @@ export class WorkshopManager {
       this.game.saveSettings();
       this.#renderOffline();
     });
+    $('workshop-neon-enabled')?.addEventListener('change', e => {
+      const carId = this.game.vehicleId, neon = this.game.settings.neon[carId] || { enabled: false, color: DEFAULT_NEON_COLOR };
+      this.game.settings.neon[carId] = { ...neon, enabled: e.target.checked };
+      this.game.vehicle?.setNeon(e.target.checked, neon.color);
+      this.game.saveSettings();
+      this.#renderOffline();
+    });
+    $('workshop-neon-palette')?.addEventListener('click', e => {
+      const button = e.target.closest('button[data-neon]');
+      if (!button) return;
+      this.#setOfflineNeonColor(button.dataset.neon);
+    });
+    $('workshop-neon-color')?.addEventListener('input', e => this.#setOfflineNeonColor(e.target.value));
   }
 
   #openPanel() {
@@ -312,6 +336,21 @@ export class WorkshopManager {
     const pct = Math.round((g.settings.lowering[g.vehicleId] ?? 0) * 100);
     $('workshop-lowering').value = pct;
     $('workshop-lowering-value').value = g.loweringCm ? `−${g.loweringCm} cm` : 'Original';
+    const neon = g.settings.neon[g.vehicleId] || { enabled: false, color: DEFAULT_NEON_COLOR };
+    $('workshop-neon-enabled').checked = neon.enabled;
+    $('workshop-neon-color').value = neon.color;
+    for (const button of $('workshop-neon-palette').querySelectorAll('button[data-neon]')) {
+      button.classList.toggle('on', button.dataset.neon.toLowerCase() === neon.color.toLowerCase());
+    }
+  }
+
+  #setOfflineNeonColor(color) {
+    if (!/^#[\da-f]{6}$/i.test(color)) return;
+    const carId = this.game.vehicleId, neon = this.game.settings.neon[carId] || { enabled: false, color: DEFAULT_NEON_COLOR };
+    this.game.settings.neon[carId] = { ...neon, color };
+    this.game.vehicle?.setNeon(neon.enabled, color);
+    this.game.saveSettings();
+    this.#renderOffline();
   }
 
   /** Tela escura (true) ou clara (false), com transição suave (a mesma da boate). */

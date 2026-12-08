@@ -275,9 +275,9 @@ class GameApiTest {
                 .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit.length()").value(5))
                 .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit[0].id").value("aerofolio"))
                 .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit[0].price").value(500))
-                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit.length()").value(5))
-                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[2].id").value("parachoque_dianteiro"))
-                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[2].price").value(620))
+                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit.length()").value(6))
+                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[3].id").value("parachoque_dianteiro"))
+                .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[3].price").value(620))
                 .andExpect(jsonPath("$.cars[?(@.id=='chevette')].bodyKit[0].price").value(450));
         giveCoins("Tunador2", 10000);
         for (String car : new String[] {"civic", "astra"}) {
@@ -308,6 +308,26 @@ class GameApiTest {
         mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"astra\",\"colors\":{\"saias\":\"#151618\"}}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("kit_not_owned"));
+    }
+
+    @Test
+    void neonEhSalvoPorCarroComCorValidada() throws Exception {
+        Cookie c = register("TunadorNeon");
+        mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\"}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/api/garage/neon").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"enabled\":true,\"color\":\"#00E5FF\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cost").value(0))
+                .andExpect(jsonPath("$.profile.cars[0].neonEnabled").value(true))
+                .andExpect(jsonPath("$.profile.cars[0].neonColor").value("#00e5ff"));
+
+        mvc.perform(post("/api/garage/neon").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"enabled\":false,\"color\":\"not-a-color\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("invalid_neon_color"));
     }
 
     @Test

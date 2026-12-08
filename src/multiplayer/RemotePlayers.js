@@ -57,9 +57,15 @@ export class RemotePlayers {
     this.flames = null;             // NitroFlames (chama do nitro dos outros)
     this.onNitroStart = null;       // (jogador) ligou o nitro: som do tranco
     this.onBlowOff = null;          // (jogador, bar) tirou o pé com o turbo cheio: som do alívio
+    this.neonNight = false;
   }
 
   get count() { return this.players.size; }
+
+  setNeonNight(night) {
+    this.neonNight = !!night;
+    for (const player of this.players.values()) player.vehicle?.setNeonNight(this.neonNight);
+  }
 
   /** Quantos estão no mesmo mapa que você. */
   get countHere() {
@@ -229,6 +235,7 @@ export class RemotePlayers {
     p.vehicle = new Vehicle(gltf, VEHICLES[carId], { remote: true, assets: this.vehicles.assets });
     p.carId = carId;
     p.vehicle.applyLook(p.look);
+    p.vehicle.setNeonNight(this.neonNight);
     p.vehicle.root.visible = this.#here(p) && !p.passengerDriverId && !p.boatRole;
     this.scene.add(p.vehicle.root);
     if (p.onFoot === false && !p.passengerDriverId) p.character.sitIn(p.vehicle, 'driver');

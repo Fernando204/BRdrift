@@ -74,6 +74,7 @@ export const VEHICLES = {
     driverSeat: { position: [0.37, -0.36, -0.12], tilt: -0.2, scale: 0.92 },
     /** Meias dimensões da carroceria para colisão com o jogador a pé. */
     bodyHalfSize: [0.82, 2.12],
+    neon: { y: 0.052, widthScale: 0.98, lengthScale: 0.96 },
     /** Pontos de contato dos pneus para marcas/fumaça: [lateral, longitudinal, 0 dianteiro | 1 traseiro]. */
     tireContacts: [[0.655, 1.385, 0], [-0.655, 1.385, 0], [0.685, -1.005, 1], [-0.685, -1.005, 1]],
 
@@ -404,6 +405,7 @@ export const VEHICLES = {
     cockpitCamera: [0.396, 1.14, -0.25],
     driverSeat: { position: [0.396, -0.35, -0.132], tilt: -0.2, scale: 0.92 },
     bodyHalfSize: [0.9, 2.25],
+    neon: { y: 0.058, widthScale: 0.97, lengthScale: 0.95 },
     tireContacts: [[0.787, 1.396, 0], [-0.787, 1.396, 0], [0.787, -1.282, 1], [-0.787, -1.282, 1]],
 
     physics: {
@@ -924,6 +926,7 @@ export const VEHICLES = {
     cockpitCamera: [0.372, 1.16, 0.09],
     driverSeat: { position: [0.372, -0.329, 0.208], tilt: -0.2, scale: 0.92 },
     bodyHalfSize: [0.85, 2.08],
+    neon: { y: 0.055, widthScale: 0.96, lengthScale: 0.94 },
     tireContacts: [[0.75, 1.227, 0], [-0.75, 1.227, 0], [0.726, -1.378, 1], [-0.726, -1.378, 1]],
 
     physics: {

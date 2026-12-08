@@ -50,6 +50,7 @@ export class ApiClient {
   buyCar(carId) { return this.request('POST', '/shop/buy', { carId }); }
   paint(carId, colors, fullColor) { return this.request('POST', '/garage/paint', { carId, colors, fullColor }); }
   suspension(carId, lowering) { return this.request('POST', '/garage/suspension', { carId, lowering }); }
+  neon(carId, enabled, color) { return this.request('POST', '/garage/neon', { carId, enabled, color }); }
   bodyKit(carId, installed) { return this.request('POST', '/garage/bodykit', { carId, installed }); }
   wheels(carId, wheels) { return this.request('POST', '/garage/wheels', { carId, wheels }); }
   turbo(carId, level) { return this.request('POST', '/garage/turbo', { carId, level }); }

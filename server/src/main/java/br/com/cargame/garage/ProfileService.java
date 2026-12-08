@@ -28,12 +28,14 @@ public class ProfileService {
      * wheels: rodas instaladas (null: originais); wheelsOwned: rodas já compradas para o carro;
      * turbo: nível instalado (0..3; os outros ouvem o turbo e o alívio); turboOwned: maior nível comprado;
      * nitroKit: kit de nitro instalado; nitro: kg no cilindro; parts: peças de motor instaladas ({categoria: opção});
-     * partsOwned: opções já compradas (bits por categoria); boost: pressão ajustada na ECU programável (null: a do kit).
+     * partsOwned: opções já compradas (bits por categoria); boost: pressão ajustada na ECU programável (null: a do kit);
+     * neonEnabled e neonColor: estado e cor do neon inferior.
      * Com o turbo, as peças e a pressão, o jogo de cada um calcula o motor dos outros (som do turbo e do alívio).
      */
     public record Look(String carId, Map<String, String> colors, double lowering, List<String> kit, List<String> kitOwned,
                        String wheels, List<String> wheelsOwned, int turbo, int turboOwned, boolean nitroKit, double nitro,
-                       Map<String, Integer> parts, Map<String, Integer> partsOwned, Double boost) {}
+                       Map<String, Integer> parts, Map<String, Integer> partsOwned, Double boost,
+                       boolean neonEnabled, String neonColor) {}
 
     /**
      * fuel: litros no tanque de cada carro da garagem; odometer: km rodados com cada um; position: onde parou
@@ -54,9 +56,9 @@ public class ProfileService {
     /** Aparência do carro selecionado (usada nas salas multiplayer). */
     public Look selectedLook(String userId) {
         UserAccount u = user(userId);
-        if (u.getSelectedCar() == null) return new Look("chevette", Map.of(), 0, List.of(), List.of(), null, List.of(), 0, 0, false, 0, Map.of(), Map.of(), null);
+        if (u.getSelectedCar() == null) return new Look("chevette", Map.of(), 0, List.of(), List.of(), null, List.of(), 0, 0, false, 0, Map.of(), Map.of(), null, false, "#2563eb");
         return u.car(u.getSelectedCar()).map(ProfileService::look)
-                .orElse(new Look(u.getSelectedCar(), Map.of(), 0, List.of(), List.of(), null, List.of(), 0, 0, false, 0, Map.of(), Map.of(), null));
+                .orElse(new Look(u.getSelectedCar(), Map.of(), 0, List.of(), List.of(), null, List.of(), 0, 0, false, 0, Map.of(), Map.of(), null, false, "#2563eb"));
     }
 
     public String username(String userId) {
@@ -67,7 +69,8 @@ public class ProfileService {
         return new Look(car.getCarId(), new LinkedHashMap<>(car.getColors()), car.getLowering(),
                 List.copyOf(car.getKit()), List.copyOf(car.getKitOwned()), car.getWheels(), List.copyOf(car.getWheelsOwned()),
                 car.getTurbo(), car.getTurboOwned(), car.isNitroKit(), Math.round(car.nitroCharge() * 1000) / 1000.0,
-                new LinkedHashMap<>(car.getParts()), new LinkedHashMap<>(car.getPartsOwned()), car.getBoost());
+                new LinkedHashMap<>(car.getParts()), new LinkedHashMap<>(car.getPartsOwned()), car.getBoost(),
+                car.isNeonEnabled(), car.getNeonColor());
     }
 
     UserAccount user(String userId) {

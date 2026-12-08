@@ -42,6 +42,7 @@ public class GarageController {
     public record SuspensionRequest(String carId, double lowering) {}
     public record BodyKitRequest(String carId, List<String> installed) {}
     public record WheelsRequest(String carId, String wheels) {}
+    public record NeonRequest(String carId, boolean enabled, String color) {}
     public record Result(Profile profile, long cost) {}
 
     @GetMapping("/catalog")
@@ -92,6 +93,12 @@ public class GarageController {
     @PostMapping("/garage/suspension")
     public Result suspension(@CurrentUser String userId, @RequestBody SuspensionRequest body) {
         long cost = garage.suspension(userId, body.carId(), body.lowering());
+        return new Result(profiles.profile(userId), cost);
+    }
+
+    @PostMapping("/garage/neon")
+    public Result neon(@CurrentUser String userId, @RequestBody NeonRequest body) {
+        long cost = garage.neon(userId, body.carId(), body.enabled(), body.color());
         return new Result(profiles.profile(userId), cost);
     }
 }

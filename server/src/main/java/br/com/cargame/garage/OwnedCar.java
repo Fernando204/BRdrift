@@ -33,6 +33,10 @@ public class OwnedCar {
     /** Rodas já compradas para este carro (trocar entre elas não cobra de novo). */
     private List<String> wheelsOwned = new ArrayList<>();
 
+    /** Neon inferior instalado e cor escolhida. */
+    private boolean neonEnabled;
+    private String neonColor = "#2563eb";
+
     /** Nível do turbo instalado (0: original, 1 básico, 2 intermediário, 3 avançado). */
     private int turbo;
 
@@ -74,6 +78,10 @@ public class OwnedCar {
     public String getWheels() { return wheels; }
     public void setWheels(String wheels) { this.wheels = wheels; }
     public List<String> getWheelsOwned() { return wheelsOwned == null ? (wheelsOwned = new ArrayList<>()) : wheelsOwned; }
+    public boolean isNeonEnabled() { return neonEnabled; }
+    public void setNeonEnabled(boolean neonEnabled) { this.neonEnabled = neonEnabled; }
+    public String getNeonColor() { return neonColor == null ? "#2563eb" : neonColor; }
+    public void setNeonColor(String neonColor) { this.neonColor = neonColor; }
     public int getTurbo() { return turbo; }
     public void setTurbo(int turbo) { this.turbo = turbo; }
     public int getTurboOwned() { return turboOwned; }

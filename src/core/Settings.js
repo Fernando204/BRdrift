@@ -2,6 +2,7 @@ import { storage } from '../utils/Helpers.js';
 import { STORAGE_KEYS } from '../utils/Constants.js';
 import { clamp } from '../utils/MathUtils.js';
 import { normalizeParts } from '../vehicles/engine/Parts.js';
+import { DEFAULT_NEON_COLOR } from '../vehicles/Neon.js';
 
 /**
  * Opções do jogador salvas entre partidas.
@@ -21,6 +22,16 @@ export class Settings {
     this.lowering = {};
     if (saved.low && typeof saved.low === 'object') {
       for (const [id, v] of Object.entries(saved.low)) if (typeof v === 'number') this.lowering[id] = clamp(v, 0, 1);
+    }
+    this.neon = {};
+    if (saved.neon && typeof saved.neon === 'object') {
+      for (const [id, v] of Object.entries(saved.neon)) {
+        if (!v || typeof v !== 'object') continue;
+        this.neon[id] = {
+          enabled: !!v.enabled,
+          color: typeof v.color === 'string' && /^#[\da-f]{6}$/i.test(v.color) ? v.color : DEFAULT_NEON_COLOR,
+        };
+      }
     }
     this.driftMode = !!saved.drift;
     // litros no tanque de cada carro (jogo offline; online o nível fica na conta)
@@ -80,6 +91,7 @@ export class Settings {
       map: this.mapId,
       car: this.vehicleId,
       low: this.lowering,
+      neon: this.neon,
       drift: this.driftMode ? 1 : 0,
       fuel: this.fuel,
       odo: this.odometer,

@@ -236,6 +236,13 @@
         <p class="muted small">As rodas dos outros carros e modelos esportivos. Cada roda é paga uma vez por carro; trocar entre as compradas e voltar à original é de graça.</p>
         <div class="parts" id="garage-wheels"></div>
       </div>
+      <div class="section-title">Neon</div>
+      <label class="check"><input type="checkbox" id="garage-neon-enabled"><span>Ativar neon inferior</span></label>
+      <div class="palette garage-neon-row" id="garage-neon-palette" aria-label="Cores do neon"></div>
+      <label class="neon-custom-row">
+        <span class="muted small">Cor personalizada</span>
+        <input type="color" id="garage-neon-color" value="#2563eb" aria-label="Escolher cor personalizada do neon">
+      </label>
       <div class="section-title">Suspensão</div>
       <div class="height-row">
         <span class="muted small">Original</span>
@@ -251,9 +258,16 @@
       <p class="form-error" id="garage-error" role="alert"></p>
     </div>
     <div id="workshop-offline" hidden>
-      <p class="muted small">Modo offline: a cor e a altura são de graça e ficam só neste navegador. Pintura por peça, body-kit e rodas são pagos com moedas e ficam na conta: entre online para usá-los.</p>
+      <p class="muted small">Modo offline: cor, altura e neon são gratuitos e ficam só neste navegador. Pintura por peça, body-kit e rodas são pagos com moedas e ficam na conta: entre online para usá-los.</p>
       <div class="section-title">Cor</div>
       <div class="palette" id="workshop-colors"></div>
+      <div class="section-title">Neon</div>
+      <label class="check"><input type="checkbox" id="workshop-neon-enabled"><span>Ativar neon inferior</span></label>
+      <div class="palette garage-neon-row" id="workshop-neon-palette" aria-label="Cores do neon"></div>
+      <label class="neon-custom-row">
+        <span class="muted small">Cor personalizada</span>
+        <input type="color" id="workshop-neon-color" value="#2563eb" aria-label="Escolher cor personalizada do neon">
+      </label>
       <div class="section-title">Suspensão</div>
       <div class="height-row">
         <span class="muted small">Original</span>

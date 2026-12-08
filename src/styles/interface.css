@@ -127,6 +127,11 @@
 .palette button:hover{transform:scale(1.1)}
 .palette button.on{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.18)}
 .palette input[type=color]{width:34px;height:34px;border:0;padding:0;background:none;cursor:pointer}
+.garage-neon-row{margin-top:10px}
+.garage-neon-row button{width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,.18);cursor:pointer}
+.garage-neon-row button.on{border-color:#fff;box-shadow:0 0 10px currentColor,0 0 0 3px rgba(255,255,255,.16)}
+.neon-custom-row{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+.neon-custom-row input[type=color]{width:38px;height:32px;border:0;padding:0;background:none;cursor:pointer}
 .parts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
 .part{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;border:1px solid var(--ui-line);background:rgba(255,255,255,.03);color:var(--ui-text);font-family:inherit;font-size:13px;cursor:pointer;text-align:left}
 .part:hover{border-color:rgba(255,255,255,.2)}

@@ -172,6 +172,18 @@ public class GarageService {
         return cost;
     }
 
+    /** Neon inferior: estado e cor são visuais gratuitos e persistidos na conta do jogador. */
+    public long neon(String userId, String carId, boolean enabled, String color) {
+        if (color == null || !HEX.matcher(color).matches())
+            throw ApiException.badRequest("invalid_neon_color", "Cor do neon inválida.");
+        UserAccount user = profiles.user(userId);
+        OwnedCar owned = owned(user, carId);
+        owned.setNeonEnabled(enabled);
+        owned.setNeonColor(color.toLowerCase());
+        users.save(user);
+        return 0;
+    }
+
     private OwnedCar owned(UserAccount user, String carId) {
         catalog.get(carId);
         return user.car(carId).orElseThrow(() -> ApiException.badRequest("not_owned", "Você não tem esse carro."));

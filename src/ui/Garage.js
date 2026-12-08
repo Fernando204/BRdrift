@@ -1,5 +1,6 @@
 import { $ } from '../utils/Helpers.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
+import { DEFAULT_NEON_COLOR, NEON_PALETTE } from '../vehicles/Neon.js';
 
 const PALETTE = ['#e9e9e6', '#151618', '#a7abae', '#6b6e72', '#b01522', '#f28c28', '#f2b705', '#2e8b57', '#1f4fb5', '#5b2a86', '#00a3a3', '#ff4fa3'];
 
@@ -19,6 +20,8 @@ export class Garage {
     this.lowering = 0;
     this.kit = [];              // peças do body-kit que ficarão instaladas (prévia)
     this.wheels = null;         // rodas escolhidas (null: originais)
+    this.neonEnabled = false;
+    this.neonColor = DEFAULT_NEON_COLOR;
 
     const palette = $('garage-palette');
     for (const c of PALETTE) {
@@ -39,6 +42,17 @@ export class Garage {
       if (b) this.#pickColor(b.dataset.color);
     });
     custom.addEventListener('input', () => this.#pickColor(custom.value));
+
+    const neonPalette = $('garage-neon-palette');
+    for (const color of NEON_PALETTE) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.neon = color;
+      button.title = color;
+      button.setAttribute('aria-label', `Neon ${color}`);
+      button.style.background = color;
+      neonPalette.appendChild(button);
+    }
 
     $('garage-parts').addEventListener('click', e => {
       const b = e.target.closest('.part');
@@ -71,6 +85,22 @@ export class Garage {
       this.lowering = +e.target.value / 100;
       this.#preview();
     });
+    $('garage-neon-enabled').addEventListener('change', e => {
+      this.neonEnabled = e.target.checked;
+      this.#preview();
+    });
+    $('garage-neon-color').addEventListener('input', e => {
+      this.neonColor = e.target.value;
+      this.#renderNeon();
+      this.#preview();
+    });
+    for (const button of $('garage-neon-palette').querySelectorAll('button[data-neon]')) {
+      button.addEventListener('click', () => {
+        this.neonColor = button.dataset.neon;
+        this.#renderNeon();
+        this.#preview();
+      });
+    }
     $('garage-undo').addEventListener('click', () => this.reset());
     $('garage-confirm').addEventListener('click', () => this.#confirm());
   }
@@ -86,6 +116,8 @@ export class Garage {
     this.lowering = this.look.lowering || 0;
     this.kit = [...(this.look.kit || [])];
     this.wheels = this.look.wheels || null;
+    this.neonEnabled = !!this.look.neonEnabled;
+    this.neonColor = /^#[\da-f]{6}$/i.test(this.look.neonColor || '') ? this.look.neonColor : DEFAULT_NEON_COLOR;
     this.render();
   }
 
@@ -111,7 +143,14 @@ export class Garage {
 
   #preview() {
     const look = this.look;
-    this.game.vehicle?.applyLook({ colors: { ...look.colors, ...this.#wanted() }, lowering: this.lowering, kit: this.kit, wheels: this.wheels });
+    this.game.vehicle?.applyLook({
+      colors: { ...look.colors, ...this.#wanted() },
+      lowering: this.lowering,
+      kit: this.kit,
+      wheels: this.wheels,
+      neonEnabled: this.neonEnabled,
+      neonColor: this.neonColor,
+    });
     this.render();
   }
 
@@ -147,6 +186,11 @@ export class Garage {
     return (this.look.wheels || null) !== this.wheels;
   }
 
+  #neonChanged() {
+    return !!this.look.neonEnabled !== this.neonEnabled ||
+      (this.look.neonColor || DEFAULT_NEON_COLOR).toLowerCase() !== this.neonColor.toLowerCase();
+  }
+
   #kitChanged() {
     const now = this.look.kit || [];
     return now.length !== this.kit.length || this.kit.some(id => !now.includes(id));
@@ -165,6 +209,14 @@ export class Garage {
     for (const b of $('garage-palette').querySelectorAll('button')) b.classList.toggle('on', b.dataset.color.toLowerCase() === this.color.toLowerCase());
   }
 
+  #renderNeon() {
+    $('garage-neon-enabled').checked = this.neonEnabled;
+    $('garage-neon-color').value = this.neonColor;
+    for (const b of $('garage-neon-palette').querySelectorAll('button[data-neon]')) {
+      b.classList.toggle('on', b.dataset.neon.toLowerCase() === this.neonColor.toLowerCase());
+    }
+  }
+
   render() {
     const s = this.session, car = s.carInfo(this.carId), cfg = VEHICLES[this.carId];
     if (!car || !s.profile) return;
@@ -174,6 +226,7 @@ export class Garage {
     $('paint-note').textContent = this.full ? 'carro inteiro' : '';
     $('full-paint').checked = this.full;
     this.#renderPalette();
+    this.#renderNeon();
     // peças pintáveis: as do carro (menos as originais trocadas pelo kit) e as do body-kit instaladas
     const wanted = this.#wanted(), replaced = this.#replacedBy(this.kit);
     const paintable = [...car.parts.filter(p => !replaced.has(p.id)), ...(car.bodyKit || []).filter(k => this.kit.includes(k.id))];
@@ -200,9 +253,10 @@ export class Garage {
     lines.push(...this.#kitLines(car, look));
     if (this.#wheelsChanged()) lines.push(this.#wheelLine(look));
     if (height) lines.push([`Suspensão (${cm ? '−' + cm + ' cm' : 'original'})`, height]);
+    if (this.#neonChanged()) lines.push([`Neon: ${this.neonEnabled ? this.neonColor : 'desativado'}`, 0]);
     $('cart-lines').innerHTML = lines.map(([t, v]) => `<div><span>${t}</span><span>${v}</span></div>`).join('') || '<div><span>Nenhuma alteração</span></div>';
     $('garage-total').textContent = total;
-    const changed = paint || height || this.#heightChanged() || this.#kitChanged() || this.#wheelsChanged();
+    const changed = paint || height || this.#heightChanged() || this.#kitChanged() || this.#wheelsChanged() || this.#neonChanged();
     $('garage-confirm').disabled = !changed || total > s.coins;
     $('garage-error').textContent = total > s.coins ? `Faltam ${total - s.coins} moedas.` : '';
     $('workshop-car').textContent = cfg?.name || '';
@@ -286,6 +340,15 @@ export class Garage {
         const r = await api.suspension(carId, this.lowering);
         this.session.set(r.profile);
         spent += r.cost;
+      }
+      if (this.#neonChanged()) {
+        if (this.game.session.loggedIn) {
+          const r = await api.neon(carId, this.neonEnabled, this.neonColor);
+          this.session.set(r.profile);
+        } else {
+          this.game.settings.neon[carId] = { enabled: this.neonEnabled, color: this.neonColor };
+          this.game.settings.save();
+        }
       }
       this.iface.toast(spent ? `Serviço feito: −${spent} moedas` : 'Alterações salvas', 'ok');
       this.game.onLookChanged();

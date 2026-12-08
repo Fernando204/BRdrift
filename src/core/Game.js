@@ -48,6 +48,7 @@ import { wheelLibrary } from '../vehicles/WheelLibrary.js';
 import { Interface } from '../ui/Interface.js';
 import { characterLibrary } from '../characters/CharacterLibrary.js';
 import { characterManager } from '../characters/CharacterManager.js';
+import { DEFAULT_NEON_COLOR } from '../vehicles/Neon.js';
 import { ClubManager } from '../environment/club/ClubManager.js';
 import { WorkshopManager } from '../environment/workshop/WorkshopManager.js';
 import { workshopWorldPoint, HEADING_INTO_SHOP } from '../environment/workshop/WorkshopLayout.js';
@@ -387,6 +388,10 @@ export class Game {
   /** Pintura e altura compradas (online) aplicadas ao seu carro. */
   applyProfileLook() {
     if (this.session.loggedIn && this.vehicle) this.vehicle.applyLook(this.session.look(this.vehicleId));
+    else if (this.vehicle) {
+      const neon = this.settings.neon[this.vehicleId];
+      this.vehicle.setNeon(neon?.enabled || false, neon?.color || DEFAULT_NEON_COLOR);
+    }
     this.applyTuning();
   }
 
@@ -733,7 +738,10 @@ export class Game {
     else {
       this.setColor(this.settings.colorIndex);
       this.setLowering(this.settings.lowering[this.vehicleId] ?? 0);
+      const neon = this.settings.neon[this.vehicleId];
+      this.vehicle?.setNeon(neon?.enabled || false, neon?.color || DEFAULT_NEON_COLOR);
     }
+    this.vehicle?.setNeonNight(!!this.environment.night);
     this.skidMarks.setWheelPoints(cfg.tireContacts);
     this.applyTuning();
     if (keep) {
@@ -999,6 +1007,8 @@ export class Game {
   /** Dia ou noite escolhidos pelo jogador (no modo online vale o ciclo do servidor e a escolha só fica guardada). */
   setNight(night) {
     this.settings.night = night;
+    this.vehicle?.setNeonNight(!!night);
+    this.remote?.setNeonNight(!!night);
     if (this.matchRoom) return;
     this.environment.setNight(night);
     this.lighting.setNight(night);
@@ -1024,6 +1034,8 @@ export class Game {
     if (night !== this.cycleNight) {
       const first = this.cycleNight === undefined;
       this.cycleNight = night;
+      this.vehicle?.setNeonNight(night);
+      this.remote?.setNeonNight(night);
       this.world.map?.setNight(night);
       this.applyWorldDetail();
       if (ctrl && night && !ctrl.lightsMode) ctrl.lightsMode = 1, this.cycleLights = true;   // escureceu: faróis

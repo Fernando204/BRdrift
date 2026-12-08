@@ -1,3 +1,5 @@
+import { DEFAULT_NEON_COLOR } from '../vehicles/Neon.js';
+
 /**
  * Estado do jogador no cliente: perfil (moedas, carros, aparência) e catálogo de preços.
  * Quem precisa saber de mudanças registra-se com onChange (topo da tela, oficina, loja...).
@@ -35,7 +37,7 @@ export class Session {
   }
 
   look(carId) {
-    return this.profile?.cars.find(c => c.carId === carId) || { carId, colors: {}, lowering: 0, kit: [], kitOwned: [], wheels: null, wheelsOwned: [] };
+    return this.profile?.cars.find(c => c.carId === carId) || { carId, colors: {}, lowering: 0, kit: [], kitOwned: [], wheels: null, wheelsOwned: [], neonEnabled: false, neonColor: DEFAULT_NEON_COLOR };
   }
 
   carInfo(carId) {

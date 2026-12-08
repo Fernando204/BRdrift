@@ -1,7 +1,8 @@
-import { Group, Mesh, Vector3, Quaternion, Color, SpotLight, DoubleSide, Float32BufferAttribute, BufferAttribute, Box3 } from 'three';
+import { Group, Mesh, Vector3, Quaternion, Color, SpotLight, DoubleSide, Float32BufferAttribute, BufferAttribute, Box3, PlaneGeometry, ShaderMaterial, MeshBasicMaterial, AdditiveBlending } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { wheelLibrary } from './WheelLibrary.js';
+import { DEFAULT_NEON_COLOR } from './Neon.js';
 
 const KEEP_ATTRIBUTES = ['position', 'normal', 'uv'];
 const UP = new Vector3(0, 1, 0);
@@ -49,6 +50,7 @@ export class Vehicle {
     this.#setupMovingParts();
     this.#prepareCustomizableParts();
     this.#prepareBodyKit();
+    this.#prepareNeon();
     this.#mergeStaticMeshes();
     this.#setupHeadlights();
     this.root.traverse(o => o.layers.set(RENDER_LAYERS.VEHICLE));
@@ -305,6 +307,54 @@ export class Vehicle {
     }
   }
 
+  /** Neon inferior eficiente: faixas emissivas finas nas bordas e um único plano difuso no asfalto. */
+  #prepareNeon() {
+    const [width = 0.85, length = 2.1] = this.config.bodyHalfSize || [];
+    const neon = this.config.neon || {};
+    const y = neon.y ?? 0.055;
+    const w = width * (neon.widthScale ?? 0.96);
+    const l = length * (neon.lengthScale ?? 0.94);
+    const color = new Color(DEFAULT_NEON_COLOR);
+    this.neon = new Group();
+    this.neon.name = 'Underglow';
+    this.neon.visible = false;
+    this.neon.renderOrder = 3;
+    this.model.add(this.neon);
+
+    const sideColor = color.clone();
+    const strips = [];
+    for (const side of [-1, 1]) {
+      const strip = new Mesh(new PlaneGeometry(0.055, l * 1.72), new MeshBasicMaterial({ color: sideColor, transparent: true, opacity: 0.72, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set(side * w, y, 0);
+      strips.push(strip);
+      this.neon.add(strip);
+    }
+    for (const side of [-1, 1]) {
+      const strip = new Mesh(new PlaneGeometry(w * 1.55, 0.055), new MeshBasicMaterial({ color: sideColor, transparent: true, opacity: 0.72, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set(0, y, side * l);
+      strips.push(strip);
+      this.neon.add(strip);
+    }
+
+    const glow = new Mesh(new PlaneGeometry(w * 2.7, l * 2.35), new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      side: DoubleSide,
+      uniforms: { uColor: { value: color }, uStrength: { value: 0.24 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uStrength; void main(){ vec2 p=(vUv-0.5)*2.0; float d=dot(p,p); float edge=exp(-d*4.0); gl_FragColor=vec4(uColor,edge*uStrength); }',
+    }));
+    glow.position.y = 0.018;
+    glow.rotation.x = -Math.PI / 2;
+    this.neon.add(glow);
+    this.neonStrips = strips;
+    this.neonGlow = glow;
+    this.neonNight = false;
+  }
+
   /** Funde todas as malhas estáticas que usam o mesmo material numa só (menos chamadas de desenho). */
   #mergeStaticMeshes() {
     const scene = this.model, lights = this.config.lights;
@@ -375,6 +425,7 @@ export class Vehicle {
     const max = this.config.suspension?.maxDrop ?? 0;
     this.rideDrop = Math.min(Math.max(drop, 0), max);
     this.model.position.y = -this.rideDrop;      // só a carroceria desce; as rodas (na raiz) ficam no chão
+    if (this.neon) this.neon.position.y = this.rideDrop;
     for (const w of Object.values(this.wheels)) w.pivot.position.y = w.pivot.userData.baseY;
     this.root.updateMatrixWorld(true);
   }
@@ -383,10 +434,32 @@ export class Vehicle {
     for (const material of this.paintMaterials) material.color.set(hex);
   }
 
+  setNeon(enabled, hex = DEFAULT_NEON_COLOR) {
+    if (!this.neon) return;
+    this.neonEnabled = !!enabled;
+    this.neon.visible = this.neonEnabled;
+    const color = /^#[\da-f]{6}$/i.test(hex) ? hex : DEFAULT_NEON_COLOR;
+    const value = new Color(color);
+    for (const strip of this.neonStrips || []) strip.material.color.copy(value);
+    if (this.neonGlow) this.neonGlow.material.uniforms.uColor.value.copy(value);
+    this.#applyNeonIntensity();
+  }
+
+  setNeonNight(night) {
+    this.neonNight = !!night;
+    this.#applyNeonIntensity();
+  }
+
+  #applyNeonIntensity() {
+    if (!this.neon) return;
+    const intensity = this.neonNight ? 1 : 0.48;
+    for (const strip of this.neonStrips || []) strip.material.opacity = 0.72 * intensity;
+    if (this.neonGlow) this.neonGlow.material.uniforms.uStrength.value = 0.24 * intensity;
+  }
+
   /**
-   * Aparência vinda do servidor: cor de cada peça (peças sem cor salva usam a original), body-kit
-   * instalado e altura.
-   * @param look { colors: {peça: '#rrggbb'}, kit: ['aerofolio', ...], lowering: 0..1 }
+   * Aparência vinda do servidor: pintura, body-kit, altura, rodas e neon.
+   * @param look { colors: {peça: '#rrggbb'}, kit: ['aerofolio', ...], lowering: 0..1, neonEnabled: boolean, neonColor: '#rrggbb' }
    */
   applyLook(look) {
     const colors = look?.colors || {};
@@ -397,6 +470,7 @@ export class Vehicle {
     this.setBodyKit(look?.kit, colors);
     this.setWheels(look?.wheels);
     this.setRideHeight((look?.lowering || 0) * (this.config.suspension?.maxDrop ?? 0));
+    this.setNeon(!!look?.neonEnabled, look?.neonColor || DEFAULT_NEON_COLOR);
   }
 
   /**
@@ -535,6 +609,7 @@ export class Vehicle {
     this.root.traverse(o => {
       if (o.material) for (const m of [].concat(o.material)) materials.add(m);
     });
+    this.neon?.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
     for (const m of materials) m.dispose();
     for (const g of this.ownedGeometries) g.dispose();
     this.root.removeFromParent();
