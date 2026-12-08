@@ -220,6 +220,7 @@
       "bodyKit": [
         { "id": "aerofolio", "name": "Aerofólio GT", "price": 480, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
         { "id": "aerofolio_classico", "name": "Aerofólio clássico", "price": 380, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "aerofolio_personalizado", "name": "Aerofólio personalizado", "price": 520, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
         { "id": "parachoque_dianteiro", "name": "Para-choque dianteiro esportivo", "price": 620, "paintFrom": "Carroceria" },
         { "id": "parachoque_traseiro", "name": "Para-choque traseiro com difusor", "price": 580, "paintFrom": "Carroceria" },
         { "id": "saias", "name": "Saias laterais", "price": 420, "paintFrom": "Carroceria" }

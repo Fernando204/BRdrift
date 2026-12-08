@@ -28,9 +28,10 @@ export class Vehicle {
    * @param gltf   modelo carregado (não é alterado: cada carro trabalha numa cópia própria)
    * @param remote true para carros de outros jogadores (sem holofotes, que forçariam recompilar shaders)
    */
-  constructor(gltf, config, { remote = false } = {}) {
+  constructor(gltf, config, { remote = false, assets = null } = {}) {
     this.config = config;
     this.remote = remote;
+    this.assets = assets;
     this.root = new Group();          // posição/rumo no mundo
     // cópia da cena: geometrias compartilhadas com o modelo carregado, materiais próprios (luzes e
     // pintura de um carro não afetam os outros)
@@ -252,6 +253,53 @@ export class Vehicle {
         });
       }
       for (const object of replaces) object.traverse(o => { if (o.isMesh) o.userData.bodyKit = id; });
+
+      if (def.model && this.assets) {
+        const holder = new Group();
+        holder.name = `BodyKit_${id}`;
+        holder.visible = false;
+        holder.userData.bodyKit = id;
+        this.model.add(holder);
+        objects.push(holder);
+        this.assets.loadGLTF(def.model).then(gltf => {
+          if (this.disposed) return;
+          const source = gltf.scene.clone(true);
+          const box = new Box3().setFromObject(source);
+          const size = box.getSize(_size), center = box.getCenter(_center);
+          const transform = def.modelTransform || {};
+          const scale = (transform.width || 1.45) / Math.max(size.x, size.y, size.z);
+          const rotationY = transform.rotationY || 0;
+          holder.rotation.y = rotationY;
+          holder.scale.setScalar(scale);
+          const position = new Vector3(...(transform.position || [0, 1.2, -1.75]));
+          const rotatedCenter = center.clone().multiplyScalar(scale).applyAxisAngle(UP, rotationY);
+          holder.position.copy(position).sub(rotatedCenter);
+          holder.add(source);
+          source.traverse(mesh => {
+            if (!mesh.isMesh) return;
+            mesh.userData.bodyKit = id;
+            mesh.material = Array.isArray(mesh.material)
+              ? mesh.material.map(material => {
+                  const copy = material.clone();
+                  paintMaterials.push(copy);
+                  return copy;
+                })
+              : (() => {
+                  const copy = mesh.material.clone();
+                  paintMaterials.push(copy);
+                  return copy;
+                })();
+            mesh.castShadow = mesh.receiveShadow = true;
+          });
+          const host = this.customizableParts.find(part => part.objectName === def.paintFrom);
+          const hex = this.bodyKitColors?.[id] || this.bodyKitColors?.[def.paintFrom] || host?.originalColor;
+          if (hex) for (const material of paintMaterials) material.color.set(hex);
+          holder.traverse(object => { object.layers.set(RENDER_LAYERS.VEHICLE); });
+          this.root.updateMatrixWorld(true);
+          this.paintMaterials.push(...paintMaterials);
+          holder.visible = !!this.bodyKitInstalled?.has(id);
+        }).catch(error => console.warn(`Não foi possível carregar o aerofólio "${id}"`, error));
+      }
       if (objects.length) this.bodyKit.push({ id, objects, replaces, paintMaterials, paintFrom: def.paintFrom });
       this.paintMaterials.push(...paintMaterials);
     }
@@ -409,6 +457,8 @@ export class Vehicle {
    */
   setBodyKit(installed = [], colors = {}) {
     const on = new Set(installed || []), hidden = new Set();
+    this.bodyKitInstalled = on;
+    this.bodyKitColors = colors;
     for (const piece of this.bodyKit) {
       const visible = on.has(piece.id);
       for (const object of piece.objects) object.visible = visible;

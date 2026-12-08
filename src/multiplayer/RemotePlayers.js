@@ -226,7 +226,7 @@ export class RemotePlayers {
       return;
     }
     this.#unloadCar(p);
-    p.vehicle = new Vehicle(gltf, VEHICLES[carId], { remote: true });
+    p.vehicle = new Vehicle(gltf, VEHICLES[carId], { remote: true, assets: this.vehicles.assets });
     p.carId = carId;
     p.vehicle.applyLook(p.look);
     p.vehicle.root.visible = this.#here(p) && !p.passengerDriverId && !p.boatRole;

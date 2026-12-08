@@ -48,7 +48,7 @@ export class VehicleSystem {
     const gltf = await this.acquireModel(id);
     this.despawn();
     this.id = id;
-    this.vehicle = new Vehicle(gltf, config);
+    this.vehicle = new Vehicle(gltf, config, { assets: this.assets });
     this.controller = new VehicleController(config);
     this.scene.add(this.vehicle.root);
     return this.vehicle;

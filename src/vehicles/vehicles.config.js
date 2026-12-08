@@ -880,6 +880,12 @@ export const VEHICLES = {
     bodyKit: {
       aerofolio: { objects: ['Kit_Aerofolio'], paintFrom: 'Tampa_Porta_Malas' },
       aerofolio_classico: { objects: ['Kit_Aerofolio_Classico'], paintFrom: 'Tampa_Porta_Malas' },
+      aerofolio_personalizado: {
+        objects: [],
+        model: 'assets/models/aerofolio.glb',
+        modelTransform: { width: 1.45, position: [0, 1.22, -1.75], rotationY: Math.PI / 2 },
+        paintFrom: 'Tampa_Porta_Malas',
+      },
       parachoque_dianteiro: { objects: ['Kit_Para_Choque_Dianteiro'], replaces: ['Para_Choque_Dianteiro'], paintFrom: 'Carroceria' },
       parachoque_traseiro: { objects: ['Kit_Para_Choque_Traseiro'], replaces: ['Para_Choque_Traseiro'], paintFrom: 'Carroceria' },
       saias: { objects: ['Kit_Saia_Lateral_Esquerda', 'Kit_Saia_Lateral_Direita'], paintFrom: 'Carroceria' },
