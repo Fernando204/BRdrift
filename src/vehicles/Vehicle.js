@@ -109,6 +109,7 @@ export class Vehicle {
       const wheel = scene.getObjectByName(name), pivot = new Group();
       pivot.position.copy(wheel.position);
       pivot.userData.baseY = wheel.position.y;     // altura do eixo (fica fixa: a roda não sobe nem desce)
+      pivot.userData.baseX = wheel.position.x;     // bitola original (a cambagem do rebaixamento recolhe a roda)
       wheel.position.set(0, 0, 0);
       // as rodas ficam na raiz do carro, fora da carroceria: a carroceria inclina (rolagem nas curvas,
       // arfagem ao frear/acelerar) e as rodas continuam apoiadas no chão, sem afundar no asfalto
@@ -449,13 +450,23 @@ export class Vehicle {
   /**
    * Rebaixamento: desce a carroceria inteira (interior, faróis, motorista, câmera de cockpit); as rodas,
    * que ficam fora da carroceria, continuam apoiadas no chão.
+   * Com config.suspension.camber, as rodas ganham cambagem negativa proporcional ao rebaixamento (graus no
+   * máximo), girando no ponto de contato com o chão: o topo do pneu entra para baixo do para-lama em vez de
+   * atravessar a borda dele, como num carro rebaixado de verdade. suspension.tuck (m) recolhe a roda inteira.
    * @param drop metros, limitado a config.suspension.maxDrop
    */
   setRideHeight(drop) {
-    const max = this.config.suspension?.maxDrop ?? 0;
+    const suspension = this.config.suspension || {}, max = suspension.maxDrop ?? 0;
     this.rideDrop = Math.min(Math.max(drop, 0), max);
     this.model.position.y = -this.rideDrop;      // só a carroceria desce; as rodas (na raiz) ficam no chão
-    for (const w of Object.values(this.wheels)) w.pivot.position.y = w.pivot.userData.baseY;
+    const k = max > 0 ? this.rideDrop / max : 0;
+    const camber = (suspension.camber ?? 0) * Math.PI / 180 * k, tuck = (suspension.tuck ?? 0) * k;
+    for (const w of Object.values(this.wheels)) {
+      const side = Math.sign(w.pivot.userData.baseX) || 1, r = w.fit.radius;
+      w.pivot.rotation.z = side * camber;       // topo para dentro (o esterço, em y, é aplicado depois da cambagem)
+      w.pivot.position.x = w.pivot.userData.baseX - side * (r * Math.sin(camber) + tuck);
+      w.pivot.position.y = w.pivot.userData.baseY - r * (1 - Math.cos(camber));
+    }
     this.root.updateMatrixWorld(true);
   }
 

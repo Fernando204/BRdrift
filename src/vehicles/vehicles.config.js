@@ -973,8 +973,13 @@ export const VEHICLES = {
 
     sound: { baseFrequency: 40, frequencyRange: 118 },
 
-    /** Rebaixamento máximo (m): sobram ~2,5 cm entre o pneu e a borda do para-lama. */
-    suspension: { maxDrop: 0.10 },
+    /**
+     * Rebaixamento máximo (m). O vão entre o pneu e a borda do para-lama é de só ~2,5 cm: dali para baixo o
+     * topo do pneu atravessaria a borda (que dobra para dentro sobre a face externa dele). A cambagem negativa
+     * progressiva (graus no máximo, girando no contato com o chão) recolhe o topo para baixo da chapa; medido
+     * no modelo: com 3° nada do pneu fica para fora da lataria em nenhuma altura até os 10 cm.
+     */
+    suspension: { maxDrop: 0.10, camber: 3.5 },
 
     /** Combustível (gasolina): tanque de 52 L; ~9,5 km/l na cidade e ~12,8 km/l na estrada. */
     fuel: { tankLiters: 52, cityKmL: 9.5, highwayKmL: 12.8, idleLph: 0.9 },
