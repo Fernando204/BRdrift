@@ -56,6 +56,7 @@ import { workshopWorldPoint, HEADING_INTO_SHOP } from '../environment/workshop/W
 import { CLUB_HEADING_TO_BUILDING, clubWorldPoint } from '../environment/club/ClubLayout.js';
 import { ResidenceManager } from '../environment/residence/ResidenceManager.js';
 import { residenceWorldPoint, DEBUG_SPOT as RESIDENCE_DEBUG_SPOT, HEADING_TO_BUILDING as RESIDENCE_HEADING } from '../environment/residence/ResidenceLayout.js';
+import { TrafficSystem } from '../systems/TrafficSystem.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar' };
 const TRAVEL_MIN_MS = 1800;
@@ -98,6 +99,7 @@ export class Game {
     this.applyGraphics();
     this.world = new World(this.environment, this.assets);
     this.vehicles = new VehicleSystem(this.scene, this.assets);
+    this.traffic = new TrafficSystem(this.scene, this.vehicles);
     this.player = new PlayerController(this.scene, this.renderer.canvas);
     this.club = new ClubManager(this);          // Astral Night Club: exterior no mapa, interior em cena própria
     this.workshop = new WorkshopManager(this);  // Auto Mecânica Pirapora: oficina física (personalização do carro)
@@ -971,6 +973,7 @@ export class Game {
     this.loadingMap = true;
     try {
       const map = await this.world.setMap(id);
+      await this.traffic.setMap(map);
       this.remote.setBoat(map.coast?.vessel || null);
       this.club.setMap(map);
       this.residence.setMap(map);
@@ -1373,6 +1376,7 @@ export class Game {
       const driving = this.player.inVehicle && !this.workshop.active;
       const padNitro = this.input.nitroButtonDown(driving, ctrl.speedMs * 3.6);
       this.nitro.update(dt, ctrl, driving && (this.input.isDown('nitro') || padNitro), driving && this.input.value('accel') > 0.05);
+      this.traffic.update(dt, this.focus);
       this.#stepPhysics(dt, map);
       if (bench?.running) bench.afterPhysics();
       if (this.remote.count) this.remote.collideLocal(ctrl.state);
@@ -1392,6 +1396,7 @@ export class Game {
         const room = this.club.active ? this.club : this.residence.active ? this.residence : null;
         this.player.update(dt, this.input, room ? room.collisionMap : map, room ? room.farVehicle : ctrl.state, this.vehicles.config,
           this.cameraController.camera, this.cameraController.mode === CameraMode.COCKPIT);
+        if (!room) this.traffic.collideBody(this.player.body);
         if (this.remote.count && !room) this.remote.collideBody(this.player.body);   // carros parados e pessoas da sala
       }
       this.club.update(dt);
@@ -1527,7 +1532,10 @@ export class Game {
       ? Math.max(-1, Math.min(1, keyboardSteer + input.axis('leftX') * this.settings.gamepadSteeringSensitivity))
       : 0;
     const steps = Math.ceil(dt / GAME.physicsStep);
-    for (let i = 0; i < steps; i++) PhysicsSystem.step(ctrl, inp, map, dt / steps);
+    for (let i = 0; i < steps; i++) {
+      PhysicsSystem.step(ctrl, inp, map, dt / steps);
+      if (driving) this.traffic.collideVehicle(ctrl.state);
+    }
   }
 
   #handleGamepad(dt) {

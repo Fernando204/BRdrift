@@ -31,6 +31,7 @@ export class StreetFurniture {
     this.skip = skip;
     this.night = { value: 0 };
     this.time = { value: 0 };
+    this.signals = [];
     const vc = createMoldMaterial(this.night);
     const leaf = new MeshStandardMaterial({ roughness: 0.95, flatShading: true });
     this.kinds = {
@@ -171,6 +172,7 @@ export class StreetFurniture {
         }
         case SEMAFORO: {
           this.put('signal', x, y, z, h, 1, 1, 1);
+          this.signals.push({ x, z, h, group: v });
           // grupo 0/1 (fases alternadas): focos na ponta do braço e no poste
           const ax = x - Math.cos(h) * 3.6, az = z + Math.sin(h) * 3.6;
           this.put('lights', ax, y + 5.0, az, h, 1, 1, 1, 0xffffff, v);

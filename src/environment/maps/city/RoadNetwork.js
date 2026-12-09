@@ -106,8 +106,16 @@ export class RoadNetwork {
       const d = Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t);
       if (!best || d < best[0]) best = [d, s, t];
     }
+    if (!best) return null;
     const [, s, t] = best, dx = s[2] - s[0], dz = s[3] - s[1];
-    return { x: s[0] + dx * t, z: s[1] + dz * t, heading: Math.atan2(dx, dz) };
+    const edge = this.edges[s[7]];
+    return {
+      x: s[0] + dx * t,
+      z: s[1] + dz * t,
+      heading: Math.atan2(dx, dz),
+      e: s[7],
+      pos: edge.acc[s[8]] + t * Math.hypot(dx, dz),
+    };
   }
 
   /** Pontos da aresta e entre as distâncias de -> ate (pode ser no sentido contrário). */

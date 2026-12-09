@@ -194,6 +194,7 @@ src/
     InputSystem.js         teclado, toque, Gamepad API e leitura centralizada de controles
     AudioSystem.js         motor, pneus, pisca, motor de arranque (Web Audio)
     VehicleSystem.js       cria e descarta veículos (modelos compartilhados com contagem de uso)
+    TrafficSystem.js       trânsito urbano em pool, rotas da malha viária e colisões simplificadas
     DriftScoring.js        pontos e combo de drift
     Fishing.js             pesca no barco: vara, linha, boia, mordida, briga e o peixe pendurado
     FishRules.js           sorteio do peixe, preço e a briga (sem gráficos, testados no node)
@@ -370,6 +371,7 @@ npm run assets
 
 - **Modelo:** 6,6 MB → 2,2 MB com Meshopt. As normais são quantizadas em 10 bits. As posições ficam em float para preservar as transformações das rodas, do volante e da porta. A hierarquia, os nomes e os materiais foram verificados como idênticos ao original. Draco não foi usado: comprime menos que Meshopt para o tamanho do decodificador e exigiria um WASM extra.
 - **Malhas do carro:** as peças estáticas são fundidas por material, gerando poucas chamadas de desenho. Prédios e árvores da cidade usam `InstancedMesh`.
+- **Trânsito urbano:** até 8 carros reutilizados em pool, com modelos compartilhados e vidros sem *transmission*. A configuração fica em `TRAFFIC` (`src/systems/TrafficSystem.js`); a IA reduz a frequência conforme a distância, segue o grafo de ruas e considera os semáforos existentes.
 - **Carregamento sob demanda:** o mapa da cidade só é baixado quando escolhido. Ao trocar de mapa, o anterior é descartado (geometrias, materiais, texturas) e seus dados saem do cache. No modo `file://`, o script injetado e o registro em `window` são apagados depois do uso.
 - **Efeitos:** fumaça e marcas de pneu usam pools e buffers circulares fixos.
 - **Renderização em passadas:** o mapa de sombra é desenhado numa passada 0 (câmera-sonda com todas as camadas), depois o cenário e, por último, o carro (camada `VEHICLE`). Isso evita que a *transmission* das lentes redesenhe a cidade a cada quadro. As camadas estão em `RENDER_LAYERS` (`src/utils/Constants.js`).
