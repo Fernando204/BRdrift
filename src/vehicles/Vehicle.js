@@ -29,10 +29,12 @@ export class Vehicle {
   /**
    * @param gltf   modelo carregado (não é alterado: cada carro trabalha numa cópia própria)
    * @param remote true para carros de outros jogadores (sem holofotes, que forçariam recompilar shaders)
+   * @param simpleGlass true para vidro translúcido comum neste carro (sem a passada de "transmission")
    */
-  constructor(gltf, config, { remote = false, assets = null } = {}) {
+  constructor(gltf, config, { remote = false, assets = null, simpleGlass: forceSimpleGlass = false } = {}) {
     this.config = config;
     this.remote = remote;
+    this.forceSimpleGlass = forceSimpleGlass;   // vidro sem "transmission" só neste carro (NPCs de corrida)
     this.assets = assets;
     this.root = new Group();          // posição/rumo no mundo
     // cópia da cena: geometrias compartilhadas com o modelo carregado, materiais próprios (luzes e
@@ -87,6 +89,7 @@ export class Vehicle {
   }
 
   #applyGlass() {
+    const wantSimple = simpleGlass || this.forceSimpleGlass;
     const seen = new Set();
     this.root.traverse(o => {
       if (!o.isMesh) return;
@@ -94,12 +97,12 @@ export class Vehicle {
         if (seen.has(m)) continue;
         seen.add(m);
         const original = m.userData.fullGlass;
-        if (simpleGlass && !original && m.transmission > 0) {
+        if (wantSimple && !original && m.transmission > 0) {
           m.userData.fullGlass = { transmission: m.transmission, transparent: m.transparent, opacity: m.opacity };
           m.transmission = 0;
           if (!m.transparent) m.transparent = true, m.opacity = Math.min(m.opacity, GLASS_OPACITY);
           m.needsUpdate = true;
-        } else if (!simpleGlass && original) {
+        } else if (!wantSimple && original) {
           Object.assign(m, original);
           delete m.userData.fullGlass;
           m.needsUpdate = true;

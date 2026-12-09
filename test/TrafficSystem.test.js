@@ -1,7 +1,7 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Uint16BufferAttribute } from 'three';
-import { TrafficSystem, TRAFFIC } from '../src/systems/TrafficSystem.js';
+import { TrafficSystem, TRAFFIC, POOL_KEEP_MS } from '../src/systems/TrafficSystem.js';
 import { associateTrafficSignal, signalPhaseAt } from '../src/environment/maps/city/StreetFurniture.js';
 
 function createMap() {
@@ -149,9 +149,36 @@ test('creates a capped, reusable vehicle pool from shared vehicle models', async
   });
   assert.equal(meshes.find(mesh => mesh.name === 'TrafficMergedMesh').geometry, repeatedModelGeometry);
 
-  await traffic.setMap({ id: 'circuito' });
-  assert.equal(traffic.slots.length, 0);
-  assert.equal(scene.children.length, 0);
+  // mapa sem ruas: o pool fica escondido na memória (voltar à cidade não baixa os modelos de novo)...
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await traffic.setMap({ id: 'circuito' });
+    assert.equal(traffic.slots.length, TRAFFIC.MAX_TRAFFIC_VEHICLES);
+    assert.ok(traffic.slots.every(slot => !slot.active && !slot.root.visible));
+    // ...e é liberado se a cidade não voltar dentro do prazo
+    mock.timers.tick(POOL_KEEP_MS);
+    assert.equal(traffic.slots.length, 0);
+    assert.equal(scene.children.length, 0);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('keeps the vehicle pool when the city comes back before the release delay', async () => {
+  const { traffic, acquired } = createSystem();
+  await traffic.setMap(createMap());
+  const created = acquired.length;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await traffic.setMap({ id: 'circuito' });
+    mock.timers.tick(POOL_KEEP_MS - 1000);
+    await traffic.setMap(createMap());
+    mock.timers.tick(POOL_KEEP_MS * 2);          // o temporizador antigo foi cancelado
+    assert.equal(traffic.slots.length, TRAFFIC.MAX_TRAFFIC_VEHICLES);
+    assert.equal(acquired.length, created);       // nenhum modelo foi baixado de novo
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('normalizes mixed UV attribute storage before merging vehicle meshes', async () => {

@@ -154,6 +154,9 @@ export class PerformanceMonitor {
       gpuMs: r.gpuSamples ? r.gpuMs / r.gpuSamples : null,
       frameMs: frames.length ? frames.reduce((a, b) => a + b, 0) / frames.length : 0,
       frameP95Ms: pct(frames, 0.95),
+      frameP99Ms: pct(frames, 0.99),
+      frameMaxMs: frames.length ? frames[frames.length - 1] : 0,
+      hitches: frames.filter(ms => ms > 33.4).length,   // quadros acima de 33 ms (abaixo de 30 fps)
       calls: Math.round(r.calls / n),
       triangles: Math.round(r.triangles / n),
       geometries: mem.geometries,

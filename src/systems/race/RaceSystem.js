@@ -16,6 +16,38 @@ const NPC_PACE = [1.04, 1.24]; // offline: o mesmo ritmo do servidor (applicatio
 const NPC_NAMES = ['Juninho', 'Rafa Turbo', 'Dudu', 'Bia Rocha', 'Léo Grau', 'Marcão', 'Kadu', 'Gabi Lima', 'Carol Nitro', 'Zeca'];
 const NPC_COLORS = ['#d62828', '#1d3557', '#f4a261', '#2a9d8f', '#e9c46a', '#264653', '#111111', '#6a4c93', '#ff7b00', '#3a86ff'];
 const ord = n => n + 'º';
+
+/** Elemento do HUD cuja escrita só vai ao DOM quando o valor muda (o HUD roda todo quadro; reescrever o mesmo texto invalida o layout). */
+const views = new Map();
+function view(id) {
+  const node = $(id);
+  let v = views.get(id);
+  if (!v || v.node !== node) {
+    v = {
+      node,
+      set textContent(text) { text = String(text); if (this.node.textContent !== text) this.node.textContent = text; },
+      set hidden(hidden) { if (this.node.hidden !== hidden) this.node.hidden = hidden; },
+    };
+    views.set(id, v);
+  }
+  return v;
+}
+
+/** Percurso da prova em coordenadas do mundo, montado uma vez por pista (antes era re-amostrado a cada desenho do minimapa). */
+const ROUTE_PATHS = new WeakMap();
+function routePath(track) {
+  let path = ROUTE_PATHS.get(track);
+  if (path) return path;
+  path = new Path2D();
+  const p = {}, end = track.closed ? track.lap : track.total;
+  for (let s = 0, k = 0; s <= end + 0.01; s += 10, k++) {
+    track.sample(Math.min(s, end), p);
+    k ? path.lineTo(p.x, p.z) : path.moveTo(p.x, p.z);
+  }
+  if (track.closed) path.closePath();
+  ROUTE_PATHS.set(track, path);
+  return path;
+}
 const MEDALS = ['', 'OURO', 'PRATA', 'BRONZE'];
 /** Modo da prova: 'race' (com NPCs), 'timeattack' ou 'drift' (sem NPCs, medalhas). */
 export const raceMode = def => def?.mode || 'race';
@@ -207,7 +239,8 @@ export class RaceSystem {
 
   /** Mudou de mapa (túnel) ou saiu da sala: os NPCs e marcadores do mapa anterior somem. */
   onMapChanged() {
-    this.rivals.remove();
+    this.rivals.remove(null, { now: true });
+    this.rivals.flush();
     this.reset();
     if (!this.online) this.events.clear();
   }
@@ -221,6 +254,16 @@ export class RaceSystem {
     this.panel.close();
     this.markers.setRoute(track);
     this.markers.setGates(null, null);
+    if (this.my.mode === 'race') this.rivals.preload(this.#candidateCars(track));
+  }
+
+  /** Carros que podem aparecer como NPC: o mesmo critério do servidor (tempo de referência entre 0,9 e 1,25 do seu). */
+  #candidateCars(track) {
+    const par = track.parTime(accelerationCurve(VEHICLES[this.game.vehicleId] || VEHICLES.chevette));
+    return Object.keys(VEHICLES).filter(id => {
+      const p = track.parTime(accelerationCurve(VEHICLES[id]));
+      return p >= par * 0.9 && p <= par * 1.25;
+    }).slice(0, 4);
   }
 
   #clearMine() {
@@ -507,18 +550,18 @@ export class RaceSystem {
   #hud(e, now, dt) {
     const my = this.my, def = this.def(e.race);
     this.#showBox(true);
-    $('corrida-nome').textContent = def?.name || '';
+    view('corrida-nome').textContent = def?.name || '';
     if (e.phase === 'lobby') {
       const left = Math.max(0, Math.ceil((e.startsAt - now) / 1000));
-      $('corrida-espera').hidden = false;
-      $('corrida-espera').textContent = `Largada em ${left} s · ${e.entrants.length} piloto${e.entrants.length > 1 ? 's' : ''}` +
+      view('corrida-espera').hidden = false;
+      view('corrida-espera').textContent = `Largada em ${left} s · ${e.entrants.length} piloto${e.entrants.length > 1 ? 's' : ''}` +
         (e.host === this.me ? ' · você pode largar agora' : ` · aberta por ${e.hostName || ''}`);
-      $('corrida-main').hidden = true;
+      view('corrida-main').hidden = true;
       this.#list(e.entrants.map(x => ({ name: x.name, me: x.id === this.me })), false);
       return;
     }
-    $('corrida-espera').hidden = true;
-    $('corrida-main').hidden = false;
+    view('corrida-espera').hidden = true;
+    view('corrida-main').hidden = false;
     const t = (now - e.goAt) / 1000;
     this.#semaphore(t);
     const n = my.cps.length, laps = my.track.laps;
@@ -530,21 +573,21 @@ export class RaceSystem {
     const shownMs = my.finish ? my.finish.ms : Math.max(0, t * 1000), lap = Math.min(laps, Math.floor(my.cp / n) + 1);
     if (my.mode === 'drift') {
       const pts = Math.round(my.driftBank + (t > 0 && this.game.drift.active ? this.game.drift.points : 0));
-      $('corrida-pos').textContent = pts.toLocaleString('pt-BR');
-      $('corrida-de').textContent = ' pts';
+      view('corrida-pos').textContent = pts.toLocaleString('pt-BR');
+      view('corrida-de').textContent = ' pts';
     } else if (my.mode === 'timeattack') {
-      $('corrida-pos').textContent = 'TA';
-      $('corrida-de').textContent = '';
+      view('corrida-pos').textContent = 'TA';
+      view('corrida-de').textContent = '';
     } else {
-      $('corrida-pos').textContent = pos ? ord(pos) : '–';
-      $('corrida-de').textContent = '/' + this.standings.length;
+      view('corrida-pos').textContent = pos ? ord(pos) : '–';
+      view('corrida-de').textContent = '/' + this.standings.length;
     }
-    $('corrida-tempo').textContent = formatLapTime(shownMs);
-    $('corrida-volta').textContent = my.mode === 'drift' ? this.#nextMedalText(my, 0, Math.round(my.driftBank))
+    view('corrida-tempo').textContent = formatLapTime(shownMs);
+    view('corrida-volta').textContent = my.mode === 'drift' ? this.#nextMedalText(my, 0, Math.round(my.driftBank))
       : my.mode === 'timeattack' ? this.#nextMedalText(my, shownMs, 0)
         : my.track.closed ? `Volta ${lap}/${laps}` : 'Arrancada';
     const next = my.cps[my.cp % n], ctrl = this.game.controller;
-    $('corrida-cp').textContent = my.finish ? 'Chegou!' : next && ctrl
+    view('corrida-cp').textContent = my.finish ? 'Chegou!' : next && ctrl
       ? `Checkpoint ${my.cp + 1}/${n * laps} · ${Math.round(Math.hypot(ctrl.state.x - next.x, ctrl.state.z - next.z))} m` : '';
     this.#list(this.standings, true);
   }
@@ -595,7 +638,7 @@ export class RaceSystem {
       `${ranked ? `<b>${i + 1}</b>` : ''}<span>${escapeHtml(r.name)}</span>` +
       `${r.done !== undefined ? `<small>${formatLapTime(r.done)}</small>` : r.out ? '<small>fora</small>' : ''}</li>`).join('');
     const el = $('corrida-lista');
-    if (el.innerHTML !== html) el.innerHTML = html;
+    if (this.listNode !== el || this.listHtml !== html) this.listNode = el, this.listHtml = html, el.innerHTML = html;   // sem ler innerHTML (serializa o DOM) todo quadro
   }
 
   #showBox(show) {
@@ -634,16 +677,32 @@ export class RaceSystem {
     const my = this.my;
     if (!my || my.out) return;
     const t = my.track, p = {};
-    g.strokeStyle = 'rgba(255,140,20,.9)', g.lineWidth = Math.max(3, full ? 3 * scale : 3), g.lineCap = g.lineJoin = 'round';
-    g.beginPath();
-    const end = t.closed ? t.lap : t.total;
-    for (let s = 0, k = 0; s <= end + 0.01; s += 10, k++) {
-      t.sample(Math.min(s, end), p);
-      const [x, y] = P(p.x, p.z);
-      k ? g.lineTo(x, y) : g.moveTo(x, y);
+    const width = Math.max(3, full ? 3 * scale : 3);
+    g.strokeStyle = 'rgba(255,140,20,.9)', g.lineWidth = width, g.lineCap = g.lineJoin = 'round';
+    if (typeof Path2D === 'function') {
+      // P é uma transformação afim (mundo -> canvas): lê a matriz e desenha o percurso pré-montado de uma vez
+      let o = P(0, 0);
+      const e = o[0], f = o[1];
+      o = P(1, 0);
+      const a = o[0] - e, b = o[1] - f;
+      o = P(0, 1);
+      const c = o[0] - e, d = o[1] - f;
+      g.save();
+      g.transform(a, b, c, d, e, f);
+      g.lineWidth = width / (Math.hypot(a, b) || 1);
+      g.stroke(routePath(t));
+      g.restore();
+    } else {
+      g.beginPath();
+      const end = t.closed ? t.lap : t.total;
+      for (let s = 0, k = 0; s <= end + 0.01; s += 10, k++) {
+        t.sample(Math.min(s, end), p);
+        const [x, y] = P(p.x, p.z);
+        k ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      if (t.closed) g.closePath();
+      g.stroke();
     }
-    if (t.closed) g.closePath();
-    g.stroke();
     if (!my.finish) {
       const c = my.cps[my.cp % my.cps.length], [x, y] = P(c.x, c.z);
       g.fillStyle = '#ff8a1a', g.strokeStyle = '#fff', g.lineWidth = 2;

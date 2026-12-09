@@ -17,6 +17,7 @@ export const TRAFFIC = {
   TRAFFIC_SAFE_DISTANCE: 8,
 };
 
+export const POOL_KEEP_MS = 60000;   // sem cidade por este tempo: o pool de carros do trânsito é liberado
 const BRAKING = 4.2;
 const LATERAL_ACCELERATION = 2.4;
 const JUNCTION_STOP_OFFSET = 5;
@@ -41,12 +42,18 @@ export class TrafficSystem {
   }
 
   async setMap(map) {
+    clearTimeout(this.releaseTimer);
     this.#deactivate();
     this.map = null;
     this.junctionOwners = new Int32Array(0);
 
-    if (!TRAFFIC.TRAFFIC_ENABLED || !map?.network) {
+    if (!TRAFFIC.TRAFFIC_ENABLED) {
       this.#releasePool();
+      return;
+    }
+    if (!map?.network) {
+      // mapa sem ruas (circuito): o pool fica um tempo na memória; voltar à cidade não baixa os 4 modelos de novo
+      this.releaseTimer = setTimeout(() => this.#releasePool(), POOL_KEEP_MS);
       return;
     }
 

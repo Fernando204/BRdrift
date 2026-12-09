@@ -28,6 +28,12 @@ import { Vehicle } from '../vehicles/Vehicle.js';
 import { GAME, GRAPHICS_PRESETS } from '../utils/Constants.js';
 import { PerformanceMonitor } from './PerformanceMonitor.js';
 import { Benchmark } from './Benchmark.js';
+
+/** Espera o próximo quadro (com limite: em aba escondida o rAF não dispara). */
+const nextFrame = () => new Promise(resolve => {
+  const timer = setTimeout(resolve, 100);
+  requestAnimationFrame(() => (clearTimeout(timer), resolve()));
+});
 import { DiagnosticsPanel } from '../ui/DiagnosticsPanel.js';
 import { $ } from '../utils/Helpers.js';
 import { appBridge } from '../platform/AppBridge.js';
@@ -1039,7 +1045,7 @@ export class Game {
       this.#resetLaps(map.gps ? '' : '0:00.000');
       this.#spawnVehicle(false);
       this.updateHelp();
-      this.prewarmShaders();
+      await this.prewarmShaders();
       if (!initial) this.saveSettings(), this.menu.refresh();
     } finally {
       this.loadingMap = false;
@@ -1175,19 +1181,26 @@ export class Game {
    * ficam invisíveis quando apagados para economizar GPU; sem isso, acender os faróis pela
    * primeira vez recompilaria todos os materiais e travaria o jogo por um instante.
    */
-  prewarmShaders() {
+  async prewarmShaders() {
     const vehicle = this.vehicle;
     if (!vehicle) return;
     // um quadro completo em cada estado (inclui as variantes da passada de transmission e das sombras,
-    // que renderer.compile() não cobre); a imagem é sobrescrita no quadro seguinte
+    // que renderer.compile() não cobre); a imagem é sobrescrita no quadro seguinte.
+    // Cada etapa roda num quadro diferente: em vez de uma tarefa longa que congela a tela, são várias curtas.
     const camera = this.cameraController.camera, lights = vehicle.headlights;
     const visible = lights.map(l => l.visible);
+    const token = this.prewarmToken = (this.prewarmToken || 0) + 1;
+    const stale = () => token !== this.prewarmToken || this.vehicle !== vehicle;
     for (const on of [true, false]) {
       for (const l of lights) l.visible = on;
       this.renderer.render(this.scene, camera);
+      lights.forEach((l, i) => (l.visible = visible[i]));
+      await nextFrame();
+      if (stale()) return;
     }
-    lights.forEach((l, i) => (l.visible = visible[i]));
     this.speedFx.prewarm();                      // sem travada ao passar de 125 km/h ou ligar o nitro
+    await nextFrame();
+    if (stale()) return;
     this.flames.prewarm(this.renderer.renderer, camera);
   }
 

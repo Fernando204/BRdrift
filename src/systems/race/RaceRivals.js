@@ -9,6 +9,9 @@ import { accelerationCurve } from '../../vehicles/PerformanceEstimate.js';
 
 const CAR_GAP = 2.3;        // m entre os centros de dois carros lado a lado
 const AHEAD = 9;            // m de carro à frente que fazem o NPC mudar de faixa
+export const KEEP_MS = 90000;      // os modelos dos NPCs ficam na memória este tempo depois da corrida (a próxima não recarrega)
+const SHADOW_RANGE2 = 40 * 40;   // só os NPCs mais perto do jogador projetam sombra
+const SHADOW_MAX = 2;
 
 /**
  * Carros dos pilotos NPC de uma corrida: o mesmo carro do jogo (Vehicle "remoto", com motorista) andando pelo
@@ -20,6 +23,40 @@ export class RaceRivals {
   constructor(game) {
     this.game = game;
     this.list = [];          // { key, event, slot, carId, color, name, pace, vehicle, char, proxy, s, lat, last }
+    this.queue = [];         // montagem dos carros e motoristas: uma tarefa por quadro, sem travada na largada
+    this.holds = new Set();  // modelos já usados, mantidos por KEEP_MS: { carId, timer }
+    this.warming = new Set();
+  }
+
+  /**
+   * Aquece o modelo dos carros que provavelmente vão correr (o servidor só sorteia os NPCs na largada),
+   * para que o download e a leitura do GLB não aconteçam durante a contagem.
+   */
+  preload(carIds) {
+    for (const id of carIds) {
+      if (!VEHICLES[id] || this.warming.has(id) || [...this.holds].some(h => h.carId === id)) continue;
+      this.warming.add(id);
+      this.game.vehicles.acquireModel(id).then(() => this.#hold(id), () => {}).finally(() => this.warming.delete(id));
+    }
+  }
+
+  /** Solta de uma vez os modelos que estavam guardados (troca de mapa). */
+  flush() {
+    for (const h of this.holds) {
+      clearTimeout(h.timer);
+      this.game.vehicles.releaseModel(h.carId);
+    }
+    this.holds.clear();
+  }
+
+  /** Adia a liberação de um modelo já adquirido: se outra corrida pedir o mesmo carro, ele já está pronto. */
+  #hold(carId) {
+    const h = { carId, timer: 0 };
+    h.timer = setTimeout(() => {
+      this.holds.delete(h);
+      this.game.vehicles.releaseModel(carId);
+    }, KEEP_MS);
+    this.holds.add(h);
   }
 
   /** NPCs de um evento (cria os que faltam). npcs: [{ slot, name, carId, color, finishMs }] */
@@ -40,8 +77,8 @@ export class RaceRivals {
     }
   }
 
-  /** Tira os NPCs de um evento (ou de todos). */
-  remove(eventId = null) {
+  /** Tira os NPCs de um evento (ou de todos). `now`: solta o modelo na hora, em vez de guardá-lo para a próxima corrida. */
+  remove(eventId = null, { now = false } = {}) {
     for (const r of [...this.list]) {
       if (eventId && r.event !== eventId) continue;
       this.list.splice(this.list.indexOf(r), 1);
@@ -49,7 +86,8 @@ export class RaceRivals {
       r.char?.dispose();
       if (r.vehicle) {
         r.vehicle.dispose();
-        this.game.vehicles.releaseModel(r.carId);
+        if (now) this.game.vehicles.releaseModel(r.carId);
+        else this.#hold(r.carId);
       }
     }
   }
@@ -60,6 +98,7 @@ export class RaceRivals {
    * Move os NPCs. timeOf(eventId): segundos desde o "VAI" daquele evento; avoid: carros a evitar ([{ x, z }], o seu).
    */
   update(dt, timeOf, avoid, night) {
+    this.#work();
     const p = {}, q = {};
     for (const r of this.list) {
       const t = timeOf(r.event);
@@ -102,6 +141,7 @@ export class RaceRivals {
       r.proxy.lightsMode = night ? 1 : 0;
       r.vehicle?.update(dt, r.proxy);
     }
+    this.#shadows(avoid[0]);
   }
 
   /** Seu carro contra os NPCs: eles não se mexem com a batida (o tempo deles é fixo); você é empurrado. */
@@ -154,16 +194,78 @@ export class RaceRivals {
       return;
     }
     if (r.token !== token || !this.list.includes(r)) return void this.game.vehicles.releaseModel(r.carId);
-    const v = new Vehicle(gltf, VEHICLES[r.carId], { remote: true, assets: this.game.vehicles.assets });
+    this.queue.push({ r, token, gltf, step: 'car' });
+  }
+
+  /** Uma tarefa de montagem por quadro: primeiro os carros de todos os NPCs, depois os motoristas. */
+  #work() {
+    const job = this.queue.shift();
+    if (!job) return;
+    const { r, token } = job, alive = r.token === token && this.list.includes(r);
+    if (job.step === 'car') {
+      if (!alive) return void this.game.vehicles.releaseModel(r.carId);
+      try {
+        this.#buildCar(r, job.gltf);
+      } catch (err) {
+        console.warn('Carro do piloto NPC não montou:', r.carId, err);
+        if (!r.vehicle) this.game.vehicles.releaseModel(r.carId);
+        return;
+      }
+      this.queue.push({ r, token, step: 'driver' });
+    } else if (alive && r.vehicle) {
+      this.#buildDriver(r);
+    }
+  }
+
+  #buildCar(r, gltf) {
+    // vidro simples e sem sombra: o NPC é visto de longe e a passada de "transmission" e a de sombra custam por carro
+    const v = new Vehicle(gltf, VEHICLES[r.carId], { remote: true, simpleGlass: true, assets: this.game.vehicles.assets });
     v.setColor(r.color);
+    v.root.traverse(o => { if (o.isMesh) o.castShadow = false; });
+    r.shadow = false;
     r.vehicle = v;
     this.game.scene.add(v.root);
     v.update(0, r.proxy);
+    this.#compile(v);
+  }
+
+  #buildDriver(r) {
     try {
       r.char = new Character(Appearance.fromSeed('piloto-' + r.name));
-      r.char.sitIn(v, 'driver');
+      r.char.sitIn(r.vehicle, 'driver');
     } catch (err) {
       r.char = null;   // sem motorista visível: o carro corre igual
+    }
+  }
+
+  /** Compila os shaders do carro antes de ele aparecer (em paralelo, quando o navegador deixa). */
+  #compile(v) {
+    const gl = this.game.renderer?.renderer, camera = this.game.cameraController?.camera;
+    if (!gl || !camera) return;
+    try {
+      const done = gl.compileAsync ? gl.compileAsync(v.root, camera, this.game.scene) : gl.compile(v.root, camera, this.game.scene);
+      Promise.resolve(done).catch(() => {});
+    } catch (err) { /* sem pré-compilação: compila no primeiro desenho */ }
+  }
+
+  /** Só os NPCs mais perto de você projetam sombra (cada carro na passada de sombra custa um desenho a mais). */
+  #shadows(ref) {
+    const near = [];
+    if (ref) {
+      for (const r of this.list) {
+        if (!r.vehicle) continue;
+        const o = r.proxy.state, d = (o.x - ref.x) ** 2 + (o.z - ref.z) ** 2;
+        if (d < SHADOW_RANGE2) near.push([d, r]);
+      }
+      near.sort((a, b) => a[0] - b[0]);
+    }
+    const on = new Set(near.slice(0, SHADOW_MAX).map(n => n[1]));
+    for (const r of this.list) {
+      if (!r.vehicle) continue;
+      const want = on.has(r);
+      if (want === r.shadow) continue;
+      r.shadow = want;
+      r.vehicle.root.traverse(o => { if (o.isMesh) o.castShadow = want; });
     }
   }
 }

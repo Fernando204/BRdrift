@@ -7,6 +7,8 @@
  *   index.html?bench=salto&noite=1    cidade, à noite (faróis ligados)
  *   index.html?bench=circuito         circuito
  *   &quadros=600                      quantidade de quadros medidos (padrão 600, mais 60 de aquecimento)
+ *   index.html?bench=salto&corrida=salto-centro   inicia essa corrida (com os NPCs) e mede desde o 1º quadro,
+ *                                     para pegar a travada da largada (veja hitches, frameP99Ms e frameMaxMs)
  *
  * O resultado aparece no console, em window.__benchResult e na tela.
  */
@@ -19,11 +21,14 @@ export class Benchmark {
     const p = new URLSearchParams(location.search);
     const mapId = p.get('bench');
     if (!mapId) return null;
-    return new Benchmark({ mapId, night: p.get('noite') === '1', frames: Math.max(60, +p.get('quadros') || 600) });
+    const raceId = p.get('corrida') || null;
+    return new Benchmark({ mapId, night: p.get('noite') === '1', frames: Math.max(60, +p.get('quadros') || (raceId ? 900 : 600)), raceId });
   }
 
-  constructor({ mapId, night, frames }) {
+  constructor({ mapId, night, frames, raceId = null }) {
     this.mapId = mapId;
+    this.raceId = raceId;
+    this.warmup = raceId ? 1 : WARMUP;   // corrida: a largada é justamente o que se quer medir
     this.night = night;
     this.frames = frames;
     this.frame = 0;
@@ -42,8 +47,8 @@ export class Benchmark {
     const ctrl = game.controller;
     ctrl.engineOn = true;
     if (this.night) ctrl.lightsMode = 1;
-    this.path = buildPath(game.world.map);
-    if (game.world.map.gps) {
+    this.path = (this.raceId && racePath(game, this.raceId)) || buildPath(game.world.map);
+    if (game.world.map.gps && !this.raceId) {
       const n = this.path.length;
       game.world.map.gps.setDestination(this.path[n - 2], this.path[n - 1]);
     }
@@ -58,6 +63,7 @@ export class Benchmark {
     this.running = true;
     this.frame = 0;
     this.#place();
+    if (this.raceId) game.race.start(this.raceId);   // corrida local: 5 s de contagem, NPCs criados na largada
   }
 
   /** Posiciona o carro no ponto do trajeto correspondente ao quadro atual. */
@@ -87,16 +93,28 @@ export class Benchmark {
     if (!this.running) return;
     this.frame++;
     const monitor = this.game.monitor;
-    if (this.frame === WARMUP) monitor.startRecording();
-    if (this.frame === WARMUP + this.frames) {
+    if (this.frame === this.warmup) monitor.startRecording();
+    if (this.frame === this.warmup + this.frames) {
       this.running = false;
-      const result = { cenario: this.mapId + (this.night ? ' (noite)' : ''), ...monitor.stopRecording() };
+      const result = { cenario: this.mapId + (this.raceId ? ' · corrida ' + this.raceId : '') + (this.night ? ' (noite)' : ''), ...monitor.stopRecording() };
       window.__benchResult = result;
       console.log('[benchmark]', JSON.stringify(result));
       console.table(result);
       this.game.diagnostics.showBenchmark(result);
     }
   }
+}
+
+/** Trajeto da corrida: a própria pista, para os NPCs largarem e correrem ao redor do carro medido. */
+function racePath(game, raceId) {
+  const track = game.race.track(raceId);
+  if (!track) return null;
+  const pts = [], p = {}, end = track.closed ? track.lap : track.total;
+  for (let s = 0; s <= end + 0.01; s += 10) {
+    track.sample(Math.min(s, end), p);
+    pts.push(p.x, p.z);
+  }
+  return pts.length >= 4 ? pts : null;
 }
 
 /** Trajeto: na cidade, a rota do GPS entre o ponto de largada e um destino fixo; no circuito, uma volta. */
