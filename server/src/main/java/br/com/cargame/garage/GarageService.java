@@ -54,8 +54,9 @@ public class GarageService {
     }
 
     /**
-     * Pega um carro na garagem onde o jogador está (garage): o carro tem de estar guardado nela. O carro que
-     * estava em uso fica guardado nesta garagem se houver vaga; senão continua contando na garagem dele.
+     * Sai da garagem (garage) com um dos carros guardados nela: ele passa a ser o carro em uso. O carro que
+     * estava em uso continua contando na garagem onde foi guardado por último (para guardá-lo aqui, o jogador
+     * entra no galpão com ele: store).
      */
     public void select(String userId, String carKey, String garage) {
         UserAccount user = profiles.user(userId);
@@ -63,14 +64,11 @@ public class GarageService {
         ownedGarage(user, garage);
         if (!garage.equals(target.getGarage()))
             throw ApiException.badRequest("car_not_here", "Esse carro está guardado na " + garageName(target.getGarage()) + ".");
-        OwnedCar current = user.car(user.getSelectedCar()).orElse(null);
-        if (current != null && current != target && !garage.equals(current.getGarage())
-                && user.carsIn(garage) < catalog.garages().capacity()) user.park(current, garage, catalog.garages().capacity());
         user.setSelectedCar(target.getId());
         users.save(user);
     }
 
-    /** Guarda o carro em uso nesta garagem (passa a contar aqui): precisa de vaga. */
+    /** Entrou de carro no galpão: o carro em uso fica guardado nesta garagem (passa a contar aqui); precisa de vaga. */
     public void store(String userId, String garage) {
         UserAccount user = profiles.user(userId);
         ownedGarage(user, garage);

@@ -1,16 +1,21 @@
 /**
- * Garagens dos jogadores (3 em Salto de Pirapora e 3 na Enseada do Sol): lugar de cada uma, medidas do
- * prédio e consultas geométricas (sem Three.js: os testes usam direto).
+ * Garagens dos jogadores (3 em Salto de Pirapora e 3 na Enseada do Sol): lugar de cada galpão, medidas
+ * por fora e do interior, zonas dos botões e consultas geométricas (sem Three.js: os testes usam direto).
  *
- * Cada garagem é um galpão baixo com 4 boxes lado a lado, cada um com o seu portão de enrolar, e um pátio
- * na frente, junto à calçada. Os ids são os do servidor (catalog.json, "garages"): o servidor guarda quais
- * garagens o jogador tem e em qual delas está cada carro; aqui só fica onde elas estão na cidade.
+ * Por fora cada garagem é um galpão com um portão de enrolar largo (carros) e uma porta de pedestre, com um
+ * pátio na frente, junto à calçada. Chegando perto (a pé ou de carro) o jogador entra num cenário próprio, o
+ * interior (GarageInterior), onde ficam os carros daquela garagem, estacionados lado a lado. Os ids são os
+ * do servidor (catalog.json, "garages"): o servidor guarda quais garagens o jogador tem, em qual delas está
+ * cada carro e em qual vaga; aqui só fica onde elas estão na cidade e como é o galpão.
  *
  * Referencial de cada terreno (igual ao da oficina): origem na frente do lote, junto à calçada; u corre ao
  * longo da rua; v aponta para a rua (+) e para o fundo do lote (-). O grupo 3D usa rotation.y = rotation.
  * Os lugares foram escolhidos por não encostarem em rua, calçada, posto, praia ou outro extra e não
  * tirarem (quase) nada gerado pelo mapa (ver test/Garage.test.js). sidewalk: largura da calçada daquela
  * rua (o rebaixo do meio-fio fica a essa distância da frente do lote).
+ *
+ * O interior tem referencial próprio (a cena fica na origem): x ao longo da parede dos portões, z para os
+ * portões (+); rumo 0 = de frente para os portões.
  */
 export const GARAGE_SITES = Object.freeze({
   salto: Object.freeze([
@@ -28,28 +33,52 @@ export const GARAGE_SITES = Object.freeze({
 /** Carros que cabem em cada garagem (o mesmo número do servidor: garages.capacity). */
 export const GARAGE_CAPACITY = 4;
 
-/** Medidas (m) no referencial do terreno. */
+/** Galpão por fora (m, referencial do terreno). */
 export const GARAGE = Object.freeze({
   /** Terreno reservado: construções e árvores geradas pelo mapa não entram aqui. */
   footprint: Object.freeze({ u0: -8.3, u1: 8.3, v0: -20.5, v1: 0.4 }),
-  /** Piso pavimentado: pátio na frente e o galpão. */
+  /** Piso pavimentado: pátio na frente e em volta do galpão. */
   lot: Object.freeze({ u0: -8, u1: 8, v0: -20, v1: 0.4 }),
-  /** Galpão com os 4 boxes (paredes de 0,25 m); a fachada (com os portões) fica em v1. */
-  building: Object.freeze({ u0: -7.6, u1: 7.6, v0: -19.6, v1: -10.2, height: 4.4, wall: 0.25 }),
-  /** Portões de enrolar: largura e altura do vão de cada box. */
-  door: Object.freeze({ width: 3.0, height: 2.55 }),
+  /** Galpão (paredes de 0,25 m); a fachada, com o portão e a porta, fica em v1. É sólido para a colisão. */
+  building: Object.freeze({ u0: -7.6, u1: 7.6, v0: -19.6, v1: -8.2, height: 5.2, wall: 0.25 }),
+  /** Portão de enrolar dos carros, no meio da fachada. */
+  carDoor: Object.freeze({ u0: -2.9, u1: 2.9, height: 3.6 }),
+  /** Porta de pedestre, à direita do portão. */
+  walkDoor: Object.freeze({ u0: 4.55, u1: 5.55, height: 2.2 }),
 });
 
 export const GARAGE_FLOOR_Y = 0.04;
 
-/** Boxes (u do centro), da esquerda para a direita de quem olha da rua; o carro fica de frente para a rua. */
-export const GARAGE_BAYS = Object.freeze([-5.4, -1.8, 1.8, 5.4].map((u, index) => Object.freeze({ index, u, v: -15.1 })));
+/** Pátio diante do portão: o carro (centro) aqui, devagar, mostra o botão de entrar de carro. */
+export const CAR_ZONE = Object.freeze({ u0: -4.6, u1: 4.6, v0: -8.1, v1: -0.8 });
+/** Junto à fachada: a pé aqui aparece o botão de entrar. */
+export const FOOT_ZONE = Object.freeze({ u0: -7.6, u1: 7.6, v0: -8.1, v1: -4.4 });
+/** Onde o carro sai (diante do portão, de frente para a rua) e onde o jogador sai a pé (diante da porta). */
+export const CAR_EXIT = Object.freeze({ u: 0, v: -4.9 });
+export const WALK_EXIT = Object.freeze({ u: 5.05, v: -6.7 });
+/** Onde fica o carro guardado no mundo (dentro do galpão, sólido: ninguém chega nele). */
+export const STORE_SPOT = Object.freeze({ u: 0, v: -14 });
 
-/** Onde o carro pego num box aparece: no pátio, diante do portão dele, de frente para a rua. */
-export const BAY_EXIT_V = -6.4;
-
-/** Pátio diante dos portões: aqui (a pé ou de carro, devagar) aparece o botão da garagem. */
-export const GARAGE_ZONE = Object.freeze({ u0: -8, u1: 8, v0: -10.1, v1: -1.2 });
+// ---------------------------------------------------------------- interior (cena própria, na origem)
+/** Salão do interior (paredes de 0,25 m); os portões ficam na parede da frente (z1). */
+export const INTERIOR = Object.freeze({ x0: -9.6, x1: 9.6, z0: -7.4, z1: 7.4, height: 5.4, wall: 0.25 });
+/** Portão dos carros (fechado por dentro) e porta de pedestre, na parede da frente. */
+export const INTERIOR_CAR_DOOR = Object.freeze({ x0: -3.2, x1: 3.2, height: 3.8 });
+export const INTERIOR_WALK_DOOR = Object.freeze({ x0: 6.45, x1: 7.55, height: 2.2 });
+/** Vagas, lado a lado: o carro (centro) fica aqui, de frente para o portão. */
+export const INTERIOR_BAYS = Object.freeze([-6.6, -2.2, 2.2, 6.6].map((x, index) => Object.freeze({ index, x, z: -2.8 })));
+export const BAY_WIDTH = 4.4;
+/** Quem entra a pé aparece aqui (logo depois da porta), olhando para os carros. */
+export const INTERIOR_SPAWN = Object.freeze({ x: 7.0, z: 5.7, h: Math.PI });
+/** Diante da porta, por dentro: aqui aparece SAIR A PÉ. */
+export const EXIT_ZONE = Object.freeze({ x0: 5.9, x1: 8.4, z0: 4.6, z1: 7.2 });
+/** Estantes, armário, pneus e tambores encostados nas paredes (sólidos): [x0, z0, x1, z1]. */
+export const INTERIOR_FURNITURE = Object.freeze([
+  Object.freeze([-9.35, -6.2, -8.55, 3.6]),     // estantes da parede esquerda
+  Object.freeze([8.55, -6.6, 9.35, -4.2]),      // armário de ferramentas (parede direita)
+  Object.freeze([-9.35, 4.6, -8.1, 6.4]),       // pilha de pneus
+  Object.freeze([8.45, 0.6, 9.35, 2.1]),        // tambores de óleo
+]);
 
 export function garageSites(mapId) {
   return GARAGE_SITES[mapId] || [];
@@ -98,29 +127,55 @@ export function garageFloorAt(site, x, z) {
   return inRect(GARAGE.lot, u, v) ? GARAGE_FLOOR_Y : null;
 }
 
-/** (x, z) está no pátio diante dos portões? */
-export function inGarageZone(site, x, z) {
+/** (x, z) é o centro de um carro no pátio, diante do portão? */
+export function inCarZone(site, x, z) {
   if (!near(site, x, z)) return false;
   const { u, v } = siteFrame(site).toLocal(x, z);
-  return inRect(GARAGE_ZONE, u, v);
+  return inRect(CAR_ZONE, u, v);
 }
 
-/** O box mais perto de (x, z) (para a câmera e a porta que abre primeiro). */
-export function nearestBay(site, x, z) {
-  const { u } = siteFrame(site).toLocal(x, z);
-  return GARAGE_BAYS.reduce((a, b) => (Math.abs(b.u - u) < Math.abs(a.u - u) ? b : a));
+/** (x, z) é alguém a pé junto à fachada? */
+export function inFootZone(site, x, z) {
+  if (!near(site, x, z)) return false;
+  const { u, v } = siteFrame(site).toLocal(x, z);
+  return inRect(FOOT_ZONE, u, v);
+}
+
+/** (x, z) está dentro do galpão (onde fica o carro guardado)? */
+export function insideGarageBuilding(site, x, z) {
+  if (!near(site, x, z)) return false;
+  const { u, v } = siteFrame(site).toLocal(x, z);
+  return inRect(GARAGE.building, u, v);
+}
+
+/** O galpão inteiro é sólido (ninguém entra nele a não ser pelo botão): retângulos (u0, v0, u1, v1). */
+export function garageSolids() {
+  const B = GARAGE.building;
+  return [[B.u0, B.v0, B.u1, B.v1]];
+}
+
+// ---------------------------------------------------------------- consultas do interior
+/** Paredes do interior como retângulos [x0, z0, x1, z1] (a frente sem vão: os portões ficam fechados). */
+export function interiorWalls() {
+  const I = INTERIOR, W = I.wall;
+  return [
+    [I.x0, I.z0, I.x1, I.z0 + W],
+    [I.x0, I.z1 - W, I.x1, I.z1],
+    [I.x0, I.z0, I.x0 + W, I.z1],
+    [I.x1 - W, I.z0, I.x1, I.z1],
+  ];
+}
+
+/** Na frente da porta, por dentro (botão SAIR A PÉ)? */
+export function atInteriorExit(x, z) {
+  const E = EXIT_ZONE;
+  return x > E.x0 && x < E.x1 && z > E.z0 && z < E.z1;
 }
 
 /**
- * Paredes como retângulos (u0, v0, u1, v1) do terreno. A fachada (linha dos portões) é sólida: ninguém
- * entra nos boxes; os carros guardados aparecem lá dentro com o portão aberto.
+ * Ponto do carro parado na vaga no interior, a partir de um ponto local do carro (o mesmo referencial de
+ * door.standPoint em vehicles.config.js: lx para o lado do motorista, lz para a frente). Rumo 0: x = lx.
  */
-export function garageSolids() {
-  const B = GARAGE.building, W = B.wall;
-  return [
-    [B.u0, B.v0, B.u1, B.v0 + W],              // fundos
-    [B.u0, B.v0, B.u0 + W, B.v1],              // lateral esquerda
-    [B.u1 - W, B.v0, B.u1, B.v1],              // lateral direita
-    [B.u0, B.v1 - W, B.u1, B.v1],              // fachada (portões)
-  ];
+export function bayPoint(bay, lx, lz) {
+  return { x: bay.x + lx, z: bay.z + lz };
 }

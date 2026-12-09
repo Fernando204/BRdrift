@@ -11,8 +11,10 @@ import { Vehicle } from '../vehicles/Vehicle.js';
  * quem saiu é descartado e quem entrou é carregado (assíncrono).
  */
 export class DisplayCars {
-  constructor(game) {
+  /** @param sceneOf () => cena onde os carros ficam (padrão: a do mapa) */
+  constructor(game, sceneOf = null) {
     this.game = game;
+    this.sceneOf = sceneOf;
     this.items = new Map();       // chave -> { carId, sig, vehicle, pose, token }
     this.night = false;
   }
@@ -69,6 +71,8 @@ export class DisplayCars {
   }
 
   get count() { return this.items.size; }
+  /** Carro de uma vaga: { carId, vehicle (null enquanto carrega), pose: { state } }. */
+  get(key) { return this.items.get(key) || null; }
   get loaded() { return [...this.items.values()].filter(c => c.vehicle).length; }
 
   async #load(key, cur) {
@@ -86,7 +90,7 @@ export class DisplayCars {
     v.applyLook(cur.look);
     v.setNeonNight(this.night);
     cur.vehicle = v;
-    this.game.scene.add(v.root);
+    (this.sceneOf?.() || this.game.scene).add(v.root);
     if (cur.pose) v.update(0, cur.pose), cur.posed = true;
   }
 

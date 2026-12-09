@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  GARAGE_SITES, GARAGE_CAPACITY, GARAGE, GARAGE_BAYS, GARAGE_ZONE, BAY_EXIT_V, siteFrame, garageSite, garageBlocks,
-  garageFloorAt, inGarageZone, garageSolids,
+  GARAGE_SITES, GARAGE_CAPACITY, GARAGE, CAR_ZONE, FOOT_ZONE, CAR_EXIT, WALK_EXIT, STORE_SPOT, INTERIOR, INTERIOR_BAYS, BAY_WIDTH,
+  INTERIOR_SPAWN, INTERIOR_FURNITURE, INTERIOR_WALK_DOOR, INTERIOR_CAR_DOOR, EXIT_ZONE, siteFrame, garageSite, garageBlocks,
+  garageFloorAt, inCarZone, inFootZone, insideGarageBuilding, garageSolids, interiorWalls, atInteriorExit, bayPoint,
 } from '../src/environment/garage/GarageLayout.js';
+import { VEHICLES } from '../src/vehicles/vehicles.config.js';
 import {
   DEALER_LAYOUT as DL, DEALER_SPOTS, SPOT_RADIUS, dealerWorldPoint, dealerToLocal, dealerHeading, spotHeading, dealerBlocks,
   atDealerDesk, dealerSolids, spotRect,
@@ -109,31 +111,65 @@ test('longe dos postos, da boate, da oficina, do prédio do protagonista e uns d
   }
 });
 
-test('garagem: pátio, boxes com folga para o maior carro e portões na fachada', () => {
-  const B = GARAGE.building;
-  assert.equal(GARAGE_BAYS.length, GARAGE_CAPACITY);
-  for (const bay of GARAGE_BAYS) {
-    // entre as divisórias (a cada 3,6 m) e dentro do galpão, com o carro inteiro
-    assert.ok(bay.u - CAR_HALF[0] > Math.floor((bay.u + 7.2) / 3.6) * 3.6 - 7.2 + 0.1, `box ${bay.index} encosta na divisória`);
-    assert.ok(bay.v - CAR_HALF[1] > B.v0 + B.wall && bay.v + CAR_HALF[1] < B.v1 - B.wall, `box ${bay.index} fora do galpão`);
-    assert.ok(GARAGE.door.width > 2 * CAR_HALF[0] + 0.8, 'portão estreito');
-    // o carro pego aparece no pátio, fora do galpão, dentro da zona do botão
-    assert.ok(BAY_EXIT_V - CAR_HALF[1] > B.v1 + 0.3 && BAY_EXIT_V < 0);
-  }
+test('galpão por fora: portão e porta na fachada, zonas no pátio, saídas fora do galpão e o carro guardado dentro', () => {
+  const B = GARAGE.building, CD = GARAGE.carDoor, WD = GARAGE.walkDoor;
+  assert.ok(CD.u1 - CD.u0 > 2 * CAR_HALF[0] + 2, 'portão estreito para o carro');
+  assert.ok(CD.u1 < WD.u0 && WD.u1 < B.u1 && CD.u0 > B.u0, 'portão e porta dentro da fachada, sem se sobrepor');
+  for (const Z of [CAR_ZONE, FOOT_ZONE]) assert.ok(Z.v0 >= B.v1 - 0.2 && Z.v1 <= GARAGE.lot.v1 && Z.u0 >= GARAGE.lot.u0 && Z.u1 <= GARAGE.lot.u1);
   for (const { site } of allSites) {
     const f = siteFrame(site), rects = garageSolids().map(r => f.rect(...r));
-    for (const bay of GARAGE_BAYS) {
-      const p = f.toWorld(bay.u, BAY_EXIT_V);
-      assert.ok(inGarageZone(site, p.x, p.z), 'saída fora da zona do botão');
-      assert.notEqual(garageFloorAt(site, p.x, p.z), null);
-      for (const o of rects) assert.ok(!insideRect(o, p.x, p.z, 1.05 + 0.5), 'saída encostada na parede');
+    // o carro sai diante do portão, inteiro fora do galpão, e já na zona do botão (de frente para a rua)
+    const car = f.toWorld(CAR_EXIT.u, CAR_EXIT.v), walk = f.toWorld(WALK_EXIT.u, WALK_EXIT.v);
+    for (const o of rects) {
+      assert.ok(!insideRect(o, car.x, car.z, CAR_HALF[1] + 0.2), `${site.id}: saída do carro encostada no galpão`);
+      assert.ok(!insideRect(o, walk.x, walk.z, 0.32 + 0.1), `${site.id}: saída a pé encostada no galpão`);
     }
-    // a zona do botão é o pátio: da calçada não aparece, de dentro do galpão também não
-    const street = f.toWorld(0, 3), inside = f.toWorld(0, -15);
-    assert.ok(!inGarageZone(site, street.x, street.z) && !inGarageZone(site, inside.x, inside.z));
-    assert.ok(garageBlocks(site, inside.x, inside.z) && !garageBlocks(site, street.x, street.z + 30));
+    assert.ok(inCarZone(site, car.x, car.z) && inFootZone(site, walk.x, walk.z));
+    assert.notEqual(garageFloorAt(site, car.x, car.z), null);
+    assert.ok(Math.abs(WALK_EXIT.u - (WD.u0 + WD.u1) / 2) < 0.6, 'a pé, sai diante da porta');
+    // o carro guardado fica dentro do galpão (sólido): o jogador não chega nele
+    const stored = f.toWorld(STORE_SPOT.u, STORE_SPOT.v);
+    assert.ok(insideGarageBuilding(site, stored.x, stored.z) && rects.some(o => insideRect(o, stored.x, stored.z, -2.5)));
+    // da calçada não aparece botão nenhum; dentro do galpão também não
+    const street = f.toWorld(0, 3), deep = f.toWorld(0, -15);
+    assert.ok(!inCarZone(site, street.x, street.z) && !inFootZone(site, street.x, street.z));
+    assert.ok(!inCarZone(site, deep.x, deep.z) && garageBlocks(site, deep.x, deep.z));
   }
-  assert.ok(GARAGE_ZONE.v0 >= B.v1 - 0.2 && GARAGE_ZONE.v1 <= GARAGE.lot.v1);
+});
+
+test('interior: 4 vagas lado a lado; todo carro do jogo cabe em qualquer vaga e a porta do motorista fica alcançável', () => {
+  assert.equal(INTERIOR_BAYS.length, GARAGE_CAPACITY);
+  const I = INTERIOR, walls = interiorWalls(), furniture = INTERIOR_FURNITURE, R = 0.32;
+  const hitRect = (x, z, r, [x0, z0, x1, z1]) => x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r;
+  for (const bay of INTERIOR_BAYS) {
+    assert.ok(Math.abs(bay.x) + BAY_WIDTH / 2 <= I.x1 - I.wall + 0.6, 'vaga fora do salão');
+    for (const [id, cfg] of Object.entries(VEHICLES)) {
+      const [hw, hl] = cfg.bodyHalfSize || [0.9, 2.2];
+      // o carro inteiro (de frente para o portão) longe das paredes, dos móveis e das vagas vizinhas
+      for (const [dx, dz] of [[-hw, -hl], [hw, -hl], [-hw, hl], [hw, hl]]) {
+        const x = bay.x + dx, z = bay.z + dz;
+        for (const r of [...walls, ...furniture]) assert.ok(!hitRect(x, z, 0.1, r), `${id} na vaga ${bay.index} encosta em ${r}`);
+      }
+      assert.ok(BAY_WIDTH - 2 * hw > 1.6, `${id}: vagas apertadas demais para descer do carro`);
+      // a pé, a porta do motorista: livre de paredes, móveis e dos carros das vagas (o vizinho também)
+      const [lx, lz] = cfg.door.standPoint, p = bayPoint(bay, lx, lz);
+      for (const r of [...walls, ...furniture]) assert.ok(!hitRect(p.x, p.z, R, r), `${id} na vaga ${bay.index}: porta bloqueada por ${r}`);
+      for (const other of INTERIOR_BAYS) {
+        const box = [other.x - hw, other.z - hl, other.x + hw, other.z + hl];
+        assert.ok(!hitRect(p.x, p.z, R - 0.05, box), `${id} na vaga ${bay.index}: porta dentro do carro da vaga ${other.index}`);
+      }
+    }
+  }
+  // quem entra a pé aparece livre, já diante da porta (SAIR A PÉ), e a porta e o portão ficam na parede da frente
+  const S = INTERIOR_SPAWN;
+  for (const r of [...walls, ...furniture]) assert.ok(!hitRect(S.x, S.z, R, r));
+  assert.ok(atInteriorExit(S.x, S.z) && !atInteriorExit(0, 0));
+  assert.ok(S.x > INTERIOR_WALK_DOOR.x0 - 0.5 && S.x < INTERIOR_WALK_DOOR.x1 + 0.5 && EXIT_ZONE.z1 >= I.z1 - I.wall);
+  assert.ok(INTERIOR_CAR_DOOR.x1 < INTERIOR_WALK_DOOR.x0 && INTERIOR_CAR_DOOR.x1 - INTERIOR_CAR_DOOR.x0 > 2 * CAR_HALF[0] + 2);
+  // corredor diante das vagas livre de ponta a ponta (dá para andar até qualquer carro)
+  for (let x = INTERIOR_BAYS[0].x - 1.5; x <= INTERIOR_BAYS[3].x + 1.5; x += 0.25) {
+    for (const r of furniture) assert.ok(!hitRect(x, 0, R, r), `corredor bloqueado em x = ${x}`);
+  }
 });
 
 test('concessionária: 6 vagas da vitrine (as do servidor), plataformas sem encostar em nada e porta até o balcão', () => {

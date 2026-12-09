@@ -24,6 +24,8 @@ export const STATE_FLAGS = {
   ON_FOOT: 128, AIR: 256, DOOR: 512, HIDDEN: 1024, BOAT_PILOT: 2048, BOAT_PASSENGER: 4096,
   // NITRO: nitro ligado (o servidor tira o bit de quem não tem carga); THROTTLE: acelerando (alívio do turbo)
   NITRO: 8192, THROTTLE: 16384,
+  // NO_CAR: o carro dele está guardado numa garagem (não está no mundo: não aparece nem colide)
+  NO_CAR: 32768,
 };
 
 /**
@@ -236,7 +238,7 @@ export class RemotePlayers {
     p.carId = carId;
     p.vehicle.applyLook(p.look);
     p.vehicle.setNeonNight(this.neonNight);
-    p.vehicle.root.visible = this.#here(p) && !p.passengerDriverId && !p.boatRole;
+    p.vehicle.root.visible = this.#here(p) && !p.passengerDriverId && !p.boatRole && !p.noCar;
     this.scene.add(p.vehicle.root);
     if (p.onFoot === false && !p.passengerDriverId) p.character.sitIn(p.vehicle, 'driver');
     this.#attachPassenger(p);
@@ -331,7 +333,7 @@ export class RemotePlayers {
   findPassengerTarget(body) {
     let nearest = null, nearestDistance = Infinity;
     for (const p of this.players.values()) {
-      if (!p.vehicle || p.onFoot !== false || p.passengerDriverId || p.boatRole || this.driverPassenger.has(p.id) || !this.#here(p)) continue;
+      if (!p.vehicle || p.noCar || p.onFoot !== false || p.passengerDriverId || p.boatRole || this.driverPassenger.has(p.id) || !this.#here(p)) continue;
       const state = p.proxy.state, stand = VEHICLES[p.carId].door.standPoint;
       const lx = -stand[0], lz = stand[1], c = Math.cos(state.h), s = Math.sin(state.h);
       const x = state.x + lx * c + lz * s, z = state.z - lx * s + lz * c;
@@ -389,6 +391,9 @@ export class RemotePlayers {
       p.proxy.indicatorLeftOn = blink && !!(f & STATE_FLAGS.IND_L);
       p.proxy.indicatorRightOn = blink && !!(f & STATE_FLAGS.IND_R);
       p.vehicle.doorTarget = f & STATE_FLAGS.DOOR ? 1 : 0;
+      const noCar = !!(f & STATE_FLAGS.NO_CAR);
+      if (noCar !== !!p.noCar) p.noCar = noCar;
+      if (p.vehicle.root.visible === noCar) p.vehicle.root.visible = !noCar;
       p.vehicle.update(dt, p.proxy);
       this.#updatePerformance(p, f, footB, dt);
       this.#updateCharacter(p, A, B, footA, footB, k, f);
@@ -499,6 +504,7 @@ export class RemotePlayers {
       for (const sa of [-1, 1]) {
         const ax = state.x + Math.sin(state.h) * CAR_HALF * sa, az = state.z + Math.cos(state.h) * CAR_HALF * sa;
         for (const sb of [-1, 1]) {
+          if (p.noCar) break;                    // carro guardado na garagem: não está na rua
           pushCircle(state, ax, az, o.x + Math.sin(o.h) * CAR_HALF * sb, o.z + Math.cos(o.h) * CAR_HALF * sb, CAR_RADIUS * 2);
         }
         if (p.onFoot) pushCircle(state, ax, az, p.foot.x, p.foot.z, CAR_RADIUS + PERSON_RADIUS);
@@ -510,7 +516,7 @@ export class RemotePlayers {
   collideBody(body) {
     for (const p of this.players.values()) {
       if (!p.vehicle || p.passengerDriverId || p.boatRole || !p.snapshots.length || !this.#here(p)) continue;
-      CollisionSystem.circleVsVehicle(body, PERSON_RADIUS, p.proxy.state, VEHICLES[p.carId].bodyHalfSize);
+      if (!p.noCar) CollisionSystem.circleVsVehicle(body, PERSON_RADIUS, p.proxy.state, VEHICLES[p.carId].bodyHalfSize);
       if (!p.onFoot) continue;
       let dx = body.x - p.foot.x, dz = body.z - p.foot.z;
       const d = Math.hypot(dx, dz), min = PERSON_RADIUS * 2;

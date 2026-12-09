@@ -105,7 +105,10 @@ class GarageDealerTest {
         // pegar um carro que não está nesta garagem: recusado
         postJson(c, "/api/garage/select", "{\"carId\":\"" + gol + "\",\"garage\":\"salto-1\"}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("car_not_here"));
-        // na garagem da praia: pega o Gol e o Chevette (que estava na de Salto) fica guardado ali
+        // entrou de carro no galpão da praia: o Chevette (que contava na de Salto) fica guardado ali
+        postJson(c, "/api/garage/store", "{\"garage\":\"praia-1\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.cars[0].garage").value("praia-1"));
+        // e sai com o Gol: o Chevette continua guardado na praia
         postJson(c, "/api/garage/select", "{\"carId\":\"" + gol + "\",\"garage\":\"praia-1\"}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.selectedCar").value(gol))
                 .andExpect(jsonPath("$.cars[0].garage").value("praia-1"));
@@ -116,12 +119,12 @@ class GarageDealerTest {
         giveCar("Garagista2", "saveiro", "praia-1");
         giveCar("Garagista2", "astra", "praia-1");
         assertEquals(4, user("Garagista2").carsIn("praia-1"));
-        // Salto cheia também (Gol 2, Civic, Golf e Mustang): pegar o Civic lá não guarda o Gol em Salto
+        // a pé na garagem de Salto: sai com o Civic e o Gol (que estava em uso) continua contando na praia
         String key = giveCar("Garagista2", "civic", "salto-1");
         giveCar("Garagista2", "golf_gti", "salto-1");
         giveCar("Garagista2", "mustang", "salto-1");
         postJson(c, "/api/garage/select", "{\"carId\":\"" + key + "\",\"garage\":\"salto-1\"}").andExpect(status().isOk());
-        assertEquals("praia-1", user("Garagista2").car(gol).orElseThrow().getGarage());   // o Gol continua contando na praia
+        assertEquals("praia-1", user("Garagista2").car(gol).orElseThrow().getGarage());
         assertEquals("salto-1", user("Garagista2").car(key).orElseThrow().getGarage());
         // guardar o Civic na praia (cheia): recusado; na de Salto ele já está
         postJson(c, "/api/garage/store", "{\"garage\":\"praia-1\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("garage_full"));
