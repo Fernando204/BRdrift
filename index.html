@@ -42,7 +42,6 @@
     <div class="brand"><span class="brand-mark" aria-hidden="true"></span>DRIFT <b>BR</b></div>
     <nav class="tabs" id="tabs" aria-label="Menu principal">
       <button data-tab="play" class="on">Jogar</button>
-      <button data-tab="shop" class="online-only">Loja</button>
       <button data-tab="ranking" class="online-only">Ranking</button>
       <button data-tab="options">Opções</button>
       <button data-tab="controls">Controles</button>
@@ -80,7 +79,7 @@
   <section id="screen-starter" class="screen center" hidden>
     <div class="starter">
       <h1 class="title">Escolha seu primeiro carro</h1>
-      <p class="muted">Ele é seu de graça. O outro fica na loja por 1000 moedas, ganhas fazendo drift.</p>
+      <p class="muted">Ele é seu de graça e fica na sua Garagem 1, em Salto de Pirapora. Os outros carros você compra na concessionária da cidade, com moedas ganhas fazendo drift.</p>
       <div class="car-cards" id="starter-cards"></div>
     </div>
   </section>
@@ -120,6 +119,10 @@
         <div class="mode-icon workshop" aria-hidden="true"></div>
         <div class="mode-text"><h3>Oficina</h3><p class="muted">A oficina agora fica na cidade: a <b>Auto Mecânica Pirapora</b>, na Rua Belarmino Cerqueira César, em Salto de Pirapora (ícone azul da chave no mapa). Vá de carro até o portão e escolha <b>ENTRAR NA OFICINA</b> para pintar, trocar rodas, body-kit e suspensão, e na aba <b>Desempenho</b> instalar turbo e nitro.</p></div>
       </div>
+      <div class="mode-card info-card online-only">
+        <div class="mode-icon dealer" aria-hidden="true"></div>
+        <div class="mode-text"><h3>Concessionária e garagens</h3><p class="muted">Carros novos se compram na <b>DRIFT BR MOTORS</b>, na Rua Belarmino Cerqueira César, em Salto de Pirapora (ícone vermelho do carrinho no mapa): fale com o vendedor. A vitrine muda todo dia do jogo, às 6h, e é a mesma para todos: os comuns aparecem sempre, os <b>Mustangs e o Porsche são raros</b> e às vezes vem um carro <b>tunado</b>. O carro vai para uma das suas <b>garagens</b> (ícone verde): você começa com 2 (uma em cada cidade), cada uma guarda 4 carros, e dá para comprar mais 4 por 5.000 moedas (até 24 carros). Para trocar de carro, vá até a garagem onde ele está.</p></div>
+      </div>
       <div class="offline-only">
         <div class="section-title">Carro</div>
         <div class="chips" id="offline-cars"></div>
@@ -138,13 +141,6 @@
         </form>
       </div>
       <p class="form-error" id="play-error" role="alert"></p>
-    </div>
-
-    <div class="panel" id="tab-shop" hidden>
-      <h2>Loja</h2>
-      <p class="muted">Ganhe moedas fazendo drift: quanto mais rápido, mais de lado e mais tempo, mais pontos.</p>
-      <div class="car-cards compact" id="shop-cards"></div>
-      <p class="form-error" id="shop-error" role="alert"></p>
     </div>
 
     <div class="panel" id="tab-ranking" hidden>
@@ -345,6 +341,24 @@
       <div class="pbar"><span>Linha</span><div><i id="pesca-tension"></i></div></div>
       <div class="pbar"><span>Peixe</span><div><i id="pesca-progress"></i></div></div>
       <button id="pesca-puxar" type="button">Puxar (segure)</button>
+    </div>
+  </div>
+  <!-- Garagem (no pátio de cada garagem da cidade) -->
+  <div id="garagem" class="ui painel-cidade" hidden>
+    <div class="caixa-card garagem-card" role="dialog" aria-labelledby="garagem-title">
+      <div class="caixa-head"><b id="garagem-title">Garagem</b><span id="garagem-sub" class="muted small"></span><button id="garagem-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>
+      <div id="garagem-body"></div>
+      <p id="garagem-error" class="form-error" role="alert"></p>
+    </div>
+  </div>
+  <!-- Concessionária DRIFT BR MOTORS (falando com o vendedor) -->
+  <div id="concessionaria" class="ui painel-cidade" hidden>
+    <div class="caixa-card loja-card" role="dialog" aria-labelledby="loja-title">
+      <div class="caixa-head"><b id="loja-title">DRIFT BR <span class="loja-red">MOTORS</span></b><span id="loja-timer" class="muted small"></span><button id="loja-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>
+      <p id="loja-fala" class="caixa-fala"></p>
+      <div id="loja-cars" class="loja-grid"></div>
+      <div id="loja-buy" class="loja-buy" hidden></div>
+      <p id="loja-error" class="form-error" role="alert"></p>
     </div>
   </div>
   <div id="caixa" class="ui" hidden>

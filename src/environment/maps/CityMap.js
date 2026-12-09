@@ -19,6 +19,9 @@ import { Coast } from './city/Coast.js';
 import { ClubExterior } from '../club/ClubExterior.js';
 import { WorkshopExterior } from '../workshop/WorkshopExterior.js';
 import { ResidenceExterior } from '../residence/ResidenceExterior.js';
+import { GarageExterior } from '../garage/GarageExterior.js';
+import { garageSites } from '../garage/GarageLayout.js';
+import { DealerExterior } from '../dealer/DealerExterior.js';
 import { Curbs, ROAD_Y } from './city/Curbs.js';
 import { StreetSurfaces, Plates, plateRect, paintRect, buildBlocks } from './city/StreetSurfaces.js';
 import { BuildingKit } from './city/BuildingKit.js';
@@ -95,6 +98,8 @@ export class CityMap {
     if (config.club) this.features.push(this.club = new ClubExterior(this));                     // Astral Night Club (Rua Sorocaba)
     if (config.workshop) this.features.push(this.workshop = new WorkshopExterior(this));         // oficina (Rua Belarmino Cerqueira César)
     if (config.residence) this.features.push(this.residence = new ResidenceExterior(this));      // prédio do protagonista (Rua Mário Antunes dos Santos)
+    if (garageSites(config.id).length) this.features.push(this.garages = new GarageExterior(this));   // garagens dos jogadores (3 por cidade)
+    if (config.dealer) this.features.push(this.dealer = new DealerExterior(this));               // concessionária (Rua Belarmino Cerqueira César)
     const postos = D.postos || (config.id === 'salto' ? POSTOS : []);
     if (this.v2) this.#buildStreets(roads, D, postos);
     else this.#buildRoads(roads, D);

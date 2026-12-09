@@ -4,6 +4,7 @@ import br.com.cargame.common.ApiException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +26,7 @@ public class CarCatalog {
      */
     public record KitPart(String id, String name, int price, String paintFrom, String group) {}
     /**
-     * starter: pode ser escolhido de graça no primeiro acesso (os outros só na loja); tankLiters: tanque do carro real;
+     * starter: pode ser escolhido de graça no primeiro acesso (os outros só na concessionária); tankLiters: tanque do carro real;
      * bodyKit: peças à venda para o carro (os ids são os de bodyKit em vehicles.config.js).
      */
     public record Car(String id, String name, int price, boolean starter, String defaultColor, int maxDropCm, double tankLiters,
@@ -112,11 +113,62 @@ public class CarCatalog {
             return (long) Math.ceil(car.nitro().tankKg() * nitroTank.pricePerKg() - 1e-9);
         }
     }
-    private record File(List<Car> cars, List<Wheel> wheels, Performance performance) {}
+    /** Garagem da cidade: id, mapa e nome (o prédio e o lugar ficam no jogo: src/environment/garage/GarageLayout.js). */
+    public record GarageSpec(String id, String map, String name) {}
+
+    /**
+     * Garagens: quantos carros cabem em cada uma, preço das que não vêm com a conta e as que todo jogador ganha.
+     * O máximo de carros de um jogador é capacity × número de garagens.
+     */
+    public record Garages(int capacity, int price, List<String> starting, List<GarageSpec> list) {
+        public Garages {
+            starting = starting == null ? List.of() : List.copyOf(starting);
+            list = list == null ? List.of() : List.copyOf(list);
+            for (String id : starting)
+                if (list.stream().noneMatch(g -> g.id().equals(id))) throw new IllegalStateException("Garagem inicial desconhecida: " + id);
+        }
+        public Optional<GarageSpec> get(String id) {
+            return list.stream().filter(g -> g.id().equals(id)).findFirst();
+        }
+    }
+
+    /** Faixa de raridade da concessionária: nome e peso de sorteio de cada modelo (maior = aparece mais). */
+    public record Rarity(String id, String name, Map<String, Double> cars) {
+        public Rarity {
+            // ordem do JSON preservada: o sorteio da vitrine precisa ser o mesmo em qualquer servidor
+            cars = cars == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(cars));
+        }
+    }
+
+    /**
+     * Concessionária: a vitrine (slots carros) muda a cada dia do jogo (cycleMinutes, o mesmo ciclo de dia e noite
+     * do jogo, virando às openHour horas) e é igual para todos (sorteio pela semente seed e pelo número do dia).
+     * tunedChance: chance de cada carro vir tunado; priceSpread: variação do preço do dia (± fração);
+     * tunedValueFactor: quanto das peças de um tunado entra no preço; colors/neonColors: cores sorteadas.
+     */
+    public record Dealer(int slots, int cycleMinutes, double openHour, long seed, double tunedChance, int maxSameModel,
+                         double priceSpread, double tunedValueFactor, List<String> colors, List<String> neonColors,
+                         List<Rarity> rarities) {
+        public Dealer {
+            colors = colors == null ? List.of("#e9e9e6") : List.copyOf(colors);
+            neonColors = neonColors == null ? List.of("#2563eb") : List.copyOf(neonColors);
+            rarities = rarities == null ? List.of() : List.copyOf(rarities);
+        }
+        public long cycleMs() { return cycleMinutes * 60_000L; }
+        /** Deslocamento do começo de cada dia da concessionária em relação à meia-noite do jogo. */
+        public long offsetMs() { return Math.round(openHour / 24.0 * cycleMs()); }
+        public Optional<Rarity> rarityOf(String carId) {
+            return rarities.stream().filter(r -> r.cars().containsKey(carId)).findFirst();
+        }
+    }
+
+    private record File(List<Car> cars, List<Wheel> wheels, Performance performance, Garages garages, Dealer dealer) {}
 
     private final Map<String, Car> cars = new LinkedHashMap<>();
     private final Map<String, Wheel> wheels = new LinkedHashMap<>();
     private final Performance performance;
+    private final Garages garages;
+    private final Dealer dealer;
 
     public CarCatalog(ObjectMapper json) throws IOException {
         try (InputStream in = getClass().getResourceAsStream("/catalog.json")) {
@@ -124,10 +176,19 @@ public class CarCatalog {
             for (Car car : file.cars()) cars.put(car.id(), car);
             if (file.wheels() != null) for (Wheel w : file.wheels()) wheels.put(w.id(), w);
             performance = file.performance();
+            garages = file.garages();
+            dealer = file.dealer();
+            if (garages == null || dealer == null) throw new IllegalStateException("catalog.json sem garagens ou concessionária.");
+            for (Rarity r : dealer.rarities())
+                for (String id : r.cars().keySet()) if (!cars.containsKey(id)) throw new IllegalStateException("Raridade de carro desconhecido: " + id);
         }
     }
 
     public Performance performance() { return performance; }
+
+    public Garages garages() { return garages; }
+
+    public Dealer dealer() { return dealer; }
 
     public List<Car> all() { return List.copyOf(cars.values()); }
 

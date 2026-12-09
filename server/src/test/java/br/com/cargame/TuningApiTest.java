@@ -161,7 +161,9 @@ class TuningApiTest {
     @Test
     void carroSemMotorModeladoNaoAceitaPecasDeMotor() throws Exception {
         Cookie c = playerWithChevette("Preparador3", 50000);
-        postJson(c, "/api/shop/buy", "{\"carId\":\"gol_g5\"}").andExpect(status().isOk());
+        var u = users.findByUsernameKey("preparador3").orElseThrow();
+        u.getCars().add(new br.com.cargame.garage.OwnedCar(br.com.cargame.garage.ProfileService.newCarId(u), "gol_g5", "salto-1"));
+        users.save(u);
         postJson(c, "/api/garage/part", "{\"carId\":\"gol_g5\",\"part\":\"intake\",\"option\":1}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("parts_unsupported"));
     }

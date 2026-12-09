@@ -12,11 +12,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Catálogo (público), carro inicial, loja e oficina. Toda operação devolve o perfil atualizado. */
+/**
+ * Catálogo (público), carro inicial, garagens (pegar/guardar carros, comprar garagem), concessionária e oficina.
+ * Toda operação devolve o perfil atualizado. Os carros são indicados pelo id deles na conta (campo carId).
+ */
 @RestController
 @RequestMapping("/api")
 public class GarageController {
     private final GarageService garage;
+    private final DealerService dealer;
     private final ProfileService profiles;
     private final CarCatalog catalog;
     private final GameProperties.Economy economy;
@@ -24,8 +28,10 @@ public class GarageController {
     private final FishCatalog fishCatalog;
     private final int fishBoxSize;
 
-    public GarageController(GarageService garage, ProfileService profiles, CarCatalog catalog, FishCatalog fishCatalog, GameProperties props) {
+    public GarageController(GarageService garage, DealerService dealer, ProfileService profiles, CarCatalog catalog,
+                            FishCatalog fishCatalog, GameProperties props) {
         this.garage = garage;
+        this.dealer = dealer;
         this.profiles = profiles;
         this.catalog = catalog;
         this.economy = props.economy();
@@ -34,10 +40,17 @@ public class GarageController {
         this.fishBoxSize = props.fishing().boxSize();
     }
 
+    /** O que o jogo precisa saber da concessionária (a semente do sorteio fica só no servidor). */
+    public record DealerInfo(int slots, int cycleMinutes, double openHour, List<CarCatalog.Rarity> rarities) {}
     public record CatalogResponse(List<CarCatalog.Car> cars, List<CarCatalog.Wheel> wheels, int paintPartPrice, double fullPaintDiscount,
                                   int suspensionPricePerCm, double coinsPerPoint, double fuelPricePerLiter,
-                                  List<FishCatalog.Species> fish, int fishBoxSize, CarCatalog.Performance performance) {}
+                                  List<FishCatalog.Species> fish, int fishBoxSize, CarCatalog.Performance performance,
+                                  CarCatalog.Garages garages, DealerInfo dealer) {}
     public record CarRequest(String carId) {}
+    public record SelectRequest(String carId, String garage) {}
+    public record GarageRequest(String garage) {}
+    public record DealerBuyRequest(long cycle, int slot, String garage) {}
+    public record DealerResult(Profile profile, long cost, String carId) {}
     public record PaintRequest(String carId, Map<String, String> colors, String fullColor) {}
     public record SuspensionRequest(String carId, double lowering) {}
     public record BodyKitRequest(String carId, List<String> installed) {}
@@ -49,7 +62,8 @@ public class GarageController {
     public CatalogResponse catalog() {
         return new CatalogResponse(catalog.all(), catalog.wheels(), economy.paintPartPrice(), economy.fullPaintDiscount(),
                 economy.suspensionPricePerCm(), economy.coinsPerPoint(), fuel.pricePerLiter(),
-                fishCatalog.all(), fishBoxSize, catalog.performance());
+                fishCatalog.all(), fishBoxSize, catalog.performance(), catalog.garages(),
+                new DealerInfo(catalog.dealer().slots(), catalog.dealer().cycleMinutes(), catalog.dealer().openHour(), catalog.dealer().rarities()));
     }
 
     @PostMapping("/garage/starter")
@@ -58,16 +72,38 @@ public class GarageController {
         return profiles.profile(userId);
     }
 
+    /** Pega um carro guardado na garagem onde o jogador está (o carro em uso fica nela, se couber). */
     @PostMapping("/garage/select")
-    public Profile select(@CurrentUser String userId, @RequestBody CarRequest body) {
-        garage.select(userId, body.carId());
+    public Profile select(@CurrentUser String userId, @RequestBody SelectRequest body) {
+        garage.select(userId, body.carId(), body.garage());
         return profiles.profile(userId);
     }
 
-    @PostMapping("/shop/buy")
-    public Profile buy(@CurrentUser String userId, @RequestBody CarRequest body) {
-        garage.buy(userId, body.carId());
+    /** Guarda o carro em uso nesta garagem. */
+    @PostMapping("/garage/store")
+    public Profile store(@CurrentUser String userId, @RequestBody GarageRequest body) {
+        garage.store(userId, body.garage());
         return profiles.profile(userId);
+    }
+
+    /** Compra uma garagem. */
+    @PostMapping("/garages/buy")
+    public Profile buyGarage(@CurrentUser String userId, @RequestBody GarageRequest body) {
+        garage.buyGarage(userId, body.garage());
+        return profiles.profile(userId);
+    }
+
+    /** Vitrine da concessionária hoje (igual para todos) e o que este jogador já comprou nela. */
+    @GetMapping("/dealer")
+    public DealerService.StockView dealerStock(@CurrentUser String userId) {
+        return dealer.view(userId);
+    }
+
+    /** Compra um carro da vitrine e manda para a garagem escolhida. */
+    @PostMapping("/dealer/buy")
+    public DealerResult dealerBuy(@CurrentUser String userId, @RequestBody DealerBuyRequest body) {
+        DealerService.Purchase p = dealer.buy(userId, body.cycle(), body.slot(), body.garage());
+        return new DealerResult(profiles.profile(userId), p.price(), p.carKey());
     }
 
     @PostMapping("/garage/paint")

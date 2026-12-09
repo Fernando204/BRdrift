@@ -13,12 +13,15 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 /**
- * Regras da economia (sempre no servidor, para o cliente não conseguir trapacear):
- * carro inicial grátis, compra de carros, pintura por peça (carro inteiro com desconto) e suspensão.
+ * Regras da economia (sempre no servidor, para o cliente não conseguir trapacear): carro inicial grátis,
+ * garagens (pegar e guardar carros, comprar garagens), pintura por peça (carro inteiro com desconto) e suspensão.
+ * Os carros são indicados pelo id deles na conta (carKey; o modelo ainda é aceito, valendo o primeiro carro dele).
+ * Os carros novos vêm da concessionária (DealerService).
  */
 @Service
 public class GarageService {
     private static final Pattern HEX = Pattern.compile("^#[0-9a-fA-F]{6}$");
+    private static final Map<String, String> MAP_NAMES = Map.of("salto", "Salto de Pirapora", "praia", "Enseada do Sol");
 
     private final UserAccountRepository users;
     private final CarCatalog catalog;
@@ -32,35 +35,74 @@ public class GarageService {
         this.economy = props.economy();
     }
 
-    /** Primeiro acesso: o jogador escolhe um carro de graça (só uma vez). */
+    /** Primeiro acesso: o jogador escolhe um carro de graça (só uma vez); ele vai para a primeira garagem inicial. */
     // Cada operação lê o documento do jogador, altera e grava de uma vez; se outra requisição gravou
     // no meio, o @Version recusa (409) e nada é cobrado em dobro.
 
     public void chooseStarter(String userId, String carId) {
         if (!catalog.get(carId).starter())
-            throw ApiException.badRequest("not_starter", "Esse carro não pode ser o inicial: compre-o na loja.");
+            throw ApiException.badRequest("not_starter", "Esse carro não pode ser o inicial: compre-o na concessionária.");
         UserAccount user = profiles.user(userId);
         if (!user.getCars().isEmpty()) throw ApiException.conflict("starter_taken", "O carro inicial já foi escolhido.");
-        user.getCars().add(new OwnedCar(carId));
-        user.setSelectedCar(carId);
+        String garage = catalog.garages().starting().get(0);
+        if (!user.getGarages().contains(garage)) user.getGarages().add(0, garage);
+        OwnedCar car = new OwnedCar(ProfileService.newCarId(user), carId, null);
+        user.park(car, garage, catalog.garages().capacity());
+        user.getCars().add(car);
+        user.setSelectedCar(car.getId());
         users.save(user);
     }
 
-    public void buy(String userId, String carId) {
-        CarCatalog.Car car = catalog.get(carId);
+    /**
+     * Pega um carro na garagem onde o jogador está (garage): o carro tem de estar guardado nela. O carro que
+     * estava em uso fica guardado nesta garagem se houver vaga; senão continua contando na garagem dele.
+     */
+    public void select(String userId, String carKey, String garage) {
         UserAccount user = profiles.user(userId);
-        if (user.car(carId).isPresent()) throw ApiException.conflict("already_owned", "Você já tem esse carro.");
-        if (user.getCars().isEmpty()) throw ApiException.badRequest("starter_first", "Escolha o carro inicial primeiro.");
-        charge(user, car.price());
-        user.getCars().add(new OwnedCar(carId));
+        OwnedCar target = owned(user, carKey);
+        ownedGarage(user, garage);
+        if (!garage.equals(target.getGarage()))
+            throw ApiException.badRequest("car_not_here", "Esse carro está guardado na " + garageName(target.getGarage()) + ".");
+        OwnedCar current = user.car(user.getSelectedCar()).orElse(null);
+        if (current != null && current != target && !garage.equals(current.getGarage())
+                && user.carsIn(garage) < catalog.garages().capacity()) user.park(current, garage, catalog.garages().capacity());
+        user.setSelectedCar(target.getId());
         users.save(user);
     }
 
-    public void select(String userId, String carId) {
+    /** Guarda o carro em uso nesta garagem (passa a contar aqui): precisa de vaga. */
+    public void store(String userId, String garage) {
         UserAccount user = profiles.user(userId);
-        owned(user, carId);
-        user.setSelectedCar(carId);
+        ownedGarage(user, garage);
+        OwnedCar current = user.car(user.getSelectedCar())
+                .orElseThrow(() -> ApiException.badRequest("no_car", "Você não está usando nenhum carro."));
+        if (garage.equals(current.getGarage())) throw ApiException.conflict("already_here", "Esse carro já está guardado aqui.");
+        if (user.carsIn(garage) >= catalog.garages().capacity())
+            throw ApiException.badRequest("garage_full", "A " + garageName(garage) + " está cheia.");
+        user.park(current, garage, catalog.garages().capacity());
         users.save(user);
+    }
+
+    /** Compra uma garagem (as iniciais vêm com a conta). */
+    public void buyGarage(String userId, String garage) {
+        CarCatalog.Garages g = catalog.garages();
+        g.get(garage).orElseThrow(() -> ApiException.notFound("unknown_garage", "Garagem desconhecida."));
+        UserAccount user = profiles.user(userId);
+        if (user.getGarages().contains(garage)) throw ApiException.conflict("garage_owned", "Essa garagem já é sua.");
+        charge(user, g.price());
+        user.getGarages().add(garage);
+        users.save(user);
+    }
+
+    /** "Garagem 2 (Salto de Pirapora)" */
+    String garageName(String garage) {
+        return catalog.garages().get(garage).map(g -> g.name() + " (" + MAP_NAMES.getOrDefault(g.map(), g.map()) + ")").orElse("outra garagem");
+    }
+
+    private void ownedGarage(UserAccount user, String garage) {
+        if (garage == null || catalog.garages().get(garage).isEmpty())
+            throw ApiException.badRequest("unknown_garage", "Garagem desconhecida.");
+        if (!user.getGarages().contains(garage)) throw ApiException.badRequest("garage_not_owned", "Essa garagem não é sua.");
     }
 
     /**
@@ -78,10 +120,10 @@ public class GarageService {
         return changed * economy.paintPartPrice();
     }
 
-    public long paint(String userId, String carId, Map<String, String> requested, String fullColor) {
-        CarCatalog.Car car = catalog.get(carId);
+    public long paint(String userId, String carKey, Map<String, String> requested, String fullColor) {
         UserAccount user = profiles.user(userId);
-        OwnedCar owned = owned(user, carId);
+        OwnedCar owned = owned(user, carKey);
+        CarCatalog.Car car = catalog.get(owned.getCarId());
         Map<String, String> colors = owned.getColors();
         Map<String, String> wanted = requested == null ? Map.of() : requested;
         if (fullColor != null && !HEX.matcher(fullColor).matches()) throw ApiException.badRequest("invalid_color", "Cor inválida.");
@@ -113,9 +155,11 @@ public class GarageService {
      * Body-kit: o jogador manda a lista de peças que quer instaladas. Peça nova é cobrada (uma vez só);
      * tirar (voltar para a original) e recolocar uma peça já comprada é de graça.
      */
-    public long bodyKit(String userId, String carId, List<String> installed) {
+    public long bodyKit(String userId, String carKey, List<String> installed) {
         if (installed == null) throw ApiException.badRequest("invalid_kit", "Lista de peças inválida.");
-        CarCatalog.Car car = catalog.get(carId);
+        UserAccount user = profiles.user(userId);
+        OwnedCar owned = owned(user, carKey);
+        CarCatalog.Car car = catalog.get(owned.getCarId());
         Set<String> wanted = new LinkedHashSet<>(installed);
         Set<String> grupos = new LinkedHashSet<>();
         for (String id : wanted) {
@@ -124,8 +168,6 @@ public class GarageService {
             if (grupo != null && !grupos.add(grupo))
                 throw ApiException.badRequest("kit_conflict", "Só uma opção de " + grupo + " pode ficar instalada por vez.");
         }
-        UserAccount user = profiles.user(userId);
-        OwnedCar owned = owned(user, carId);
         long cost = bodyKitCost(car, owned.getKitOwned(), wanted);
         charge(user, cost);
         for (String id : wanted) if (!owned.getKitOwned().contains(id)) owned.getKitOwned().add(id);
@@ -138,14 +180,14 @@ public class GarageService {
      * Rodas: wheelId é a roda que fica no carro (null ou a original do próprio carro: volta às originais, grátis).
      * Cada roda é cobrada uma vez por carro; trocar entre rodas já compradas é de graça.
      */
-    public long wheels(String userId, String carId, String wheelId) {
-        CarCatalog.Car car = catalog.get(carId);
+    public long wheels(String userId, String carKey, String wheelId) {
+        UserAccount user = profiles.user(userId);
+        OwnedCar owned = owned(user, carKey);
+        String carId = owned.getCarId();
         String id = wheelId == null || wheelId.isBlank() ? null : wheelId;
         CarCatalog.Wheel wheel = id == null ? null
                 : catalog.wheel(id).orElseThrow(() -> ApiException.badRequest("unknown_wheel", "Roda desconhecida: " + wheelId));
         if (wheel != null && carId.equals(wheel.fromCar())) wheel = null;   // a original do próprio carro
-        UserAccount user = profiles.user(userId);
-        OwnedCar owned = owned(user, carId);
         long cost = wheel == null || owned.getWheelsOwned().contains(wheel.id()) ? 0 : wheel.price();
         charge(user, cost);
         if (wheel != null && !owned.getWheelsOwned().contains(wheel.id())) owned.getWheelsOwned().add(wheel.id());
@@ -160,11 +202,11 @@ public class GarageService {
         return (long) Math.ceil(cm - 1e-9) * economy.suspensionPricePerCm();
     }
 
-    public long suspension(String userId, String carId, double lowering) {
+    public long suspension(String userId, String carKey, double lowering) {
         if (Double.isNaN(lowering) || lowering < 0 || lowering > 1) throw ApiException.badRequest("invalid_height", "Altura inválida.");
-        CarCatalog.Car car = catalog.get(carId);
         UserAccount user = profiles.user(userId);
-        OwnedCar owned = owned(user, carId);
+        OwnedCar owned = owned(user, carKey);
+        CarCatalog.Car car = catalog.get(owned.getCarId());
         long cost = suspensionCost(car, owned.getLowering(), lowering);
         charge(user, cost);
         owned.setLowering(lowering);
@@ -173,23 +215,22 @@ public class GarageService {
     }
 
     /** Neon inferior: estado e cor são visuais gratuitos e persistidos na conta do jogador. */
-    public long neon(String userId, String carId, boolean enabled, String color) {
+    public long neon(String userId, String carKey, boolean enabled, String color) {
         if (color == null || !HEX.matcher(color).matches())
             throw ApiException.badRequest("invalid_neon_color", "Cor do neon inválida.");
         UserAccount user = profiles.user(userId);
-        OwnedCar owned = owned(user, carId);
+        OwnedCar owned = owned(user, carKey);
         owned.setNeonEnabled(enabled);
         owned.setNeonColor(color.toLowerCase());
         users.save(user);
         return 0;
     }
 
-    private OwnedCar owned(UserAccount user, String carId) {
-        catalog.get(carId);
-        return user.car(carId).orElseThrow(() -> ApiException.badRequest("not_owned", "Você não tem esse carro."));
+    private static OwnedCar owned(UserAccount user, String carKey) {
+        return user.car(carKey).orElseThrow(() -> ApiException.badRequest("not_owned", "Você não tem esse carro."));
     }
 
-    private static void charge(UserAccount user, long cost) {
+    static void charge(UserAccount user, long cost) {
         if (cost <= 0) return;
         if (user.getCoins() < cost)
             throw ApiException.badRequest("insufficient_coins", "Moedas insuficientes: faltam " + (cost - user.getCoins()) + ".");

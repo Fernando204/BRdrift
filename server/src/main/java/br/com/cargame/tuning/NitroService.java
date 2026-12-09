@@ -98,9 +98,10 @@ public class NitroService {
                 return new Update(false, true, finish(userId, b), b.tank, empty);
             }
             if (!on) return IDLE;
-            CarCatalog.Car car = catalog.get(carId);
             OwnedCar owned = user(userId).car(carId).orElse(null);
-            double charge = owned == null || !owned.isNitroKit() ? 0 : owned.nitroCharge();
+            if (owned == null) return new Update(false, true, 0, 0, true);
+            CarCatalog.Car car = catalog.get(owned.getCarId());
+            double charge = !owned.isNitroKit() ? 0 : owned.nitroCharge();
             if (charge <= EMPTY) return new Update(false, true, 0, car.nitro().tankKg(), true);
             active.put(userId, new Burst(carId, charge, car.nitro().flowKgS(), car.nitro().tankKg(), now));
             return new Update(true, false, charge, car.nitro().tankKg(), false);
@@ -109,9 +110,9 @@ public class NitroService {
 
     /** POST /api/nitro: liga ou desliga pelo REST (fora das salas). */
     public NitroState use(String userId, String carId, boolean on) {
-        CarCatalog.Car car = catalog.get(carId);
         OwnedCar owned = user(userId).car(carId)
                 .orElseThrow(() -> ApiException.badRequest("not_owned", "Você não tem esse carro."));
+        CarCatalog.Car car = catalog.get(owned.getCarId());
         if (on && !owned.isNitroKit())
             throw ApiException.badRequest("nitro_kit_required", "Instale o kit de nitro na oficina.");
         Update u = update(userId, carId, on, System.currentTimeMillis(), REST_MAX_GAP_MS);

@@ -274,5 +274,36 @@
         { "id": "intercooler", "prices": [700, 1200] }
       ]
     }
+  },
+  "garages": {
+    "capacity": 4,
+    "price": 5000,
+    "starting": ["salto-1", "praia-1"],
+    "list": [
+      { "id": "salto-1", "map": "salto", "name": "Garagem 1" },
+      { "id": "salto-2", "map": "salto", "name": "Garagem 2" },
+      { "id": "salto-3", "map": "salto", "name": "Garagem 3" },
+      { "id": "praia-1", "map": "praia", "name": "Garagem 1" },
+      { "id": "praia-2", "map": "praia", "name": "Garagem 2" },
+      { "id": "praia-3", "map": "praia", "name": "Garagem 3" }
+    ]
+  },
+  "dealer": {
+    "slots": 6,
+    "cycleMinutes": 20,
+    "openHour": 6,
+    "seed": 731905,
+    "tunedChance": 0.1,
+    "maxSameModel": 2,
+    "priceSpread": 0.08,
+    "tunedValueFactor": 0.75,
+    "colors": ["#ecebe7", "#e9e9e6", "#f4f4f1", "#b6b8ba", "#a9adb1", "#c9cbcd", "#5c5f63", "#4f5257", "#141416", "#151618", "#1b1b1d",
+               "#a5141b", "#c4161c", "#1d3b6e", "#1f4fb5", "#2a5a3c", "#6e1923", "#e0a800", "#d9641e", "#3f6f8f"],
+    "neonColors": ["#2563eb", "#22d3ee", "#a855f7", "#ef4444", "#22c55e", "#f59e0b", "#ec4899"],
+    "rarities": [
+      { "id": "comum", "name": "Comum", "cars": { "gol_g5": 30, "chevette": 26, "saveiro": 24 } },
+      { "id": "incomum", "name": "Incomum", "cars": { "astra": 14, "civic": 11, "golf_gti": 9 } },
+      { "id": "raro", "name": "Raro", "cars": { "mustang": 3, "porsche": 2.5, "mustang_rtr": 2 } }
+    ]
   }
 }

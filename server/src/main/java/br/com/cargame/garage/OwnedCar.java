@@ -5,9 +5,23 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Carro na garagem de um jogador (embutido no documento do usuário), com a pintura de cada peça e o rebaixamento. */
+/**
+ * Carro de um jogador (embutido no documento do usuário), com a pintura de cada peça e o rebaixamento.
+ * O jogador pode ter mais de um carro do mesmo modelo: cada um tem o seu id (único na conta) e fica guardado
+ * numa garagem (o carro em uso conta na última garagem em que foi guardado).
+ */
 public class OwnedCar {
+    /** Id deste carro na conta (contas antigas ganham um ao carregar o perfil, ver GarageService.migrate). */
+    private String id;
+
+    /** Modelo (id do catálogo, o mesmo de vehicles.config.js). */
     private String carId;
+
+    /** Garagem onde o carro está guardado (ids de catalog.json, ex.: "salto-1"). */
+    private String garage;
+
+    /** Box da garagem (0 a capacidade − 1): o carro em uso continua com o box dele reservado. */
+    private Integer bay;
 
     /** {peça: "#rrggbb"}; peças ausentes usam a cor original do carro. */
     private Map<String, String> colors = new LinkedHashMap<>();
@@ -60,11 +74,23 @@ public class OwnedCar {
 
     protected OwnedCar() {}
 
-    public OwnedCar(String carId) {
+    public OwnedCar(String id, String carId, String garage) {
+        this.id = id;
         this.carId = carId;
+        this.garage = garage;
     }
 
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
     public String getCarId() { return carId; }
+    public String getGarage() { return garage; }
+    public Integer getBay() { return bay; }
+    /** Guarda o carro nesta garagem, neste box. */
+    public void park(String garage, int bay) {
+        this.garage = garage;
+        this.bay = bay;
+    }
+    public void setGarage(String garage) { this.garage = garage; this.bay = null; }
     public Map<String, String> getColors() { return colors == null ? (colors = new LinkedHashMap<>()) : colors; }
     public double getLowering() { return lowering; }
     public void setLowering(double lowering) { this.lowering = lowering; }
@@ -74,6 +100,7 @@ public class OwnedCar {
     public void setOdometer(double odometer) { this.odometer = odometer; }
     public List<String> getKit() { return kit == null ? (kit = new ArrayList<>()) : kit; }
     public void setKit(List<String> kit) { this.kit = new ArrayList<>(kit); }
+    public void setColors(Map<String, String> colors) { this.colors = new LinkedHashMap<>(colors); }
     public List<String> getKitOwned() { return kitOwned == null ? (kitOwned = new ArrayList<>()) : kitOwned; }
     public String getWheels() { return wheels; }
     public void setWheels(String wheels) { this.wheels = wheels; }

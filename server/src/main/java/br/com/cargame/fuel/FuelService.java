@@ -41,18 +41,22 @@ public class FuelService {
         return f == null ? round(car.tankLiters() * fuel.startFraction()) : Math.min(f, car.tankLiters());
     }
 
-    /** Nível de cada carro da garagem (vai no perfil). */
+    /** Nível de cada carro do jogador, pelo id do carro (vai no perfil). */
     public Map<String, Double> levels(UserAccount user) {
         Map<String, Double> out = new LinkedHashMap<>();
-        for (OwnedCar owned : user.getCars()) out.put(owned.getCarId(), level(catalog.get(owned.getCarId()), owned));
+        for (OwnedCar owned : user.getCars()) out.put(key(owned), level(catalog.get(owned.getCarId()), owned));
         return out;
     }
 
-    /** Hodômetro de cada carro da garagem (vai no perfil). */
+    /** Hodômetro de cada carro do jogador, pelo id do carro (vai no perfil). */
     public Map<String, Double> odometers(UserAccount user) {
         Map<String, Double> out = new LinkedHashMap<>();
-        for (OwnedCar owned : user.getCars()) out.put(owned.getCarId(), round(owned.getOdometer()));
+        for (OwnedCar owned : user.getCars()) out.put(key(owned), round(owned.getOdometer()));
         return out;
+    }
+
+    private static String key(OwnedCar owned) {
+        return owned.getId() != null ? owned.getId() : owned.getCarId();
     }
 
     /**
@@ -64,10 +68,10 @@ public class FuelService {
             throw ApiException.badRequest("invalid_fuel", "Nível de combustível inválido.");
         if (odometerKm != null && (odometerKm.isNaN() || odometerKm.isInfinite() || odometerKm < 0))
             throw ApiException.badRequest("invalid_odometer", "Hodômetro inválido.");
-        CarCatalog.Car car = catalog.get(carId);
         return Retry.onConflict(() -> {
             UserAccount user = user(userId);
             OwnedCar owned = owned(user, carId);
+            CarCatalog.Car car = catalog.get(owned.getCarId());
             double level = level(car, owned);
             if (liters != null) owned.setFuel(level = Math.min(level, round(liters)));
             if (odometerKm != null)
@@ -84,10 +88,10 @@ public class FuelService {
     public RefillResult refill(String userId, String carId, double currentLiters, double liters) {
         if (Double.isNaN(currentLiters) || currentLiters < 0 || Double.isNaN(liters) || liters <= 0)
             throw ApiException.badRequest("invalid_fuel", "Quantidade de combustível inválida.");
-        CarCatalog.Car car = catalog.get(carId);
         return Retry.onConflict(() -> {
             UserAccount user = user(userId);
             OwnedCar owned = owned(user, carId);
+            CarCatalog.Car car = catalog.get(owned.getCarId());
             double level = Math.min(level(car, owned), round(currentLiters));
             double room = car.tankLiters() - level;
             if (room < 0.05) throw ApiException.badRequest("tank_full", "O tanque já está cheio.");

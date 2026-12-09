@@ -46,7 +46,6 @@ public class TuningService {
     public long turbo(String userId, String carId, int level) {
         if (level < 0 || level > catalog.performance().maxTurboLevel())
             throw ApiException.badRequest("invalid_turbo", "Nível de turbo inválido.");
-        catalog.get(carId);
         UserAccount user = user(userId);
         OwnedCar owned = owned(user, carId);
         long cost = turboCost(owned, level);
@@ -59,7 +58,6 @@ public class TuningService {
     }
 
     public long nitroKit(String userId, String carId) {
-        catalog.get(carId);
         UserAccount user = user(userId);
         OwnedCar owned = owned(user, carId);
         if (owned.isNitroKit()) throw ApiException.conflict("nitro_kit_installed", "O kit de nitro já está instalado neste carro.");
@@ -72,10 +70,10 @@ public class TuningService {
     }
 
     public long nitroTank(String userId, String carId) {
-        CarCatalog.Car car = catalog.get(carId);
         nitro.stop(userId, System.currentTimeMillis());   // grava o que foi gasto antes de trocar o cilindro
         UserAccount user = user(userId);
         OwnedCar owned = owned(user, carId);
+        CarCatalog.Car car = catalog.get(owned.getCarId());
         if (!owned.isNitroKit())
             throw ApiException.badRequest("nitro_kit_required", "Instale o kit de nitro antes de comprar o cilindro.");
         double tank = car.nitro().tankKg();
@@ -92,15 +90,14 @@ public class TuningService {
         return owned.ownsPart(category.id(), option) ? 0 : category.price(option);
     }
 
-    public long part(String userId, String carId, String categoryId, int option) {
+    public long part(String userId, String carKey, String categoryId, int option) {
         CarCatalog.EngineParts parts = catalog.performance().parts();
-        catalog.get(carId);
-        if (!parts.supports(carId)) throw ApiException.badRequest("parts_unsupported", "Este carro não aceita peças de motor.");
+        UserAccount user = user(userId);
+        OwnedCar owned = owned(user, carKey);
+        if (!parts.supports(owned.getCarId())) throw ApiException.badRequest("parts_unsupported", "Este carro não aceita peças de motor.");
         CarCatalog.PartCategory category = parts.category(categoryId)
                 .orElseThrow(() -> ApiException.badRequest("invalid_part", "Peça inválida."));
         if (option < 0 || option > category.options()) throw ApiException.badRequest("invalid_part", "Opção de peça inválida.");
-        UserAccount user = user(userId);
-        OwnedCar owned = owned(user, carId);
         long cost = partCost(owned, category, option);
         charge(user, cost);
         if (option > 0) {
@@ -115,12 +112,12 @@ public class TuningService {
     }
 
     /** Pressão do turbo ajustada na ECU programável (bar); null volta para a da wastegate. */
-    public void boost(String userId, String carId, Double bar) {
+    public void boost(String userId, String carKey, Double bar) {
         CarCatalog.EngineParts parts = catalog.performance().parts();
-        catalog.get(carId);
-        if (!parts.supports(carId)) throw ApiException.badRequest("parts_unsupported", "Este carro não aceita peças de motor.");
         UserAccount user = user(userId);
-        OwnedCar owned = owned(user, carId);
+        OwnedCar owned = owned(user, carKey);
+        String carId = owned.getCarId();
+        if (!parts.supports(carId)) throw ApiException.badRequest("parts_unsupported", "Este carro não aceita peças de motor.");
         if (bar != null) {
             if (owned.part("ecu") != ECU_PROGRAMMABLE)
                 throw ApiException.badRequest("ecu_required", "Ajustar a pressão do turbo precisa da ECU programável.");

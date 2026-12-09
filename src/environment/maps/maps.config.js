@@ -32,6 +32,9 @@ export const MAPS = {
     workshop: true,
     // residência do protagonista (prédio do apartamento 4, com garagem): ver environment/residence/
     residence: true,
+    // concessionária DRIFT BR MOTORS (vitrine do dia, do servidor): ver environment/dealer/
+    // (as garagens dos jogadores, 3 aqui e 3 na Enseada, ficam em environment/garage/GarageLayout.js)
+    dealer: true,
     create: (assets, config) => CityMap.create(assets, config),
   },
   praia: {

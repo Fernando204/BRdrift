@@ -13,6 +13,8 @@ import br.com.cargame.auth.UserAccount;
 import br.com.cargame.auth.UserAccountRepository;
 import br.com.cargame.fish.CaughtFish;
 import br.com.cargame.fish.FishBite;
+import br.com.cargame.garage.OwnedCar;
+import br.com.cargame.garage.ProfileService;
 import br.com.cargame.taxi.TaxiService;
 import java.time.Instant;
 import jakarta.servlet.http.Cookie;
@@ -53,6 +55,21 @@ class GameApiTest {
         return res.getResponse().getCookie("CG_SESSION");
     }
 
+    /** Põe um carro direto na conta (na primeira garagem com vaga), como se tivesse saído da concessionária. */
+    private String giveCar(String name, String model) {
+        var u = users.findByUsernameKey(name.toLowerCase()).orElseThrow();
+        String garage = u.getGarages().stream().filter(g -> u.carsIn(g) < 4).findFirst().orElseThrow();
+        var car = new OwnedCar(ProfileService.newCarId(u), model, garage);
+        u.getCars().add(car);
+        users.save(u);
+        return car.getId();
+    }
+
+    /** Id do (primeiro) carro desse modelo na conta. */
+    private String carKey(String name, String model) {
+        return users.findByUsernameKey(name.toLowerCase()).orElseThrow().car(model).orElseThrow().getId();
+    }
+
     private void giveCoins(String name, long coins) {
         var u = users.findByUsernameKey(name.toLowerCase()).orElseThrow();
         u.setCoins(coins);
@@ -89,16 +106,17 @@ class GameApiTest {
     void carroInicialLojaEOficina() throws Exception {
         Cookie c = register("Piloto4");
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.selectedCar").value("chevette"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cars[0].carId").value("chevette"))
+                .andExpect(jsonPath("$.cars[0].garage").value("salto-1")).andExpect(jsonPath("$.garages.length()").value(2));
+        assertEquals(carKey("Piloto4", "chevette"), users.findByUsernameKey("piloto4").orElseThrow().getSelectedCar());
         // só um carro inicial
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"saveiro\"}"))
                 .andExpect(status().isConflict());
-        // sem moedas não compra
+        // a loja do menu acabou: carros novos só na concessionária
         mvc.perform(post("/api/shop/buy").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"saveiro\"}"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("insufficient_coins"));
-        giveCoins("Piloto4", 3000);
-        mvc.perform(post("/api/shop/buy").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"saveiro\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.coins").value(2000)).andExpect(jsonPath("$.cars.length()").value(2));
+                .andExpect(status().is4xxClientError());
+        giveCoins("Piloto4", 2000);
+        giveCar("Piloto4", "saveiro");
         // pintar uma peça: 150
         mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"saveiro\",\"colors\":{\"Capo\":\"#ff0000\"}}"))
@@ -257,6 +275,7 @@ class GameApiTest {
         mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"chevette\",\"installed\":[\"turbo\"]}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("unknown_kit_part"));
+        giveCar("Tunador1", "saveiro");
         mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"saveiro\",\"installed\":[\"aerofolio\"]}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("unknown_kit_part"));
@@ -279,11 +298,8 @@ class GameApiTest {
                 .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[3].id").value("parachoque_dianteiro"))
                 .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit[3].price").value(620))
                 .andExpect(jsonPath("$.cars[?(@.id=='chevette')].bodyKit[0].price").value(450));
-        giveCoins("Tunador2", 10000);
-        for (String car : new String[] {"civic", "astra"}) {
-            mvc.perform(post("/api/shop/buy").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"" + car + "\"}"))
-                    .andExpect(status().isOk());
-        }
+        giveCoins("Tunador2", 7700);
+        for (String car : new String[] {"civic", "astra"}) giveCar("Tunador2", car);
         // 10000 - Civic (1200) - Astra (1100) = 7700; Civic: aerofólio (500) + saias (450)
         mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"civic\",\"installed\":[\"aerofolio\",\"saias\"]}"))
@@ -423,10 +439,7 @@ class GameApiTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(150))
                 .andExpect(jsonPath("$.profile.cars[0].colors.aerofolio_classico").value("#151618"));
         // Civic e Astra: preço próprio do clássico; o kit de um carro não vale no outro
-        for (String car : new String[] {"civic", "astra"}) {
-            mvc.perform(post("/api/shop/buy").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"" + car + "\"}"))
-                    .andExpect(status().isOk());
-        }
+        for (String car : new String[] {"civic", "astra"}) giveCar("Tunador3", car);
         mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"civic\",\"installed\":[\"aerofolio_classico\"]}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(400));
@@ -469,13 +482,9 @@ class GameApiTest {
                 .andExpect(jsonPath("$.error").value("not_starter"));
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
                 .andExpect(status().isOk());
-        giveCoins("Piloto10", 1000);
-        mvc.perform(post("/api/shop/buy").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"mustang\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.coins").value(0))
-                .andExpect(jsonPath("$.cars.length()").value(2));
         mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.cars[2].id").value("mustang"))
-                .andExpect(jsonPath("$.cars[2].starter").value(false));
+                .andExpect(jsonPath("$.cars[2].starter").value(false))
+                .andExpect(jsonPath("$.dealer.rarities[2].cars.mustang").exists());
     }
 
     @Test
@@ -546,7 +555,7 @@ class GameApiTest {
         Cookie c = register("Frentista1");
         // carro recém-chegado: meio tanque (Chevette: 58 L)
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.fuel.chevette").value(29.0));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fuel." + carKey("Frentista1", "chevette")).value(29.0));
         // o jogo informa quanto resta: desce
         mvc.perform(post("/api/fuel/report").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"chevette\",\"liters\":20}"))
@@ -580,7 +589,7 @@ class GameApiTest {
         // carro que não é dele
         mvc.perform(post("/api/fuel/report").cookie(c).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"carId\":\"mustang\",\"liters\":1}")).andExpect(status().isBadRequest());
-        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.fuel.chevette").value(5.5));
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.fuel." + carKey("Frentista1", "chevette")).value(5.5));
         mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.fuelPricePerLiter").value(6.0))
                 .andExpect(jsonPath("$.cars[0].tankLiters").value(58.0));
     }
@@ -589,7 +598,7 @@ class GameApiTest {
     void hodometroSoSobeEMaximoCemKmPorVez() throws Exception {
         Cookie c = register("Motorista1");
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"saveiro\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.odometer.saveiro").value(0.0));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.odometer." + carKey("Motorista1", "saveiro")).value(0.0));
         mvc.perform(post("/api/fuel/report").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"saveiro\",\"odometerKm\":12.5}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.odometer").value(12.5))
@@ -604,7 +613,7 @@ class GameApiTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.odometer").value(112.5));
         mvc.perform(post("/api/fuel/report").cookie(c).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"carId\":\"saveiro\",\"odometerKm\":-1}")).andExpect(status().isBadRequest());
-        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.odometer.saveiro").value(112.5));
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.odometer." + carKey("Motorista1", "saveiro")).value(112.5));
     }
 
     @Test

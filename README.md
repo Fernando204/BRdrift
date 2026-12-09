@@ -2,7 +2,7 @@
 
 Jogo de drift online em Three.js com dois carros modelados no Blender (Chevrolet Chevette SL e VW Saveiro G7 Robust), três mapas (um circuito, as ruas reais de Salto de Pirapora/SP com GPS e a Enseada do Sol, uma cidade de praia inventada, ligada a Salto por um túnel), personagem que entra e sai do carro, partida no motor, câmbio manual/automático e modos de condução normal (com TC/ESC) e drift.
 
-Com o servidor (pasta `server/`, Java + Spring Boot) o jogo tem conta, moedas, loja, oficina, ranking e multiplayer. Sem ele, dá para jogar offline (nada é salvo).
+Com o servidor (pasta `server/`, Java + Spring Boot) o jogo tem conta, moedas, concessionária, garagens, oficina, ranking e multiplayer. Sem ele, dá para jogar offline (nada é salvo).
 
 ## Como jogar
 
@@ -12,7 +12,9 @@ Com o servidor (pasta `server/`, Java + Spring Boot) o jogo tem conta, moedas, l
 ### Progresso online
 
 - **Conta:** só nome de usuário (único, 3 a 20 caracteres) e senha (6 ou mais). O login fica num cookie de sessão por 30 dias.
-- **Primeiro carro:** no primeiro acesso você escolhe o Chevette ou a Saveiro de graça. O outro custa **1000 moedas** na Loja.
+- **Primeiro carro:** no primeiro acesso você escolhe o Chevette ou a Saveiro de graça; ele fica na sua Garagem 1 de Salto de Pirapora. Os outros carros saem na concessionária (não há mais aba "Loja" no menu).
+- **Concessionária (DRIFT BR MOTORS):** fica na Rua Belarmino Cerqueira César, em Salto de Pirapora, perto da oficina (ícone vermelho com um carrinho no minimapa e no mapa do GPS). Dois carros ficam expostos no pátio e quatro em plataformas giratórias no salão de vidro; a pé, diante do balcão, **FALAR COM O VENDEDOR** abre o painel de compra. A vitrine tem **6 carros de modelo e cor sorteados, iguais para todos os jogadores** (o servidor sorteia pela semente do catálogo e pelo número do dia) e **muda a cada dia do jogo** (o ciclo de dia e noite de 20 minutos), às 6h da manhã; o painel mostra quanto falta. **Raridade:** cada modelo tem um peso (`catalog.json`, `dealer.rarities`): comuns (Gol, Chevette e Saveiro) aparecem muito mais, incomuns (Astra, Civic e Golf) menos, e os **raros (os dois Mustangs e o Porsche)** só de vez em quando (cerca de 6% de cada vaga). No máximo dois carros do mesmo modelo por dia, e o preço do dia varia ±8% em torno do preço do catálogo. **Tunados:** cada vaga tem 10% de chance de vir com um carro preparado: sempre com rodas esportivas e rebaixado e, às vezes, body-kit, turbo, kit de nitro com o cilindro cheio e neon; o preço inclui 75% do valor das peças. Cada jogador compra cada carro da vitrine uma vez por dia, e ao comprar escolhe para qual das suas garagens ele vai (precisa de vaga). Sem conta (offline) a vitrine é só de enfeite.
+- **Garagens:** 3 em Salto de Pirapora (Rua Benedito de Barros, Rodovia João Guimarães e Rua Olegário Guilherme da Rocha) e 3 na Enseada do Sol (Avenida Beira-Mar, Rua da Areia Branca e Rua das Algas), com ícone verde no mapa. Cada uma é um galpão com **4 boxes** e portões de enrolar. Você começa com duas (a Garagem 1 de cada cidade); as outras custam **5.000 moedas** cada (placa À VENDA no pátio). Com as 6, são até **24 carros**, e dá para ter vários do mesmo modelo (cada carro tem o seu id, a sua pintura, peças, tanque e hodômetro). Perto das suas garagens os portões dos boxes ocupados abrem e os carros guardados aparecem lá dentro. No pátio (a pé ou de carro, devagar), **GARAGEM N** abre o painel: **Usar** pega o carro do box (ele aparece diante do portão e você continua ao volante, se estava dirigindo), **Guardar aqui** passa o carro em uso para esta garagem e, nas que não são suas, **Comprar garagem**. **O carro em uso conta como se estivesse na última garagem em que foi guardado** (o box dele fica reservado); ao pegar outro carro numa garagem com vaga, o que estava em uso fica guardado nela, senão volta a contar na garagem dele. Contas de antes das garagens são convertidas sozinhas no primeiro acesso: ganham as duas garagens iniciais e, se tinham carros demais, as próximas de graça (ninguém perde carro).
 - **Moedas:** vêm do drift (nas salas online e no táxi; o treino solo não vale moedas) e das corridas de táxi. O drift começa a contar quando o carro anda de lado a mais de ~22 km/h: ângulo de deriva acima de ~11° no modo drift (~15° no modo normal, que tem controle de estabilidade) por 0,3 s; depois de começar, continua enquanto passar de ~7° e a velocidade não cair demais. Curva comum e toque rápido de volante não pontuam. Os pontos sobem com velocidade × ângulo, e o combo (até ×4) cresce a cada 2 s de drift sem parar. Bater zera o drift. Ao terminar, cada ponto vale 0,02 moeda (5000 pts = 100 moedas). O servidor confere se a pontuação é possível antes de pagar.
 - **Modo Táxi (multiplayer):** nas salas online (global ou privada), em Salto de Pirapora, o botão **🚕 Modo táxi** (ao lado do Modo drift) liga e desliga o serviço. Em serviço, os passageiros NPC que esperam nas calçadas, nos postos e na porta da boate aparecem com uma seta amarela (e como pontos amarelos no minimapa e no mapa do GPS) e o painel do canto mostra a oferta mais próxima: distância até o embarque, destino, viagem, tempo previsto, valor previsto e XP. **Aceitar** reserva o passageiro para você (só o primeiro aceite confirmado pelo servidor vale; os outros taxistas veem que ele foi reservado). O GPS leva ao embarque; pare ao lado dele e use **EMBARCAR PASSAGEIRO** (botão do painel ou ação contextual): ele senta no banco do passageiro, visível para toda a sala, e o GPS leva ao destino. Parando no destino ele desce e a corrida é paga. Com corrida em andamento o botão do serviço pede um segundo toque para cancelar. Os próprios jogadores também chamam táxi: marque o destino no mapa (**M**) e toque em **🚖 Chamar táxi**; o pedido chega aos taxistas em serviço, quem aceitar aparece para você com a distância e a chegada prevista, e você entra pelo banco do passageiro (**ENTRAR COMO PASSAGEIRO**, o mesmo de sempre). A tarifa é cobrada do passageiro (no máximo o que ele tem) e vai inteira para o taxista.
 - **Carreira de taxista:** 5 níveis por XP acumulado: **Novato** (0), **Iniciante** (1.500), **Profissional** (5.000), **Especialista** (12.000) e **Elite** (25.000), com cor e estrelas próprias (painel, nome do taxista e resultado da corrida). A tarifa por km cresce com o nível: R$ 8, 10, 13, 16 e 20 (1 R$ = 5 moedas), cobrada pelo nível que o taxista tinha **ao aceitar** a corrida. O XP de uma corrida é 25 + 75 por km rodado (até 8 km) e ganha até +35% se terminar bem antes do tempo previsto da rota (previsto = rota prevista ÷ 11 m/s; o bônus é proporcional à distância e tem teto, então correr não compensa), ou perde 20% se levar mais que o dobro. Níveis, tarifas e regras de XP ficam em `game.taxi` no `application.yml`. A tela de resultado mostra distância, tempo, valor, XP, a barra até o próximo nível e o aviso de novo nível. XP, nível, corridas, distância, dinheiro e as últimas 20 corridas ficam salvos na conta (aba **Ranking** do menu).
@@ -117,7 +119,7 @@ cd server; mvn test
 
 | Coleção | Conteúdo |
 |---|---|
-| `users` | conta (nome, hash da senha), moedas, recordes e a garagem: os carros ficam dentro do documento, cada um com as cores das peças e a altura |
+| `users` | conta (nome, hash da senha), moedas, recordes, garagens (`garages`), compras do dia na concessionária e os carros: ficam dentro do documento, cada um com id próprio, garagem e box, cores das peças, altura, peças, tanque e hodômetro |
 | `sessions` | sessões de login (só o hash do token do cookie); um índice TTL apaga as vencidas |
 
 Cada compra, pintura, ajuste de suspensão ou drift grava um único documento, então a operação é atômica sem transação. O campo `version` impede que duas requisições ao mesmo tempo gastem o mesmo saldo. Os índices (nome de usuário único, TTL e ranking) são criados sozinhos na primeira execução.
@@ -146,7 +148,7 @@ Os dados ficam no Atlas, então nada se perde a cada deploy.
 
 No plano gratuito o serviço também dorme após 15 minutos sem acesso, e o primeiro acesso depois disso demora cerca de um minuto.
 
-Preços e limites ficam em `server/src/main/resources/application.yml` (`game.economy`, `game.rooms`, `game.fishing`); carros, peças pintáveis, body-kit, rodas, peixes e preços em `catalog.json`.
+Preços e limites ficam em `server/src/main/resources/application.yml` (`game.economy`, `game.rooms`, `game.fishing`); carros, peças pintáveis, body-kit, rodas, peixes, garagens (`garages`: capacidade, preço, iniciais) e a concessionária (`dealer`: vagas, ciclo, raridades, chance de tunado, cores) em `catalog.json`.
 
 | Rota | O que faz |
 |---|---|
@@ -154,9 +156,13 @@ Preços e limites ficam em `server/src/main/resources/application.yml` (`game.ec
 | `POST /api/auth/logout` | encerra a sessão |
 | `GET /api/me` | perfil: moedas, carro em uso, carros com cores e altura, recordes |
 | `GET /api/catalog` | carros, peças, body-kit, rodas (`wheels`) e preços |
-| `POST /api/garage/starter` | escolhe o carro inicial (`{carId}`) |
-| `POST /api/shop/buy`, `/api/garage/select` | compra / usa um carro (`{carId}`) |
-| `POST /api/garage/paint` | pinta peças (`{carId, colors: {peça: "#rrggbb"}}`) ou o carro inteiro (`{carId, fullColor}`) |
+| `POST /api/garage/starter` | escolhe o carro inicial (`{carId}`: o modelo); ele vai para a Garagem 1 de Salto |
+| `GET /api/dealer` | vitrine da concessionária hoje (`{cycle, startsAt, endsAt, now, cars, bought}`; cada carro com raridade, cor, se é tunado, o que tem e a aparência completa) |
+| `POST /api/dealer/buy` | compra um carro da vitrine (`{cycle, slot, garage}`) e manda para a garagem escolhida; recusa se a vitrine já mudou (`stock_changed`), se a garagem está cheia (`garage_full`) ou se já comprou esse carro hoje |
+| `POST /api/garage/select` | pega um carro guardado na garagem onde o jogador está (`{carId, garage}`); o carro em uso fica guardado nela se couber |
+| `POST /api/garage/store` | guarda o carro em uso nesta garagem (`{garage}`) |
+| `POST /api/garages/buy` | compra uma garagem (`{garage}`, 5.000 moedas) |
+| `POST /api/garage/paint` | pinta peças (`{carId, colors: {peça: "#rrggbb"}}`) ou o carro inteiro (`{carId, fullColor}`). Nesta e nas rotas de oficina, combustível e nitro, `carId` é o **id do carro na conta** (o do perfil; o nome do modelo ainda é aceito e vale o primeiro carro daquele modelo) |
 | `POST /api/garage/suspension` | altura (`{carId, lowering: 0..1}`) |
 | `POST /api/garage/wheels` | rodas do carro (`{carId, wheels: "mustang"}`; `null` = originais). Só cobra a roda ainda não comprada para esse carro |
 | `POST /api/garage/bodykit` | peças do body-kit que ficam no carro (`{carId, installed: ["aerofolio", ...]}`; lista vazia = tudo original). Só cobra as peças ainda não compradas; peças do mesmo `group` do catálogo (as duas opções de aerofólio) não vão juntas: `kit_conflict` |
@@ -249,6 +255,16 @@ src/
       WorkshopExterior.js  extra do CityMap: galpão, fachada e letreiro, pátio, elevador, bancada, pneus, escritório
       WorkshopMechanic.js  o mecânico e seus postos de trabalho
       WorkshopManager.js   ENTRAR NA OFICINA, carro até o elevador e de volta, câmera, luzes do serviço e o painel
+    DisplayCars.js         carros parados com a aparência completa (vitrine da concessionária e boxes das garagens)
+    dealer/                concessionária DRIFT BR MOTORS (Rua Belarmino Cerqueira César, Salto)
+      DealerLayout.js      lugar, salão, balcão, vagas da vitrine, zona do vendedor, sólidos (sem Three.js)
+      DealerExterior.js    extra do CityMap: salão de vidro, plataformas giratórias, balcão, letreiro, totem
+      DealerManager.js     vitrine do dia (do servidor) exposta, vendedor e o botão FALAR COM O VENDEDOR
+      DealerStock.js       vitrine de enfeite do modo offline (sem Three.js)
+    garage/                garagens dos jogadores (3 em Salto, 3 na Enseada)
+      GarageLayout.js      lugares (ids do servidor), galpão, boxes, zona do botão, sólidos (sem Three.js)
+      GarageExterior.js    extra do CityMap: galpões com 4 boxes, portões de enrolar animados, placa À VENDA
+      GarageManager.js     botão GARAGEM N, portões abertos e carros guardados nos boxes, carro pego no pátio
     residence/             casa do protagonista (Rua Mário Antunes dos Santos, Salto): prédio, escadaria e apartamento 4
       ResidenceLayout.js   lugar e referencial do lote, garagem, vagas, portões, sólidos e zonas dos botões (sem Three.js)
       ResidenceInteriorLayout.js  escadaria (pisos por andar, paredes) e planta do apartamento 4, móveis (sem Three.js)
@@ -265,7 +281,9 @@ src/
   multiplayer/
     RemotePlayers.js       outros jogadores: carro e personagem (interpolação, nomes, colisão)
   ui/
-    Interface.js           telas: login, carro inicial, menu (Jogar, Oficina, Loja, Ranking), pausa
+    Interface.js           telas: login, carro inicial, menu (Jogar, Ranking, Opções, Controles), pausa
+    GaragePanel.js         painel da garagem: boxes, pegar/guardar carro, comprar a garagem
+    DealerPanel.js         painel da concessionária: vitrine do dia, raridade, tunados, escolha da garagem
     Garage.js              painel da oficina física: pintura por peça/inteira, body-kit, rodas e suspensão, com prévia e carrinho
     Menu.js                opções e controles
     GamepadNavigator.js    foco, navegação de menus e teclado virtual para controles

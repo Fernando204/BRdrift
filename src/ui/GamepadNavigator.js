@@ -70,6 +70,11 @@ export class GamepadNavigator {
       this.game.fishShop.close();
       return true;
     }
+    if (this.game.garages.open || this.game.dealer.open) {
+      this.game.garages.panel.close();
+      this.game.dealer.panel.close();
+      return true;
+    }
     if (this.game.gpsMap.open) {
       this.game.gpsMap.hide();
       return true;
@@ -95,6 +100,8 @@ export class GamepadNavigator {
     if (this.keyboard) return [this.keyboard];
     if (g.workshop?.inService) return [document.querySelector('#workshop')];
     if (g.fishShop?.open) return [document.querySelector('#caixa')];
+    if (g.garages?.open) return [document.querySelector('#garagem')];
+    if (g.dealer?.open) return [document.querySelector('#concessionaria')];
     if (g.gpsMap?.open) return [document.querySelector('#gps')];
     if (g.vehicleCustomization?.open) return [document.querySelector('#customPanel')];
     if (g.iface?.screen === 'hub') return [document.querySelector('#topbar'), document.querySelector('#screen-hub')];

@@ -204,7 +204,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private int nitroFlag(Player player, int flags) {
         boolean want = (flags & NitroService.FLAG) != 0 && (flags & ON_FOOT_FLAG) == 0;
         if (!want && !nitro.isActive(player.userId())) return flags & ~NitroService.FLAG;
-        String carId = player.look().carId();
+        String carId = player.look().id() != null ? player.look().id() : player.look().carId();   // o carro em uso (pelo id)
         NitroService.Update u = nitro.update(player.userId(), carId, want, System.currentTimeMillis(), NitroService.SOCKET_MAX_GAP_MS);
         if (u.report()) {
             player.send(obj("nitro").put("carId", carId).put("charge", u.charge()).put("tank", u.tank())

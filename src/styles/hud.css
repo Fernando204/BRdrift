@@ -177,6 +177,53 @@ body.cidade #mini{border-radius:50%}
 #caixa-list .pvalor{min-width:44px;text-align:right;color:var(--ui-gold);font-weight:700;font-variant-numeric:tabular-nums}
 #caixa-list .pvalor::after{content:' 🪙';font-size:11px}
 .caixa-foot{display:flex;align-items:center;gap:10px}
+/* garagem e concessionária (painéis abertos na cidade; mesmo cartão da peixaria) */
+.painel-cidade{display:flex;align-items:center;justify-content:center;background:rgba(6,9,14,.45);z-index:30}
+.painel-cidade[hidden]{display:none}
+.painel-cidade .fechar{border:0;background:rgba(255,255,255,.08);color:var(--ui-text);width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:14px}
+.garagem-card{width:min(540px,94vw)}
+.garagem-card p{margin:8px 0}
+.boxes{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.box{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--ui-line);font-size:14px}
+.box.uso{border-color:#3ddc84;background:rgba(61,220,132,.08)}
+.box.vazio{opacity:.6;border-style:dashed}
+.box .bnum{width:22px;height:22px;flex:none;border-radius:6px;background:#16161a;color:#ffd23f;font-weight:900;display:grid;place-items:center;font-size:13px}
+.box .cor,.oferta .cor{width:18px;height:18px;flex:none;border-radius:50%;border:2px solid rgba(255,255,255,.65);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.box .bnome{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.box .bnome small{font-size:12px}
+.chips-mini{display:flex;flex-wrap:wrap;gap:4px}
+.chips-mini .chip{font-style:normal;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(74,168,255,.16);color:#9fd0ff}
+.tag-uso{font-size:11px;font-weight:800;letter-spacing:.04em;padding:4px 8px;border-radius:999px;background:rgba(61,220,132,.16);color:#3ddc84;white-space:nowrap}
+.garagem-foot{display:flex;align-items:center;gap:10px;margin-top:8px}
+.garagem-foot > span{flex:1}
+.garagem-foot .coins{font-size:17px}
+.garagem-resumo{margin-top:12px !important;line-height:1.5}
+.garagem-resumo b{color:var(--ui-text)}
+.loja-card{width:min(760px,95vw);max-height:88vh}
+.loja-red{color:#ff4a3d}
+.loja-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:10px 0}
+.oferta{--rar:#9aa3ad;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--ui-line);border-top:3px solid var(--rar)}
+.oferta.incomum{--rar:#4aa8ff}
+.oferta.raro{--rar:#ffc83d;background:linear-gradient(180deg,rgba(255,200,61,.10),rgba(255,255,255,.03))}
+.oferta.vendida{opacity:.55}
+.oferta.escolhida{box-shadow:0 0 0 2px var(--ui-accent)}
+.oferta .o-top{display:flex;align-items:center;gap:8px;font-size:15px}
+.oferta .o-tags{display:flex;gap:5px;min-height:18px}
+.oferta .o-tags i{font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:999px}
+.oferta .rar{background:color-mix(in srgb,var(--rar) 22%,transparent);color:var(--rar)}
+.oferta .tun{background:rgba(255,74,61,.2);color:#ff8a7f}
+.oferta .o-mods{margin:0;padding-left:16px;font-size:12px;color:var(--ui-muted)}
+.oferta .o-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto}
+.oferta .o-foot .coins{font-size:16px}
+.oferta .btn-primary{padding:8px 14px}
+.loja-buy{padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--ui-line)}
+.loja-buy p{margin:4px 0 8px}
+.loja-garagens{display:flex;flex-direction:column;gap:5px}
+.loja-garagens label{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;border:1px solid var(--ui-line);cursor:pointer;font-size:14px}
+.loja-garagens label:has(input:checked){border-color:#4aa8ff;background:rgba(74,168,255,.1)}
+.loja-garagens label.cheia{opacity:.5;cursor:default}
+.loja-garagens span{flex:1}
+.loja-garagens input{accent-color:#4aa8ff;width:16px;height:16px}
 .caixa-foot span{flex:1;font-size:15px}
 .caixa-foot b{color:var(--ui-gold);font-size:18px;margin-left:4px}
 
@@ -335,7 +382,7 @@ body.app *{-webkit-tap-highlight-color:transparent}
 /* tecla 9: tela limpa, só o jogo. Some tudo o que fica por cima da cena durante a partida (HUD, botões,
    controles de toque, nomes dos jogadores, avisos e o painel F3); o que o jogador abre de propósito
    (pausa, oficina, mapa do GPS, peixaria, resultado da corrida de táxi, personalização) continua. */
-body.ui-hidden #hud > :not(#caixa):not(#taxi-result),
+body.ui-hidden #hud > :not(#caixa):not(#taxi-result):not(#garagem):not(#concessionaria),
 body.ui-hidden #dest,
 body.ui-hidden #tags,
 body.ui-hidden #touch,

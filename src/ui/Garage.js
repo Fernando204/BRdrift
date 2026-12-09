@@ -106,8 +106,10 @@ export class Garage {
   }
 
   get session() { return this.game.session; }
+  /** Modelo do carro em uso (catálogo, peças, preços). */
   get carId() { return this.game.vehicleId; }
-  get look() { return this.session.look(this.carId); }
+  /** O carro em uso na conta (pelo id: pode haver dois do mesmo modelo). */
+  get look() { return this.session.look(this.game.carKey); }
 
   /** Abre a oficina para o carro ativo, sem alterações pendentes. */
   open() {
@@ -316,7 +318,7 @@ export class Garage {
   }
 
   async #confirm() {
-    const api = this.game.api, carId = this.carId;
+    const api = this.game.api, carId = this.game.carKey;
     const { paint, height } = this.#costs();
     $('garage-confirm').disabled = true;
     try {

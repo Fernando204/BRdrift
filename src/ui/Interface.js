@@ -9,8 +9,9 @@ const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora' };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /**
- * Telas fora do jogo: entrar/criar conta, carro inicial, menu principal (jogar, oficina, loja,
- * ranking, opções, controles) e pausa. Chama o Game para as ações e lê o perfil da Session.
+ * Telas fora do jogo: entrar/criar conta, carro inicial, menu principal (jogar, ranking, opções,
+ * controles) e pausa. Chama o Game para as ações e lê o perfil da Session. Carros novos se compram na
+ * concessionária da cidade e se trocam nas garagens (environment/dealer e environment/garage).
  */
 export class Interface {
   constructor(game) {
@@ -114,7 +115,7 @@ export class Interface {
 
   // ------------------------------------------------------------------ carro inicial
   #renderStarter() {
-    // só os carros marcados como iniciais no catálogo do servidor (os outros, como o Mustang, ficam na loja)
+    // só os carros marcados como iniciais no catálogo do servidor (os outros saem na concessionária)
     const starters = (this.game.session.catalog?.cars || []).filter(c => c.starter && VEHICLES[c.id]).map(c => c.id);
     const ids = starters.length ? starters : ['chevette', 'saveiro'];
     const cards = ids.map(id => this.#carCard(id, VEHICLES[id], `<button class="btn-primary wide" data-starter="${id}">Escolher ${esc(VEHICLES[id].name)}</button>`));
@@ -174,24 +175,6 @@ export class Interface {
         await this.game.playRoom(room.id, pass);
       });
     });
-    $('shop-cards').addEventListener('click', async e => {
-      const b = e.target.closest('button[data-buy], button[data-use]');
-      if (!b) return;
-      $('shop-error').textContent = '';
-      b.disabled = true;
-      try {
-        if (b.dataset.buy) {
-          this.game.session.set(await this.game.api.buyCar(b.dataset.buy));
-          this.toast(`${VEHICLES[b.dataset.buy].name} comprado!`, 'gold');
-        } else {
-          await this.game.setActiveCar(b.dataset.use);
-        }
-        this.#renderShop();
-      } catch (err) {
-        $('shop-error').textContent = err.message;
-        b.disabled = false;
-      }
-    });
   }
 
   async #play(action) {
@@ -205,10 +188,10 @@ export class Interface {
   }
 
   showTab(tab) {
-    if (tab === 'garage') tab = 'play';   // a oficina saiu do menu: fica na cidade (WorkshopManager)
+    if (tab === 'garage' || tab === 'shop') tab = 'play';   // oficina, loja e garagem ficam na cidade
     this.tab = tab;
     for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
-    for (const t of ['play', 'shop', 'ranking', 'options', 'controls']) $('tab-' + t).hidden = t !== tab;
+    for (const t of ['play', 'ranking', 'options', 'controls']) $('tab-' + t).hidden = t !== tab;
     this.setCaption(VEHICLES[this.game.vehicleId]?.name);
     if (tab === 'play') {
       $('resume-card').hidden = !this.game.started;
@@ -216,7 +199,6 @@ export class Interface {
       this.#loadRooms();
       this.#renderOfflineCars();
     }
-    if (tab === 'shop') this.#renderShop();
     if (tab === 'ranking') this.#loadRanking();
     if (tab === 'options') this.game.menu.refresh();
     if (tab === 'controls') this.game.menu.renderControls(), this.game.menu.refreshControllerSettings();
@@ -243,19 +225,6 @@ export class Interface {
     } catch (err) {
       $('room-list').innerHTML = `<p class="muted small">${esc(err.message)}</p>`;
     }
-  }
-
-  #renderShop() {
-    const s = this.game.session;
-    if (!s.profile || !s.catalog) return;
-    $('shop-cards').innerHTML = s.catalog.cars.map(car => {
-      const cfg = VEHICLES[car.id], owned = s.owns(car.id), active = s.profile.selectedCar === car.id;
-      const action = !owned
-        ? `<div class="price"><span class="coins">${car.price}</span><button class="btn-primary" data-buy="${car.id}" ${s.coins < car.price ? 'disabled' : ''}>Comprar</button></div>`
-        : active ? '<div class="price"><span class="muted">Em uso</span></div>'
-          : `<div class="price"><span class="muted">Na sua garagem</span><button class="btn" data-use="${car.id}">Usar</button></div>`;
-      return this.#carCard(car.id, cfg, action, active ? 'active' : '').replace('<h3>', owned ? '<span class="tag">SEU</span><h3>' : '<h3>');
-    }).join('');
   }
 
   /** Carreira de taxista (servidor): nível, XP até o próximo, corridas, distância e dinheiro. */
@@ -301,7 +270,6 @@ export class Interface {
     $('chip-name').textContent = p.username;
     $('chip-avatar').textContent = p.username[0].toUpperCase();
     $('chip-coins').textContent = p.coins.toLocaleString('pt-BR');
-    if (this.screen === 'hub' && this.tab === 'shop') this.#renderShop();
   }
 
   // ------------------------------------------------------------------ pausa

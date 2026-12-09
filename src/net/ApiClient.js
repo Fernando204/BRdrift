@@ -12,6 +12,7 @@ export class ApiError extends Error {
   }
 }
 
+/** Os pedidos de um carro (oficina, combustível, nitro) levam o id dele na conta (carId; ver Game.carKey). */
 export class ApiClient {
   /**
    * O jogo só fala com o servidor quando é servido por ele (http/https, não file://). A cópia local
@@ -46,8 +47,14 @@ export class ApiClient {
   logout() { return this.request('POST', '/auth/logout'); }
   catalog() { return this.request('GET', '/catalog'); }
   chooseStarter(carId) { return this.request('POST', '/garage/starter', { carId }); }
-  selectCar(carId) { return this.request('POST', '/garage/select', { carId }); }
-  buyCar(carId) { return this.request('POST', '/shop/buy', { carId }); }
+  /** Pega um carro guardado na garagem onde o jogador está (carId: o id do carro na conta). */
+  selectCar(carId, garage) { return this.request('POST', '/garage/select', { carId, garage }); }
+  /** Guarda o carro em uso nesta garagem. */
+  storeCar(garage) { return this.request('POST', '/garage/store', { garage }); }
+  buyGarage(garage) { return this.request('POST', '/garages/buy', { garage }); }
+  /** Vitrine da concessionária hoje (igual para todos) e o que você já comprou nela. */
+  dealer() { return this.request('GET', '/dealer'); }
+  dealerBuy(cycle, slot, garage) { return this.request('POST', '/dealer/buy', { cycle, slot, garage }); }
   paint(carId, colors, fullColor) { return this.request('POST', '/garage/paint', { carId, colors, fullColor }); }
   suspension(carId, lowering) { return this.request('POST', '/garage/suspension', { carId, lowering }); }
   neon(carId, enabled, color) { return this.request('POST', '/garage/neon', { carId, enabled, color }); }

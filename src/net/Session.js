@@ -1,8 +1,10 @@
 import { DEFAULT_NEON_COLOR } from '../vehicles/Neon.js';
 
+const MAP_NAMES = { salto: 'Salto de Pirapora', praia: 'Enseada do Sol' };
+
 /**
  * Estado do jogador no cliente: perfil (moedas, carros, aparência) e catálogo de preços.
- * Quem precisa saber de mudanças registra-se com onChange (topo da tela, oficina, loja...).
+ * Quem precisa saber de mudanças registra-se com onChange (topo da tela, oficina, garagens, concessionária...).
  * Os preços aqui servem só para mostrar; quem cobra é sempre o servidor.
  */
 export class Session {
@@ -32,12 +34,35 @@ export class Session {
     this.set({ ...this.profile, coins });
   }
 
-  owns(carId) {
-    return !!this.profile?.cars.some(c => c.carId === carId);
+  /**
+   * Carro da conta pela chave: o id dele (o jogador pode ter vários do mesmo modelo) ou, offline e nos
+   * pedidos antigos, o modelo. Sem carro, uma aparência original do modelo.
+   */
+  look(key) {
+    const cars = this.profile?.cars || [];
+    return cars.find(c => c.id === key) || cars.find(c => c.carId === key)
+      || { id: null, carId: key, garage: null, colors: {}, lowering: 0, kit: [], kitOwned: [], wheels: null, wheelsOwned: [], neonEnabled: false, neonColor: DEFAULT_NEON_COLOR };
   }
 
-  look(carId) {
-    return this.profile?.cars.find(c => c.carId === carId) || { carId, colors: {}, lowering: 0, kit: [], kitOwned: [], wheels: null, wheelsOwned: [], neonEnabled: false, neonColor: DEFAULT_NEON_COLOR };
+  /** Carro em uso (aparência completa) ou null. */
+  get selected() {
+    const id = this.profile?.selectedCar;
+    return id ? this.profile.cars.find(c => c.id === id) || null : null;
+  }
+
+  // ------------------------------------------------------------------ garagens
+  get garageCapacity() { return this.catalog?.garages?.capacity ?? 4; }
+  get garagePrice() { return this.catalog?.garages?.price ?? 5000; }
+  garageInfo(id) { return this.catalog?.garages?.list.find(g => g.id === id) || null; }
+  ownsGarage(id) { return !!this.profile?.garages?.includes(id); }
+  /** Carros guardados na garagem (o carro em uso conta na garagem dele). */
+  carsIn(garage) { return (this.profile?.cars || []).filter(c => c.garage === garage); }
+  /** Garagens do jogador com vaga, na ordem em que foram conseguidas. */
+  freeGarages() { return (this.profile?.garages || []).filter(id => this.carsIn(id).length < this.garageCapacity); }
+  /** "Garagem 2 · Salto de Pirapora" */
+  garageLabel(id) {
+    const g = this.garageInfo(id);
+    return g ? `${g.name} · ${MAP_NAMES[g.map] || g.map}` : 'Garagem';
   }
 
   carInfo(carId) {

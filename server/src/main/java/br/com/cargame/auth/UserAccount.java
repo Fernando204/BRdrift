@@ -57,8 +57,15 @@ public class UserAccount {
     private Instant lastCastAt;
     private Instant createdAt = Instant.now();
 
-    /** Carros da garagem, na ordem em que foram conseguidos. */
+    /** Carros do jogador, na ordem em que foram conseguidos (cada um guardado numa das garagens). */
     private List<OwnedCar> cars = new ArrayList<>();
+
+    /** Garagens do jogador (ids de catalog.json); null em contas antigas: recebem as iniciais ao carregar o perfil. */
+    private List<String> garages;
+
+    /** Concessionária: ciclo (dia do jogo) das compras abaixo e as vagas da vitrine já compradas nele. */
+    private long dealerCycle;
+    private List<Integer> dealerBought = new ArrayList<>();
 
     /** Bloqueio otimista: duas compras simultâneas não gastam o mesmo saldo. */
     @Version
@@ -112,7 +119,39 @@ public class UserAccount {
 
     public List<OwnedCar> getCars() { return cars; }
 
-    public Optional<OwnedCar> car(String carId) {
-        return cars.stream().filter(c -> c.getCarId().equals(carId)).findFirst();
+    public List<String> getGarages() { return garages; }
+    public void setGarages(List<String> garages) { this.garages = garages == null ? null : new ArrayList<>(garages); }
+    public long getDealerCycle() { return dealerCycle; }
+    public void setDealerCycle(long dealerCycle) { this.dealerCycle = dealerCycle; }
+    public List<Integer> getDealerBought() { return dealerBought == null ? (dealerBought = new ArrayList<>()) : dealerBought; }
+
+    /**
+     * Carro pela chave que o jogo manda: o id do carro (o normal) ou, em pedidos antigos, o modelo
+     * (o primeiro carro desse modelo).
+     */
+    public Optional<OwnedCar> car(String key) {
+        if (key == null) return Optional.empty();
+        return cars.stream().filter(c -> key.equals(c.getId())).findFirst()
+                .or(() -> cars.stream().filter(c -> key.equals(c.getCarId())).findFirst());
+    }
+
+    /** Carros guardados numa garagem (o carro em uso conta na garagem dele). */
+    public long carsIn(String garage) {
+        return cars.stream().filter(c -> garage.equals(c.getGarage())).count();
+    }
+
+    /** Primeiro box livre da garagem (o do carro em uso fica reservado), ou -1 se está cheia. */
+    public int freeBay(String garage, int capacity) {
+        for (int bay = 0; bay < capacity; bay++) {
+            final int b = bay;
+            if (cars.stream().noneMatch(c -> garage.equals(c.getGarage()) && c.getBay() != null && c.getBay() == b)) return bay;
+        }
+        return -1;
+    }
+
+    /** Guarda o carro no primeiro box livre da garagem (quem chama já conferiu que há vaga). */
+    public void park(OwnedCar car, String garage, int capacity) {
+        car.setGarage(null);
+        car.park(garage, Math.max(0, freeBay(garage, capacity)));
     }
 }

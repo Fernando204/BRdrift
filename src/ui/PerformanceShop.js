@@ -153,7 +153,7 @@ export class PerformanceShop {
   get setup() {
     const g = this.game, id = g.vehicleId;
     if (this.online) {
-      const look = g.session.look(id);
+      const look = g.session.look(g.carKey);
       return {
         turbo: look.turbo | 0, turboOwned: look.turboOwned | 0, nitroKit: !!look.nitroKit, nitro: look.nitro || 0,
         parts: normalizeParts(look.parts), partsOwned: look.partsOwned || {}, boost: typeof look.boost === 'number' ? look.boost : undefined,
@@ -492,7 +492,7 @@ export class PerformanceShop {
    * key: 'kit' | 'tank' | 'turbo:<nível>' | 'part:<categoria>:<opção>' | 'boost:<bar>' | 'boost:reset'
    */
   async #apply(key) {
-    const g = this.game, carId = g.vehicleId, config = g.vehicles.config;
+    const g = this.game, carId = g.carKey, config = g.vehicles.config;   // online: o id do carro; offline: o modelo
     const [kind, a, b] = key.split(':');
     $('perf-error').textContent = '';
     this.busy = true;
