@@ -48,6 +48,12 @@ public class UserAccount {
     private long taxiBestRideXp;
     private String lastTaxiRideId;
     private List<TaxiRideRecord> taxiHistory = new ArrayList<>();
+    /** Corridas de rua: concluídas, vitórias, pódios, moedas ganhas e a última paga (id do evento: paga uma vez só). */
+    private long raceFinishes;
+    private long raceWins;
+    private long racePodiums;
+    private long raceCoins;
+    private String lastRaceEventId;
     /** Onde estava no modo online ao sair (null: nunca jogou online). */
     private SavedPosition lastPosition;
     /** Caixa térmica: peixes pescados ainda não vendidos (limite em game.fishing.box-size). */
@@ -108,6 +114,16 @@ public class UserAccount {
     public void setTaxiBestRideXp(long v) { this.taxiBestRideXp = v; }
     public String getLastTaxiRideId() { return lastTaxiRideId; }
     public void setLastTaxiRideId(String v) { this.lastTaxiRideId = v; }
+    public long getRaceFinishes() { return raceFinishes; }
+    public void setRaceFinishes(long v) { this.raceFinishes = v; }
+    public long getRaceWins() { return raceWins; }
+    public void setRaceWins(long v) { this.raceWins = v; }
+    public long getRacePodiums() { return racePodiums; }
+    public void setRacePodiums(long v) { this.racePodiums = v; }
+    public long getRaceCoins() { return raceCoins; }
+    public void setRaceCoins(long v) { this.raceCoins = v; }
+    public String getLastRaceEventId() { return lastRaceEventId; }
+    public void setLastRaceEventId(String v) { this.lastRaceEventId = v; }
     public List<TaxiRideRecord> getTaxiHistory() { return taxiHistory == null ? (taxiHistory = new ArrayList<>()) : taxiHistory; }
     public SavedPosition getLastPosition() { return lastPosition; }
     public void setLastPosition(SavedPosition lastPosition) { this.lastPosition = lastPosition; }

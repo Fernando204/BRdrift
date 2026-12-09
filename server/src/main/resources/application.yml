@@ -69,6 +69,18 @@ game:
     courtesy-liters: 5         # pane seca sem moedas: o frentista dá 5 L
   fishing:
     box-size: 10               # peixes que cabem na caixa térmica (espécies e preços em catalog.json)
+  race:                        # corridas de rua (percursos em races.json, gerado por tools/gerar_corridas.mjs)
+    lobby-seconds: 25          # depois que alguém abre a corrida, tempo para os outros chegarem à largada
+    countdown-ms: 6000         # do aviso de largada ao "VAI": todos vão para o grid e o semáforo conta 3, 2, 1
+    npc-pace-min: 1.04         # NPC mais rápido: 4% acima do tempo de referência do carro mais rápido do grid
+    npc-pace-max: 1.24         # NPC mais lento: 24% acima
+    join-radius: 45            # m da linha de largada para entrar na corrida
+    on-foot-seconds: 20        # fora do carro por mais que isso: abandona
+    stall-seconds: 150         # sem passar por um checkpoint por mais que isso: abandona
+    min-par-factor: 0.6        # tempo abaixo de 60% do de referência do carro: corrida inválida
+    max-checkpoint-speed: 95   # m/s em linha reta entre dois checkpoints: acima disso, inválida
+    max-players: 6             # vagas do grid (os NPCs completam)
+    records-per-race: 5        # recordes mostrados de cada percurso
   rooms:
     global-map: salto
     global-max-players: 32

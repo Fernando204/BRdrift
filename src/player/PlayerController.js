@@ -87,7 +87,7 @@ export class PlayerController {
     const point = { x: state.x - lx * c + lz * s, z: state.z + lx * s + lz * c };
     Object.assign(this.body, { x: point.x, z: point.z, h: state.h, y: 0, vx: 0, vz: 0, vy: 0, grounded: true, speed: 0 });
     this.firstPerson.resolveSafeSpawnPoint(this.body, point, map, state, vehicle.config);
-    this.body.y = map?.surfaceHeight?.(this.body.x, this.body.z) ?? 0;
+    this.body.y = map?.surfaceHeight?.(this.body.x, this.body.z, state.groundY) ?? 0;
     if (animate && this.character.seat) this.character.exitVehicle(this.scene, this.body.x, this.body.y, this.body.z, this.body.h);
     else this.character.standIn(this.scene, this.body.x, this.body.z, this.body.h, this.body.y);
     this.inPassengerSeat = false;
@@ -125,7 +125,7 @@ export class PlayerController {
     const p = this.#standPoint(ctrl.state, vehicle.config);
     Object.assign(this.body, { x: p.x, z: p.z, h: ctrl.state.h, y: 0, vx: 0, vz: 0, vy: 0, grounded: true, speed: 0 });
     this.firstPerson.resolveSafeSpawnPoint(this.body, p, map, ctrl.state, vehicle.config);
-    this.body.y = map.surfaceHeight?.(this.body.x, this.body.z) ?? 0;
+    this.body.y = map.surfaceHeight?.(this.body.x, this.body.z, ctrl.state.groundY) ?? 0;   // no andar do carro
     const b = this.body;
     if (animate && this.character.seat) this.character.exitVehicle(this.scene, b.x, b.y, b.z, b.h);
     else this.character.standIn(this.scene, b.x, b.z, b.h, b.y);

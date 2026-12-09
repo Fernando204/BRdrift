@@ -35,6 +35,7 @@ export class MultiplayerClient {
     this.onBoatState = null;     // (values)
     this.onBoatError = null;     // (mensagem)
     this.onTaxi = null;          // (mensagem taxi_*) estado compartilhado do táxi: passageiros, pedidos, corridas
+    this.onRace = null;          // (mensagem race_*) corridas de rua: largadas abertas, corridas em andamento, resultados
     this.onNitro = null;         // ({carId, charge, tank, active, empty}) o servidor desligou ou recusou o nitro
     this.onDisconnect = null;    // (motivo)
   }
@@ -120,6 +121,10 @@ export class MultiplayerClient {
   taxiAccept(id) { this.#send({ t: 'taxi_accept', id }); }
   taxiBoard() { this.#send({ t: 'taxi_board' }); }
   taxiCancel() { this.#send({ t: 'taxi_cancel' }); }
+  raceOpen(race) { this.#send({ t: 'race_open', race }); }
+  raceGo() { this.#send({ t: 'race_go' }); }
+  raceLeave() { this.#send({ t: 'race_leave' }); }
+  raceScore(points) { this.#send({ t: 'race_score', points: Math.round(points) }); }
 
   requestBoatBoard() {
     if (this.inRoom) this.#send({ t: 'boat_board' });
@@ -204,6 +209,7 @@ export class MultiplayerClient {
       case 'pong': if (m.time) this.clockOffset = m.time - Date.now(); break;
       default:
         if (m.t?.startsWith('taxi_')) this.onTaxi?.(m);
+        else if (m.t?.startsWith('race_')) this.onRace?.(m);
         break;
     }
   }

@@ -30,6 +30,8 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  *                        · boat_seats {pilot, passengers, state?} · boat_state {id, p} · boat_error {message}
  *                        · look {id, look} · nitro {carId, charge, tank, active, empty} · error {code, message}
  *                        · kicked {message} · pong {time}
+ * Corridas de rua (RoomRace): cliente -> race_open {race} · race_go · race_leave · race_score {points}; servidor -> race_world, race_event,
+ * race_event_del, race_cp, race_finish, race_out, race_result, race_end, race_error.
  * Estado "s": 9 números dirigindo (carro) ou 8 a pé (carro estacionado + personagem: posição, direção do
  * corpo e velocidade); os bits de f dizem se está a pé, no ar, com a porta aberta etc. O servidor não
  * interpreta os números, só limita a quantidade e arredonda.
@@ -58,16 +60,18 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private final NitroService nitro;
     private final TaxiHub taxiHub;
     private final TaxiService taxiService;
+    private final RaceHub raceHub;
     private final Map<String, Player> online = new ConcurrentHashMap<>();
 
     public GameSocketHandler(RoomService rooms, ProfileService profiles, ObjectMapper json, NitroService nitro,
-                             TaxiHub taxiHub, TaxiService taxiService) {
+                             TaxiHub taxiHub, TaxiService taxiService, RaceHub raceHub) {
         this.rooms = rooms;
         this.profiles = profiles;
         this.json = json;
         this.nitro = nitro;
         this.taxiHub = taxiHub;
         this.taxiService = taxiService;
+        this.raceHub = raceHub;
     }
 
     @Override
@@ -114,6 +118,10 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 case "taxi_accept" -> taxiRoom(player).accept(player, msg.path("id").asText());
                 case "taxi_board" -> taxiRoom(player).board(player);
                 case "taxi_cancel" -> taxiRoom(player).cancel(player);
+                case "race_open" -> raceRoom(player).open(player, msg.path("race").asText());
+                case "race_go" -> raceRoom(player).go(player);
+                case "race_leave" -> raceRoom(player).leave(player);
+                case "race_score" -> raceRoom(player).score(player, msg.path("points").asLong(0));
                 case "look" -> refreshLook(player);
                 case "leave" -> leave(player);
                 case "ping" -> player.send(obj("pong").put("time", System.currentTimeMillis()).toString());
@@ -121,7 +129,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
             }
         } catch (ApiException e) {
             String code = e.code() == null ? "" : e.code();
-            player.send(obj(code.startsWith("taxi_") ? "taxi_error" : "error").put("code", code).put("message", e.getMessage()).toString());
+            String kind = code.startsWith("taxi_") ? "taxi_error" : code.startsWith("race_") ? "race_error" : "error";
+            player.send(obj(kind).put("code", code).put("message", e.getMessage()).toString());
         }
     }
 
@@ -154,6 +163,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         for (Player other : room.players()) if (other != player) list.add(describe(other));
         player.send(welcome.toString());
         sendTaxiWorld(player, room);
+        player.send(raceHub.of(room).world().toString());
         ObjectNode joined = obj("join");
         joined.set("player", describe(player));
         broadcast(room, player, joined.toString());
@@ -163,6 +173,12 @@ public class GameSocketHandler extends TextWebSocketHandler {
         Room room = player.room();
         if (room == null) throw ApiException.badRequest("taxi_room", "Entre em uma sala para usar o táxi.");
         return taxiHub.of(room);
+    }
+
+    private RoomRace raceRoom(Player player) {
+        Room room = player.room();
+        if (room == null) throw ApiException.badRequest("race_room", "Entre em uma sala para correr.");
+        return raceHub.of(room);
     }
 
     private void taxiToggle(Player player, boolean on) {
@@ -193,6 +209,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         player.state(flags, state);
         if ((flags & 128) != 0) broadcastUnseat(room, player.userId(), room.releaseDriver(player.userId()));
         taxiHub.of(room).onState(player);
+        raceHub.of(room).onState(player);
         ObjectNode out = obj("s").put("id", player.userId()).put("f", flags);
         ArrayNode values = out.putArray("p");
         for (double d : state) values.add(Math.round(d * 1000) / 1000.0);
@@ -308,6 +325,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         if (driverId != null) broadcastUnseat(room, driverId, player.userId());
         player.map(map);
         taxiHub.of(room).onMapChange(player);
+        raceHub.of(room).onMapChange(player);
         broadcast(room, player, obj("map").put("id", player.userId()).put("map", map).toString());
         if ("praia".equals(map)) player.send(boatInfo(room).toString());
         if ("club".equals(map) || "club".equals(previousMap)) {
@@ -406,12 +424,16 @@ public class GameSocketHandler extends TextWebSocketHandler {
         if (driverId != null) broadcastUnseat(room, driverId, player.userId());
         room.remove(player.userId());
         taxiHub.of(room).onLeave(player);
+        raceHub.of(room).onLeave(player);
         player.room(null);
         broadcast(room, player, obj("leave").put("id", player.userId()).toString());
         room.electClubHost();
         broadcastClubInfo(room);
         rooms.afterLeave(room);
-        if (room.isPrivate() && room.size() == 0) taxiHub.drop(room);
+        if (room.isPrivate() && room.size() == 0) {
+            taxiHub.drop(room);
+            raceHub.drop(room);
+        }
     }
 
     private void broadcast(Room room, Player except, String text) {

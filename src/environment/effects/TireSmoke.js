@@ -30,7 +30,7 @@ export class TireSmoke {
     const s = this.sprites[this.next++ % POOL_SIZE], d = s.userData;
     s.visible = true;
     s.material.color.set(onRoad ? 15132390 : 8084795);
-    s.position.set(x, 0.25, z);
+    s.position.set(x, (state.groundY ?? 0) + 0.25, z);
     d.life = 1;
     d.alpha = amount;
     d.vx = state.vx * 0.15 + Math.random() - 0.5;

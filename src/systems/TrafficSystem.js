@@ -122,6 +122,13 @@ export class TrafficSystem {
     }
   }
 
+  /** Tira os carros do trânsito perto de um ponto (grid de largada das corridas). */
+  clearNear(x, z, radius) {
+    for (const car of this.slots) {
+      if (car.active && (car.state.x - x) ** 2 + (car.state.z - z) ** 2 < radius * radius) this.#deactivateCar(car);
+    }
+  }
+
   collideBody(body, radius = 0.45) {
     for (const car of this.slots) {
       if (!car.active) continue;

@@ -312,6 +312,12 @@
       <button id="taxi-cancel" type="button" hidden>Cancelar</button>
     </div>
   </div>
+  <div id="corrida" class="p" hidden>
+    <div class="corrida-head"><span class="corrida-tag">CORRIDA</span><b id="corrida-nome"></b></div>
+    <div id="corrida-espera" hidden></div>
+    <div id="corrida-main" class="corrida-main" hidden><div class="corrida-pos"><b id="corrida-pos">–</b><small id="corrida-de"></small></div><div class="corrida-info"><b id="corrida-tempo">0:00.000</b><span id="corrida-volta"></span><span id="corrida-cp"></span></div></div>
+    <ol id="corrida-lista"></ol>
+  </div>
   </div>
   <canvas id="mini" class="p" width="140" height="140"></canvas>
   <div id="sp" class="p"><canvas id="gg" width="340" height="170"></canvas><canvas id="gt" width="340" height="56" hidden></canvas></div>
@@ -349,6 +355,16 @@
       <p id="loja-error" class="form-error" role="alert"></p>
     </div>
   </div>
+  <!-- Corrida de rua: na largada (percurso, recordes, correr) e depois da chegada (resultado) -->
+  <div id="corrida-painel" class="ui painel-cidade" hidden>
+    <div class="caixa-card corrida-card" role="dialog" aria-labelledby="cp-title">
+      <div class="caixa-head"><span class="corrida-tag">CORRIDA DE RUA</span><button id="cp-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>
+      <h3 id="cp-title"></h3><span id="cp-sub" class="muted small"></span>
+      <div id="cp-body"></div>
+      <p id="cp-error" class="form-error" role="alert"></p>
+    </div>
+  </div>
+  <div id="semaforo" hidden aria-live="assertive"><div class="luzes"><i></i><i></i><i></i></div><b id="semaforo-txt">3</b></div>
   <div id="caixa" class="ui" hidden>
     <div class="caixa-card" role="dialog" aria-labelledby="caixa-title">
       <div class="caixa-head"><b id="caixa-title">Peixaria</b><span id="caixa-count" class="muted small"></span><button id="caixa-close" type="button" aria-label="Fechar">✕</button></div>

@@ -176,13 +176,13 @@ export class FirstPersonController {
     }
     this.jumpHeld = input.isDown('hb');
 
-    const floor = map.surfaceHeight?.(body.x, body.z) ?? 0;   // deck do pier, calçadas...
+    const floor = map.surfaceHeight?.(body.x, body.z, body.y) ?? 0;   // deck do pier, calçadas, andares...
     // degraus baixos (meio-fio, soleiras): andando, o corpo começa a subir um pouco antes da quina e sobe
     // numa velocidade limitada, sem salto de um quadro para o outro e sem o pé atravessar a calçada
     let support = floor;
     const planar = Math.hypot(body.vx, body.vz);
     if (body.grounded && planar > 0.1) {
-      const k = STEP_LOOKAHEAD / planar, ahead = map.surfaceHeight?.(body.x + body.vx * k, body.z + body.vz * k) ?? floor;
+      const k = STEP_LOOKAHEAD / planar, ahead = map.surfaceHeight?.(body.x + body.vx * k, body.z + body.vz * k, body.y) ?? floor;
       if (ahead > floor + 0.01 && ahead - floor < STEP_MAX) support = ahead;
     }
     if (body.grounded && body.vy <= 0 && support > body.y + 0.002 && support - body.y < STEP_MAX) {

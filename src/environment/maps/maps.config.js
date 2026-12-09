@@ -35,6 +35,8 @@ export const MAPS = {
     // concessionária DRIFT BR MOTORS (vitrine do dia, do servidor): ver environment/dealer/
     // (as garagens dos jogadores, 3 aqui e 3 na Enseada, ficam em environment/garage/GarageLayout.js)
     dealer: true,
+    // edifício-garagem VERTICAL PARK: 7 níveis, rampas em tesoura e a espiral (circuito de drift): ver environment/parking/
+    parking: true,
     create: (assets, config) => CityMap.create(assets, config),
   },
   praia: {

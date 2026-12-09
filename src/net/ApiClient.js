@@ -81,6 +81,7 @@ export class ApiClient {
   taxiCareer() { return this.request('GET', '/taxi/career'); }
   bankDrift(points, durationMs) { return this.request('POST', '/score/drift', { points, durationMs }); }
   leaderboard() { return this.request('GET', '/leaderboard'); }
+  raceRecords() { return this.request('GET', '/races/records'); }
   rooms() { return this.request('GET', '/rooms'); }
   createRoom(name, password, map) { return this.request('POST', '/rooms', { name, password, map }); }
 }

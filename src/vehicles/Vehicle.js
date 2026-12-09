@@ -493,8 +493,11 @@ export class Vehicle {
 
   /** Piso de cada roda e carroceria sobre as molas (só no mapa; desligada na oficina). */
   #updateSuspension(dt, s) {
-    const sus = this.suspension, groundAt = Vehicle.groundAt;
-    if (!sus || !groundAt || this.suspensionOff || s.groundY === undefined) return null;
+    const sus = this.suspension;
+    if (!sus || !Vehicle.groundAt || this.suspensionOff || s.groundY === undefined) return null;
+    // piso perto da altura do carro (prédios com andares): a mesma função para o centro e as rodas
+    this.groundRef = s.groundY;
+    const groundAt = this.groundFn || (this.groundFn = (x, z) => Vehicle.groundAt(x, z, this.groundRef));
     const center = groundAt(s.x, s.z), e = center - s.groundY;
     if (Math.abs(e) > 0.35) return sus.reset(), null;     // fora do piso do mapa (elevador, teletransporte)
     if (dt > 0) sus.update(Math.min(dt, 0.05), s, groundAt, center, Vehicle.stepNormal);

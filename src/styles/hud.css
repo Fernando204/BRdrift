@@ -378,3 +378,77 @@ body.ui-hidden #touch,
 body.ui-hidden #toasts,
 body.ui-hidden #diag,
 body.ui-hidden #controller-status{display:none !important}
+
+/* corridas de rua: caixa no HUD (posição, tempo, volta e a lista), semáforo e o painel da largada/resultado */
+#corrida{--rc:#ff8a1a;position:fixed;right:12px;top:calc(166px + env(safe-area-inset-top,0px));width:250px;box-sizing:border-box;padding:10px 14px;border-left:4px solid var(--rc);pointer-events:none}
+#corrida[hidden]{display:none}
+.corrida-head{display:flex;align-items:baseline;gap:8px}
+.corrida-tag{font-size:10px;font-weight:800;letter-spacing:.3em;color:var(--rc,#ff8a1a)}
+.corrida-head b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#corrida-espera{font-size:13px;margin-top:6px;opacity:.9}
+#corrida-espera[hidden],#corrida-main[hidden]{display:none}
+.corrida-main{display:flex;align-items:center;gap:12px;margin-top:4px}
+.corrida-pos b{font-size:38px;font-weight:900;line-height:1;color:var(--rc);font-variant-numeric:tabular-nums}
+.corrida-pos small{font-size:15px;font-weight:700;opacity:.7}
+.corrida-info{display:flex;flex-direction:column;font-size:12px;opacity:.95}
+.corrida-info b{font-size:18px;font-variant-numeric:tabular-nums}
+#corrida-lista{list-style:none;margin:8px 0 0;padding:0;font-size:12.5px}
+#corrida-lista:empty{display:none}
+#corrida-lista li{display:flex;gap:6px;align-items:center;padding:2px 0;border-top:1px solid rgba(255,255,255,.07)}
+#corrida-lista li b{width:16px;opacity:.7}
+#corrida-lista li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#corrida-lista li small{font-variant-numeric:tabular-nums;opacity:.8}
+#corrida-lista li.npc span{opacity:.8}
+#corrida-lista li.eu{color:var(--rc);font-weight:800}
+#semaforo{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:25;display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}
+#semaforo[hidden]{display:none}
+#semaforo .luzes{display:flex;gap:12px;padding:10px 14px;border-radius:16px;background:rgba(10,10,12,.85);box-shadow:0 6px 24px rgba(0,0,0,.5)}
+#semaforo .luzes i{width:34px;height:34px;border-radius:50%;background:#3a1010;box-shadow:inset 0 2px 6px rgba(0,0,0,.6)}
+#semaforo.luz-3 .luzes i:nth-child(1),#semaforo.luz-2 .luzes i:nth-child(-n+2),#semaforo.luz-1 .luzes i{background:#ff2a2a;box-shadow:0 0 18px #ff2a2a}
+#semaforo.luz-vai .luzes i{background:#26e05a;box-shadow:0 0 18px #26e05a}
+#semaforo b{font:900 64px "Arial Black",Arial,sans-serif;color:#fff;text-shadow:0 3px 14px rgba(0,0,0,.8)}
+#semaforo.luz-vai b{color:#3dff7a}
+.corrida-card{width:min(520px,94vw);border-top:4px solid #ff8a1a}
+.corrida-card h3{margin:6px 0 0;font-size:22px}
+.cp-blurb{margin:8px 0;font-size:14px}
+.cp-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.cp-facts div{padding:8px 10px;border-radius:10px;background:var(--ui-panel-2);border:1px solid var(--ui-line)}
+.cp-facts b{display:block;font-size:15px}
+.cp-facts span{font-size:11.5px;color:var(--ui-muted)}
+.cp-prizes{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:13px}
+.cp-prizes > span{color:var(--ui-muted)}
+.cp-prizes b{padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.06)}
+.cp-prizes b.p1{background:rgba(255,200,61,.18)}
+.cp-prizes i{font-style:normal}
+.cp-recs{margin:10px 0}
+.cp-recs > span{font-size:12px;color:var(--ui-muted)}
+.cp-recs ol{margin:4px 0 0;padding-left:20px;font-size:13px}
+.cp-recs li{padding:2px 0}
+.cp-recs li small{margin-left:6px;color:var(--ui-muted)}
+.cp-recs li i{float:right;font-style:normal;font-variant-numeric:tabular-nums}
+.cp-open{margin:10px 0;padding:8px 10px;border-radius:10px;background:rgba(43,217,107,.12);border:1px solid rgba(43,217,107,.4);font-size:13.5px}
+.cp-open.run{background:rgba(255,48,48,.12);border-color:rgba(255,48,48,.4)}
+.cp-podium{display:flex;align-items:baseline;justify-content:space-between;margin:12px 0 6px;padding:12px 14px;border-radius:12px;background:var(--ui-panel-2);border:1px solid var(--ui-line)}
+.cp-podium b{font-size:26px;font-weight:900}
+.cp-podium span{font-size:20px;font-variant-numeric:tabular-nums}
+.cp-podium.p1{background:linear-gradient(90deg,rgba(255,200,61,.28),rgba(255,200,61,.06));border-color:rgba(255,200,61,.6)}
+.cp-podium.p2{background:linear-gradient(90deg,rgba(200,210,220,.25),rgba(200,210,220,.05))}
+.cp-podium.p3{background:linear-gradient(90deg,rgba(205,127,50,.28),rgba(205,127,50,.05))}
+.cp-class{list-style:none;margin:10px 0;padding:0;font-size:13.5px}
+.cp-class li{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:8px}
+.cp-class li:nth-child(odd){background:rgba(255,255,255,.03)}
+.cp-class li.eu{background:rgba(255,138,26,.16);font-weight:700}
+.cp-class li b{width:28px}
+.cp-class li span{flex:1}
+.cp-class li em{font-style:normal;font-size:10px;padding:1px 5px;border-radius:5px;background:rgba(255,255,255,.1);color:var(--ui-muted)}
+.cp-class li small{color:var(--ui-muted)}
+.cp-class li i{min-width:78px;text-align:right;font-style:normal;font-variant-numeric:tabular-nums}
+#taxi:not([hidden]) ~ #corrida{top:calc(366px + env(safe-area-inset-top,0px))}
+@media (max-width:700px){
+  #corrida{width:190px;padding:7px 10px;top:calc(160px + env(safe-area-inset-top,0px))}
+  .corrida-pos b{font-size:28px}
+  #corrida-lista li:nth-child(n+4){display:none}
+  #semaforo{top:auto;bottom:calc(300px + env(safe-area-inset-bottom,0px))}
+  #semaforo .luzes i{width:24px;height:24px}
+  #semaforo b{font-size:44px}
+}

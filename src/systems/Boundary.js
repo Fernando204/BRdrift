@@ -79,7 +79,7 @@ export class Boundary {
       const yaw = Math.atan2(p.x - body.x, p.z - body.z);
       body.x = p.x + (index >= 0 ? 0 : 2.5), body.z = p.z;
       body.vx = body.vz = body.vy = 0;
-      body.y = map.surfaceHeight?.(body.x, body.z) ?? 0;
+      body.y = map.surfaceHeight?.(body.x, body.z, body.y) ?? 0;
       g.player.firstPerson.yaw = yaw;
     }
     if (index >= 0) this.trail.length = index + 1;

@@ -58,7 +58,7 @@ export function planParkedCars(seed, catalog = VEHICLES) {
  * sem body-kit, sem luzes e com materiais simples (sem transmission/clearcoat: a passada de
  * transmissão do cenário não é acionada por eles).
  */
-function buildStaticCar(gltf, config) {
+export function buildStaticCar(gltf, config) {
   const root = gltf.scene;
   root.updateMatrixWorld(true);
   const skip = new Set();

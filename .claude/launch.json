@@ -55,6 +55,15 @@
         "set PORT=8098&& set CARGAME_MONGODB_URI=mongodb://localhost:27017/cargame_garagens_test&& set CARGAME_MONGODB_DATABASE=cargame_garagens_test&& cd server && mvn -o -q -B spring-boot:run"
       ],
       "port": 8098
+    },
+    {
+      "name": "servidor-corridas",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set PORT=8097&& set CARGAME_MONGODB_URI=mongodb://localhost:27017/cargame_corridas_test&& set CARGAME_MONGODB_DATABASE=cargame_corridas_test&& cd server && mvn -o -q -B spring-boot:run"
+      ],
+      "port": 8097
     }
   ]
 }

@@ -45,3 +45,36 @@ export function estimatePerformance(config, setup = {}, { nitro = false, maxSeco
   cache.set(key, result);
   return result;
 }
+
+/**
+ * Aceleração em reta plana por faixa de velocidade (m/s² a cada 1 m/s, de 0 até a final), medida com a
+ * mesma física: pé no fundo, câmbio automático, modo normal. As corridas usam para o tempo de referência
+ * de cada carro num percurso (RaceTrack.profile) e para o ritmo dos pilotos NPC.
+ * @returns { accel: Float32Array, top: m/s }
+ */
+export function accelerationCurve(config, setup = {}) {
+  const key = `curve|${config.name}|${setupKey(setup)}`;
+  if (cache.has(key)) return cache.get(key);
+  const ctrl = new VehicleController(config), dt = GAME.physicsStep;
+  ctrl.tuning = tuningFor(config, setup);
+  ctrl.engineOn = true;
+  const input = { accel: 1, brake: 0, handbrake: false, steer: 0 };
+  const bins = [];
+  let t = 0, top = 0, flat = 0, lastBin = 0, lastT = 0;
+  while (t < 90) {
+    PhysicsSystem.step(ctrl, input, FLAT, dt);
+    t += dt;
+    const v = ctrl.state.vf, bin = Math.floor(v);
+    if (bin > lastBin) {      // tempo para ganhar cada 1 m/s (inclui as trocas de marcha)
+      for (let b = lastBin; b < bin; b++) bins[b] = 1 / Math.max(1e-3, (t - lastT) / (bin - lastBin));
+      lastBin = bin, lastT = t;
+    }
+    if (v > top + 0.01) top = v, flat = 0;
+    else if ((flat += dt) > 4) break;
+  }
+  const accel = new Float32Array(Math.max(1, bins.length));
+  for (let b = 0; b < accel.length; b++) accel[b] = bins[b] ?? 0;
+  const result = { accel, top };
+  cache.set(key, result);
+  return result;
+}

@@ -239,7 +239,7 @@ export class PhysicsSystem {
     const K = ctrl.state, P = ctrl.physics, m = P.mass;
     if (ctrl.groundMap !== map) {                   // funções presas ao mapa atual (sem alocar a cada passo)
       ctrl.groundMap = map;
-      ctrl.groundAt = (x, z) => map.surfaceHeight(x, z);
+      ctrl.groundAt = (x, z) => map.surfaceHeight(x, z, K.groundY);   // andares: o piso perto da altura do carro
       ctrl.normalAt = map.curbNormal ? (x, z, o) => map.curbNormal(x, z, o) : null;
       ctrl.wheelX = undefined;
     }
@@ -266,8 +266,11 @@ export class PhysicsSystem {
       const d = g - before;
       if (!(Math.abs(d) > 1e-5) || Math.abs(d) > 0.5 || speed < 0.05) continue;
       const load = (front ? staticFront : staticRear) / 2, mi = m / 4, s = Math.max(speed, 0.3);
-      // impulso contra o movimento da roda: trabalho para erguer o peso + perda no impacto
-      let J = load * d / s + (d > 0 ? 0.8 : 0.25) * mi * Math.abs(d) / Ru * speed;
+      // impulso contra o movimento da roda: trabalho para erguer o peso + perda no impacto. O impacto é de
+      // degrau (meio-fio, quina): numa rampa lisa (inclinação de até ~15% entre um passo e outro) não há
+      // pancada, só o peso a erguer (ou que ajuda, descendo)
+      const steep = Math.abs(d) / Math.max(1e-4, speed * dt), impact = clamp((steep - 0.15) / 0.25, 0, 1);
+      let J = load * d / s + impact * (d > 0 ? 0.8 : 0.25) * mi * Math.abs(d) / Ru * speed;
       J = clamp(J, -mi * 0.6, mi * speed);          // no máximo para a roda (não devolve o carro para trás)
       const Jl = -J * cl, Jt = -J * ct;
       jl += Jl, jt += Jt;

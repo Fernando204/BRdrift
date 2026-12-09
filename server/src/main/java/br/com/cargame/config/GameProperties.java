@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** Configurações do jogo (application.yml, prefixo "game"). */
 @ConfigurationProperties(prefix = "game")
-public record GameProperties(String staticDir, Session session, Economy economy, Rooms rooms, Taxi taxi, Fuel fuel, Fishing fishing) {
+public record GameProperties(String staticDir, Session session, Economy economy, Rooms rooms, Taxi taxi, Fuel fuel, Fishing fishing, Race race) {
 
     public record Session(String cookieName, int days) {}
 
@@ -39,4 +39,13 @@ public record GameProperties(String staticDir, Session session, Economy economy,
 
     /** Pesca: quantos peixes cabem na caixa térmica. */
     public record Fishing(int boxSize) {}
+
+    /**
+     * Corridas de rua (percursos em races.json): espera para os outros entrarem, contagem até a largada, ritmo dos
+     * pilotos NPC (multiplicador do tempo de referência do carro mais rápido do grid) e os limites que o servidor
+     * confere em cada corrida.
+     */
+    public record Race(int lobbySeconds, int countdownMs, double npcPaceMin, double npcPaceMax, double joinRadius,
+                       int onFootSeconds, int stallSeconds, double minParFactor, double maxCheckpointSpeed, int maxPlayers,
+                       int recordsPerRace) {}
 }

@@ -27,11 +27,11 @@ class MarkBuffer {
   }
 
   /** Quadrilátero entre a posição anterior (L0,R0) e a atual (L1,R1) das bordas do pneu. */
-  addQuad(l0x, l0z, r0x, r0z, l1x, l1z, r1x, r1z, alpha0, alpha1) {
+  addQuad(l0x, l0z, r0x, r0z, l1x, l1z, r1x, r1z, alpha0, alpha1, y0 = 0.04, y1 = y0) {
     const a = this.next++ % this.capacity, p = a * 12, c = a * 16, [r, g, b] = this.color;
     const P = this.positions, C = this.colors;
-    P[p] = l0x, P[p + 1] = 0.04, P[p + 2] = l0z, P[p + 3] = r0x, P[p + 4] = 0.04, P[p + 5] = r0z;
-    P[p + 6] = l1x, P[p + 7] = 0.04, P[p + 8] = l1z, P[p + 9] = r1x, P[p + 10] = 0.04, P[p + 11] = r1z;
+    P[p] = l0x, P[p + 1] = y0, P[p + 2] = l0z, P[p + 3] = r0x, P[p + 4] = y0, P[p + 5] = r0z;
+    P[p + 6] = l1x, P[p + 7] = y1, P[p + 8] = l1z, P[p + 9] = r1x, P[p + 10] = y1, P[p + 11] = r1z;
     C[c] = r, C[c + 1] = g, C[c + 2] = b, C[c + 3] = alpha0, C[c + 4] = r, C[c + 5] = g, C[c + 6] = b, C[c + 7] = alpha0;
     C[c + 8] = r, C[c + 9] = g, C[c + 10] = b, C[c + 11] = alpha1, C[c + 12] = r, C[c + 13] = g, C[c + 14] = b, C[c + 15] = alpha1;
     // envia à GPU só o quadrilátero novo (antes, o buffer inteiro de ~330 KB a cada segmento)
@@ -64,7 +64,7 @@ export class SkidMarks {
   /** Pontos de contato dos pneus do carro atual (muda ao trocar de carro). */
   setWheelPoints(wheelPoints) {
     this.wheelPoints = wheelPoints;
-    this.trails = wheelPoints.map(() => ({ on: false, buffer: null, lx: 0, lz: 0, rx: 0, rz: 0, alpha: 0, x: 0, z: 0 }));
+    this.trails = wheelPoints.map(() => ({ on: false, buffer: null, lx: 0, lz: 0, rx: 0, rz: 0, alpha: 0, x: 0, z: 0, y: 0.04 }));
   }
 
   /** Chamado a cada quadro com o estado do carro (slipFront/slipRear = quanto cada eixo está escorregando). */
@@ -75,7 +75,9 @@ export class SkidMarks {
       const wp = this.wheelPoints[i], trail = this.trails[i];
       const slip = wp[2] ? state.slipRear : state.slipFront;
       const x = state.x + sinH * wp[1] + rx * wp[0], z = state.z + cosH * wp[1] + rz * wp[0];
-      const onRoad = map.isOnRoad(x, z);
+      // na altura do piso do carro (andares do estacionamento); pavimento conforme o piso daquela altura
+      const gy = state.groundY ?? 0, y = Math.max(0.04, gy + 0.008);
+      const onRoad = map.pavedAt ? map.pavedAt(x, z, gy) : map.isOnRoad(x, z);
       const buffer = onRoad ? this.asphalt : this.dirt;
       const half = onRoad ? 0.1 : 0.14, alpha = slip * (onRoad ? 0.85 : 0.6);
       maxSlip = Math.max(maxSlip, slip);
@@ -83,14 +85,14 @@ export class SkidMarks {
       if (slip > 0.05) {
         if (trail.on && trail.buffer === buffer) {
           if (Math.hypot(x - trail.x, z - trail.z) > 0.3) {
-            buffer.addQuad(trail.lx, trail.lz, trail.rx, trail.rz, lx, lz, rX, rZ, trail.alpha, alpha);
-            Object.assign(trail, { lx, lz, rx: rX, rz: rZ, alpha, x, z });
+            buffer.addQuad(trail.lx, trail.lz, trail.rx, trail.rz, lx, lz, rX, rZ, trail.alpha, alpha, trail.y, y);
+            Object.assign(trail, { lx, lz, rx: rX, rz: rZ, alpha, x, z, y });
           }
         } else {
-          Object.assign(trail, { on: true, buffer, lx, lz, rx: rX, rz: rZ, alpha: 0, x, z });
+          Object.assign(trail, { on: true, buffer, lx, lz, rx: rX, rz: rZ, alpha: 0, x, z, y });
         }
       } else if (trail.on) {
-        trail.buffer.addQuad(trail.lx, trail.lz, trail.rx, trail.rz, lx, lz, rX, rZ, trail.alpha, 0);
+        trail.buffer.addQuad(trail.lx, trail.lz, trail.rx, trail.rz, lx, lz, rX, rZ, trail.alpha, 0, trail.y, y);
         trail.on = false;
       }
       if (slip > 0.2 && Math.random() < slip * 0.5) this.smoke.emit(x, z, onRoad, slip, state);

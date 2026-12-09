@@ -22,6 +22,9 @@ import { ResidenceExterior } from '../residence/ResidenceExterior.js';
 import { GarageExterior } from '../garage/GarageExterior.js';
 import { garageSites } from '../garage/GarageLayout.js';
 import { DealerExterior } from '../dealer/DealerExterior.js';
+import { RaceStarts } from '../race/RaceStarts.js';
+import { ParkingStructure } from '../parking/ParkingStructure.js';
+import { RACES } from '../../systems/race/races.data.js';
 import { Curbs, ROAD_Y } from './city/Curbs.js';
 import { StreetSurfaces, Plates, plateRect, paintRect, buildBlocks } from './city/StreetSurfaces.js';
 import { BuildingKit } from './city/BuildingKit.js';
@@ -100,6 +103,8 @@ export class CityMap {
     if (config.residence) this.features.push(this.residence = new ResidenceExterior(this));      // prédio do protagonista (Rua Mário Antunes dos Santos)
     if (garageSites(config.id).length) this.features.push(this.garages = new GarageExterior(this));   // garagens dos jogadores (3 por cidade)
     if (config.dealer) this.features.push(this.dealer = new DealerExterior(this));               // concessionária (Rua Belarmino Cerqueira César)
+    if (config.parking) this.features.push(this.parking = new ParkingStructure(this));          // edifício-garagem VERTICAL PARK (Av. Vicente Leme dos Santos)
+    if (RACES.some(r => r.map === config.id)) this.features.push(this.raceStarts = new RaceStarts(this));   // largadas das corridas de rua
     const postos = D.postos || (config.id === 'salto' ? POSTOS : []);
     if (this.v2) this.#buildStreets(roads, D, postos);
     else this.#buildRoads(roads, D);
@@ -464,10 +469,14 @@ export class CityMap {
     return this.network.isOnRoad(x, z);
   }
 
+  /**
+   * Piso sob o carro. Construções com andares (estacionamento vertical) escolhem o piso pela altura em que o
+   * carro está (state.groundY): o mais alto até um pouco acima dela.
+   */
   surfaceUnder(state, out) {
     out.distance = 0;
     this.#ground(state.x, state.z, out);
-    for (const f of this.features) f.surface?.(state.x, state.z, out);
+    for (const f of this.features) f.surface?.(state.x, state.z, out, state.groundY);
     return out;
   }
 
@@ -481,11 +490,27 @@ export class CityMap {
     return true;
   }
 
-  surfaceHeight(x, z) {
+  /** Altura do piso em (x, z); refY: altura de quem pergunta (prédios com andares escolhem o piso por ela). */
+  surfaceHeight(x, z, refY) {
     const out = this.#surface;
     this.#ground(x, z, out);
-    for (const f of this.features) f.surface?.(x, z, out);
+    for (const f of this.features) f.surface?.(x, z, out, refY);
     return out.height;
+  }
+
+  /** Piso em (x, z) pavimentado? (marcas de pneu escuras ou de terra) */
+  pavedAt(x, z, refY) {
+    const out = this.#surface;
+    this.#ground(x, z, out);
+    for (const f of this.features) f.surface?.(x, z, out, refY);
+    return !!out.onRoad;
+  }
+
+  /** Altura do teto acima de quem está em (x, z, refY) (laje do andar de cima); Infinity: céu aberto. */
+  ceilingAt(x, z, refY) {
+    let c = Infinity;
+    for (const f of this.features) if (f.ceiling) c = Math.min(c, f.ceiling(x, z, refY));
+    return c;
   }
 
   /**
@@ -631,6 +656,7 @@ export class CityMap {
       g.fillStyle = '#b44dff', g.strokeStyle = '#fff', g.lineWidth = 2;
       g.beginPath(), g.arc(dx, dz, 6, 0, 7), g.fill(), g.stroke();
     }
+    this.overlay?.(g, mp.fn, s, false);   // corrida de rua (percurso, próximo checkpoint, NPCs)
     // outros jogadores (no mesmo referencial girado); os de longe ficam presos na borda
     drawPlayers(g, remote, mp.fn, { size: 7, radius: W / 2 - 8 });
     g.restore();
@@ -663,6 +689,7 @@ export class CityMap {
       g.beginPath(), g.arc(x, y - 16, 9, Math.PI * 0.85, Math.PI * 0.15), g.lineTo(x, y), g.closePath(), g.fill(), g.stroke();
       g.fillStyle = '#fff', g.beginPath(), g.arc(x, y - 16, 3.5, 0, 7), g.fill();
     }
+    this.overlay?.(g, P, scale, true);
     drawPlayers(g, remote, P, { size: 10, labels: true });
     const [cx, cy] = P(focus.x, focus.z), fx = Math.sin(focus.h), fz = Math.cos(focus.h);
     g.fillStyle = '#ff4d3a', g.strokeStyle = '#fff', g.lineWidth = 2;

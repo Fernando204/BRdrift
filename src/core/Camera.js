@@ -124,10 +124,11 @@ export class CameraController {
         cam.fov = 72;
       } else {
         // mouse (com o ponteiro preso) gira a mira; arrastar soma um ajuste; olhar para cima abaixa a câmera
-        const dist = 4.3 * this.zoom, yaw = aim - this.lookYaw;
+        const dist = 4.3 * this.zoom, yaw = aim - this.lookYaw, by = b.y || 0;
         const pitch = clamp(0.3 - (ctx.fpsPitch || 0) * 0.85 + this.lookPitch, 0.05, 1.3), c = Math.cos(pitch);
-        cam.position.set(b.x - Math.sin(yaw) * c * dist, 1.25 + Math.sin(pitch) * dist, b.z - Math.cos(yaw) * c * dist);
-        cam.lookAt(b.x, 1.4, b.z);
+        cam.position.set(b.x - Math.sin(yaw) * c * dist, by + 1.25 + Math.sin(pitch) * dist, b.z - Math.cos(yaw) * c * dist);
+        this.#underCeiling(ctx, by + 1.5);
+        cam.lookAt(b.x, by + 1.4, b.z);
         cam.fov = 60;
       }
     } else if (this.mode === CameraMode.CHASE || ctx.forceChase) {
@@ -135,9 +136,10 @@ export class CameraController {
       this.heading += angleDiff(target, this.heading) * Math.min(1, dt * 3.5);
       const dist = ((ctx.chaseDistance ?? 6.8) + speed * 0.03) * this.zoom, yaw = this.heading - this.lookYaw, lookY = ctx.chaseLookY ?? 1.1;
       const pitch = clamp(0.2 + this.lookPitch + speed * 0.0015, 0.02, 1.3), c = Math.cos(pitch);
-      const ahead = Math.max(0, 1 - Math.abs(this.lookYaw) * 1.5) * 3;
-      cam.position.set(K.x - Math.sin(yaw) * c * dist, lookY + Math.sin(pitch) * dist, K.z - Math.cos(yaw) * c * dist);
-      cam.lookAt(K.x + Math.sin(this.heading) * ahead, lookY, K.z + Math.cos(this.heading) * ahead);
+      const ahead = Math.max(0, 1 - Math.abs(this.lookYaw) * 1.5) * 3, gy = ctx.forceChase ? 0 : K.groundY || 0;   // andar do carro
+      cam.position.set(K.x - Math.sin(yaw) * c * dist, gy + lookY + Math.sin(pitch) * dist, K.z - Math.cos(yaw) * c * dist);
+      this.#underCeiling(ctx, gy + 1.3);
+      cam.lookAt(K.x + Math.sin(this.heading) * ahead, gy + lookY, K.z + Math.cos(this.heading) * ahead);
       cam.fov = 62 + Math.min(speed, 50) * 0.4 + (ctx.fovKick || 0);
     } else {
       const model = ctx.vehicleModel;
@@ -147,5 +149,12 @@ export class CameraController {
       cam.fov = 72 + (ctx.fovKick || 0);
     }
     cam.updateProjectionMatrix();
+  }
+
+  /** Embaixo de uma laje (estacionamento vertical): a câmera de fora não atravessa o teto. */
+  #underCeiling(ctx, minY) {
+    if (!ctx.ceilingAt) return;
+    const cam = this.camera, top = ctx.ceilingAt(cam.position.x, cam.position.z) - 0.35;
+    if (cam.position.y > top) cam.position.y = Math.max(minY, top);
   }
 }

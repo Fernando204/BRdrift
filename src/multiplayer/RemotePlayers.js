@@ -295,7 +295,7 @@ export class RemotePlayers {
     if (driver && state && (p.character.seat?.vehicle === driver || p.character.transition?.vehicle === driver)) {
       const [lx, lz] = driver.config.door.standPoint, c = Math.cos(state.h), s = Math.sin(state.h);
       const x = state.x - lx * c + lz * s, z = state.z + lx * s + lz * c;
-      const y = this.groundAt ? this.groundAt(x, z) : 0;
+      const y = this.groundAt ? this.groundAt(x, z, state.groundY) : 0;
       p.foot.x = x, p.foot.y = y, p.foot.z = z, p.foot.h = state.h, p.foot.speed = 0, p.foot.air = false;
       if (p.character.seat?.vehicle === driver) p.character.exitVehicle(this.scene, x, y, z, state.h);
       else p.character.standIn(this.scene, x, z, state.h, y);
@@ -382,7 +382,7 @@ export class RemotePlayers {
       s.pitch = car(6, A, footA) + (car(6, B, footB) - car(6, A, footA)) * k;
       s.roll = car(7, A, footA) + (car(7, B, footB) - car(7, A, footA)) * k;
       s.vf = car(8, A, footA) + (car(8, B, footB) - car(8, A, footA)) * k;
-      const gy = this.groundAt ? this.groundAt(s.x, s.z) : 0;
+      const gy = this.groundAt ? this.groundAt(s.x, s.z, s.groundY) : 0;   // andares: o piso perto de onde ele estava
       s.groundY = s.groundY === undefined ? gy : s.groundY + (gy - s.groundY) * Math.min(1, dt * 15);
       s.brake = !!(f & STATE_FLAGS.BRAKE);
       s.reverse = !!(f & STATE_FLAGS.REVERSE);
