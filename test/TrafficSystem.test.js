@@ -164,6 +164,34 @@ test('creates a capped, reusable vehicle pool from shared vehicle models', async
   }
 });
 
+test('keeps traffic inactive while its vehicle pool is assembled across frames', async () => {
+  const previousRequestAnimationFrame = globalThis.requestAnimationFrame;
+  const frames = [];
+  globalThis.requestAnimationFrame = callback => frames.push(callback);
+  try {
+    const { traffic } = createSystem();
+    const map = createMap();
+    const ready = traffic.setMap(map);
+
+    while (traffic.map !== map) {
+      await new Promise(resolve => setImmediate(resolve));
+      if (traffic.map === map) break;
+      assert.equal(traffic.map, null);
+      assert.ok(traffic.slots.length < TRAFFIC.MAX_TRAFFIC_VEHICLES);
+      const callback = frames.shift();
+      assert.equal(typeof callback, 'function');
+      callback(0);
+    }
+
+    await ready;
+    assert.equal(traffic.slots.length, TRAFFIC.MAX_TRAFFIC_VEHICLES);
+    assert.ok(traffic.slots.every(slot => !slot.active && !slot.root.visible));
+  } finally {
+    if (previousRequestAnimationFrame === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = previousRequestAnimationFrame;
+  }
+});
+
 test('keeps the vehicle pool when the city comes back before the release delay', async () => {
   const { traffic, acquired } = createSystem();
   await traffic.setMap(createMap());

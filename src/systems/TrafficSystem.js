@@ -25,6 +25,10 @@ const JUNCTION_APPROACH_DISTANCE = 22;
 const TRAFFIC_VEHICLE_IDS = ['chevette', 'saveiro', 'gol_g5', 'astra'];
 const WRAP = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const nextFrame = () => new Promise(resolve => {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(resolve);
+  else resolve();
+});
 
 export class TrafficSystem {
   constructor(scene, vehicleSystem) {
@@ -57,7 +61,6 @@ export class TrafficSystem {
       return;
     }
 
-    this.map = map;
     this.edgesById = map.network.edges.map((edge, id) => {
       const road = map.network.roads[id];
       return road && road.c !== 7 && edge.L > 25 ? { ...edge, id, road } : null;
@@ -68,6 +71,7 @@ export class TrafficSystem {
     this.junctionOwners.fill(-1);
 
     if (!this.slots.length) await this.#createPool();
+    this.map = map;
     this.spawnTimer = 0;
   }
 
@@ -161,7 +165,10 @@ export class TrafficSystem {
     for (let i = 0; i < TRAFFIC.MAX_TRAFFIC_VEHICLES; i++) {
       const id = ids[i % ids.length], config = VEHICLES[id];
       const root = new Group();
-      if (!modelsById.has(id)) modelsById.set(id, this.#createTemplate(models.get(id), config, glassMaterials));
+      if (!modelsById.has(id)) {
+        if (modelsById.size) await nextFrame();
+        modelsById.set(id, this.#createTemplate(models.get(id), config, glassMaterials));
+      }
       const model = modelsById.get(id).clone(true);
       const wheels = Object.values(config.wheels || {}).map(name => model.getObjectByName(name)).filter(Boolean);
       root.add(model);
