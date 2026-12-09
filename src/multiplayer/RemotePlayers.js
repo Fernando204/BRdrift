@@ -382,7 +382,9 @@ export class RemotePlayers {
       s.pitch = car(6, A, footA) + (car(6, B, footB) - car(6, A, footA)) * k;
       s.roll = car(7, A, footA) + (car(7, B, footB) - car(7, A, footA)) * k;
       s.vf = car(8, A, footA) + (car(8, B, footB) - car(8, A, footA)) * k;
-      const gy = this.groundAt ? this.groundAt(s.x, s.z, s.groundY) : 0;   // andares: o piso perto de onde ele estava
+      // andares: o piso perto da altura que ele mandou (pacotes antigos sem ela: perto de onde ele estava)
+      const hint = footB ? B[8] : B[9];
+      const gy = this.groundAt ? this.groundAt(s.x, s.z, hint ?? s.groundY) : 0;
       s.groundY = s.groundY === undefined ? gy : s.groundY + (gy - s.groundY) * Math.min(1, dt * 15);
       s.brake = !!(f & STATE_FLAGS.BRAKE);
       s.reverse = !!(f & STATE_FLAGS.REVERSE);

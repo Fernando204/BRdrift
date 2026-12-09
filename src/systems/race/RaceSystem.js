@@ -414,6 +414,7 @@ export class RaceSystem {
     this.rivals.update(dt, id => (now - (this.event(id)?.goAt ?? now)) / 1000, avoid, night);
     if (this.rivals.list.length) this.rivals.pushTraffic(g.traffic);
     this.markers.update(dt);
+    this.#scoreboard(dt);
     if (this.my) {
       if (this.my.out || this.my.finish || !this.event(this.my.id)) return void this.#showBox(false);
       const e = this.event(this.my.id);
@@ -421,6 +422,30 @@ export class RaceSystem {
       this.#track(dt);
       this.#hud(e, now, dt);
     }
+  }
+
+  /**
+   * Placar do Vertical Park (térreo do prédio): o melhor resultado de cada prova de lá. Online vem do servidor
+   * (recarregado a cada minuto quando o jogador está perto); offline, os recordes guardados no navegador.
+   */
+  async #scoreboard(dt) {
+    const g = this.game, parking = g.world.map?.parking;
+    if (!parking || (this.boardTimer = (this.boardTimer ?? 0) - dt) > 0) return;
+    this.boardTimer = 60;
+    const f = g.focus, c = parking.center;
+    if (!c || Math.hypot(f.x - c.x, f.z - c.z) > 250) return void (this.boardTimer = 5);
+    const defs = RACES.filter(r => r.indoor);
+    let top = {};
+    if (g.session.loggedIn) {
+      try { this.records = await g.api.raceRecords(); top = this.records.top || {}; } catch { /* sem servidor */ }
+    }
+    const rows = defs.map(def => {
+      const best = top[def.id]?.[0], drift = raceMode(def) === 'drift';
+      if (best) return { name: def.name, holder: best.name, value: drift ? Math.round(best.score).toLocaleString('pt-BR') + ' pts' : formatLapTime(best.ms) };
+      const mine = +localStorage.getItem('corrida-recorde-' + def.id) || 0;
+      return { name: def.name, holder: mine ? 'você (treino)' : '—', value: mine ? (drift ? mine.toLocaleString('pt-BR') + ' pts' : formatLapTime(mine)) : '—' };
+    });
+    parking.setRecords(rows);
   }
 
   /** Seu carro contra os carros dos NPCs (dentro do passo da física). */

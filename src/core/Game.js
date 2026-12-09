@@ -751,13 +751,15 @@ export class Game {
     const s = ctrl.state, v = this.netValues;
     v[0] = s.x; v[1] = s.z; v[2] = s.h;
     if (this.player.inVehicle || this.boating.active) {
-      v.length = 9;
+      v.length = 10;
       v[3] = s.vx; v[4] = s.vz; v[5] = s.steer; v[6] = s.pitch; v[7] = s.roll; v[8] = s.vf;
+      v[9] = s.groundY || 0;                     // altura do piso (andares do estacionamento vertical)
     } else {
       // dentro do prédio os outros veem o jogador na garagem, diante da porta (o interior não existe para eles)
       const b = this.residence.active ? this.residence.exteriorFocus : this.garages.active ? this.garages.exteriorFocus : this.player.body, c = this.player.character;
-      v.length = 8;
+      v.length = 9;
       v[3] = b.x; v[4] = b.z; v[5] = b.y || 0; v[6] = c.netYaw; v[7] = c.netSpeed;
+      v[8] = s.groundY || 0;                     // altura do piso do carro parado
     }
     return v;
   }

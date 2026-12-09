@@ -18,8 +18,10 @@ const ACCENTS = ['#ff2e88', '#19e3ff', '#ffd400', '#7cff3a', '#ff6a00', '#a64dff
 const GRAFFITI = ['DRIFT', 'VERTICAL', 'BR', 'SPIN', 'TURBO', 'R4CHA', 'PIRAPORA', 'NOS', 'ZN', 'GIRO', 'XPT', 'ROLÊ'];
 const TAU = Math.PI * 2;
 const CELL = 8;
-const PARKED = 16;            // carros estacionados de enfeite
-const VIEW = 320;             // m: além disso os carros estacionados não são desenhados
+const PARKED = 8;             // carros estacionados de enfeite (2 por andar, do térreo ao 3º)
+const VIEW = 220;             // m: além disso os carros estacionados não são desenhados
+// modelos dos estacionados: os mais leves (os outros carros do jogo têm 170 a 370 mil triângulos cada)
+const PARKED_MODELS = ['mustang', 'mustang_rtr', 'porsche', 'mustang', 'porsche', 'gol_g5', 'saveiro', 'mustang_rtr'];
 
 /**
  * Edifício-garagem VERTICAL PARK (um "extra" do CityMap). Não é cenário separado: é dirigível e explorável no mundo
@@ -194,6 +196,9 @@ export class ParkingStructure {
     this.cars.source = source;
     this.#loadCars();
   }
+
+  /** Centro do prédio no mundo (para quem quer saber se o jogador está perto). */
+  get center() { return toWorld(0, 0); }
 
   /** Placar com os recordes das provas do prédio: rows [{ name, holder, value }]. */
   setRecords(rows) {
@@ -562,7 +567,8 @@ export class ParkingStructure {
       const list = c.plan.filter(p => p.id === id);
       for (const part of buildStaticCar(gltf, VEHICLES[id])) {
         const mesh = new InstancedMesh(part.geometry, part.material, list.length);
-        mesh.castShadow = mesh.receiveShadow = true;
+        mesh.castShadow = false;                 // sem sombra projetada: metade do custo (e a laje já faz sombra)
+        mesh.receiveShadow = true;
         if (part.material.transparent) mesh.renderOrder = 2;
         list.forEach((p, i) => {
           _m.compose(_p.set(p.u, levelY(p.k), p.v), _q.setFromAxisAngle(UP, p.yaw), _s);
@@ -729,16 +735,17 @@ const outward = (a, b) => { const m = Math.PI + (a + b) / 2; return [Math.cos(m)
 const inward = (a, b) => { const o = outward(a, b); return [-o[0], 0, -o[2]]; };
 const cellKey = (i, j) => i * 100003 + j;
 
-/** Carros estacionados: modelos e cores sorteados com semente fixa (todos veem os mesmos), nos andares 0 a 4. */
+/** Carros estacionados: modelos e cores sorteados com semente fixa (todos veem os mesmos), 2 por andar do térreo ao 3º. */
 function planParked(seed) {
   let s = seed >>> 0;
   const rand = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
-  const ids = Object.keys(VEHICLES).filter(id => VEHICLES[id]?.model);
-  const bays = parkingBays().filter(b => b.k <= 4);
+  const ids = PARKED_MODELS.filter(id => VEHICLES[id]?.model);
   const out = [];
-  for (let i = 0; i < PARKED && bays.length; i++) {
-    const b = bays.splice(Math.floor(rand() * bays.length), 1)[0];
-    const id = ids[Math.floor(rand() * ids.length)], config = VEHICLES[id], colors = config.colors?.length ? config.colors : ['#8a8d91'];
+  for (let i = 0; i < PARKED && ids.length; i++) {
+    const level = parkingBays().filter(b => b.k === Math.floor(i / 2) && !out.some(o => o.k === b.k && Math.abs(o.u - b.u) < 6));
+    const b = level[Math.floor(rand() * level.length)];
+    if (!b) continue;
+    const id = ids[i % ids.length], config = VEHICLES[id], colors = config.colors?.length ? config.colors : ['#8a8d91'];
     const half = config.bodyHalfSize || [0.9, 2.2];
     // de frente para a circulação (alguns de ré): o carro olha para +z local com giro 0
     const reversed = rand() < 0.3, yaw = (b.side > 0 ? Math.PI : 0) + (reversed ? Math.PI : 0);

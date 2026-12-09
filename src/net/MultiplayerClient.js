@@ -141,8 +141,8 @@ export class MultiplayerClient {
   }
 
   /**
-   * Estado: dirigindo, [x, z, h, vx, vz, esterço, arfagem, rolagem, vel. longitudinal]; a pé,
-   * [carro x, z, h, personagem x, z, y, direção, velocidade] + flags (bits, ver STATE_FLAGS).
+   * Estado: dirigindo, [x, z, h, vx, vz, esterço, arfagem, rolagem, vel. longitudinal, altura do piso]; a pé,
+   * [carro x, z, h, personagem x, z, y, direção, velocidade, altura do piso do carro] + flags (bits, ver STATE_FLAGS).
    */
   sendState(now, values, flags) {
     const elapsed = now - this.lastSent;
