@@ -7,8 +7,8 @@ import { CollisionSystem } from './CollisionSystem.js';
 export const TRAFFIC = {
   TRAFFIC_ENABLED: true,
   MAX_TRAFFIC_VEHICLES: 8,
-  TRAFFIC_SPAWN_DISTANCE: 90,
-  TRAFFIC_SPAWN_MAX_DISTANCE: 300,
+  TRAFFIC_SPAWN_DISTANCE: 45,
+  TRAFFIC_SPAWN_MAX_DISTANCE: 180,
   TRAFFIC_DESPAWN_DISTANCE: 700,
   TRAFFIC_UPDATE_INTERVAL: 0.12,
   TRAFFIC_MIN_SPEED: 6,
@@ -207,7 +207,15 @@ export class TrafficSystem {
         if (name !== 'position' && name !== 'normal' && name !== 'uv') geometry.deleteAttribute(name);
       }
       if (!geometry.attributes.normal) geometry.computeVertexNormals();
-      if (!geometry.attributes.uv) {
+      const uv = geometry.attributes.uv;
+      if (uv) {
+        const values = new Float32Array(uv.count * 2);
+        for (let i = 0; i < uv.count; i++) {
+          values[i * 2] = uv.getX(i);
+          values[i * 2 + 1] = uv.getY(i);
+        }
+        geometry.setAttribute('uv', new Float32BufferAttribute(values, 2));
+      } else {
         geometry.setAttribute('uv', new Float32BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2));
       }
       geometry.applyMatrix4(new Matrix4().multiplyMatrices(inverseRoot, object.matrixWorld));
@@ -219,6 +227,7 @@ export class TrafficSystem {
     for (const [material, geometries] of byMaterial) {
       const geometry = mergeGeometries(geometries, false);
       geometries.forEach(part => part.dispose());
+      if (!geometry) throw new Error(`Failed to merge traffic vehicle geometry for ${config.name}`);
       geometry.computeBoundingSphere();
       this.trafficGeometries.add(geometry);
       const mesh = new Mesh(geometry, material);

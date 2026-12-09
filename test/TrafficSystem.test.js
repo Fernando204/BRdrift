@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Uint16BufferAttribute } from 'three';
 import { TrafficSystem, TRAFFIC } from '../src/systems/TrafficSystem.js';
 
 function createMap() {
@@ -48,7 +48,7 @@ function createSystem() {
     },
     releaseModel() {},
   };
-  return { traffic: new TrafficSystem(scene, vehicleSystem), scene, acquired };
+  return { traffic: new TrafficSystem(scene, vehicleSystem), scene, acquired, vehicleSystem };
 }
 
 test('creates a capped, reusable vehicle pool from shared vehicle models', async () => {
@@ -69,6 +69,28 @@ test('creates a capped, reusable vehicle pool from shared vehicle models', async
   await traffic.setMap({ id: 'circuito' });
   assert.equal(traffic.slots.length, 0);
   assert.equal(scene.children.length, 0);
+});
+
+test('normalizes mixed UV attribute storage before merging vehicle meshes', async () => {
+  const { traffic, vehicleSystem } = createSystem();
+  const model = new Group();
+  const material = new MeshStandardMaterial();
+  const floatUvs = new BoxGeometry(1, 1, 1);
+  const integerUvs = new BoxGeometry(1, 1, 1);
+  const uv = integerUvs.getAttribute('uv');
+  const values = new Uint16Array(uv.count * 2);
+  for (let i = 0; i < uv.count; i++) {
+    values[i * 2] = uv.getX(i);
+    values[i * 2 + 1] = uv.getY(i);
+  }
+  integerUvs.setAttribute('uv', new Uint16BufferAttribute(values, 2));
+  model.add(new Mesh(floatUvs, material), new Mesh(integerUvs, material));
+  vehicleSystem.acquireModel = async () => ({ scene: model });
+
+  await traffic.setMap(createMap());
+  const merged = traffic.slots[0].root.getObjectByName('TrafficMergedMesh');
+  assert.ok(merged);
+  assert.ok(merged.geometry.getAttribute('uv').array instanceof Float32Array);
 });
 
 test('spawns traffic along connected city roads and collides with the player body', async () => {
