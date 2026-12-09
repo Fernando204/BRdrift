@@ -46,6 +46,7 @@ export class Showroom {
     vehicle.root.position.set(0, 0, 0);
     vehicle.root.rotation.set(0, 0, 0);
     vehicle.model.rotation.set(0, 0, 0);
+    vehicle.settle?.();
     vehicle.root.traverse(o => o.layers.enable(RENDER_LAYERS.VEHICLE));
     this.scene.add(vehicle.root);
   }

@@ -84,6 +84,7 @@ export class WorkshopManager {
     // o carro aparece alinhado no portão; luzes do serviço e shaders compilados com a tela escura
     const s = g.controller.state, p = workshopWorldPoint(GATE_POINT.u, GATE_POINT.v);
     g.vehicle.doorTarget = 0;
+    g.vehicle.suspensionOff = true;                  // no elevador a suspensão do mapa não vale
     Object.assign(s, { x: p.x, z: p.z, h: HEADING_INTO_SHOP, vx: 0, vz: 0, vf: 0, r: 0, steer: 0, pitch: 0, roll: 0, groundY: WORKSHOP_FLOOR_Y, brake: false, reverse: false });
     this.#addLights();
     this.#placeCamera(true);
@@ -184,6 +185,7 @@ export class WorkshopManager {
       s.x = p.x, s.z = p.z, s.h = HEADING_INTO_SHOP;
     }
     this.phase = null;
+    if (g.vehicle) g.vehicle.suspensionOff = false;
     this.mechanic.setCar(false);
     g.cameraController.mode = this.cameraMode ?? CameraMode.CHASE;
     g.cameraController.reset(s.h);

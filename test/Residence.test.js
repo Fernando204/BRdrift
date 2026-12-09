@@ -29,13 +29,14 @@ test('referencial do lote: ida e volta; rumo de quem olha o prédio', () => {
 
 // ruas do mapa (segmentos) e a distância até a borda da pista mais próxima
 const segments = [];
-for (const r of D.ruas) for (let k = 2; k < r.length - 2; k += 2) segments.push([r[k] / 10, r[k + 1] / 10, r[k + 2] / 10, r[k + 3] / 10, D.larguras[r[0]], D.nomes[r[1]]]);
+D.ruas.forEach((r, i) => { const sw = D.vias[i * 2 + 1] ? D.calcadas[r[0]] : 1.3; for (let k = 2; k < r.length - 2; k += 2) segments.push([r[k] / 10, r[k + 1] / 10, r[k + 2] / 10, r[k + 3] / 10, D.larguras[r[0]], D.nomes[r[1]], sw]); });
 function nearest(x, z) {
   let best = [Infinity, null];
-  for (const [x0, z0, x1, z1, hw, name] of segments) {
+  for (const [x0, z0, x1, z1, hw, name, sw] of segments) {
     const dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz)));
-    const edge = Math.hypot(x0 + t * dx - x, z0 + t * dz - z) - hw;
-    if (edge < best[0]) best = [edge, name];
+    // folga até o fim da calçada (ou do acostamento) da rua
+    const edge = Math.hypot(x0 + t * dx - x, z0 + t * dz - z) - hw - sw;
+    if (edge < best[0]) best = [edge, name, sw];
   }
   return best;
 }
@@ -43,14 +44,14 @@ function nearest(x, z) {
 test('o lote fica na Rua Mário Antunes dos Santos, rente à calçada, sem invadir rua nem calçada', () => {
   for (let u = F.u0; u <= F.u1; u += 0.5) for (let v = F.v0; v <= 0; v += 0.5) {
     const p = residenceWorldPoint(u, v), [edge] = nearest(p.x, p.z);
-    assert.ok(edge >= D.calcada - 0.05, `lote encosta numa rua em ${u},${v} (${edge.toFixed(2)} m da pista)`);
+    assert.ok(edge >= -0.05, `lote encosta numa rua em ${u},${v} (${edge.toFixed(2)} m além da calçada)`);
   }
   const front = residenceWorldPoint(0, 0), [edge, name] = nearest(front.x, front.z);
   assert.equal(name, L.street);
-  assert.ok(Math.abs(edge - D.calcada) < 0.1, `a frente do lote fica no fim da calçada (${edge.toFixed(2)})`);
+  assert.ok(Math.abs(edge) < 0.1, `a frente do lote fica no fim da calçada (${edge.toFixed(2)})`);
   // a rampa atravessa só a parte de dentro da calçada: o pé dela fica fora da pista
-  const foot = residenceWorldPoint((L.ramp.u0 + L.ramp.u1) / 2, L.ramp.v1);
-  assert.ok(nearest(foot.x, foot.z)[0] > 0.5);
+  const foot = residenceWorldPoint((L.ramp.u0 + L.ramp.u1) / 2, L.ramp.v1), [footEdge, , sw] = nearest(foot.x, foot.z);
+  assert.ok(footEdge + sw > 0.5);
 });
 
 test('dentro da cidade, longe da mata, dos postos, da boate e da oficina', () => {
@@ -64,16 +65,17 @@ test('dentro da cidade, longe da mata, dos postos, da boate e da oficina', () =>
   assert.ok(Math.hypot(WORKSHOP_LAYOUT.x - c.x, WORKSHOP_LAYOUT.z - c.z) > 300);
 });
 
-test('só a casa gerada no lugar do prédio sai; as vizinhas ficam', () => {
-  const B = D.construcoes, removed = [];
+test('só os lotes gerados no lugar do prédio saem; os vizinhos ficam', () => {
+  const B = D.lotes, removed = [];   // [x, z, ângulo, largura, profundidade, tipo, ...] (dm)
   let neighbours = 0;
-  for (let k = 0; k < B.length; k += 8) {
+  for (let k = 0; k < B.length; k += 11) {
     const x = B[k] / 10, z = B[k + 1] / 10, a = B[k + 2] / 10 * Math.PI / 180, w = B[k + 3] / 10, d = B[k + 4] / 10;
     const rect = [x, z, Math.cos(a), Math.sin(a), w / 2, d / 2];
     if (residenceBlocks(x, z, Math.hypot(w, d) / 2, rect)) removed.push([x, z]);
     else if (Math.hypot(x - L.x, z - L.z) < 25) neighbours++;
   }
-  assert.equal(removed.length, 1, `construções removidas: ${JSON.stringify(removed)}`);
+  // o terreno do prédio (11 x 26 m) cobre o lote dele e pedaços dos lotes do fundo
+  assert.ok(removed.length >= 1 && removed.length <= 4, `lotes removidos: ${JSON.stringify(removed)}`);
   assert.ok(neighbours >= 2, 'as casas vizinhas continuam');
   const A = D.arvores;
   for (let k = 0; k < A.length; k += 3) assert.ok(!residenceBlocks(A[k] / 10, A[k + 1] / 10, 2), 'árvore dentro do lote');

@@ -31,8 +31,10 @@ for (const s of net.segments) {
   const key = Math.floor(cx / 130) + ',' + Math.floor(cz / 130);
   if (cells.has(key)) continue;
   const nx = dz / L, nz = -dx / L, sign = rand() < 0.5 ? 1 : -1, hw = s[4];
+  // calçada da classe da via (ruas urbanas) ou acostamento (estradas)
+  const side = !D.calcadas ? D.calcada : D.vias?.[s[7] * 2 + 1] === 0 ? 1.3 : D.calcadas[s[6]];
   const px = cx + nx * sign * (hw + side * 0.55), pz = cz + nz * sign * (hw + side * 0.55);
-  if (net.isOnRoad(px, pz)) continue;
+  if (net.isOnRoad(px, pz) || net.isOnRoad(r1(px), r1(pz))) continue;
   cells.set(key, true);
   const centro = Math.hypot(cx, cz) < 450;
   add(centro ? 'centro' : 'calcada', px, pz, Math.atan2(-nx * sign, -nz * sign),

@@ -23,7 +23,18 @@ export class ShadowCasters {
     this.lastZ = Infinity;
     this.enabled = true;
     this.pools = [];
-    for (const kind of Object.values(kinds)) {
+    // tipos com a mesma geometria (paredes, muros e lajes são a mesma caixa) viram uma malha só
+    const byGeo = new Map();
+    for (const k of Object.values(kinds)) {
+      if (!k.x.length) continue;
+      const list = byGeo.get(k.geometry);
+      list ? list.push(k) : byGeo.set(k.geometry, [k]);
+    }
+    const merged = [...byGeo.values()].map(list => list.length === 1 ? list[0] : {
+      geometry: list[0].geometry, material: list[0].material,
+      matrices: concat(list.map(k => k.matrices)), x: concat(list.map(k => k.x)), z: concat(list.map(k => k.z)),
+    });
+    for (const kind of merged) {
       const n = kind.x.length;
       if (!n) continue;
       const cells = new Map();   // célula -> índices das instâncias
@@ -47,7 +58,7 @@ export class ShadowCasters {
 
   setEnabled(enabled) {
     this.enabled = enabled;
-    for (const p of this.pools) p.mesh.visible = enabled;
+    for (const p of this.pools) p.mesh.visible = enabled && p.mesh.count > 0;
     this.lastX = Infinity;
   }
 
@@ -75,9 +86,17 @@ export class ShadowCasters {
         }
       }
       mesh.count = count;
+      mesh.visible = count > 0;            // sem instâncias perto: nem entra na lista de desenho
       mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.addUpdateRange(0, count * 16);
       mesh.instanceMatrix.needsUpdate = true;
     }
   }
+}
+
+function concat(arrays) {
+  const out = new Float32Array(arrays.reduce((t, a) => t + a.length, 0));
+  let o = 0;
+  for (const a of arrays) out.set(a, o), o += a.length;
+  return out;
 }

@@ -41,8 +41,11 @@ POSTOS = [
 ]
 
 dados = json.loads(MAPA.read_text(encoding="utf-8"))
-nomes, calcada = dados["nomes"], dados["calcada"]
+nomes = dados["nomes"]
 larg = {int(k): v for k, v in dados["larguras"].items()}
+# calçada de cada tipo de via (mapa versão 2); antes era uma só para todas
+calcadas = {int(k): v for k, v in dados["calcadas"].items()} if "calcadas" in dados else {c: dados["calcada"] for c in larg}
+calcada = calcadas[3]
 ruas = [(r[0], r[1], [(r[k] / 10, r[k + 1] / 10) for k in range(2, len(r), 2)]) for r in dados["ruas"]]
 segs = [(a[0], a[1], b[0], b[1], larg[c], n) for c, n, P in ruas for a, b in zip(P, P[1:])]
 
@@ -115,7 +118,7 @@ def projetar(linha, px, pz):
     return melhor[1]
 
 
-def lote(cx, cz, ux, uz, lado, hw):
+def lote(cx, cz, ux, uz, lado, hw, calcada):
     """Origem e eixos do terreno: u ao longo da rua, v para dentro (lado = +1 à direita de quem segue
     (ux, uz), -1 à esquerda; com x = leste e z = sul, a direita de (ux, uz) é (-uz, ux))."""
     nx, nz = -uz * lado, ux * lado                 # normal apontando para o terreno
@@ -125,7 +128,7 @@ def lote(cx, cz, ux, uz, lado, hw):
     return ox, oz, ux, uz, nx, nz
 
 
-def cabe(ox, oz, ux, uz, nx, nz):
+def cabe(ox, oz, ux, uz, nx, nz, calcada=calcada):
     u0, u1, v0, v1 = LOTE
     for i in range(15):
         for j in range(13):
@@ -142,7 +145,8 @@ def cabe(ox, oz, ux, uz, nx, nz):
 saida = []
 for pid, rua, fonte in POSTOS:
     linha = cadeia(rua)
-    hw = larg[next(c for c, n, P in ruas if n == nomes.index(rua))]
+    cls = next(c for c, n, P in ruas if n == nomes.index(rua))
+    hw, sw = larg[cls], calcadas[cls]
     if "osm" in fonte:
         lat, lon = fonte["osm"]
         px, pz = (lon - LON0) * KX, -(lat - LAT0) * KZ
@@ -157,8 +161,8 @@ for pid, rua, fonte in POSTOS:
     escolhido = None
     for desl in sorted(range(-60, 61, 3), key=abs):
         cx, cz, ux, uz = ponto(linha, d0 + desl)
-        L = lote(cx, cz, ux, uz, lado, hw)
-        if cabe(*L):
+        L = lote(cx, cz, ux, uz, lado, hw, sw)
+        if cabe(*L, calcada=min(sw, 2.6)):
             escolhido = (desl, L)
             break
     if not escolhido:

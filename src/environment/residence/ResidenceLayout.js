@@ -11,11 +11,11 @@
  * fundo do lote (-). O grupo 3D usa rotation.y = rotation, então o (x, z) local do grupo é (u, v).
  *
  * O lugar é uma constante só (x, z, rotation): para mudar o prédio de lugar, troque estes três valores
- * (a frente do lote fica a meia pista + calçada do eixo da rua; ver test/Residence.test.js).
+ * (a frente do lote fica a meia pista + calçada da classe da rua do eixo dela; ver test/Residence.test.js).
  */
 export const RESIDENCE_LAYOUT = Object.freeze({
-  x: -1560.217,
-  z: 2572.105,
+  x: -1561.242,   // recuado 1,3 m em 2026-12 (calçadas mais largas: a frente fica no fim da calçada)
+  z: 2571.305,
   rotation: 0.90785,
   street: 'Rua Mário Antunes dos Santos',
   name: 'Residência do protagonista',

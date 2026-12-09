@@ -2,6 +2,10 @@ import { Vector3 } from 'three';
 import { clamp, angleDiff } from '../utils/MathUtils.js';
 import { CollisionSystem } from '../systems/CollisionSystem.js';
 
+const STEP_MAX = 0.42;        // degrau mais alto que o personagem sobe andando (m)
+const STEP_RATE = 2.6;        // velocidade da subida do degrau (m/s)
+const STEP_LOOKAHEAD = 0.3;   // distância à frente em que ele "enxerga" o degrau (m)
+
 const _look = new Vector3();
 
 export const FPS_CONFIG = Object.freeze({
@@ -172,13 +176,26 @@ export class FirstPersonController {
     }
     this.jumpHeld = input.isDown('hb');
 
-    body.vy -= FPS_CONFIG.gravity * dt;
-    body.y += body.vy * dt;
     const floor = map.surfaceHeight?.(body.x, body.z) ?? 0;   // deck do pier, calçadas...
-    if (body.y <= floor) {
-      body.y = floor;
+    // degraus baixos (meio-fio, soleiras): andando, o corpo começa a subir um pouco antes da quina e sobe
+    // numa velocidade limitada, sem salto de um quadro para o outro e sem o pé atravessar a calçada
+    let support = floor;
+    const planar = Math.hypot(body.vx, body.vz);
+    if (body.grounded && planar > 0.1) {
+      const k = STEP_LOOKAHEAD / planar, ahead = map.surfaceHeight?.(body.x + body.vx * k, body.z + body.vz * k) ?? floor;
+      if (ahead > floor + 0.01 && ahead - floor < STEP_MAX) support = ahead;
+    }
+    if (body.grounded && body.vy <= 0 && support > body.y + 0.002 && support - body.y < STEP_MAX) {
+      body.y = Math.max(floor - 0.04, Math.min(support, body.y + STEP_RATE * dt));
       body.vy = 0;
-      body.grounded = true;
+    } else {
+      body.vy -= FPS_CONFIG.gravity * dt;
+      body.y += body.vy * dt;
+      if (body.y <= floor) {
+        body.y = floor;
+        body.vy = 0;
+        body.grounded = true;
+      }
     }
 
     body.speed = Math.hypot(body.vx, body.vz);

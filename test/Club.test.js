@@ -40,12 +40,13 @@ test('o obstáculo do prédio coincide com o prédio desenhado', () => {
 test('o terreno da boate fica ao lado da Rua Sorocaba, sem invadir nenhuma rua nem calçada', () => {
   const D = JSON.parse(readFileSync(new URL('../assets/maps/salto_de_pirapora/salto_de_pirapora.json', import.meta.url)));
   const segments = [];
-  for (const r of D.ruas) for (let k = 2; k < r.length - 2; k += 2) segments.push([r[k] / 10, r[k + 1] / 10, r[k + 2] / 10, r[k + 3] / 10, D.larguras[r[0]], D.nomes[r[1]]]);
+  D.ruas.forEach((r, i) => { const sw = D.vias[i * 2 + 1] ? D.calcadas[r[0]] : 1.3; for (let k = 2; k < r.length - 2; k += 2) segments.push([r[k] / 10, r[k + 1] / 10, r[k + 2] / 10, r[k + 3] / 10, D.larguras[r[0]], D.nomes[r[1]], sw]); });
   const nearest = (x, z) => {
     let best = [Infinity, null];
-    for (const [x0, z0, x1, z1, hw, name] of segments) {
+    for (const [x0, z0, x1, z1, hw, name, sw] of segments) {
       const dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz)));
-      const edge = Math.hypot(x0 + t * dx - x, z0 + t * dz - z) - hw;
+      // folga até o fim da calçada (ou do acostamento) da rua
+      const edge = Math.hypot(x0 + t * dx - x, z0 + t * dz - z) - hw - sw;
       if (edge < best[0]) best = [edge, name];
     }
     return best;
@@ -53,7 +54,7 @@ test('o terreno da boate fica ao lado da Rua Sorocaba, sem invadir nenhuma rua n
   const F = CLUB_LAYOUT.footprint;
   for (let u = F.u0; u <= F.u1; u += 0.5) for (let v = F.v0; v <= F.v1; v += 0.5) {
     const p = clubWorldPoint(u, v), [edge] = nearest(p.x, p.z);
-    assert.ok(edge >= D.calcada - 0.05, `terreno encosta numa rua em ${u},${v} (${edge.toFixed(2)} m da pista)`);
+    assert.ok(edge >= -0.05, `terreno encosta numa rua em ${u},${v} (${edge.toFixed(2)} m além da calçada)`);
   }
   const front = clubWorldPoint(0, CLUB_LAYOUT.lot.v1);
   assert.equal(nearest(front.x, front.z)[1], 'Rua Sorocaba');

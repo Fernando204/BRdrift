@@ -66,6 +66,12 @@ export class ResidenceExterior {
     return residenceBlocks(x, z, r, rect);
   }
 
+  /** Rebaixo do meio-fio em frente ao portão da garagem (a rampa do lote começa rente ao asfalto). */
+  driveways() {
+    const p = residenceWorldPoint(-2.35, 2.6);   // meio-fio: frente do lote (v = 0) + calçada (2,6 m)
+    return [[p.x, p.z, 3.0, 0, 100]];
+  }
+
   surface(x, z, out) {
     const y = residenceFloorAt(x, z);
     if (y === null) return;

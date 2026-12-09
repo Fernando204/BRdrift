@@ -8,8 +8,8 @@
  * local do grupo é exatamente (u, v).
  */
 export const CLUB_LAYOUT = Object.freeze({
-  x: 233.6,
-  z: -991.0,
+  x: 232.625,     // recuado 2 m em 2026-12 (calçadas mais largas: a frente fica no fim da calçada)
+  z: -992.746,
   rotation: 0.509,
   /** Terreno inteiro: casas e árvores geradas pelo mapa não entram aqui. */
   footprint: Object.freeze({ u0: -18.5, u1: 18.5, v0: -40, v1: 0.5 }),

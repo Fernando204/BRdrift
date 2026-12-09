@@ -8,8 +8,8 @@
  * u corre ao longo da rua; v aponta para a rua (+) e para o fundo do terreno (-).
  */
 export const WORKSHOP_LAYOUT = Object.freeze({
-  x: 436.5,
-  z: 173.1,
+  x: 437.421,     // recuado 1,1 m em 2026-12 (pista mais larga: a frente fica depois do acostamento)
+  z: 173.702,
   rotation: -2.1501,
   street: 'Rua Belarmino Cerqueira César',
   name: 'Auto Mecânica Pirapora',

@@ -24,6 +24,7 @@ import { GpsMap } from '../ui/GpsMap.js';
 import { TouchControls } from '../ui/TouchControls.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { VehicleCustomization } from '../vehicles/VehicleCustomization.js';
+import { Vehicle } from '../vehicles/Vehicle.js';
 import { GAME, GRAPHICS_PRESETS } from '../utils/Constants.js';
 import { PerformanceMonitor } from './PerformanceMonitor.js';
 import { Benchmark } from './Benchmark.js';
@@ -124,6 +125,8 @@ export class Game {
     this.showroom.setAspect(innerWidth, innerHeight);
     this.remote = new RemotePlayers(this.scene, this.vehicles, this.cameraController.camera, $('tags'));
     this.remote.groundAt = (x, z) => this.world.map?.surfaceHeight?.(x, z) ?? 0;   // altura do piso (asfalto acima do chão)
+    Vehicle.groundAt = (x, z) => this.world.map?.surfaceHeight?.(x, z) ?? 0;          // suspensão por roda (meio-fio, rampas)
+    Vehicle.stepNormal = (x, z, out) => !!this.world.map?.curbNormal?.(x, z, out);
     this.remote.flames = this.flames;
     const hear = p => { const c = this.cameraController.camera.position; return this.remote.loudnessAt(p, c.x, c.z) * 0.8; };
     this.remote.onNitroStart = p => this.audio.playNitroStart(hear(p));

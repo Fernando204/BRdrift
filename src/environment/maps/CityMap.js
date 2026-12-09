@@ -19,6 +19,12 @@ import { Coast } from './city/Coast.js';
 import { ClubExterior } from '../club/ClubExterior.js';
 import { WorkshopExterior } from '../workshop/WorkshopExterior.js';
 import { ResidenceExterior } from '../residence/ResidenceExterior.js';
+import { Curbs, ROAD_Y } from './city/Curbs.js';
+import { StreetSurfaces, Plates, plateRect, paintRect, buildBlocks } from './city/StreetSurfaces.js';
+import { BuildingKit } from './city/BuildingKit.js';
+import { StreetFurniture } from './city/StreetFurniture.js';
+import { MeshBuckets } from './city/MeshBuckets.js';
+import { createGroundMaterials, createMarkingMaterials, createGroundArrayMaterial } from './city/cityMaterials.js';
 
 const WALLS = [
   ['#efe4cf', '#f3d9b8', '#e6ecef', '#f2e6a8', '#d9e8cf', '#f0d0c8', '#e2d4ef', '#fafafa'],   // casas
@@ -71,7 +77,9 @@ export class CityMap {
     this.rand = seededRandom(20240611);
     this.chunks = new ChunkGrid(CHUNK, this.group);
 
-    let roads = D.ruas.map(r => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10) }));
+    // i: índice da via nos dados (o recorte na floresta pode partir uma via em pedaços)
+    let roads = D.ruas.map((r, i) => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10), i }));
+    this.v2 = D.versao >= 2;              // cidade planejada por tools/urbanismo.py (meios-fios, lotes, mobiliário)
     this.boundary = config.forest?.limit ?? null;   // raio da área jogável (cercada pela floresta)
     this.roadEnds = [];
     if (this.boundary) roads = clipRoads(roads, this.boundary, this.roadEnds);
@@ -87,9 +95,15 @@ export class CityMap {
     if (config.club) this.features.push(this.club = new ClubExterior(this));                     // Astral Night Club (Rua Sorocaba)
     if (config.workshop) this.features.push(this.workshop = new WorkshopExterior(this));         // oficina (Rua Belarmino Cerqueira César)
     if (config.residence) this.features.push(this.residence = new ResidenceExterior(this));      // prédio do protagonista (Rua Mário Antunes dos Santos)
-    this.#buildRoads(roads, D);
+    const postos = D.postos || (config.id === 'salto' ? POSTOS : []);
+    if (this.v2) this.#buildStreets(roads, D, postos);
+    else this.#buildRoads(roads, D);
     // antes das construções: o terreno dos postos fica livre
-    this.stations = new GasStations(this.group, D.postos || (config.id === 'salto' ? POSTOS : []));
+    this.stations = new GasStations(this.group, postos);
+    this.buildingGrid = new Map();
+    this.treeGrid = new Map();
+    this.windowUniform = { value: 0 };     // janelas e letreiros acesos à noite
+    if (this.v2) this.#buildLots(D), this.#buildFurniture(D);
     this.#buildBuildingsAndTrees(D);
     for (const f of this.features) f.build?.();
     this.#buildMinimap(roads, D.larguras);
@@ -133,6 +147,94 @@ export class CityMap {
     if (buffers.asphalt) this.#addFlatMeshes(buffers.asphalt, floorMaterial(asphalt, -2), 6);
     if (buffers.dirt) this.#addFlatMeshes(buffers.dirt, floorMaterial(dirt, -2), 6);
     if (lines.p.length) this.#addFlatMeshes(lines, floorMaterial(dashes, -3, { transparent: true, alphaTest: 0.5, roughness: 0.6 }), 1, true);
+  }
+
+  /**
+   * Ruas da cidade planejada: asfalto por tipo de pavimento, "aventais" nas esquinas arredondadas,
+   * meios-fios com sarjeta, calçadas elevadas com rampas e rebaixos, pinturas e praças.
+   */
+  #buildStreets(roads, D, postos) {
+    for (const r of roads) {
+      const src = D.ruas[r.i], n = r.P.length, m = src.length;
+      r.pav = D.vias?.[r.i * 2] ?? 1;
+      r.urban = !!D.vias?.[r.i * 2 + 1];
+      // recuo das pinturas nas pontas (só nas pontas originais: um pedaço cortado na floresta não tem cruzamento ali)
+      r.trim0 = Math.hypot(r.P[0] - src[2] / 10, r.P[1] - src[3] / 10) < 0.05 ? (D.cortes?.[r.i * 2] ?? 0) / 10 : 0;
+      r.trim1 = Math.hypot(r.P[n - 2] - src[m - 2] / 10, r.P[n - 1] - src[m - 1] / 10) < 0.05 ? (D.cortes?.[r.i * 2 + 1] ?? 0) / 10 : 0;
+    }
+    // rebaixos inteiros (calçada rente ao asfalto) nas entradas dos postos e dos extras (boate, oficina...)
+    const extra = [];
+    for (const p of postos) extra.push([p.x + Math.sin(p.a) * 2.7, p.z - Math.cos(p.a) * 2.7, 13.5, 0, 100]);
+    for (const f of this.features) for (const d of f.driveways?.() || []) extra.push(d);
+    this.curbs = new Curbs(D, extra);
+    this.driveways = extra;            // nada de poste, árvore ou lixeira na frente dessas entradas
+    this.plates = new Plates();
+    const materials = Object.assign(createGroundMaterials(), createMarkingMaterials());
+    materials.words = materials.text;
+    const buckets = new MeshBuckets(this.chunks), streets = new StreetSurfaces(this, D, roads, this.curbs);
+    streets.buildRoads(buckets);
+    const net = this.network;
+    this.curbs.build(buckets, (x, z, nx, nz) => {
+      // largura do avental: anda do meio-fio para a rua até entrar na faixa de alguma via
+      for (const st of [0.5, 1, 1.6, 2.3, 3.2, 4.2, 5.5, 7, 9, 11.5, 14]) {
+        const p = net.nearest(x - nx * st, z - nz * st);
+        if (p && p[0] - p[2][4] < -0.25) return [st + 0.35, 'pav' + (net.roads[p[2][7]].pav ?? 1)];
+      }
+      return [0.8, 'pav1'];
+    });
+    streets.buildMarkings(buckets);
+    streets.buildPlazas(buckets, this.plates);
+    // os pisos dos lotes (#buildLots) entram nos mesmos baldes: uma malha por material e região
+    this.groundBuckets = buckets;
+    this.groundMaterials = materials;
+  }
+
+  /** Construções dos lotes (biblioteca modular), pisos dos estacionamentos e terrenos, vagas pintadas. */
+  #buildLots(D) {
+    const kit = new BuildingKit(this);
+    const skip = (x, z, r, rect) => this.stations.overlapsLot(x, z, rect[4] * 2, rect[5] * 2, Math.atan2(rect[3], rect[2]))
+      || this.features.some(f => f.blocks?.(x, z, r, rect));
+    const q = {};
+    kit.buildLots(D, skip, (x, z) => {
+      this.curbs.query(x, z, q);
+      return q.zone >= 2 ? q.top : ROAD_Y + 0.15;
+    });
+    for (const o of kit.obstacles) this.addObstacle(o);
+    const buckets = this.groundBuckets;
+    // miolo das quadras no nível da calçada (antes dos terrenos e estacionamentos, que ficam por cima)
+    this.groundMaterials.quadra ||= this.groundMaterials.grama;
+    this.blockCount = buildBlocks(this.curbs, buckets, this.plates,
+      (x, z) => !!this.stations.lotAt(x, z, 4) || this.features.some(f => f.blocks?.(x, z, 4)));
+    for (const [x, z, a, hu, hv, kind, paved, h] of kit.lotPlates) {
+      const y = kind === 'estacionamento' ? h : (h ?? 0.016) - 0.004;
+      this.plates.addRect(x, z, a, hu, hv, y, paved);
+      plateRect(buckets, x, z, a, hu, hv, y, kind === 'estacionamento' ? 'pav1' : 'pav3');
+    }
+    for (const [x, z, ux, uz, hu, hv, y] of kit.paintRects) paintRect(buckets, x, z, ux, uz, hu, hv, y + 0.004);
+    // materiais de mesma prioridade (polygonOffset) numa malha só por região: grama/acostamento,
+    // calçadas/terra e paralelepípedo/piso de praça
+    const M = this.groundMaterials, groups = {
+      verde: createGroundArrayMaterial(M, ['grama', 'quadra', 'shoulder']),
+      calcada: createGroundArrayMaterial(M, ['piso0', 'piso1', 'piso2', 'pav3', 'pracaTerra']),
+      pedra: createGroundArrayMaterial(M, ['pav2', 'pracaPiso']),
+    };
+    buckets.build(M, { paint: { detail: true }, words: { detail: true } }, groups);
+    this.groundBuckets = null;
+    this.kitShadows = kit.createMeshes();
+    this.kitCount = kit.count;
+  }
+
+  /** Árvores das calçadas e praças e o mobiliário urbano (postes, semáforos, placas, pontos de ônibus...). */
+  #buildFurniture(D) {
+    const tmp = { onRoad: false, height: 0, kind: 0 };
+    const ground = (x, z) => (this.#ground(x, z, tmp), tmp.height);
+    const inDrive = (x, z, r) => this.driveways.some(d => Math.hypot(x - d[0], z - d[1]) < d[2] + 1.2 + r);
+    const skip = (x, z, r) => !!this.stations.lotAt(x, z, r) || inDrive(x, z, r) || this.features.some(f => f.blocks?.(x, z, r));
+    const f = this.furniture = new StreetFurniture(this, ground, skip);
+    f.plantTrees(D.arvores_urbanas || []);
+    f.place(D.mobiliario || []);
+    Object.assign(this.kitShadows, f.createMeshes());
+    this.furnitureCount = f.count;
   }
 
   /**
@@ -191,7 +293,6 @@ export class CityMap {
     // tronco sem tampas: o topo fica dentro da copa e a base no chão (as tampas nunca aparecem)
     const trunkGeo = new CylinderGeometry(0.25, 0.35, 3, 6, 1, true), crownGeo = new ConeGeometry(2.2, 7, 8);
     const leafyGeo = new IcosahedronGeometry(2.7, 1); leafyGeo.scale(1, 1.15, 1);   // copa redonda (mata nativa)
-    this.windowUniform = { value: 0 };
     const kinds = {
       body: [bodyGeo, createWindowMaterial(this.windowUniform)],
       roof: [roofGeo, new MeshStandardMaterial({ roughness: 0.8, flatShading: true })],
@@ -211,7 +312,6 @@ export class CityMap {
     const noRotation = new Quaternion();
 
     // construções: [x, z, ângulo*10 (graus), largura, profundidade, altura (dm), tipo, cor]
-    this.buildingGrid = new Map();
     const addRect = o => this.addObstacle(o);
     // rect (só para construções): o retângulo girado, para quem quiser o teste exato (a residência)
     const blocked = (x, z, r, rect) => this.features.some(f => f.blocks?.(x, z, r, rect));
@@ -232,7 +332,6 @@ export class CityMap {
     for (const o of this.stations.rects) addRect(o);   // ilhas de bombas e lojas dos postos
 
     // árvores: [x, z, escala*100] dos dados e as dos extras (floresta: [x, z, escala, copa redonda])
-    this.treeGrid = new Map();
     const plant = (x, z, s, round) => {
       scale.set(s, s, s);
       const trunk = m.compose(pos.set(x, 1.5 * s, z), noRotation, scale).clone();
@@ -284,7 +383,7 @@ export class CityMap {
       const sd = shadowData[name];
       casterKinds[name] = { geometry, material, matrices: new Float32Array(sd.matrices), x: new Float32Array(sd.x), z: new Float32Array(sd.z) };
     }
-    this.shadowCasters = new ShadowCasters(casterKinds, this.group, SHADOW_RADIUS);
+    this.shadowCasters = new ShadowCasters(Object.assign(casterKinds, this.kitShadows || {}), this.group, SHADOW_RADIUS);
   }
 
   /** Obstáculo retangular girado [x, z, cos, sin, meia largura, meia profundidade] (construções, postos, extras). */
@@ -310,7 +409,8 @@ export class CityMap {
   updateView(camera, focus) {
     this.chunks.update(camera.position.x, camera.position.z);
     this.shadowCasters.update(focus.x, focus.z);
-    const t = performance.now() / 1000;
+    const now = performance.now(), t = now / 1000;
+    this.furniture?.update(now);
     for (const f of this.features) f.update?.(t, camera);
   }
 
@@ -361,24 +461,49 @@ export class CityMap {
 
   surfaceUnder(state, out) {
     out.distance = 0;
-    const p = this.network.nearest(state.x, state.z), edge = p ? p[0] - p[2][4] : Infinity;
-    out.onRoad = edge < 0.4;                      // mesmo critério de RoadNetwork.isOnRoad
-    out.height = groundHeight(edge, this.sidewalkWidth);
-    if (!out.onRoad && this.stations.lotAt(state.x, state.z)) out.onRoad = true, out.height = Math.max(out.height, LOT_Y);   // piso do posto
+    this.#ground(state.x, state.z, out);
     for (const f of this.features) f.surface?.(state.x, state.z, out);
     return out;
   }
 
-  /** Altura do piso em (x, z): asfalto e calçada são desenhados um pouco acima do gramado. */
+  /** Altura do piso em (x, z): asfalto, calçadas (com rampas e rebaixos), praças, postos e extras. */
+  /** Normal do meio-fio mais perto (até ~1,2 m da quina), para a suspensão e a física das rodas. */
+  curbNormal(x, z, out) {
+    if (!this.curbs) return false;
+    const q = this.curbs.query(x, z, this.#curbHit);
+    if (!q.zone || Math.abs(q.off) > 1.2) return false;
+    out.nx = q.nx, out.nz = q.nz;
+    return true;
+  }
+
   surfaceHeight(x, z) {
-    const p = this.network.nearest(x, z), edge = p ? p[0] - p[2][4] : Infinity, h = groundHeight(edge, this.sidewalkWidth);
     const out = this.#surface;
-    out.onRoad = edge < 0.4, out.height = h < LOT_Y && this.stations.lotAt(x, z) ? LOT_Y : h;
+    this.#ground(x, z, out);
     for (const f of this.features) f.surface?.(x, z, out);
     return out.height;
   }
 
-  #surface = { onRoad: false, height: 0, distance: 0 };
+  /**
+   * Piso sem os extras. out.kind: 0 asfalto, 1 calçada, 2 gramado/terreno, 3 praça/estacionamento.
+   * Calçadas e praças são pavimentadas (onRoad: aderência de asfalto).
+   */
+  #ground(x, z, out) {
+    if (this.curbs) {
+      const q = this.curbs.query(x, z, this.#curbHit);
+      if (q.zone === 2) { out.onRoad = true, out.height = q.height, out.kind = 1; return; }
+      if (q.zone === 1) { out.onRoad = true, out.height = ROAD_Y, out.kind = 0; return; }
+      const it = this.plates.at(x, z);
+      if (it) { out.onRoad = it.paved || false, out.height = it.h, out.kind = 3; return; }
+    }
+    const p = this.network.nearest(x, z), edge = p ? p[0] - p[2][4] : Infinity;
+    out.onRoad = edge < 0.4;                      // mesmo critério de RoadNetwork.isOnRoad
+    out.height = this.curbs ? (out.onRoad ? ROAD_Y : 0) : groundHeight(edge, this.sidewalkWidth);
+    out.kind = out.onRoad ? 0 : 2;
+    if (!out.onRoad && this.stations.lotAt(x, z)) out.onRoad = true, out.height = Math.max(out.height, LOT_Y), out.kind = 3;   // piso do posto
+  }
+
+  #surface = { onRoad: false, height: 0, distance: 0, kind: 0 };
+  #curbHit = { zone: 0, height: 0, off: 0, sw: 0, top: 0 };
 
   /** Árvores nas 9 células em volta do ponto (sem criar arrays a cada chamada). */
   forEachObstacleNear(x, z, fn) {
@@ -543,6 +668,7 @@ export class CityMap {
 
   setNight(night) {
     this.windowUniform.value = night ? 1 : 0;
+    this.furniture?.setNight(night);
     this.stations.setNight(night);
     for (const f of this.features) f.setNight?.(night);
   }

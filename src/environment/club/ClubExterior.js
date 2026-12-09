@@ -42,6 +42,12 @@ export class ClubExterior {
   }
 
   // ------------------------------------------------------------------ ganchos do CityMap
+  /** Rebaixo do meio-fio na frente inteira do estacionamento: a calçada fica rente ao asfalto e ao pátio. */
+  driveways() {
+    const p = clubWorldPoint(0, 0.5 + 3.0);   // meio-fio: fim do lote + calçada (3 m na Rua Sorocaba)
+    return [[p.x, p.z, 16.5, 0, 100]];
+  }
+
   /** Casas e árvores geradas não entram no terreno da boate. */
   blocks(x, z, r) {
     return clubBlocks(x, z, r + 1);

@@ -28,29 +28,30 @@ test('referencial do terreno: ida e volta; rumo de quem entra no galpão', () =>
 
 test('o terreno fica ao lado da Rua Belarmino Cerqueira César, sem encostar em nenhuma rua ou calçada', () => {
   const segments = [];
-  for (const r of D.ruas) for (let k = 2; k < r.length - 2; k += 2) segments.push([r[k] / 10, r[k + 1] / 10, r[k + 2] / 10, r[k + 3] / 10, D.larguras[r[0]], D.nomes[r[1]]]);
+  D.ruas.forEach((r, i) => { const sw = D.vias[i * 2 + 1] ? D.calcadas[r[0]] : 1.3; for (let k = 2; k < r.length - 2; k += 2) segments.push([r[k] / 10, r[k + 1] / 10, r[k + 2] / 10, r[k + 3] / 10, D.larguras[r[0]], D.nomes[r[1]], sw]); });
   const nearest = (x, z) => {
     let best = [Infinity, null];
-    for (const [x0, z0, x1, z1, hw, name] of segments) {
+    for (const [x0, z0, x1, z1, hw, name, sw] of segments) {
       const dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz)));
-      const edge = Math.hypot(x0 + t * dx - x, z0 + t * dz - z) - hw;
+      // folga até o fim da calçada (ou do acostamento) da rua
+      const edge = Math.hypot(x0 + t * dx - x, z0 + t * dz - z) - hw - sw;
       if (edge < best[0]) best = [edge, name];
     }
     return best;
   };
   for (let u = F.u0; u <= F.u1; u += 0.5) for (let v = F.v0; v <= F.v1; v += 0.5) {
     const p = workshopWorldPoint(u, v), [edge] = nearest(p.x, p.z);
-    assert.ok(edge >= D.calcada - 0.05, `terreno encosta numa rua em ${u},${v} (${edge.toFixed(2)} m da pista)`);
+    assert.ok(edge >= -0.05, `terreno encosta numa rua em ${u},${v} (${edge.toFixed(2)} m além da calçada)`);
   }
   const front = workshopWorldPoint(0, F.v1);
   assert.equal(nearest(front.x, front.z)[1], L.street);
 });
 
-test('lote livre: nenhuma construção nem árvore do mapa é removida pela oficina', () => {
-  const B = D.construcoes;
-  for (let k = 0; k < B.length; k += 8) {
+test('lote livre: nenhum lote nem árvore do mapa é removido pela oficina', () => {
+  const B = D.lotes;   // [x, z, ângulo, largura, profundidade, tipo, ...] (dm)
+  for (let k = 0; k < B.length; k += 11) {
     const x = B[k] / 10, z = B[k + 1] / 10, w = B[k + 3] / 10, d = B[k + 4] / 10;
-    assert.ok(!workshopBlocks(x, z, Math.hypot(w, d) / 2 + 1), `construção em ${x},${z} dentro do terreno da oficina`);
+    assert.ok(!workshopBlocks(x, z, Math.hypot(w, d) / 2 + 1), `lote em ${x},${z} dentro do terreno da oficina`);
   }
   const A = D.arvores;
   for (let k = 0; k < A.length; k += 3) assert.ok(!workshopBlocks(A[k] / 10, A[k + 1] / 10, 2), 'árvore dentro do terreno');

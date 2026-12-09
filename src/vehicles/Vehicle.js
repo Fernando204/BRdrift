@@ -2,6 +2,7 @@ import { Group, Mesh, Vector2, Vector3, Quaternion, Color, SpotLight, DoubleSide
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { wheelLibrary } from './WheelLibrary.js';
+import { Suspension } from './Suspension.js';
 import { DEFAULT_NEON_COLOR, NEON_INTENSITY, neonLayout, normalizeNeonColor } from './Neon.js';
 
 const KEEP_ATTRIBUTES = ['position', 'normal', 'uv'];
@@ -66,6 +67,11 @@ export class Vehicle {
   }
 
   /** Liga/desliga o vidro simples (sem "transmission") em todos os carros, os já criados e os próximos. */
+  /** (x, z) => altura do piso do mapa, para a suspensão por roda (o Game liga ao mapa atual). */
+  static groundAt = null;
+  /** (x, z, out) => normal do meio-fio mais perto (out.nx, out.nz), se houver. */
+  static stepNormal = null;
+
   static setSimpleGlass(on) {
     simpleGlass = !!on;
     for (const vehicle of liveVehicles) vehicle.#applyGlass();
@@ -115,7 +121,7 @@ export class Vehicle {
       // arfagem ao frear/acelerar) e as rodas continuam apoiadas no chão, sem afundar no asfalto
       this.root.add(pivot);
       pivot.add(wheel);
-      this.wheels[slot] = { pivot, wheel, original: wheel, custom: null, front: slot[0] === 'f' };
+      this.wheels[slot] = { pivot, wheel, original: wheel, custom: null, front: slot[0] === 'f', restY: pivot.position.y };
     }
     // pinças de freio (opcional, origem no centro da roda): presas ao pivô, esterçam com a roda mas não giram
     for (const [slot, name] of Object.entries(cfg.calipers || {})) {
@@ -131,6 +137,9 @@ export class Vehicle {
       box.getSize(_size);
       w.fit = { radius: Math.max(_size.y, _size.z) / 2, width: _size.x, cx: box.getCenter(_center).x - w.pivot.position.x };
     }
+    // suspensão por roda: cada roda segue o piso embaixo dela (meio-fio, rampas), a carroceria acompanha
+    this.wheelList = Object.values(this.wheels);
+    this.suspension = new Suspension(this.wheelList.map(w => ({ lx: w.pivot.userData.baseX, lz: w.pivot.position.z })), cfg.physics?.wheelRadius);
     this.steeringWheel = scene.getObjectByName(cfg.steeringWheel);
     this.steeringRest = this.steeringWheel.quaternion.clone();
     scene.updateMatrixWorld(true);
@@ -465,9 +474,34 @@ export class Vehicle {
       const side = Math.sign(w.pivot.userData.baseX) || 1, r = w.fit.radius;
       w.pivot.rotation.z = side * camber;       // topo para dentro (o esterço, em y, é aplicado depois da cambagem)
       w.pivot.position.x = w.pivot.userData.baseX - side * (r * Math.sin(camber) + tuck);
-      w.pivot.position.y = w.pivot.userData.baseY - r * (1 - Math.cos(camber));
+      w.pivot.position.y = w.restY = w.pivot.userData.baseY - r * (1 - Math.cos(camber));
     }
+    // a pose acima já é a de repouso: a suspensão recomeça dela
+    this.suspension?.setTravel(this.rideDrop);
+    this.suspension?.reset();
+    this.suspended = false;
     this.root.updateMatrixWorld(true);
+  }
+
+  /** Suspensão em repouso (carro posto no estúdio, teletransportado, na oficina). */
+  settle() {
+    this.suspension?.reset();
+    this.model.position.y = -(this.rideDrop || 0);
+    for (const w of Object.values(this.wheels)) w.pivot.position.y = w.restY;
+    this.root.updateMatrixWorld(true);
+  }
+
+  /** Piso de cada roda e carroceria sobre as molas (só no mapa; desligada na oficina). */
+  #updateSuspension(dt, s) {
+    const sus = this.suspension, groundAt = Vehicle.groundAt;
+    if (!sus || !groundAt || this.suspensionOff || s.groundY === undefined) return null;
+    const center = groundAt(s.x, s.z), e = center - s.groundY;
+    if (Math.abs(e) > 0.35) return sus.reset(), null;     // fora do piso do mapa (elevador, teletransporte)
+    if (dt > 0) sus.update(Math.min(dt, 0.05), s, groundAt, center, Vehicle.stepNormal);
+    // a raiz fica na altura suavizada da física; a diferença até o piso real no centro entra aqui
+    this.model.position.y = -(this.rideDrop || 0) + e + sus.h;
+    for (let i = 0; i < this.wheelList.length; i++) this.wheelList[i].pivot.position.y = this.wheelList[i].restY + e + sus.offset[i];
+    return sus;
   }
 
   setColor(hex) {
@@ -603,7 +637,10 @@ export class Vehicle {
 
     this.root.position.set(s.x, s.groundY || 0, s.z);    // altura do piso (asfalto acima do gramado)
     this.root.rotation.y = s.h;
-    this.model.rotation.set(s.pitch, 0, s.roll);
+    const sus = this.#updateSuspension(dt, s);
+    if (!sus && this.suspended) this.settle();
+    this.suspended = !!sus;
+    this.model.rotation.set(s.pitch + (sus ? sus.p : 0), 0, s.roll + (sus ? sus.r : 0));
     this.wheelSpin += s.vf * dt / this.config.physics.wheelRadius;
     for (const w of Object.values(this.wheels)) {
       w.wheel.rotation.x = this.wheelSpin;

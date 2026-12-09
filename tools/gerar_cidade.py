@@ -4,8 +4,10 @@ assets/maps/salto_de_pirapora/salto_de_pirapora.json, lido pelo jogo (CityMap).
 O JSON gerado contém:
   - ruas: tipo, nome e pontos (em decímetros, sistema local em metros: x = leste, z = sul)
   - pracas: triângulos de áreas de pedestre (Calçadão)
-  - construcoes: casas, comércios e prédios genéricos posicionados ao longo das ruas
-  - arvores: árvores fora das ruas e das construções
+  - o planejamento urbano (tools/urbanismo.py): larguras e calçadas por tipo de via, meios-fios com cantos
+    arredondados, faixas de pedestres, rampas, retenções, quadras, lotes com o programa de cada construção,
+    praças e canteiros, árvores e mobiliário urbano
+  - arvores: árvores da zona rural (fora das quadras)
   - inicio: posição e rumo de largada
 
 Uso:  python tools/gerar_cidade.py   (depois: python tools/embed_assets.py, para abrir via file://)
@@ -14,7 +16,11 @@ Dados das ruas © colaboradores do OpenStreetMap (licença ODbL).
 import json
 import math
 import random
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import urbanismo as U  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parent.parent
 ENTRADA = RAIZ / "data" / "export.geojson"
@@ -26,14 +32,11 @@ MEIA = 3200.0                      # o mapa jogável é um quadrado de 2*MEIA me
 KX = 111320 * math.cos(math.radians(LAT0))
 KZ = 110540
 
-# tipo -> (código, meia largura em metros)
+# tipo OSM -> código da via (as larguras ficam em urbanismo.LARGURAS)
 TIPOS = {
-    "primary": (0, 4.2), "secondary": (1, 4.0), "tertiary": (2, 3.8),
-    "residential": (3, 3.3), "unclassified": (3, 3.3), "living_street": (4, 2.8),
-    "service": (5, 2.3), "primary_link": (6, 3.2), "secondary_link": (6, 3.2),
-    "track": (7, 2.0),
+    "primary": 0, "secondary": 1, "tertiary": 2, "residential": 3, "unclassified": 3, "living_street": 4,
+    "service": 5, "primary_link": 6, "secondary_link": 6, "track": 7,
 }
-CALCADA = 2.2                       # largura da calçada (m)
 random.seed(1554)                   # resultado sempre igual
 
 
@@ -59,22 +62,6 @@ def clip_seg(p, q):
         if t0 > t1:
             return None
     return (x0 + dx * t0, z0 + dz * t0), (x0 + dx * t1, z0 + dz * t1)
-
-
-def rdp(pts, tol):
-    if len(pts) < 3:
-        return pts
-    (ax, az), (bx, bz) = pts[0], pts[-1]
-    L = math.hypot(bx - ax, bz - az) or 1e-9
-    imax, dmax = 0, -1
-    for i in range(1, len(pts) - 1):
-        px, pz = pts[i]
-        d = abs((bx - ax) * (az - pz) - (ax - px) * (bz - az)) / L
-        if d > dmax:
-            imax, dmax = i, d
-    if dmax <= tol:
-        return [pts[0], pts[-1]]
-    return rdp(pts[: imax + 1], tol)[:-1] + rdp(pts[imax:], tol)
 
 
 def earclip(poly):
@@ -111,259 +98,156 @@ def earclip(poly):
     return tris
 
 
-# ---------------------------------------------------------------- leitura
-dados = json.loads(ENTRADA.read_text(encoding="utf-8"))
-ruas, pracas, nomes, nome_idx = [], [], [], {}
-uso = {}                  # quantas vezes cada ponto aparece nas vias (> 1 = cruzamento)
-for f in dados["features"]:
-    if f["geometry"]["type"] == "LineString" and f["properties"].get("highway") in TIPOS:
-        for c in f["geometry"]["coordinates"]:
-            key = (round(c[0], 7), round(c[1], 7))
-            uso[key] = uso.get(key, 0) + 1
-for f in dados["features"]:
-    g, p = f["geometry"], f["properties"]
-    h = p.get("highway")
-    if g["type"] == "Polygon" and h == "pedestrian":
-        poly = [proj(*c) for c in g["coordinates"][0][:-1]]
-        if all(abs(x) < MEIA and abs(z) < MEIA for x, z in poly):
-            pracas.append(earclip(poly))
-        continue
-    if g["type"] != "LineString" or h not in TIPOS:
-        continue
-    # divide a via nos cruzamentos, para que a simplificação não apague o ponto em comum
-    # (a rede de ruas precisa ficar conectada para o GPS calcular rotas)
-    coords = g["coordinates"]
-    pedacos, atual = [], [coords[0]]
-    for i, c in enumerate(coords[1:], 1):
-        atual.append(c)
-        if i < len(coords) - 1 and uso[(round(c[0], 7), round(c[1], 7))] > 1:
-            pedacos.append(atual)
-            atual = [c]
-    pedacos.append(atual)
-    for ped in pedacos:
-        pts = [proj(*c) for c in ped]
-        run = []
-        for a, b in zip(pts, pts[1:]):
-            c = clip_seg(a, b)
-            if c is None:
-                if len(run) > 1:
-                    ruas.append((h, p.get("name") or "", run))
-                run = []
-                continue
-            if not run or math.dist(run[-1], c[0]) > 0.01:
-                if len(run) > 1:
-                    ruas.append((h, p.get("name") or "", run))
-                run = [c[0]]
-            run.append(c[1])
-        if len(run) > 1:
-            ruas.append((h, p.get("name") or "", run))
-
-ruas = [(h, n, rdp(r, 0.35)) for h, n, r in ruas]
-print(f"ruas no mapa: {len(ruas)}, {sum(math.dist(a, b) for _, _, r in ruas for a, b in zip(r, r[1:])) / 1000:.0f} km")
-
-# ---------------------------------------------------------------- índice espacial dos segmentos
-CEL = 20.0
-segs = []                 # (x0, z0, x1, z1, meia_largura, código)
-hash_seg = {}
-for h, n, r in ruas:
-    cod, hw = TIPOS[h]
-    for (x0, z0), (x1, z1) in zip(r, r[1:]):
-        k = len(segs)
-        segs.append((x0, z0, x1, z1, hw, cod))
-        m = hw + CALCADA + 1
-        for i in range(int(math.floor((min(x0, x1) - m) / CEL)), int(math.floor((max(x0, x1) + m) / CEL)) + 1):
-            for j in range(int(math.floor((min(z0, z1) - m) / CEL)), int(math.floor((max(z0, z1) + m) / CEL)) + 1):
-                hash_seg.setdefault((i, j), []).append(k)
-
-
-def dist_seg(px, pz, s):
-    x0, z0, x1, z1 = s[:4]
-    dx, dz = x1 - x0, z1 - z0
-    L2 = dx * dx + dz * dz
-    t = 0 if L2 == 0 else max(0, min(1, ((px - x0) * dx + (pz - z0) * dz) / L2))
-    return math.hypot(px - x0 - t * dx, pz - z0 - t * dz)
-
-
-def folga_rua(px, pz):
-    """Distância até a borda da rua mais próxima (negativa = em cima da rua)."""
-    best = 99.0
-    for k in hash_seg.get((int(math.floor(px / CEL)), int(math.floor(pz / CEL))), ()):
-        s = segs[k]
-        best = min(best, dist_seg(px, pz, s) - s[4])
-    return best
-
-
-# ---------------------------------------------------------------- mancha urbana (densidade de ruas)
-CU = 100.0
-dens = {}
-for x0, z0, x1, z1, hw, cod in segs:
-    if cod in (0, 1, 2, 3, 4):
-        k = (int(math.floor((x0 + x1) / 2 / CU)), int(math.floor((z0 + z1) / 2 / CU)))
-        dens[k] = dens.get(k, 0) + math.hypot(x1 - x0, z1 - z0)
-
-
-def urbano(x, z):
-    i, j = int(math.floor(x / CU)), int(math.floor(z / CU))
-    tot = sum(dens.get((i + a, j + b), 0) for a in (-1, 0, 1) for b in (-1, 0, 1))
-    return tot > 1100
-
-
-# ---------------------------------------------------------------- construções
-CB = 30.0
-hash_b = {}
-constr = []       # (x, z, ang, w, d, h, tipo, cor)
-
-
-def cantos(x, z, a, w, d):
-    c, s = math.cos(a), math.sin(a)
-    return [(x + c * u - s * v, z + s * u + c * v) for u, v in ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2))]
-
-
-def sat(A, B):
-    for P in (A, B):
-        for i in range(4):
-            ex, ez = P[(i + 1) % 4][0] - P[i][0], P[(i + 1) % 4][1] - P[i][1]
-            nx, nz = -ez, ex
-            pa = [nx * x + nz * z for x, z in A]
-            pb = [nx * x + nz * z for x, z in B]
-            if max(pa) < min(pb) or max(pb) < min(pa):
-                return False
-    return True
-
-
-def cabe(x, z, a, w, d):
-    C = cantos(x, z, a, w + 1.2, d + 1.2)
-    for px, pz in C + [(x, z)] + [((C[i][0] + C[(i + 1) % 4][0]) / 2, (C[i][1] + C[(i + 1) % 4][1]) / 2) for i in range(4)]:
-        if folga_rua(px, pz) < CALCADA - 0.1:
-            return False
-    r = math.hypot(w, d) / 2
-    for i in range(int(math.floor((x - r) / CB)), int(math.floor((x + r) / CB)) + 1):
-        for j in range(int(math.floor((z - r) / CB)), int(math.floor((z + r) / CB)) + 1):
-            for k in hash_b.get((i, j), ()):
-                b = constr[k]
-                if math.hypot(b[0] - x, b[1] - z) > r + math.hypot(b[3], b[4]) / 2:
+def ler_ruas():
+    dados = json.loads(ENTRADA.read_text(encoding="utf-8"))
+    ruas, pracas = [], []
+    uso = {}                  # quantas vezes cada ponto aparece nas vias (> 1 = cruzamento)
+    for f in dados["features"]:
+        if f["geometry"]["type"] == "LineString" and f["properties"].get("highway") in TIPOS:
+            for c in f["geometry"]["coordinates"]:
+                key = (round(c[0], 7), round(c[1], 7))
+                uso[key] = uso.get(key, 0) + 1
+    for f in dados["features"]:
+        g, p = f["geometry"], f["properties"]
+        h = p.get("highway")
+        if g["type"] == "Polygon" and h == "pedestrian":
+            poly = [proj(*c) for c in g["coordinates"][0][:-1]]
+            if all(abs(x) < MEIA and abs(z) < MEIA for x, z in poly):
+                pracas.append(earclip(poly))
+            continue
+        if g["type"] != "LineString" or h not in TIPOS:
+            continue
+        # divide a via nos cruzamentos, para que a simplificação não apague o ponto em comum
+        # (a rede de ruas precisa ficar conectada para o GPS calcular rotas)
+        coords = g["coordinates"]
+        pedacos, atual = [], [coords[0]]
+        for i, c in enumerate(coords[1:], 1):
+            atual.append(c)
+            if i < len(coords) - 1 and uso[(round(c[0], 7), round(c[1], 7))] > 1:
+                pedacos.append(atual)
+                atual = [c]
+        pedacos.append(atual)
+        for ped in pedacos:
+            pts = [proj(*c) for c in ped]
+            run = []
+            for a, b in zip(pts, pts[1:]):
+                c = clip_seg(a, b)
+                if c is None:
+                    if len(run) > 1:
+                        ruas.append((h, p.get("name") or "", run))
+                    run = []
                     continue
-                if sat(C, cantos(*b[:5])):
-                    return False
-    return True
+                if not run or math.dist(run[-1], c[0]) > 0.01:
+                    if len(run) > 1:
+                        ruas.append((h, p.get("name") or "", run))
+                    run = [c[0]]
+                run.append(c[1])
+            if len(run) > 1:
+                ruas.append((h, p.get("name") or "", run))
+    ruas = [(h, n, [r[k] for k in U.rdp(r, 0.35)]) for h, n, r in ruas]
+    return ruas, pracas
 
 
-def guardar(b):
-    k = len(constr)
-    constr.append(b)
-    r = math.hypot(b[3], b[4]) / 2
-    for i in range(int(math.floor((b[0] - r) / CB)), int(math.floor((b[0] + r) / CB)) + 1):
-        for j in range(int(math.floor((b[1] - r) / CB)), int(math.floor((b[1] + r) / CB)) + 1):
-            hash_b.setdefault((i, j), []).append(k)
+def main():
+    ruas, pracas = ler_ruas()
+    print(f"ruas no mapa: {len(ruas)}, {sum(math.dist(a, b) for _, _, r in ruas for a, b in zip(r, r[1:])) / 1000:.0f} km")
+    nomes, nome_idx = [], {}
+    vias = []
+    for h, n, r in ruas:
+        if n not in nome_idx:
+            nome_idx[n] = len(nomes)
+            nomes.append(n)
+        vias.append((TIPOS[h], nome_idx[n], r))
 
+    # mancha urbana (densidade de ruas)
+    CU = 100.0
+    dens = {}
+    for c, _n, r in vias:
+        if c in (0, 1, 2, 3, 4):
+            for (x0, z0), (x1, z1) in zip(r, r[1:]):
+                k = (int(math.floor((x0 + x1) / 2 / CU)), int(math.floor((z0 + z1) / 2 / CU)))
+                dens[k] = dens.get(k, 0) + math.hypot(x1 - x0, z1 - z0)
 
-def escolher_tipo(x, z, cod):
-    r = math.hypot(x, z)
-    p = random.random()
-    principal = cod in (0, 1, 2)
-    if r < 650:
-        return "predio" if p < 0.10 else "comercio" if p < (0.65 if principal else 0.45) else "casa"
-    if r < 1500:
-        return "predio" if p < 0.04 else "comercio" if p < (0.30 if principal else 0.10) else "casa"
-    return "predio" if p < 0.015 else "comercio" if p < (0.18 if principal else 0.05) else "casa"
+    def urbano(x, z):
+        i, j = int(math.floor(x / CU)), int(math.floor(z / CU))
+        tot = sum(dens.get((i + a, j + b), 0) for a in (-1, 0, 1) for b in (-1, 0, 1))
+        return tot > 1100
 
+    # a área jogável é o círculo da floresta (raio 3200; a mata começa em 3080)
+    plano = U.gerar(vias, urbano, (0.0, 0.0), livre=lambda x, z: math.hypot(x, z) < 3040, seed=1554)
+    g, F, ocup, asf = plano.pop("_grade")
 
-ordem = sorted(range(len(ruas)), key=lambda i: TIPOS[ruas[i][0]][0])   # ruas principais primeiro
-for ri in ordem:
-    h, n, r = ruas[ri]
-    cod, hw = TIPOS[h]
-    if cod in (5, 6, 7):
-        continue
-    for lado in (-1, 1):
-        resto = random.uniform(0, 6)
+    # ------------------------------------------------------------ árvores da zona rural
+    CEL = 20.0
+    segs, hash_seg = [], {}
+    for c, _n, r in vias:
+        hw = U.LARGURAS[c]
         for (x0, z0), (x1, z1) in zip(r, r[1:]):
-            L = math.hypot(x1 - x0, z1 - z0)
-            if L < 1e-6:
+            k = len(segs)
+            segs.append((x0, z0, x1, z1, hw))
+            m = hw + 6
+            for i in range(int(math.floor((min(x0, x1) - m) / CEL)), int(math.floor((max(x0, x1) + m) / CEL)) + 1):
+                for j in range(int(math.floor((min(z0, z1) - m) / CEL)), int(math.floor((max(z0, z1) + m) / CEL)) + 1):
+                    hash_seg.setdefault((i, j), []).append(k)
+
+    def folga_rua(px, pz):
+        best = 99.0
+        for k in hash_seg.get((int(math.floor(px / CEL)), int(math.floor(pz / CEL))), ()):
+            x0, z0, x1, z1, hw = segs[k]
+            dx, dz = x1 - x0, z1 - z0
+            L2 = dx * dx + dz * dz
+            t = 0 if L2 == 0 else max(0, min(1, ((px - x0) * dx + (pz - z0) * dz) / L2))
+            best = min(best, math.hypot(px - x0 - t * dx, pz - z0 - t * dz) - hw)
+        return best
+
+    arv = []
+    tent = 0
+    while len(arv) < 3600 and tent < 200000:
+        tent += 1
+        x, z = random.uniform(-MEIA + 10, MEIA - 10), random.uniform(-MEIA + 10, MEIA - 10)
+        if folga_rua(x, z) < 5.0:
+            continue
+        i, j = int((z - g.z0) / U.RES), int((x - g.x0) / U.RES)
+        if 0 <= i < g.H and 0 <= j < g.W:
+            if ocup[i, j] or F[i, j] < 6.0:
                 continue
-            ux, uz = (x1 - x0) / L, (z1 - z0) / L
-            nx, nz = -uz * lado, ux * lado
-            ang = math.atan2(uz, ux)
-            t = resto
-            while t < L:
-                px, pz = x0 + ux * t, z0 + uz * t
-                tipo = escolher_tipo(px, pz, cod)
-                if tipo == "casa":
-                    w, d = random.uniform(7, 10.5), random.uniform(8, 13)
-                    hgt = 3.0 if random.random() < 0.78 else 5.8
-                    passo = w + random.uniform(1.0, 3.5)
-                    recuo = random.uniform(1.5, 4.5)
-                elif tipo == "comercio":
-                    w, d = random.uniform(9, 18), random.uniform(10, 18)
-                    hgt = 3.6 * random.choice((1, 1, 2, 2, 3))
-                    passo = w + random.uniform(0.3, 1.5)
-                    recuo = random.uniform(0.6, 1.4)
-                else:
-                    w, d = random.uniform(14, 22), random.uniform(14, 22)
-                    hgt = 3.0 * random.randint(4, 11)
-                    passo = w + random.uniform(4, 10)
-                    recuo = random.uniform(3, 7)
-                cx = px + ux * (w / 2) + nx * (hw + CALCADA + recuo + d / 2)
-                cz = pz + uz * (w / 2) + nz * (hw + CALCADA + recuo + d / 2)
-                if urbano(cx, cz) and abs(cx) < MEIA - 15 and abs(cz) < MEIA - 15 and cabe(cx, cz, ang, w, d):
-                    guardar((cx, cz, ang, w, d, hgt, tipo, random.randrange(8)))
-                    t += passo
-                else:
-                    t += 2.5
-            resto = t - L
-print(f"construções: {len(constr)} ({sum(b[6] == 'casa' for b in constr)} casas, "
-      f"{sum(b[6] == 'comercio' for b in constr)} comércios, {sum(b[6] == 'predio' for b in constr)} prédios)")
+            if urbano(x, z) and random.random() < 0.75:
+                continue
+        arv.append((x, z, random.uniform(0.75, 1.35)))
+    print(f"árvores rurais: {len(arv)}")
 
-# ---------------------------------------------------------------- árvores
-arv = []
-alvo = 4200
-tent = 0
-while len(arv) < alvo and tent < 200000:
-    tent += 1
-    x, z = random.uniform(-MEIA + 10, MEIA - 10), random.uniform(-MEIA + 10, MEIA - 10)
-    urb = urbano(x, z)
-    if urb and random.random() < 0.7:
-        continue
-    if folga_rua(x, z) < (CALCADA + 2.5):
-        continue
-    if not cabe(x, z, 0, 2.5, 2.5):
-        continue
-    s = random.uniform(0.75, 1.35)
-    arv.append((x, z, s))
-print(f"árvores: {len(arv)}")
+    # ------------------------------------------------------------ largada: rua principal mais perto do centro
+    melhor = None
+    for c, _n, r in vias:
+        for (x0, z0), (x1, z1) in zip(r, r[1:]):
+            if c in (1, 2) and math.hypot(x1 - x0, z1 - z0) > 25:
+                mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+                dd = math.hypot(mx, mz)
+                if melhor is None or dd < melhor[0]:
+                    melhor = (dd, mx, mz, math.atan2(x1 - x0, z1 - z0))
+    inicio = [round(melhor[1], 2), round(melhor[2], 2), round(melhor[3], 4)]
 
-# ---------------------------------------------------------------- largada: rua principal mais perto do centro
-melhor = None
-for x0, z0, x1, z1, hw, cod in segs:
-    if cod in (1, 2) and math.hypot(x1 - x0, z1 - z0) > 25:
-        mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
-        dd = math.hypot(mx, mz)
-        if melhor is None or dd < melhor[0]:
-            melhor = (dd, mx, mz, math.atan2(x1 - x0, z1 - z0))
-inicio = [round(melhor[1], 2), round(melhor[2], 2), round(melhor[3], 4)]
+    dm = U.dm
+    saida = {
+        "fonte": "© colaboradores do OpenStreetMap (ODbL)",
+        "versao": 2,
+        "meia": MEIA,
+        "calcada": U.CALCADAS[3],
+        "nomes": nomes,
+        "ruas": [[c, n] + [dm(v) for p in r for v in p] for c, n, r in vias],
+        "pracas": [[dm(v) for tri in t for p in tri for v in p] for t in pracas],
+        "arvores": [v for x, z, s in arv for v in (dm(x), dm(z), int(s * 100))],
+        "construcoes": [],
+        "inicio": inicio,
+    }
+    saida.update(plano)
+    SAIDA.parent.mkdir(parents=True, exist_ok=True)
+    SAIDA.write_text(json.dumps(saida, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"{SAIDA.name}: {SAIDA.stat().st_size / 1e6:.2f} MB")
+    tam = {k: len(json.dumps(v, separators=(",", ":"))) / 1e6 for k, v in saida.items() if isinstance(v, list)}
+    print("  " + ", ".join(f"{k} {v:.2f}" for k, v in sorted(tam.items(), key=lambda kv: -kv[1])[:8]) + " (MB)")
+    return saida, g, F, ocup, asf
 
-# ---------------------------------------------------------------- saída compacta
-dm = lambda v: int(round(v * 10))
-saida = {
-    "fonte": "© colaboradores do OpenStreetMap (ODbL)",
-    "meia": MEIA,
-    "calcada": CALCADA,
-    "larguras": {str(c): hw for c, hw in TIPOS.values()},
-    "nomes": nomes,
-    "ruas": [],
-    "pracas": [[dm(v) for tri in t for p in tri for v in p] for t in pracas],
-    "construcoes": [],
-    "arvores": [v for x, z, s in arv for v in (dm(x), dm(z), int(s * 100))],
-    "inicio": inicio,
-}
-for h, n, r in ruas:
-    if n not in nome_idx:
-        nome_idx[n] = len(nomes)
-        nomes.append(n)
-    saida["ruas"].append([TIPOS[h][0], nome_idx[n]] + [dm(v) for p in r for v in p])
-tcod = {"casa": 0, "comercio": 1, "predio": 2}
-for x, z, a, w, d, hgt, tipo, cor in constr:
-    saida["construcoes"] += [dm(x), dm(z), int(round(math.degrees(a) * 10)), dm(w), dm(d), dm(hgt), tcod[tipo], cor]
 
-SAIDA.parent.mkdir(parents=True, exist_ok=True)
-SAIDA.write_text(json.dumps(saida, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-print(f"{SAIDA.name}: {SAIDA.stat().st_size / 1e6:.2f} MB")
+if __name__ == "__main__":
+    main()

@@ -3,6 +3,7 @@ import { GRAVITY } from '../utils/Constants.js';
 import { CollisionSystem } from './CollisionSystem.js';
 import { powerMultiplier, engineTorque } from '../vehicles/Tuning.js';
 import { lookup } from '../vehicles/engine/EngineModel.js';
+import { contactHeight, contourRadius } from '../vehicles/TireContact.js';
 
 /**
  * Dinâmica do carro: modelo de bicicleta com pneus (Magic Formula simplificada), transferência de carga,
@@ -18,6 +19,7 @@ import { lookup } from '../vehicles/engine/EngineModel.js';
  */
 const tireDrift = (load, shape, slip) => -load * Math.sin(shape * Math.atan(11 * slip));
 const surface = { onRoad: true, distance: 0, height: 0 };   // reaproveitado a cada passo (sem alocação)
+const _n = { nx: 0, nz: 0 };
 
 export class PhysicsSystem {
   /**
@@ -199,6 +201,7 @@ export class PhysicsSystem {
     K.vz = c2 * vLong - s2 * vLat;
     K.x += K.vx * dt;
     K.z += K.vz * dt;
+    if (map.surfaceHeight) PhysicsSystem.#wheelSteps(ctrl, map, dt, staticFront, staticRear);
 
     CollisionSystem.vehicleVsObstacles(K, map);
     map.collideVehicle(K, surface);
@@ -223,5 +226,58 @@ export class PhysicsSystem {
 
     map.updateProgress(K);
     ctrl.engineSound = 0.25 + 0.75 * clamp(ctrl.rpm / (E ? E.limiter * 0.97 : 7e3), 0, 1.05);
+  }
+
+  /**
+   * Meio-fio, rampas e degraus, roda por roda: cada pneu (círculo no sentido em que a roda anda) sobe ou
+   * desce o piso embaixo dele. Subir custa o trabalho de erguer o peso daquela roda (força = peso x
+   * inclinação do contorno do pneu: devagar, o motor precisa empurrar) mais a perda do impacto, que cresce
+   * com a velocidade e com a altura do degrau. Descer devolve parte da energia e dá um tranco menor. As
+   * forças entram no ponto de cada roda: bater só com um lado no meio-fio também gira o carro.
+   */
+  static #wheelSteps(ctrl, map, dt, staticFront, staticRear) {
+    const K = ctrl.state, P = ctrl.physics, m = P.mass;
+    if (ctrl.groundMap !== map) {                   // funções presas ao mapa atual (sem alocar a cada passo)
+      ctrl.groundMap = map;
+      ctrl.groundAt = (x, z) => map.surfaceHeight(x, z);
+      ctrl.normalAt = map.curbNormal ? (x, z, o) => map.curbNormal(x, z, o) : null;
+      ctrl.wheelX = undefined;
+    }
+    const ga = ctrl.groundAt;
+    const prev = ctrl.wheelGround || (ctrl.wheelGround = new Float64Array(4).fill(NaN));
+    const jumped = ctrl.wheelX === undefined || Math.hypot(K.x - ctrl.wheelX, K.z - ctrl.wheelZ) > 3;
+    ctrl.wheelX = K.x, ctrl.wheelZ = K.z;
+    if (jumped) prev.fill(NaN);
+    const half = (P.trackWidth || 1.45) / 2, R = P.wheelRadius * 1.5;     // pneu deformável: contorno mais suave que o aro
+    const sh = Math.sin(K.h), ch = Math.cos(K.h);
+    let vLong = K.vx * sh + K.vz * ch, vLat = K.vx * ch - K.vz * sh, jl = 0, jt = 0, torque = 0;
+    for (let i = 0; i < 4; i++) {
+      const front = i < 2, long = front ? P.cgToFront : -P.cgToRear, lat = i % 2 ? -half : half;
+      const x = K.x + lat * ch + long * sh, z = K.z - lat * sh + long * ch;
+      // velocidade da roda no referencial do carro (translação + giro) e direção em que ela anda
+      const vl = vLong - K.r * lat, vt = vLat + K.r * long, speed = Math.hypot(vl, vt);
+      const cl = speed > 0.3 ? vl / speed : (vl < 0 ? -1 : 1), ct = speed > 0.3 ? vt / speed : 0;
+      const ux = cl * sh + ct * ch, uz = cl * ch - ct * sh;
+      // de lado o pneu é mais "quadrado": contorno mais curto (a quina pega seco numa derrapada)
+      const Ru = contourRadius(ctrl.normalAt, x, z, ux, uz, R * (0.45 + 0.55 * Math.abs(cl)), _n);
+      const g = contactHeight(ga, x, z, ux, uz, Ru);
+      const before = prev[i];
+      prev[i] = g;
+      const d = g - before;
+      if (!(Math.abs(d) > 1e-5) || Math.abs(d) > 0.5 || speed < 0.05) continue;
+      const load = (front ? staticFront : staticRear) / 2, mi = m / 4, s = Math.max(speed, 0.3);
+      // impulso contra o movimento da roda: trabalho para erguer o peso + perda no impacto
+      let J = load * d / s + (d > 0 ? 0.8 : 0.25) * mi * Math.abs(d) / Ru * speed;
+      J = clamp(J, -mi * 0.6, mi * speed);          // no máximo para a roda (não devolve o carro para trás)
+      const Jl = -J * cl, Jt = -J * ct;
+      jl += Jl, jt += Jt;
+      torque += long * Jt - lat * Jl;
+    }
+    if (!jl && !jt) return;
+    vLong += jl / m, vLat += jt / m;
+    K.r += torque / P.yawInertia;
+    K.vx = sh * vLong + ch * vLat;
+    K.vz = ch * vLong - sh * vLat;
+    K.curbHit = Math.max(K.curbHit || 0, Math.hypot(jl, jt) / m);   // para som/tremida da câmera (m/s perdidos)
   }
 }
