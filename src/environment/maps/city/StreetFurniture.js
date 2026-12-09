@@ -12,6 +12,23 @@ const CANTEIRO = 16;
 // mobiliário
 const POSTE = 0, SEMAFORO = 1, PARE = 2, PLACA = 3, PONTO_ONIBUS = 4, BANCO = 5, LIXEIRA = 6, ARMARIO = 7, HIDRANTE = 8, ORELHAO = 9, BANCA = 10, CORETO = 11, CHAFARIZ = 12;
 const SIGNAL_CYCLE = 24;   // s: ciclo dos semáforos (verde 10 s, amarelo 3 s, vermelho 11 s, grupos alternados)
+const SIGNAL_GREEN = 10;
+const SIGNAL_YELLOW = 3;
+const SIGNAL_GROUP_OFFSET = SIGNAL_GREEN + SIGNAL_YELLOW;
+
+export function signalPhaseAt(time, group) {
+  const phase = ((time / 1000 + (group > 0.5 ? SIGNAL_GROUP_OFFSET : 0)) % SIGNAL_CYCLE + SIGNAL_CYCLE) % SIGNAL_CYCLE;
+  return phase < SIGNAL_GREEN ? 'green' : phase < SIGNAL_GREEN + SIGNAL_YELLOW ? 'yellow' : 'red';
+}
+
+export function associateTrafficSignal(network, x, z, h, group) {
+  const projected = network?.project(x, z);
+  const road = projected && network.roads[projected.e];
+  const edge = projected && network.edges[projected.e];
+  if (!projected || !road || !edge || projected.d > (network.halfWidths[road.c] || 2) + 6) return null;
+  const node = projected.pos <= edge.L * 0.5 ? edge.a : edge.b;
+  return { x, z, h, group, edge: projected.e, node, direction: node === edge.b ? 1 : -1 };
+}
 
 /**
  * Árvores urbanas (espécies brasileiras: ipês floridos, sibipirunas, palmeiras-imperiais, coqueiros...) e
@@ -172,7 +189,8 @@ export class StreetFurniture {
         }
         case SEMAFORO: {
           this.put('signal', x, y, z, h, 1, 1, 1);
-          this.signals.push({ x, z, h, group: v });
+          const signal = associateTrafficSignal(this.map.network, x, z, h, v);
+          if (signal) this.signals.push(signal);
           // grupo 0/1 (fases alternadas): focos na ponta do braço e no poste
           const ax = x - Math.cos(h) * 3.6, az = z + Math.sin(h) * 3.6;
           this.put('lights', ax, y + 5.0, az, h, 1, 1, 1, 0xffffff, v);
@@ -601,10 +619,10 @@ function createSignalMaterial(time, night) {
     sh.fragmentShader = 'uniform float uTime;\nuniform float uNight;\nvarying float vGroup;\nvarying float vY;\nfloat gOn = 0.0;\n' + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
-          float p = mod(uTime / 1000.0 + (vGroup > 0.5 ? 13.0 : 0.0), ${SIGNAL_CYCLE.toFixed(1)});
-          // fase: verde 0-10 s, amarelo 10-13 s, vermelho 13-24 s
+          float p = mod(uTime / 1000.0 + (vGroup > 0.5 ? ${SIGNAL_GROUP_OFFSET.toFixed(1)} : 0.0), ${SIGNAL_CYCLE.toFixed(1)});
+          // fase: verde 0-${SIGNAL_GREEN} s, amarelo ${SIGNAL_GREEN}-${SIGNAL_GREEN + SIGNAL_YELLOW} s, vermelho ${SIGNAL_GREEN + SIGNAL_YELLOW}-${SIGNAL_CYCLE} s
           float lamp = vY > 0.66 ? 0.0 : vY > 0.33 ? 1.0 : 2.0;
-          float want = p < 10.0 ? 2.0 : p < 13.0 ? 1.0 : 0.0;
+          float want = p < ${SIGNAL_GREEN.toFixed(1)} ? 2.0 : p < ${(SIGNAL_GREEN + SIGNAL_YELLOW).toFixed(1)} ? 1.0 : 0.0;
           gOn = abs(lamp - want) < 0.5 ? 1.0 : 0.0;
           diffuseColor.rgb *= gOn > 0.5 ? 1.0 : 0.16;
         }`)

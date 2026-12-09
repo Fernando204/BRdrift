@@ -1534,7 +1534,7 @@ export class Game {
     const steps = Math.ceil(dt / GAME.physicsStep);
     for (let i = 0; i < steps; i++) {
       PhysicsSystem.step(ctrl, inp, map, dt / steps);
-      if (driving) this.traffic.collideVehicle(ctrl.state);
+      if (driving) this.traffic.collideVehicle(ctrl.state, this.vehicles.config.bodyHalfSize);
     }
   }
 

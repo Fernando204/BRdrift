@@ -53,4 +53,27 @@ export class CollisionSystem {
     body.x += (ex * c + ez * s) * pen;
     body.z += (-ex * s + ez * c) * pen;
   }
+
+  /** Retorna o menor eixo de separação entre duas carrocerias orientadas, sem alterar seus estados. */
+  static vehicleVsVehicle(a, sizeA, b, sizeB) {
+    const dx = a.x - b.x, dz = a.z - b.z;
+    const ca = Math.cos(a.h), sa = Math.sin(a.h), cb = Math.cos(b.h), sb = Math.sin(b.h);
+    let penetration = Infinity, nx = 0, nz = 0;
+    const test = (ax, az) => {
+      const center = dx * ax + dz * az;
+      const radiusA = sizeA[0] * Math.abs(ax * ca - az * sa) + sizeA[1] * Math.abs(ax * sa + az * ca);
+      const radiusB = sizeB[0] * Math.abs(ax * cb - az * sb) + sizeB[1] * Math.abs(ax * sb + az * cb);
+      const overlap = radiusA + radiusB - Math.abs(center);
+      if (overlap <= 0) return false;
+      if (overlap < penetration) {
+        penetration = overlap;
+        const sign = Math.sign(center) || 1;
+        nx = ax * sign;
+        nz = az * sign;
+      }
+      return true;
+    };
+    if (!test(ca, -sa) || !test(sa, ca) || !test(cb, -sb) || !test(sb, cb)) return null;
+    return { nx, nz, penetration };
+  }
 }

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { CollisionSystem } from './CollisionSystem.js';
+import { signalPhaseAt } from '../environment/maps/city/StreetFurniture.js';
 
 export const TRAFFIC = {
   TRAFFIC_ENABLED: true,
@@ -16,6 +17,10 @@ export const TRAFFIC = {
   TRAFFIC_SAFE_DISTANCE: 8,
 };
 
+const BRAKING = 4.2;
+const LATERAL_ACCELERATION = 2.4;
+const JUNCTION_STOP_OFFSET = 5;
+const JUNCTION_APPROACH_DISTANCE = 22;
 const TRAFFIC_VEHICLE_IDS = ['chevette', 'saveiro', 'gol_g5', 'astra'];
 const WRAP = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -31,11 +36,14 @@ export class TrafficSystem {
     this.trafficGeometries = new Set();
     this.drivableEdges = [];
     this.spawnTimer = 0;
+    this.elapsed = 0;
+    this.junctionOwners = new Int32Array(0);
   }
 
   async setMap(map) {
     this.#deactivate();
     this.map = null;
+    this.junctionOwners = new Int32Array(0);
 
     if (!TRAFFIC.TRAFFIC_ENABLED || !map?.network) {
       this.#releasePool();
@@ -49,6 +57,8 @@ export class TrafficSystem {
     });
     this.drivableEdges = this.edgesById.filter(Boolean);
     if (!this.drivableEdges.length) return;
+    this.junctionOwners = new Int32Array(map.network.adjacency.length);
+    this.junctionOwners.fill(-1);
 
     if (!this.slots.length) await this.#createPool();
     this.spawnTimer = 0;
@@ -57,6 +67,7 @@ export class TrafficSystem {
   update(dt, focus) {
     const map = this.map;
     if (!map || !TRAFFIC.TRAFFIC_ENABLED) return;
+    this.elapsed += dt;
 
     const maxDistance2 = TRAFFIC.TRAFFIC_DESPAWN_DISTANCE ** 2;
     let activeCount = 0;
@@ -88,25 +99,26 @@ export class TrafficSystem {
     }
   }
 
-  collideVehicle(state) {
+  collideVehicle(state, halfSize = [0.9, 2.2]) {
     for (const car of this.slots) {
       if (!car.active) continue;
-      const other = car.state, size = car.halfSize;
-      const dx = state.x - other.x, dz = state.z - other.z;
-      if (dx * dx + dz * dz > (size[1] + 2.5) ** 2) continue;
-      const beforeX = state.x, beforeZ = state.z;
-      CollisionSystem.circleVsVehicle(state, 1.25, other, size);
-      const pushX = state.x - beforeX, pushZ = state.z - beforeZ;
-      const pushLength = Math.hypot(pushX, pushZ);
-      if (pushLength > 1e-4) {
-        const nx = pushX / pushLength, nz = pushZ / pushLength;
-        const into = state.vx * nx + state.vz * nz;
-        if (into < 0) {
-          state.vx -= 1.3 * into * nx;
-          state.vz -= 1.3 * into * nz;
-          state.vf = state.vx * Math.sin(state.h) + state.vz * Math.cos(state.h);
-        }
+      const other = car.state;
+      const contact = CollisionSystem.vehicleVsVehicle(state, halfSize, other, car.halfSize);
+      if (!contact) continue;
+      const correction = Math.min(contact.penetration + 0.01, 0.5);
+      state.x += contact.nx * correction;
+      state.z += contact.nz * correction;
+      const relative = (state.vx - other.vx) * contact.nx + (state.vz - other.vz) * contact.nz;
+      if (relative < 0) {
+        const impulse = -relative * 0.55;
+        state.vx += impulse * contact.nx;
+        state.vz += impulse * contact.nz;
+        other.vx -= impulse * contact.nx;
+        other.vz -= impulse * contact.nz;
+        car.speed = Math.max(0, other.vx * Math.sin(other.h) + other.vz * Math.cos(other.h));
+        car.targetSpeed = Math.min(car.targetSpeed, car.speed);
       }
+      state.vf = state.vx * Math.sin(state.h) + state.vz * Math.cos(state.h);
     }
   }
 
@@ -158,6 +170,7 @@ export class TrafficSystem {
         progress: 0,
         nextEdge: null,
         nextDirection: 1,
+        nextConnector: null,
         speed: 0,
         targetSpeed: 0,
         cruiseSpeed: 0,
@@ -169,7 +182,15 @@ export class TrafficSystem {
         aiInterval: [TRAFFIC.TRAFFIC_UPDATE_INTERVAL, 0.35, 0.8],
         distance2: Infinity,
         junctionPause: 0,
-        junctionWait: 0,
+        turnBias: 0,
+        connector: null,
+        connectorProgress: 0,
+        waitingNode: -1,
+        waitingSince: Infinity,
+        reservedNode: -1,
+        clearanceNode: -1,
+        clearanceRemaining: 0,
+        stopAtNode: false,
       });
     }
   }
@@ -255,9 +276,11 @@ export class TrafficSystem {
   }
 
   #deactivateCar(car) {
+    this.#releaseJunction(car);
     car.active = false;
     car.root.visible = false;
-    car.edge = car.nextEdge = null;
+    car.edge = car.nextEdge = car.connector = null;
+    car.waitingNode = car.reservedNode = car.clearanceNode = -1;
   }
 
   #spawn(car, focus) {
@@ -268,9 +291,10 @@ export class TrafficSystem {
 
     for (let attempt = 0; attempt < 36; attempt++) {
       const direction = Math.random() < 0.5 ? -1 : 1;
+      const turnBias = Math.random() * 2 - 1;
       const distance = TRAFFIC.TRAFFIC_SPAWN_DISTANCE
         + Math.random() * (TRAFFIC.TRAFFIC_SPAWN_MAX_DISTANCE - TRAFFIC.TRAFFIC_SPAWN_DISTANCE);
-      const candidate = this.#walk(origin.e, origin.pos, direction, distance);
+      const candidate = this.#walk(origin.e, origin.pos, direction, distance, turnBias);
       if (!candidate) continue;
       const edge = candidate.edge;
       const point = this.#sample(edge, candidate.direction, candidate.progress);
@@ -283,6 +307,9 @@ export class TrafficSystem {
       car.direction = candidate.direction;
       car.progress = candidate.progress;
       car.nextEdge = null;
+      car.nextConnector = null;
+      car.connector = null;
+      car.connectorProgress = 0;
       car.speed = 0;
       car.targetSpeed = 0;
       car.cruiseSpeed = TRAFFIC.TRAFFIC_MIN_SPEED
@@ -292,7 +319,11 @@ export class TrafficSystem {
       car.reaction = 0.7 + Math.random() * 0.35;
       car.aiTimer = 0;
       car.junctionPause = 0;
-      car.junctionWait = 0;
+      car.turnBias = turnBias;
+      car.waitingNode = car.reservedNode = car.clearanceNode = -1;
+      car.waitingSince = Infinity;
+      car.clearanceRemaining = 0;
+      car.stopAtNode = false;
       car.wheelSpin = 0;
       car.active = true;
       car.root.visible = true;
@@ -315,7 +346,7 @@ export class TrafficSystem {
     return true;
   }
 
-  #walk(edgeId, progress, direction, distance) {
+  #walk(edgeId, progress, direction, distance, turnBias) {
     let edge = this.edgesById[edgeId];
     if (!edge) return null;
     for (let hops = 0; hops < 64; hops++) {
@@ -323,7 +354,7 @@ export class TrafficSystem {
       if (distance <= available) return { edge, direction, progress: progress + direction * distance };
       distance -= available;
       const node = direction > 0 ? edge.b : edge.a;
-      const next = this.#chooseNext(edge, node);
+      const next = this.#chooseNext(edge, node, turnBias);
       if (!next) return null;
       edge = next.edge;
       direction = next.direction;
@@ -337,49 +368,158 @@ export class TrafficSystem {
     if (!edge) return;
     this.#prepareNext(car);
     const remaining = car.direction > 0 ? edge.L - car.progress : car.progress;
-    const look = this.#sampleAhead(car, 9);
-    const turn = Math.abs(WRAP(look.h - car.state.h));
-    let target = car.cruiseSpeed * (1 - 0.48 * clamp(turn / 1.15, 0, 1));
-    target = Math.max(TRAFFIC.TRAFFIC_MIN_SPEED * 0.55, target);
+    const lookDistance = Math.min(14, Math.max(5, car.speed * 0.9));
+    const look = this.#sampleAhead(car, lookDistance);
+    const curvature = Math.abs(WRAP(look.h - car.state.h)) / lookDistance;
+    let target = car.cruiseSpeed;
+    if (curvature > 0.01) target = Math.min(target, Math.sqrt(LATERAL_ACCELERATION / curvature));
+    if (car.nextConnector && remaining < JUNCTION_APPROACH_DISTANCE) target = Math.min(target, car.nextConnector.speedLimit);
 
-    if (remaining < 18) {
-      target = Math.min(target, Math.sqrt(2 * 3.2 * Math.max(0, remaining - 3)));
-      if (this.#junctionOccupied(car, edge, remaining)) {
-        car.junctionWait += dt;
-        if (car.junctionWait < 2) target = 0;
-      } else car.junctionWait = 0;
+    const node = car.direction > 0 ? edge.b : edge.a;
+    const approaching = remaining <= Math.max(JUNCTION_APPROACH_DISTANCE, car.speed * car.reaction + JUNCTION_STOP_OFFSET + 3);
+    const signal = approaching ? this.#signalConstraint(car, node, remaining) : null;
+    car.stopAtNode = !!signal?.mustStop;
+    if (approaching && !car.stopAtNode && !this.#requestJunction(car, node)) car.stopAtNode = true;
+    if (approaching && car.stopAtNode) {
+      const stopDistance = Math.max(0, remaining - JUNCTION_STOP_OFFSET);
+      target = Math.min(target, Math.sqrt(2 * BRAKING * stopDistance));
     }
     if (car.junctionPause > 0) target = 0;
     target = Math.min(target, this.#leadSpeed(car));
-    target = Math.min(target, this.#signalSpeed(car));
     car.targetSpeed = Math.max(0, target);
   }
 
   #prepareNext(car) {
-    if (car.nextEdge) return;
+    if (car.nextEdge || car.connector) return;
     const edge = car.edge;
     const remaining = car.direction > 0 ? edge.L - car.progress : car.progress;
-    if (remaining > 18) return;
+    if (remaining > Math.max(JUNCTION_APPROACH_DISTANCE, car.speed * 1.5 + 6)) return;
     const node = car.direction > 0 ? edge.b : edge.a;
-    const next = this.#chooseNext(edge, node);
-    if (next) car.nextEdge = next.edge, car.nextDirection = next.direction;
+    const next = this.#chooseNext(edge, node, car.turnBias);
+    if (!next) return;
+    car.nextEdge = next.edge;
+    car.nextDirection = next.direction;
+    car.nextConnector = this.#createConnector(edge, car.direction, next.edge, next.direction, car.halfSize[0]);
   }
 
-  #chooseNext(edge, node) {
+  #createConnector(from, fromDirection, to, toDirection, halfWidth) {
+    const startProgress = fromDirection > 0 ? from.L : 0;
+    const endProgress = toDirection > 0 ? 0 : to.L;
+    const start = this.#sample(from, fromDirection, startProgress, halfWidth);
+    const end = this.#sample(to, toDirection, endProgress, halfWidth);
+    const turn = WRAP(end.h - start.h);
+    const chord = Math.hypot(end.x - start.x, end.z - start.z);
+    if (chord < 0.05 && Math.abs(turn) < 0.05) {
+      return { x0: start.x, z0: start.z, x1: start.x, z1: start.z, x2: end.x, z2: end.z, x3: end.x, z3: end.z, h: start.h, arc: new Float32Array(17), length: 0, speedLimit: Infinity };
+    }
+
+    const handle = clamp(chord * 0.42, 1.5, 7);
+    const x0 = start.x, z0 = start.z;
+    const x1 = x0 + Math.sin(start.h) * handle, z1 = z0 + Math.cos(start.h) * handle;
+    const x3 = end.x, z3 = end.z;
+    const x2 = x3 - Math.sin(end.h) * handle, z2 = z3 - Math.cos(end.h) * handle;
+    const arc = new Float32Array(17);
+    let previousX = x0, previousZ = z0;
+    for (let i = 1; i < arc.length; i++) {
+      const t = i / (arc.length - 1), u = 1 - t;
+      const x = u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3;
+      const z = u * u * u * z0 + 3 * u * u * t * z1 + 3 * u * t * t * z2 + t * t * t * z3;
+      arc[i] = arc[i - 1] + Math.hypot(x - previousX, z - previousZ);
+      previousX = x;
+      previousZ = z;
+    }
+    const length = arc[arc.length - 1];
+    const radius = length / Math.max(0.12, Math.abs(turn));
+    return { x0, z0, x1, z1, x2, z2, x3, z3, h: start.h, arc, length, speedLimit: Math.sqrt(LATERAL_ACCELERATION * radius) };
+  }
+
+  #sampleConnector(connector, distance) {
+    if (connector.length === 0) return { x: connector.x3, z: connector.z3, h: connector.h };
+    const arc = connector.arc;
+    const d = clamp(distance, 0, connector.length);
+    let low = 0, high = arc.length - 1;
+    while (low < high - 1) {
+      const mid = (low + high) >> 1;
+      if (arc[mid] <= d) low = mid;
+      else high = mid;
+    }
+    const span = arc[low + 1] - arc[low] || 1;
+    const t = (low + (d - arc[low]) / span) / (arc.length - 1), u = 1 - t;
+    const x = u * u * u * connector.x0 + 3 * u * u * t * connector.x1 + 3 * u * t * t * connector.x2 + t * t * t * connector.x3;
+    const z = u * u * u * connector.z0 + 3 * u * u * t * connector.z1 + 3 * u * t * t * connector.z2 + t * t * t * connector.z3;
+    const dx = 3 * u * u * (connector.x1 - connector.x0) + 6 * u * t * (connector.x2 - connector.x1) + 3 * t * t * (connector.x3 - connector.x2);
+    const dz = 3 * u * u * (connector.z1 - connector.z0) + 6 * u * t * (connector.z2 - connector.z1) + 3 * t * t * (connector.z3 - connector.z2);
+    return { x, z, h: Math.atan2(dx, dz) };
+  }
+
+  #requestJunction(car, node) {
+    if (car.reservedNode === node) return true;
+    if (car.reservedNode >= 0) return false;
+    if (car.waitingNode !== node) {
+      car.waitingNode = node;
+      car.waitingSince = this.elapsed;
+    }
+    const owner = this.junctionOwners[node];
+    if (owner >= 0 && owner !== car.id) return false;
+    for (const other of this.slots) {
+      if (other === car || !other.active || other.waitingNode !== node) continue;
+      if (other.waitingSince < car.waitingSince || (other.waitingSince === car.waitingSince && other.id < car.id)) return false;
+    }
+    this.junctionOwners[node] = car.id;
+    car.reservedNode = node;
+    car.waitingNode = -1;
+    car.waitingSince = Infinity;
+    return true;
+  }
+
+  #releaseJunction(car) {
+    if (car.reservedNode >= 0 && this.junctionOwners[car.reservedNode] === car.id) this.junctionOwners[car.reservedNode] = -1;
+    car.reservedNode = -1;
+    car.waitingNode = -1;
+    car.waitingSince = Infinity;
+  }
+
+  #advanceClearance(car, distance) {
+    if (car.clearanceNode < 0) return;
+    car.clearanceRemaining -= distance;
+    if (car.clearanceRemaining <= 0) {
+      this.#releaseJunction(car);
+      car.clearanceNode = -1;
+      car.clearanceRemaining = 0;
+    }
+  }
+
+  #signalConstraint(car, node, remaining) {
+    const signals = this.map.furniture?.signals;
+    if (!signals?.length) return null;
+    for (const signal of signals) {
+      if (signal.edge !== car.edge.id || signal.node !== node || signal.direction !== car.direction) continue;
+      const phase = signalPhaseAt(this.map.furniture.time.value, signal.group);
+      if (phase === 'green') return null;
+      const stopDistance = Math.max(0, remaining - JUNCTION_STOP_OFFSET);
+      const canStop = car.speed * car.speed / (2 * BRAKING) <= stopDistance;
+      if (phase === 'yellow' && !canStop) return { mustStop: false };
+      return { mustStop: true, speed: Math.sqrt(2 * BRAKING * stopDistance) };
+    }
+    return null;
+  }
+
+  #chooseNext(edge, node, turnBias = 0) {
     const candidates = this.map.network.adjacency[node]
       .map(id => this.edgesById[id])
       .filter(candidate => candidate && (candidate.id !== edge.id || this.map.network.adjacency[node].length === 1));
-    if (!candidates.length) return { edge, direction: edge.a === node ? -1 : 1 };
+    if (!candidates.length) return { edge, direction: edge.a === node ? 1 : -1 };
     const incoming = this.#headingAtNode(edge, node, false);
     let best = null, bestScore = -Infinity;
     for (const candidate of candidates) {
       const direction = candidate.a === node ? 1 : -1;
       const outgoing = this.#headingAtNode(candidate, node, true);
-      const bend = Math.abs(WRAP(outgoing - incoming));
-      const score = Math.random() - bend * 0.32;
+      const turn = WRAP(outgoing - incoming);
+      if (Math.abs(turn) > 2.7 && candidates.length > 1) continue;
+      const score = -Math.abs(turn) * 0.25 + turnBias * Math.sign(turn) * 0.45;
       if (score > bestScore) best = { edge: candidate, direction }, bestScore = score;
     }
-    return best;
+    return best || { edge: candidates[0], direction: candidates[0].a === node ? 1 : -1 };
   }
 
   #headingAtNode(edge, node, outgoing) {
@@ -390,18 +530,6 @@ export class TrafficSystem {
     return this.#sample(edge, direction, progress).h;
   }
 
-  #junctionOccupied(car, edge, remaining) {
-    if (remaining > 9) return false;
-    const node = car.direction > 0 ? edge.b : edge.a;
-    const x = this.map.network.nodeXY[node * 2], z = this.map.network.nodeXY[node * 2 + 1];
-    for (const other of this.slots) {
-      if (other === car || !other.active || other.id > car.id) continue;
-      const dx = other.state.x - x, dz = other.state.z - z;
-      if (dx * dx + dz * dz < 10 ** 2) return true;
-    }
-    return false;
-  }
-
   #leadSpeed(car) {
     const { x, z, h } = car.state, fx = Math.sin(h), fz = Math.cos(h);
     let target = Infinity;
@@ -409,29 +537,16 @@ export class TrafficSystem {
       if (other === car || !other.active) continue;
       const dx = other.state.x - x, dz = other.state.z - z;
       const ahead = dx * fx + dz * fz, lateral = Math.abs(dx * fz - dz * fx);
-      if (ahead <= 0 || ahead > car.safeDistance + car.speed * car.reaction || lateral > 2.5) continue;
+      const samePath = (other.edge === car.edge && other.direction === car.direction)
+        || (car.nextEdge === other.edge && car.nextDirection === other.direction)
+        || (other.nextEdge === car.edge && other.nextDirection === car.direction);
+      if (!samePath || ahead <= 0 || ahead > car.safeDistance + car.speed * car.reaction + car.speed * car.speed / (2 * BRAKING) + other.halfSize[1] || lateral > 2.2) continue;
       if (Math.cos(other.state.h - h) < 0.65) continue;
       const gap = ahead - car.halfSize[1] - other.halfSize[1];
-      target = Math.min(target, Math.max(0, other.speed + (gap - car.safeDistance) * 0.65));
-    }
-    return target;
-  }
-
-  #signalSpeed(car) {
-    const signals = this.map.furniture?.signals;
-    if (!signals?.length) return Infinity;
-    const { x, z, h } = car.state, fx = Math.sin(h), fz = Math.cos(h);
-    let target = Infinity;
-    for (const signal of signals) {
-      if (Math.abs(Math.cos(signal.h - h)) < 0.72) continue;
-      const dx = signal.x - x, dz = signal.z - z;
-      const forward = dx * fx + dz * fz, lateral = Math.abs(dx * fz - dz * fx);
-      if (forward < 0 || forward > 30 || lateral > 11) continue;
-      const phase = ((this.map.furniture.time.value / 1000 + (signal.group > 0.5 ? 13 : 0)) % 24 + 24) % 24;
-      if (phase < 10) continue;
-      const stopDistance = Math.max(0, forward - 4.5);
-      const signalSpeed = phase < 13 ? Math.sqrt(2 * 2.5 * stopDistance) : Math.sqrt(2 * 3.5 * stopDistance);
-      target = Math.min(target, signalSpeed);
+      const available = Math.max(0, gap - car.safeDistance);
+      const brakingTarget = Math.sqrt(other.speed * other.speed + 2 * BRAKING * available);
+      const reactionTarget = Math.max(0, other.speed + (gap - car.safeDistance - car.speed * car.reaction) * 0.75);
+      target = Math.min(target, brakingTarget, reactionTarget);
     }
     return target;
   }
@@ -439,30 +554,70 @@ export class TrafficSystem {
   #move(car, dt) {
     if (car.junctionPause > 0) car.junctionPause = Math.max(0, car.junctionPause - dt);
     const braking = car.targetSpeed < car.speed;
-    const rate = braking ? 4.2 : car.acceleration;
+    const rate = braking ? BRAKING : car.acceleration;
     car.speed += clamp(car.targetSpeed - car.speed, -rate * dt, rate * dt);
 
     let distance = car.speed * dt;
-    while (distance > 0 && car.edge) {
+    let transitions = 0;
+    while (distance > 1e-5 && car.edge && transitions++ < 4) {
+      if (car.connector) {
+        const available = car.connector.length - car.connectorProgress;
+        const step = Math.min(distance, Math.max(0, available));
+        car.connectorProgress += step;
+        this.#advanceClearance(car, step);
+        distance -= step;
+        if (car.connectorProgress + 1e-5 < car.connector.length) break;
+        car.edge = car.nextEdge;
+        car.direction = car.nextDirection;
+        car.progress = car.direction > 0 ? 0 : car.edge.L;
+        car.nextEdge = car.nextConnector = car.connector = null;
+        car.connectorProgress = 0;
+        car.stopAtNode = false;
+        continue;
+      }
+
       const edge = car.edge;
       const remaining = car.direction > 0 ? edge.L - car.progress : car.progress;
       if (distance <= remaining) {
-        car.progress += car.direction * distance;
-        distance = 0;
-      } else {
-        distance -= remaining;
         const node = car.direction > 0 ? edge.b : edge.a;
-        const next = car.nextEdge
-          ? { edge: car.nextEdge, direction: car.nextDirection }
-          : this.#chooseNext(edge, node);
-        if (!next) { car.speed = 0; break; }
-        car.edge = next.edge;
-        car.direction = next.direction;
-        car.progress = car.direction > 0 ? 0 : car.edge.L;
-        car.nextEdge = null;
-        car.junctionWait = 0;
-        if (Math.random() < 0.2) car.junctionPause = 0.25 + Math.random() * 0.55;
+        const stopLineDistance = Math.max(0, remaining - JUNCTION_STOP_OFFSET);
+        if ((car.reservedNode !== node || car.stopAtNode) && distance >= stopLineDistance) {
+          car.progress += car.direction * stopLineDistance;
+          this.#advanceClearance(car, stopLineDistance);
+          car.speed = 0;
+          distance = 0;
+          break;
+        }
+        car.progress += car.direction * distance;
+        this.#advanceClearance(car, distance);
+        distance = 0;
+        continue;
       }
+
+      const node = car.direction > 0 ? edge.b : edge.a;
+      if (car.reservedNode !== node || car.stopAtNode) {
+        const toStopLine = Math.max(0, remaining - JUNCTION_STOP_OFFSET);
+        const step = Math.min(distance, toStopLine);
+        car.progress += car.direction * step;
+        this.#advanceClearance(car, step);
+        distance = 0;
+        if (step >= toStopLine - 1e-5) car.speed = 0;
+        break;
+      }
+
+      this.#prepareNext(car);
+      if (!car.nextEdge || !car.nextConnector) {
+        car.speed = 0;
+        distance = 0;
+        break;
+      }
+      distance -= remaining;
+      car.progress = car.direction > 0 ? edge.L : 0;
+      car.clearanceNode = node;
+      car.clearanceRemaining = car.halfSize[1] + 1.5;
+      car.connector = car.nextConnector;
+      car.nextConnector = null;
+      car.connectorProgress = 0;
     }
 
     this.#prepareNext(car);
@@ -479,16 +634,24 @@ export class TrafficSystem {
   }
 
   #sampleAhead(car, distance) {
+    if (car.connector) {
+      const available = car.connector.length - car.connectorProgress;
+      if (distance <= available) return this.#sampleConnector(car.connector, car.connectorProgress + distance);
+      const nextProgress = car.nextDirection > 0 ? 0 : car.nextEdge.L;
+      return this.#sample(car.nextEdge, car.nextDirection, nextProgress + car.nextDirection * (distance - available), car.halfSize[0]);
+    }
     const edge = car.edge;
     const remaining = car.direction > 0 ? edge.L - car.progress : car.progress;
-    if (distance <= remaining) return this.#sample(edge, car.direction, car.progress + car.direction * distance);
-    if (!car.nextEdge) return this.#sample(edge, car.direction, car.direction > 0 ? edge.L : 0);
+    if (distance <= remaining) return this.#sample(edge, car.direction, car.progress + car.direction * distance, car.halfSize[0]);
+    if (!car.nextEdge || !car.nextConnector) return this.#sample(edge, car.direction, car.direction > 0 ? edge.L : 0, car.halfSize[0]);
+    const connectorDistance = distance - remaining;
+    if (connectorDistance <= car.nextConnector.length) return this.#sampleConnector(car.nextConnector, connectorDistance);
     const nextProgress = car.nextDirection > 0 ? 0 : car.nextEdge.L;
-    return this.#sample(car.nextEdge, car.nextDirection, nextProgress + car.nextDirection * (distance - remaining));
+    return this.#sample(car.nextEdge, car.nextDirection, nextProgress + car.nextDirection * (connectorDistance - car.nextConnector.length), car.halfSize[0]);
   }
 
-  #sample(edge, direction, progress) {
-    const distance = direction > 0 ? progress : edge.L - progress;
+  #sample(edge, direction, progress, vehicleHalfWidth = 0.9) {
+    const distance = clamp(progress, 0, edge.L);
     const acc = edge.acc, points = edge.P;
     let low = 0, high = acc.length - 1;
     while (low < high - 1) {
@@ -500,9 +663,19 @@ export class TrafficSystem {
     const t = clamp((distance - acc[low]) / span, 0, 1);
     const x0 = points[low * 2], z0 = points[low * 2 + 1];
     const dx = points[low * 2 + 2] - x0, dz = points[low * 2 + 3] - z0;
-    const heading = Math.atan2(dx * direction, dz * direction);
+    const heading0 = Math.atan2(dx * direction, dz * direction);
+    let heading1 = heading0;
+    if (direction > 0 && low + 2 < acc.length) {
+      heading1 = Math.atan2((points[low * 2 + 4] - points[low * 2 + 2]) * direction, (points[low * 2 + 5] - points[low * 2 + 3]) * direction);
+    } else if (direction < 0 && low > 0) {
+      heading1 = Math.atan2(points[low * 2 - 2] - points[low * 2], points[low * 2 - 1] - points[low * 2 + 1]);
+    }
+    const smooth = t * t * (3 - 2 * t);
+    const heading = direction > 0
+      ? heading0 + WRAP(heading1 - heading0) * smooth
+      : heading1 + WRAP(heading0 - heading1) * smooth;
     const halfWidth = this.map.network.halfWidths[edge.road.c] || 2;
-    const lane = Math.min(1.15, halfWidth * 0.38);
+    const lane = Math.min(1.65, halfWidth * 0.5, Math.max(0, halfWidth - vehicleHalfWidth - 0.25));
     return {
       x: x0 + dx * t + Math.cos(heading) * lane,
       z: z0 + dz * t - Math.sin(heading) * lane,
@@ -512,10 +685,9 @@ export class TrafficSystem {
 
   #place(car, point, dt = 0.12) {
     const state = car.state;
-    const turnRate = Math.min(1.1, Math.max(0.3, car.speed * 0.14));
-    state.h += clamp(WRAP(point.h - state.h), -turnRate * dt, turnRate * dt);
     state.x = point.x;
     state.z = point.z;
+    state.h = point.h;
     car.root.position.set(point.x, this.map.surfaceHeight?.(point.x, point.z) ?? 0, point.z);
     car.root.rotation.y = state.h;
   }
