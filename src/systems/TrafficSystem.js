@@ -92,17 +92,23 @@ export class TrafficSystem {
     this.spawnTimer = 0;
   }
 
-  update(dt, focus) {
+  /**
+   * @param focus  onde nascem e somem os carros (o observador)
+   * @param player o jogador na rua (estado do carro ou corpo da pessoa), para o trânsito frear antes dele; null fora da rua
+   */
+  update(dt, focus, player = null) {
     const map = this.map;
     if (!map || !TRAFFIC.TRAFFIC_ENABLED || this.raceActive) return;
     this.elapsed += dt;
+    this.player = player;
 
     const maxDistance2 = TRAFFIC.TRAFFIC_DESPAWN_DISTANCE ** 2;
     let activeCount = 0;
     for (const car of this.slots) {
       if (!car.active) continue;
       const dx = car.state.x - focus.x, dz = car.state.z - focus.z;
-      if (dx * dx + dz * dz > maxDistance2) {
+      // estado inválido (NaN) ou longe demais: sai da rua (um carro com NaN contaminaria quem batesse nele)
+      if (!(dx * dx + dz * dz <= maxDistance2) || !Number.isFinite(car.speed)) {
         this.#deactivateCar(car);
         continue;
       }
@@ -137,9 +143,12 @@ export class TrafficSystem {
       if (!contact) continue;
       const beforeX = other.x, beforeZ = other.z, beforeVx = other.vx, beforeVz = other.vz, beforeR = other.r || 0;
       CollisionSystem.resolveVehicleContact(state, vehicleConfig.physics, other, VEHICLES[car.vehicleId].physics, contact);
-      const heading = other.h;
-      const alongRoad = other.vx * Math.sin(heading) + other.vz * Math.cos(heading);
-      car.speed = Math.min(TRAFFIC.MAX_TRAFFIC_SPEED, Math.max(0, alongRoad));
+      const heading = other.h, hx = Math.sin(heading), hz = Math.cos(heading);
+      const alongRoad = Math.min(TRAFFIC.TRAFFIC_MAX_SPEED, Math.max(0, other.vx * hx + other.vz * hz));   // (o nome errado dava NaN e a tela ficava preta)
+      // jogador na frente do carro do trânsito: a batida só tira velocidade dele. Se a velocidade pós-batida virasse
+      // a do trajeto, a mola de impacto levava o carro de volta ao trajeto em cima do jogador e os dois aceleravam juntos
+      const playerAhead = (state.x - other.x) * hx + (state.z - other.z) * hz > 0;
+      car.speed = playerAhead ? Math.min(car.speed, alongRoad) : alongRoad;
       car.targetSpeed = Math.min(car.targetSpeed, car.speed);
       car.impact.x += other.x - beforeX;
       car.impact.z += other.z - beforeZ;
@@ -592,6 +601,17 @@ export class TrafficSystem {
       const brakingTarget = Math.sqrt(other.speed * other.speed + 2 * BRAKING * available);
       const reactionTarget = Math.max(0, other.speed + (gap - car.safeDistance - car.speed * car.reaction) * 0.75);
       target = Math.min(target, brakingTarget, reactionTarget);
+    }
+    // o jogador na frente, na faixa (parado, atravessado ou de frente): freia e para antes dele; encostado, não
+    // empurra (antes o carro do trânsito voltava a acelerar depois da batida e levava o jogador de ré)
+    const p = this.player;
+    if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) {
+      const dx = p.x - x, dz = p.z - z, ahead = dx * fx + dz * fz, lateral = Math.abs(dx * fz - dz * fx);
+      const reach = car.safeDistance + car.speed * car.reaction + car.speed * car.speed / (2 * BRAKING) + 2.5;
+      if (ahead > 0 && ahead < reach + car.halfSize[1] && lateral < 2.4) {
+        const gap = ahead - car.halfSize[1] - 2.2;   // até 2,2 m de meio comprimento do carro do jogador
+        target = Math.min(target, Math.sqrt(2 * BRAKING * Math.max(0, gap - 1.5)));
+      }
     }
     return target;
   }

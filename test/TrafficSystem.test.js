@@ -465,3 +465,23 @@ test('suspends all conventional traffic during a race and restores it one spawn 
   }
   assert.ok(traffic.slots.some(car => car.active), 'traffic should resume after the race');
 });
+
+test('a head-on hit keeps every state finite and the traffic car stops instead of pushing the player', async () => {
+  const { traffic } = createSystem();
+  await traffic.setMap(createMap());
+  const car = traffic.slots[0];
+  placeTestCar(traffic, car, 0, 1, 100, 10);
+  const h = car.state.h, fx = Math.sin(h), fz = Math.cos(h);
+  // jogador de frente, a 50 km/h, já encostando no para-choque do carro do trânsito
+  const player = { x: car.state.x + fx * 4.4, z: car.state.z + fz * 4.4, h: h + Math.PI, vx: -fx * 14, vz: -fz * 14, vf: 14, r: 0 };
+  for (let i = 0; i < 300; i++) {
+    traffic.spawnTimer = -Infinity;                 // só este carro na rua
+    traffic.update(1 / 60, player, player);         // o jogador é o observador e o obstáculo
+    traffic.collideVehicle(player, VEHICLES.chevette);
+    player.x += player.vx / 60, player.z += player.vz / 60;
+    player.vx *= 0.98, player.vz *= 0.98;           // rolamento (o carro do jogador está sem motor)
+  }
+  for (const v of [player.x, player.z, player.vx, player.vz, car.state.x, car.state.z, car.speed]) assert.ok(Number.isFinite(v));
+  assert.ok(car.speed < 0.5, `o carro do trânsito parou (${car.speed})`);
+  assert.ok(Math.hypot(player.vx, player.vz) < 2, `o jogador não é empurrado (${Math.hypot(player.vx, player.vz)})`);
+});

@@ -42,7 +42,7 @@ export class MeshBuckets {
     if (!m) this.buckets.set(chunk, m = new Map());
     let b = m.get(key);
     if (!b) {
-      b = { chunk, key, p: new Grow(Float32Array), nrm: new Grow(Int8Array), uv: new Grow(Float32Array), c: colored ? new Grow(Uint8Array) : null, i: new Grow(Uint32Array), count: 0 };
+      b = { chunk, key, p: new Grow(Float32Array), nrm: new Grow(Int8Array), uv: new Grow(Float32Array), c: colored ? new Grow(Uint8Array) : null, i: new Grow(Uint32Array), count: 0, cap: 0 };
       m.set(key, b);
     }
     return b;
@@ -50,29 +50,36 @@ export class MeshBuckets {
 
   /** Acrescenta um vértice e devolve o índice dele no balde. */
   static vertex(b, x, y, z, nx, ny, nz, u, v, r = 255, g = 255, bl = 255) {
-    b.p.reserve(3), b.nrm.reserve(3), b.uv.reserve(2);
+    // uma checagem de espaço por vértice (todos os vetores do balde crescem juntos, pela contagem de vértices)
+    if (b.count >= b.cap) MeshBuckets.#grow(b);
     const p = b.p.a, n = b.nrm.a, t = b.uv.a;
     p[b.p.n++] = x, p[b.p.n++] = y, p[b.p.n++] = z;
     n[b.nrm.n++] = Math.round(nx * 127), n[b.nrm.n++] = Math.round(ny * 127), n[b.nrm.n++] = Math.round(nz * 127);
     t[b.uv.n++] = u, t[b.uv.n++] = v;
     if (b.c) {
-      b.c.reserve(3);
       const c = b.c.a;
       c[b.c.n++] = r, c[b.c.n++] = g, c[b.c.n++] = bl;
     }
     return b.count++;
   }
 
+  static #grow(b) {
+    const cap = Math.max(512, b.count * 2), more = cap - b.count;
+    b.p.reserve(more * 3), b.nrm.reserve(more * 3), b.uv.reserve(more * 2);
+    if (b.c) b.c.reserve(more * 3);
+    b.cap = cap;
+  }
+
   /** Quadrilátero a-b-c-d (em ordem ao redor) com a face da frente para quem vê a-b-c no sentido anti-horário. */
   static quad(b, a, c1, c2, d) {
-    b.i.reserve(6);
+    if (b.i.n + 6 > b.i.a.length) b.i.reserve(6);
     const I = b.i.a;
     I[b.i.n++] = a, I[b.i.n++] = c1, I[b.i.n++] = c2;
     I[b.i.n++] = a, I[b.i.n++] = c2, I[b.i.n++] = d;
   }
 
   static tri(b, a, c1, c2) {
-    b.i.reserve(3);
+    if (b.i.n + 3 > b.i.a.length) b.i.reserve(3);
     const I = b.i.a;
     I[b.i.n++] = a, I[b.i.n++] = c1, I[b.i.n++] = c2;
   }

@@ -73,6 +73,10 @@ export class CollisionSystem {
   /** Retorna o menor eixo de separação entre duas carrocerias orientadas, sem alterar seus estados. */
   static vehicleVsVehicle(a, sizeA, b, sizeB) {
     const dx = a.x - b.x, dz = a.z - b.z;
+    // longe (ou com estado inválido, NaN): sem contato. Sem este teste, NaN passava pelos eixos de separação
+    // como sobreposição e a correção (penetração infinita) jogava NaN no outro carro
+    const reach = Math.hypot(sizeA[0], sizeA[1]) + Math.hypot(sizeB[0], sizeB[1]);
+    if (!(dx * dx + dz * dz < reach * reach)) return null;
     const ca = Math.cos(a.h), sa = Math.sin(a.h), cb = Math.cos(b.h), sb = Math.sin(b.h);
     let penetration = Infinity, nx = 0, nz = 0;
     const test = (ax, az) => {

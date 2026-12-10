@@ -1465,7 +1465,9 @@ export class Game {
       const driving = this.player.inVehicle && !this.workshop.active;
       const padNitro = this.input.nitroButtonDown(driving, ctrl.speedMs * 3.6);
       this.nitro.update(dt, ctrl, driving && (this.input.isDown('nitro') || padNitro), driving && this.input.value('accel') > 0.05);
-      this.traffic.update(dt, this.focus);
+      // o jogador na rua (no carro ou a pé) é obstáculo para o trânsito; dentro da boate, do prédio, do galpão ou no barco, não
+      const inside = this.club.active || this.residence.active || this.garages.active || this.boating?.active;
+      this.traffic.update(dt, this.focus, inside ? null : this.player.inVehicle ? ctrl.state : this.player.body);
       this.#stepPhysics(dt, map);
       if (bench?.running) bench.afterPhysics();
       if (this.remote.count && !this.garages.stored) this.remote.collideLocal(ctrl.state);
@@ -1638,11 +1640,15 @@ export class Game {
     inp.steerDirect = !!wheel && input.source === 'wheel';
     if (wheel) inp.speedSens = wheel.profile.tuning.speedSensitivity, inp.assist = wheel.profile.tuning.assist;
     const steps = Math.ceil(dt / GAME.physicsStep);
+    const st = ctrl.state;
     for (let i = 0; i < steps; i++) {
+      const px = st.x, pz = st.z, ph = st.h;
       PhysicsSystem.step(ctrl, inp, map, dt / steps);
-      if (driving) this.traffic.collideVehicle(ctrl.state, this.vehicles.config);
-      this.race.collide(ctrl.state, this.vehicles.config.bodyHalfSize);
-      if (held) ctrl.state.vx = ctrl.state.vz = ctrl.state.vf = ctrl.state.r = 0;
+      if (driving) this.traffic.collideVehicle(st, this.vehicles.config);
+      this.race.collide(st, this.vehicles.config.bodyHalfSize);
+      if (held) st.vx = st.vz = st.vf = st.r = 0;
+      // proteção: um contato inválido (NaN) nunca leva o carro, e a câmera junto, para fora do mundo (tela preta)
+      if (!Number.isFinite(st.x + st.z + st.h + st.vx + st.vz + st.r)) st.x = px, st.z = pz, st.h = ph, st.vx = st.vz = st.vf = st.r = 0;
     }
   }
 

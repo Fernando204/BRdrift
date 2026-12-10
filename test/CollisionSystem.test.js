@@ -67,3 +67,10 @@ test('a stopped player is pushed by traffic and an off-center contact transfers 
   assert.notEqual(player.r, 0);
   assert.notEqual(traffic.r, 0);
 });
+
+test('a vehicle with an invalid (NaN) or distant position never produces a contact', () => {
+  // NaN passava pelos eixos de separação como sobreposição e a correção espalhava NaN (tela preta na cabine)
+  const a = { x: 0, z: 0, h: 0 };
+  assert.equal(CollisionSystem.vehicleVsVehicle(a, [0.9, 2.2], { x: NaN, z: NaN, h: 0 }, [0.9, 2.2]), null);
+  assert.equal(CollisionSystem.vehicleVsVehicle(a, [0.9, 2.2], { x: 30, z: 0, h: 0 }, [0.9, 2.2]), null);
+});

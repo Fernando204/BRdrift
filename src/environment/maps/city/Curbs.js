@@ -215,50 +215,42 @@ export class Curbs {
   build(buckets, apron) {
     const X = this.X, Z = this.Z, vtx = MeshBuckets.vertex, quad = MeshBuckets.quad;
     // cada balde guarda os anéis já emitidos (vértice da polilinha -> primeiro índice do anel)
+    // (sem arrays nem funções temporárias por anel: a montagem cria ~1,2 milhão de vértices)
     const emit = (b, i, kind) => {
       const ring = b.rings || (b.rings = new Map());
       let base = ring.get(i);
       if (base !== undefined) return base;
       const x = X[i], z = Z[i], nx = this.NX[i], nz = this.NZ[i], m = this.M[i];
       const hc = this.HC[i], sw = this.SW[i], k = this.K[i], len = this.L[i], s = this.S[i];
-      const at = o => [x + nx * o * m, z + nz * o * m];
-      const hAt = o => ROAD_Y + hc * (k + (1 - k) * Math.min(1, Math.max(0, o) / len));
+      const dx = nx * m, dz = nz * m;   // deslocamento por metro para dentro da calçada
       if (kind === 'curb') {
-        const top = hAt(0.02), t14 = hAt(CURB_TOP);
-        let [px, pz] = at(-GUTTER);
-        base = vtx(b, px, ROAD_Y + 0.007, pz, 0, 1, 0, s / 1.5, 0, 150, 150, 146);
-        [px, pz] = at(0);
-        vtx(b, px, ROAD_Y + 0.007, pz, 0, 1, 0, s / 1.5, 0.32, 150, 150, 146);
-        vtx(b, px, ROAD_Y - 0.01, pz, -nx, 0, -nz, s / 1.5, 0, 168, 166, 160);
-        [px, pz] = at(0.02);
-        vtx(b, px, top, pz, -nx, 0, -nz, s / 1.5, 0.15, 196, 194, 188);
-        vtx(b, px, top, pz, 0, 1, 0, s / 1.5, 0.2, 222, 220, 214);
-        [px, pz] = at(CURB_TOP);
-        vtx(b, px, t14, pz, 0, 1, 0, s / 1.5, 0.34, 222, 220, 214);
-        [px, pz] = at(sw);
-        vtx(b, px, hAt(sw), pz, nx, 0, nz, s / 1.5, 0.2, 150, 148, 140);
-        vtx(b, px, -0.06, pz, nx, 0, nz, s / 1.5, 0, 120, 118, 110);
+        const u = s / 1.5, top = rampY(hc, k, len, 0.02), t14 = rampY(hc, k, len, CURB_TOP), tsw = rampY(hc, k, len, sw);
+        base = vtx(b, x - dx * GUTTER, ROAD_Y + 0.007, z - dz * GUTTER, 0, 1, 0, u, 0, 150, 150, 146);
+        vtx(b, x, ROAD_Y + 0.007, z, 0, 1, 0, u, 0.32, 150, 150, 146);
+        vtx(b, x, ROAD_Y - 0.01, z, -nx, 0, -nz, u, 0, 168, 166, 160);
+        vtx(b, x + dx * 0.02, top, z + dz * 0.02, -nx, 0, -nz, u, 0.15, 196, 194, 188);
+        vtx(b, x + dx * 0.02, top, z + dz * 0.02, 0, 1, 0, u, 0.2, 222, 220, 214);
+        vtx(b, x + dx * CURB_TOP, t14, z + dz * CURB_TOP, 0, 1, 0, u, 0.34, 222, 220, 214);
+        vtx(b, x + dx * sw, tsw, z + dz * sw, nx, 0, nz, u, 0.2, 150, 148, 140);
+        vtx(b, x + dx * sw, -0.06, z + dz * sw, nx, 0, nz, u, 0, 120, 118, 110);
       } else if (kind === 'piso') {
         // ladrilhos alinhados ao meio-fio (u ao longo, v para dentro); o piso tátil das rampas é uma placa à parte
         // (cor por vértice aqui borrava o amarelo por metros, até o próximo vértice da polilinha)
-        const tint = [255, 255, 255];
         const lo = Math.min(len, sw - 0.05);
-        let [px, pz] = at(CURB_TOP);
-        base = vtx(b, px, hAt(CURB_TOP), pz, 0, 1, 0, s, CURB_TOP, ...tint);
-        [px, pz] = at(lo);
-        vtx(b, px, hAt(lo), pz, 0, 1, 0, s, lo, ...tint);
-        [px, pz] = at(sw);
-        vtx(b, px, hAt(sw), pz, 0, 1, 0, s, sw, 255, 255, 255);
+        base = vtx(b, x + dx * CURB_TOP, rampY(hc, k, len, CURB_TOP), z + dz * CURB_TOP, 0, 1, 0, s, CURB_TOP);
+        vtx(b, x + dx * lo, rampY(hc, k, len, lo), z + dz * lo, 0, 1, 0, s, lo);
+        vtx(b, x + dx * sw, rampY(hc, k, len, sw), z + dz * sw, 0, 1, 0, s, sw);
       }
       ring.set(i, base);
       return base;
     };
     // borda do avental na via e junto à guia, por vértice da polilinha (a largura sai de uma busca na rede)
-    const apronW = new Float32Array(X.length).fill(-1);
+    // (uma busca na rede por vértice: largura, piso e UV da via servem ao vértice e ao trecho que começa nele)
+    const apronInfo = new Array(X.length);
+    const apronAt = i => apronInfo[i] || (apronInfo[i] = apron(X[i], Z[i], this.NX[i], this.NZ[i]));
     const apronEdge = i => {
       const x = X[i], z = Z[i], nx = this.NX[i], nz = this.NZ[i], m = this.M[i];
-      if (apronW[i] < 0) apronW[i] = apron(x, z, nx, nz)[0];
-      const w = apronW[i];
+      const w = apronAt(i)[0];
       return [[x - nx * w, z - nz * w], [x + nx * 0.01 * m, z + nz * 0.01 * m]];
     };
     const PISO = ['piso0', 'piso1', 'piso2'];
@@ -279,7 +271,7 @@ export class Curbs {
       quad(bp, pa + 1, pa + 2, pb + 2, pb + 1);
       // avental (do lado da rua), com o piso da via que ele encosta: quatro vértices por trecho, todos com a
       // UV dessa via (lateral, ao longo), para o paralelepípedo e o concreto continuarem sem emenda até a guia
-      const [, apronKey, uvOf] = apron(mx, mz, this.NX[a], this.NZ[a]);
+      const [, apronKey, uvOf] = apronAt(a);
       const ba = buckets.at(mx, mz, apronKey);
       const ea = apronEdge(a), eb = apronEdge(b), i0 = ba.count;
       for (const [px, pz] of [ea[0], ea[1], eb[1], eb[0]]) {
@@ -308,6 +300,11 @@ export class Curbs {
       quad(bk, i0, i0 + 1, i0 + 2, i0 + 3);
     }
   }
+}
+
+/** Altura da calçada a `o` m da guia, com o rebaixo (k = altura relativa na guia, rampa de `len` m). */
+function rampY(hc, k, len, o) {
+  return ROAD_Y + hc * (k + (1 - k) * Math.min(1, Math.max(0, o) / len));
 }
 
 /** Índice do primeiro elemento de `arr` (crescente) maior que v. */
