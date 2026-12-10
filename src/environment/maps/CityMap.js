@@ -66,6 +66,10 @@ export class CityMap {
   }
 
   constructor(D, config, boatModel = null) {
+    // tempo (ms) de cada etapa da montagem (?debug: window.__game.world.map.buildTimes)
+    const times = this.buildTimes = {};
+    let last = performance.now();
+    const lap = k => { const n = performance.now(); times[k] = Math.round(n - last); last = n; };
     this.assetUrls = [];                    // modelos carregados com o mapa (liberados junto com ele)
     this.id = config.id;
     this.dataUrl = config.data;
@@ -105,17 +109,21 @@ export class CityMap {
     if (config.dealer) this.features.push(this.dealer = new DealerExterior(this));               // concessionária (Rua Belarmino Cerqueira César)
     if (config.parking) this.features.push(this.parking = new ParkingStructure(this));          // edifício-garagem VERTICAL PARK (Av. Vicente Leme dos Santos)
     if (RACES.some(r => r.map === config.id)) this.features.push(this.raceStarts = new RaceStarts(this));   // largadas das corridas de rua
+    lap('rede');
     const postos = D.postos || (config.id === 'salto' ? POSTOS : []);
     if (this.v2) this.#buildStreets(roads, D, postos);
     else this.#buildRoads(roads, D);
+    lap('ruas');
     // antes das construções: o terreno dos postos fica livre
     this.stations = new GasStations(this.group, postos);
     this.buildingGrid = new Map();
     this.treeGrid = new Map();
     this.windowUniform = { value: 0 };     // janelas e letreiros acesos à noite
-    if (this.v2) this.#buildLots(D), this.#buildFurniture(D);
+    if (this.v2) this.#buildLots(D), lap('lotes'), this.#buildFurniture(D), lap('mobiliario');
     this.#buildBuildingsAndTrees(D);
+    lap('construcoes');
     for (const f of this.features) f.build?.();
+    lap('extras');
     this.#buildMinimap(roads, D.larguras);
     this.gps = new GpsRoute(this.network, this.names, this.group);
     this.streetLabel = '';
@@ -123,6 +131,7 @@ export class CityMap {
     freezeStatic(this.group);   // ruas, prédios e árvores não se movem (a rota e o marcador do GPS são atualizados à parte)
     this.gps.unfreeze();
     for (const f of this.features) f.unfreeze?.();   // barco, farol...
+    lap('fim');
   }
 
   // ------------------------------------------------------------------ ruas e calçadas
@@ -176,24 +185,38 @@ export class CityMap {
     const extra = [];
     for (const p of postos) extra.push([p.x + Math.sin(p.a) * 2.7, p.z - Math.cos(p.a) * 2.7, 13.5, 0, 100]);
     for (const f of this.features) for (const d of f.driveways?.() || []) extra.push(d);
+    const T = this.buildTimes, t0 = performance.now();
     this.curbs = new Curbs(D, extra);
+    T.meiosfios = Math.round(performance.now() - t0);
     this.driveways = extra;            // nada de poste, árvore ou lixeira na frente dessas entradas
     this.plates = new Plates();
     const materials = Object.assign(createGroundMaterials(), createMarkingMaterials());
     materials.words = materials.text;
     const buckets = new MeshBuckets(this.chunks), streets = new StreetSurfaces(this, D, roads, this.curbs);
+    let t1 = performance.now();
     streets.buildRoads(buckets);
+    T.pistas = Math.round(performance.now() - t1);
     const net = this.network;
+    // UV de uma via (lateral, ao longo, em metros) num ponto: a mesma da faixa (StreetSurfaces.ribbon)
+    const roadUV = seg => (x, z) => {
+      const [x0, z0, x1, z1, , , , e, k] = seg, dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1;
+      const ox = x - x0, oz = z - z0;
+      return [(ox * -dz + oz * dx) / L, net.edges[e].acc[k] + (ox * dx + oz * dz) / L];
+    };
+    t1 = performance.now();
     this.curbs.build(buckets, (x, z, nx, nz) => {
       // largura do avental: anda do meio-fio para a rua até entrar na faixa de alguma via
       for (const st of [0.5, 1, 1.6, 2.3, 3.2, 4.2, 5.5, 7, 9, 11.5, 14]) {
         const p = net.nearest(x - nx * st, z - nz * st);
-        if (p && p[0] - p[2][4] < -0.25) return [st + 0.35, 'pav' + (net.roads[p[2][7]].pav ?? 1)];
+        if (p && p[0] - p[2][4] < -0.25) return [st + 0.35, 'pav' + (net.roads[p[2][7]].pav ?? 1), roadUV(p[2])];
       }
-      return [0.8, 'pav1'];
+      return [0.8, 'pav1', null];
     });
+    T.calcadas = Math.round(performance.now() - t1);
+    t1 = performance.now();
     streets.buildMarkings(buckets);
     streets.buildPlazas(buckets, this.plates);
+    T.pinturas = Math.round(performance.now() - t1);
     // os pisos dos lotes (#buildLots) entram nos mesmos baldes: uma malha por material e região
     this.groundBuckets = buckets;
     this.groundMaterials = materials;

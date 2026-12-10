@@ -79,6 +79,8 @@ export class StreetFurniture {
     this.wires = new Map();   // chunk -> Grow (pares de pontos)
     this.pools = [];
     this.count = 0;
+    this.dropped = 0;   // postes descartados por estarem no asfalto
+    this.moved = 0;     // postes levados do asfalto para a calçada
   }
 
   #list(x, z, kind) {
@@ -87,6 +89,19 @@ export class StreetFurniture {
     if (!m) this.perChunk.set(chunk, m = {});
     return m[kind] || (m[kind] = { m: new Grow(Float32Array, 256), c: new Grow(Float32Array, 64), f: new Grow(Float32Array, 64) });
   }
+
+  /** (x, z) se já está fora do asfalto; senão o ponto da calçada logo atrás da guia mais próxima (ou null). */
+  #toSidewalk(x, z) {
+    const curbs = this.map.curbs, q = this.#q;
+    if (!curbs || curbs.query(x, z, q).zone !== 1) return [x, z];
+    if (q.off < -3) return null;                     // longe da guia: está no meio da pista
+    const d = -q.off + 0.45, nx = x + q.nx * d, nz = z + q.nz * d;
+    if (curbs.query(nx, nz, q).zone !== 2) return null;
+    this.moved++;
+    return [nx, nz];
+  }
+
+  #q = {};
 
   /** Instância com rumo h (o +z local olha para (sin h, cos h)), escala (sx, sy, sz) e base em y. */
   put(kind, x, y, z, h, sx, sy, sz, color = 0xffffff, f0 = 0, f1 = 0) {
@@ -167,7 +182,15 @@ export class StreetFurniture {
   place(M) {
     const chains = new Map();   // cadeia de postes -> pontos de amarração da fiação
     for (let k = 0; k < M.length; k += 5) {
-      const t = M[k], x = M[k + 1] / 10, z = M[k + 2] / 10, h = M[k + 3] / 10 * Math.PI / 180, v = M[k + 4];
+      const t = M[k], h = M[k + 3] / 10 * Math.PI / 180, v = M[k + 4];
+      let x = M[k + 1] / 10, z = M[k + 2] / 10;
+      // poste de semáforo ou placa nunca no asfalto: se o ponto do gerador (grade de 0,5 m) cair do lado da
+      // pista do meio-fio, vai para a calçada pela normal da guia; sem calçada ali, o poste sai
+      if (t === SEMAFORO || t === PARE || t === PLACA) {
+        const p = this.#toSidewalk(x, z);
+        if (!p) { this.dropped++; continue; }
+        x = p[0], z = p[1];
+      }
       if (this.skip(x, z, t >= CORETO ? 5 : 1)) continue;
       const y = this.ground(x, z);
       switch (t) {

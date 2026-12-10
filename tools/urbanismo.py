@@ -529,6 +529,33 @@ def cruzamentos(rede, centro, seed=7):
     return faixas, rampas, retencao, mob, cortes
 
 
+def assentar_postes(mob, F, SW, g, raio=12.0):
+    """
+    Postes de placa e de semáforo dos cruzamentos sempre na calçada. A esquina é calculada pela via que
+    chega (meia largura + 0,55 m), mas nas avenidas de pista dupla (duas vias paralelas encostadas) esse
+    ponto cai em cima da outra pista. Cada poste fora da calçada vai para o ponto de calçada mais próximo
+    (0,35 m para dentro do meio-fio e 0,25 m antes do fim da calçada); sem calçada num raio de 12 m, sai.
+    """
+    saida, movidos, n = [], 0, int(raio / RES)
+    for t, x, z, a, var in mob:
+        f, sw = float(pixel(F, g, x, z)), float(pixel(SW, g, x, z))
+        if 0.35 <= f <= max(0.5, sw - 0.25):
+            saida.append((t, x, z, a, var))
+            continue
+        i, j = int((z - g.z0) / RES), int((x - g.x0) / RES)
+        i0, i1, j0, j1 = max(0, i - n), min(g.H, i + n + 1), max(0, j - n), min(g.W, j + n + 1)
+        Fw, Sw = F[i0:i1, j0:j1], SW[i0:i1, j0:j1]
+        ok = (Fw >= 0.35) & (Fw <= np.maximum(0.5, Sw - 0.25))
+        if not ok.any():
+            continue
+        ii, jj = np.nonzero(ok)
+        zz, xx = g.z0 + (ii + i0 + 0.5) * RES, g.x0 + (jj + j0 + 0.5) * RES
+        k = int(np.argmin((xx - x) ** 2 + (zz - z) ** 2))
+        saida.append((t, float(xx[k]), float(zz[k]), a, var))
+        movidos += 1
+    return saida, movidos
+
+
 # ====================================================================== quadras
 def quadras(F, SW, g, livre_px):
     """Rótulos das quadras: regiões além da calçada (F > largura da calçada)."""
@@ -1079,7 +1106,10 @@ def gerar(ruas, urbano, centro, livre=None, seed=2026, litoral=False, log=print,
     # lotes não encostam em vias rurais (a zona rural fica com o gramado e as árvores)
     ocup = Ocupacao(g, F, SW, (livre_px & urbmap) | ((F > 12) & livre_px))
     faixas, rampas, retencao, mob_cruz, cortes = cruzamentos(rede, centro, seed + 1)
-    log(f"  cruzamentos: {len(faixas)} faixas, {len(retencao)} retenções, {len(mob_cruz)} placas/semáforos")
+    n_cruz = len(mob_cruz)
+    mob_cruz, movidos = assentar_postes(mob_cruz, F, SW, g)
+    log(f"  cruzamentos: {len(faixas)} faixas, {len(retencao)} retenções, {len(mob_cruz)} placas/semáforos"
+        f" ({movidos} levados para a calçada, {n_cruz - len(mob_cruz)} sem calçada por perto)")
     rot, n = quadras(F, SW, g, livre_px)
     areas, caminhos, rodas, pracas = pracas_e_canteiros(rot, n, g, ocup, centro, rnd)
     del rot

@@ -4,7 +4,7 @@ import { ROAD_Y } from './Curbs.js';
 
 const vtx = MeshBuckets.vertex, quad = MeshBuckets.quad, tri = MeshBuckets.tri;
 const YELLOW = [242, 190, 40], WHITE = [240, 240, 234];
-const PAINT_Y = ROAD_Y + 0.004;
+const PAINT_Y = ROAD_Y + 0.008;   // acima das camadas das vias de paralelepípedo/concreto (até 6 mm)
 
 /**
  * Faixas de rolamento (asfalto por tipo de pavimento), acostamentos das estradas, pinturas
@@ -20,11 +20,14 @@ export class StreetSurfaces {
 
   /** Asfalto das vias e acostamento das estradas rurais. */
   buildRoads(buckets) {
-    const L = this.D.larguras;
+    const L = this.D.larguras, layer = alignedLayers(this.roads);
     for (const r of this.roads) {
       const hw = L[r.c];
       if (r.c === 7) { ribbon(buckets, r.P, hw, 0.035, 'pav3', false); continue; }
-      ribbon(buckets, r.P, hw, ROAD_Y, 'pav' + r.pav, r.pav === 2 || r.pav === 4);
+      const aligned = r.pav === 2 || r.pav === 4;
+      // paralelepípedo e concreto têm a UV da própria via: onde duas vias se sobrepõem (cruzamentos), cada uma
+      // fica numa camada 1,2 mm acima da outra; no mesmo plano as duas texturas brigavam (z-fighting)
+      ribbon(buckets, r.P, hw, ROAD_Y + (aligned ? layer.get(r) * 0.0012 : 0), 'pav' + r.pav, aligned);
       if (!r.urban) ribbon(buckets, r.P, hw + 1.3, ROAD_Y - 0.012, 'shoulder', false);
     }
   }
@@ -379,6 +382,29 @@ function disc(b, x, z, r, y, S) {
  * Faixa de rolamento ao longo da polilinha (juntas em "miter", discos nas pontas e curvas), repartida
  * por região. aligned: UV em metros (lateral, ao longo) para pisos com desenho (paralelepípedo, placas).
  */
+/**
+ * Camada (1, 2, 3...) de cada via de paralelepípedo ou concreto: vias que se tocam num nó (ou que ficam a
+ * menos de 1 m nas pontas) nunca dividem a mesma camada (coloração gulosa das arestas). A camada 0 fica
+ * para o avental junto às guias.
+ */
+function alignedLayers(roads) {
+  const key = (x, z) => Math.round(x) + ',' + Math.round(z), at = new Map(), layer = new Map();
+  const list = roads.filter(r => r.c !== 7 && (r.pav === 2 || r.pav === 4));
+  const ends = r => [[r.P[0], r.P[1]], [r.P[r.P.length - 2], r.P[r.P.length - 1]]];
+  for (const r of list) for (const [x, z] of ends(r)) {
+    const k = key(x, z), l = at.get(k);
+    l ? l.push(r) : at.set(k, [r]);
+  }
+  for (const r of list) {
+    const used = new Set();
+    for (const [x, z] of ends(r)) for (const o of at.get(key(x, z)) || []) if (layer.has(o)) used.add(layer.get(o));
+    let c = 1;
+    while (used.has(c)) c++;
+    layer.set(r, Math.min(c, 5));
+  }
+  return layer;
+}
+
 function ribbon(buckets, P, hw, y, key, aligned) {
   const line = polyline(P), n = line.n, cache = new Map();
   const ring = (b, k) => {
@@ -405,10 +431,12 @@ function ribbon(buckets, P, hw, y, key, aligned) {
     }
     if (k !== 0 && k !== n - 1 && !bend) continue;
     const x = P[k * 2], z = P[k * 2 + 1], b = buckets.at(x, z, key), S = 14;
-    const c = vtx(b, x, y, z, 0, 1, 0, 0, aligned ? line.acc[k] : 0);
+    // UV do disco nos eixos da via (lateral = normal, ao longo = tangente), como a faixa: sem pedras giradas
+    const nx = line.nx[k], nz = line.nz[k], s0 = line.acc[k];
+    const c = vtx(b, x, y, z, 0, 1, 0, 0, aligned ? s0 : 0);
     for (let s = 0; s <= S; s++) {
-      const t = s / S * Math.PI * 2;
-      vtx(b, x + Math.cos(t) * hw, y, z + Math.sin(t) * hw, 0, 1, 0, aligned ? Math.cos(t) * hw : 0, aligned ? line.acc[k] + Math.sin(t) * hw : 0);
+      const t = s / S * Math.PI * 2, ox = Math.cos(t) * hw, oz = Math.sin(t) * hw;
+      vtx(b, x + ox, y, z + oz, 0, 1, 0, aligned ? ox * nx + oz * nz : 0, aligned ? s0 + ox * nz - oz * nx : 0);
     }
     for (let s = 0; s < S; s++) tri(b, c, c + 2 + s, c + 1 + s);
   }
