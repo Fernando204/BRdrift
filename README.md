@@ -72,6 +72,8 @@ Os controles podem ser trocados em **Menu → Controles**. Os padrões são:
 
 Controles Xbox são detectados automaticamente pelo navegador. O analógico esquerdo move/esterça, o direito controla a câmera, RT acelera, LT freia/dá ré, A interage ou ativa o nitro instalado acima de 50 km/h, Y entra/sai do veículo, e X/B reduzem/aumentam marchas no câmbio manual. Menu pausa; A confirma, B volta, LB/RB alternam abas e os analógicos/direcional navegam nas telas. No menu **Controles**, ajuste a sensibilidade da câmera e da direção, a zona morta e a inversão vertical. Teclado e mouse continuam disponíveis e podem ser alternados durante a partida.
 
+**Volantes e controles personalizados:** em **Menu → Controles → Volante e controles personalizados**, escolha o dispositivo e clique em **Calibrar**. O assistente descobre pelo seu gesto (girar, pisar, apertar) quais eixos e botões são direção, acelerador, freio, embreagem, freio de mão e câmbio, inclusive pedais invertidos ou combinados num eixo só, sem presumir marca ou modelo; o perfil fica salvo por dispositivo (`localStorage`, chave `wheel`) e pode ser exportado/importado. Há medidores ao vivo, zona morta, curva, giro físico × giro usado no jogo, inversões, influência da velocidade no esterço e ajuda de contra-esterço. Com volante o esterço é direto (sem o filtro do teclado). Force feedback não é suportado (a Gamepad API não o oferece). Análise e plano: `docs/volantes/ANALISE_TECNICA_VOLANTES.md`. Código em `src/input/wheel/` e `src/ui/WheelSettings.js`.
+
 ## Desenvolvimento
 
 O código-fonte está em `src/` (módulos ES). O navegador carrega o pacote compilado `dist/game.js`, que vai versionado para o jogo abrir sem compilar nada.

@@ -1,5 +1,6 @@
 import { storage } from '../utils/Helpers.js';
 import { STORAGE_KEYS } from '../utils/Constants.js';
+import { WheelInput } from '../input/wheel/WheelInput.js';
 
 /** Ações do jogo: [id, descrição, [tecla principal, tecla alternativa]]. */
 export const ACTIONS = [
@@ -61,7 +62,7 @@ export function applyDeadzone(value, deadzone) {
  * ações pontuais (faróis, câmera...) quando o jogo está em andamento.
  */
 export class InputSystem {
-  constructor(settings = null) {
+  constructor(settings = null, wheel = null) {
     this.down = {};                          // código da tecla (ou "@ação" para toque) -> pressionada
     this.defaults = Object.fromEntries(ACTIONS.map(a => [a[0], a[2]]));
     this.bindings = Object.fromEntries(ACTIONS.map(a => [a[0], a[2].slice()]));
@@ -82,6 +83,9 @@ export class InputSystem {
     this.onGamepadChange = null;
     this.onSourceChange = null;
     this.axes = [0, 0, 0, 0];
+    this.wheel = wheel || new WheelInput();   // volantes e controles com mapeamento próprio (perfil calibrado)
+    this.connectedPads = [];
+    this.onUpdate = null;                    // () => void, depois de cada leitura (painel do volante)
     this.movementInput = { forward: 0, right: 0 };
 
     this.releaseAll = this.releaseAll.bind(this);
@@ -106,12 +110,14 @@ export class InputSystem {
     const keyboard = this.bindings[action].some(code => code && this.down[code]) || !!this.down['@' + action] ? 1 : 0;
     if (action === 'run' && this.buttonDown('leftStick')) return 1;
     if (action === 'hb' && this.context.driving && this.buttonDown('lb')) return 1;
+    const w = this.context.driving && this.wheel.active ? this.wheel.out : null;
+    if (action === 'hb' && w && w.handbrake > 0.5) return 1;
     let pad = 0;
     if (action === 'pesca' && this.context.boating) pad = this.buttonDown('a') ? 1 : 0;
-    if (action === 'accel') pad = this.context.driving ? this.trigger('rt') : Math.max(0, this.movement().forward);
-    else if (action === 'brake') pad = this.context.driving ? this.trigger('lt') : Math.max(0, -this.movement().forward);
-    else if (action === 'left') pad = this.context.driving ? Math.max(0, -this.axis('leftX')) : Math.max(0, -this.movement().right);
-    else if (action === 'right') pad = this.context.driving ? Math.max(0, this.axis('leftX')) : Math.max(0, this.movement().right);
+    if (action === 'accel') pad = this.context.driving ? Math.max(this.trigger('rt'), w ? w.throttle : 0) : Math.max(0, this.movement().forward);
+    else if (action === 'brake') pad = this.context.driving ? Math.max(this.trigger('lt'), w ? w.brake : 0) : Math.max(0, -this.movement().forward);
+    else if (action === 'left') pad = this.context.driving ? Math.max(0, -this.axis('leftX'), w ? -w.steer : 0) : Math.max(0, -this.movement().right);
+    else if (action === 'right') pad = this.context.driving ? Math.max(0, this.axis('leftX'), w ? w.steer : 0) : Math.max(0, this.movement().right);
     return Math.max(keyboard, pad);
   }
 
@@ -119,9 +125,13 @@ export class InputSystem {
   update() {
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
     const connected = Array.from(pads || []).filter(pad => pad?.connected);
-    let selected = connected.find(pad => pad.index === this.gamepad?.index);
-    if (!selected && connected.length) {
-      selected = connected.find(pad => /xbox|xinput/i.test(pad.id)) || connected[0];
+    this.connectedPads = connected;
+    this.wheel.update(connected);
+    // o caminho do controle padrão só enxerga o que não é volante: o volante tem pipeline e perfil próprios
+    const standard = connected.filter(pad => !this.wheel.owns(pad));
+    let selected = standard.find(pad => pad.index === this.gamepad?.index);
+    if (!selected && standard.length) {
+      selected = standard.find(pad => /xbox|xinput/i.test(pad.id)) || standard[0];
     }
     if (selected?.index !== this.gamepad?.index || !!selected !== !!this.gamepad) {
       this.gamepad = selected || null;
@@ -151,6 +161,8 @@ export class InputSystem {
       this.axes.fill(0);
       this.gamepadButtons = [];
     }
+    if (this.wheel.activity) this.#setSource('wheel');
+    this.onUpdate?.();
   }
 
   get deadzone() {
@@ -178,7 +190,7 @@ export class InputSystem {
   }
 
   nitroButtonDown(driving, speedKmh) {
-    return !!(this.gamepad && driving && speedKmh > 50 && this.buttonDown('a'));
+    return !!(driving && speedKmh > 50 && ((this.gamepad && this.buttonDown('a')) || (this.wheel.active && this.wheel.held('nitro'))));
   }
 
   /** Tecla da ação ou botão de toque ("@ação") pressionado (sem o controle). */
@@ -225,6 +237,13 @@ export class InputSystem {
 
   /** Nome da tecla principal de uma ação (para textos de ajuda). */
   label(action) {
+    if (this.source === 'wheel' && this.wheel.active) {
+      const id = { acao: 'action', partida: 'ignition', cam: 'camera', nitro: 'nitro', up: 'shiftUp', dn: 'shiftDown', hb: 'handbrake', menu: 'pause' }[action];
+      const n = id && this.wheel.profile?.buttons[id];
+      if (Number.isInteger(n)) return 'Botão ' + (n + 1);
+      if (action === 'accel' || action === 'brake') return 'Pedal';
+      if (action === 'left' || action === 'right') return 'Volante';
+    }
     if (this.source === 'gamepad' && this.gamepad) {
       if (action === 'acao') return this.context.driving ? 'Ⓨ' : 'Ⓐ';
       return GAMEPAD_LABELS[action] || this.keyName(this.bindings[action].find(c => c) || '');
@@ -282,7 +301,7 @@ export class InputSystem {
   };
 
   #onGamepadConnected = e => {
-    if (!this.gamepad) {
+    if (!this.gamepad && !this.wheel.owns(e.gamepad)) {
       this.gamepad = e.gamepad;
       this.onGamepadChange?.(this.gamepad);
       this.#setSource('gamepad');

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Uint16BufferAttribute } from 'three';
 import { TrafficSystem, TRAFFIC, POOL_KEEP_MS } from '../src/systems/TrafficSystem.js';
 import { associateTrafficSignal, signalPhaseAt } from '../src/environment/maps/city/StreetFurniture.js';
+import { VEHICLES } from '../src/vehicles/vehicles.config.js';
 
 function createMap() {
   const points = [[-100, -100, 100, -100], [100, -100, 100, 100], [100, 100, -100, 100], [-100, 100, -100, -100]];
@@ -433,8 +434,34 @@ test('resolves oriented player-to-traffic body contact without a circular approx
   car.state = { x: 0, z: 0, h: 0, vx: 0, vz: 0, vf: 0 };
   const player = { x: 1.5, z: 0, h: 0, vx: -2, vz: 0, vf: 0 };
 
-  traffic.collideVehicle(player, [0.9, 2.2]);
+  traffic.collideVehicle(player, VEHICLES.chevette);
 
   assert.ok(player.x > 1.5);
   assert.ok(player.vx > -2);
+});
+
+test('suspends all conventional traffic during a race and restores it one spawn at a time', async () => {
+  const { traffic } = createSystem();
+  await traffic.setMap(createMap());
+  const focus = { x: 0, z: 0 };
+  for (let i = 0; i < 12 && !traffic.slots.some(car => car.active); i++) traffic.update(0.8, focus);
+  assert.ok(traffic.slots.some(car => car.active), 'test needs at least one active traffic car');
+
+  traffic.setRaceActive(true);
+  assert.equal(traffic.slots.some(car => car.active), false);
+  const player = { x: 0, z: 0, h: 0, vx: 1, vz: 0, vf: 1, r: 0 };
+  traffic.collideVehicle(player, VEHICLES.chevette);
+  assert.deepEqual([player.x, player.z, player.vx, player.vz], [0, 0, 1, 0]);
+
+  for (let i = 0; i < 12; i++) traffic.update(0.8, focus);
+  assert.equal(traffic.slots.some(car => car.active), false, 'race mode must prevent traffic updates and respawns');
+
+  traffic.setRaceActive(false);
+  for (let i = 0; i < 12 && !traffic.slots.some(car => car.active); i++) {
+    const activeBefore = traffic.slots.filter(car => car.active).length;
+    traffic.update(0.8, focus);
+    const activeAfter = traffic.slots.filter(car => car.active).length;
+    assert.ok(activeAfter - activeBefore <= 1, 'traffic restoration must spawn at most one car per interval');
+  }
+  assert.ok(traffic.slots.some(car => car.active), 'traffic should resume after the race');
 });

@@ -20,11 +20,19 @@ export const TRAFFIC = {
 export const POOL_KEEP_MS = 60000;   // sem cidade por este tempo: o pool de carros do trânsito é liberado
 const BRAKING = 4.2;
 const LATERAL_ACCELERATION = 2.4;
+const IMPACT_SPRING = 6;
 const JUNCTION_STOP_OFFSET = 5;
 const JUNCTION_APPROACH_DISTANCE = 22;
 const TRAFFIC_VEHICLE_IDS = ['chevette', 'saveiro', 'gol_g5', 'astra'];
 const WRAP = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const dampImpact = (impact, positionKey, velocityKey, dt) => {
+  const position = impact[positionKey], velocity = impact[velocityKey];
+  const coefficient = velocity + IMPACT_SPRING * position;
+  const decay = Math.exp(-IMPACT_SPRING * dt);
+  impact[positionKey] = (position + coefficient * dt) * decay;
+  impact[velocityKey] = (velocity - IMPACT_SPRING * coefficient * dt) * decay;
+};
 const nextFrame = () => new Promise(resolve => {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(resolve);
   else resolve();
@@ -43,6 +51,15 @@ export class TrafficSystem {
     this.spawnTimer = 0;
     this.elapsed = 0;
     this.junctionOwners = new Int32Array(0);
+    this.raceActive = false;
+  }
+
+  /** Suspende apenas o trânsito convencional enquanto o jogador participa de uma corrida. */
+  setRaceActive(active) {
+    if (this.raceActive === active) return;
+    this.raceActive = active;
+    this.spawnTimer = 0;
+    if (active) this.#deactivate();
   }
 
   async setMap(map) {
@@ -77,7 +94,7 @@ export class TrafficSystem {
 
   update(dt, focus) {
     const map = this.map;
-    if (!map || !TRAFFIC.TRAFFIC_ENABLED) return;
+    if (!map || !TRAFFIC.TRAFFIC_ENABLED || this.raceActive) return;
     this.elapsed += dt;
 
     const maxDistance2 = TRAFFIC.TRAFFIC_DESPAWN_DISTANCE ** 2;
@@ -110,25 +127,26 @@ export class TrafficSystem {
     }
   }
 
-  collideVehicle(state, halfSize = [0.9, 2.2]) {
+  collideVehicle(state, vehicleConfig = VEHICLES.chevette) {
+    if (this.raceActive) return;
+    const halfSize = vehicleConfig.bodyHalfSize || [0.9, 2.2];
     for (const car of this.slots) {
       if (!car.active) continue;
       const other = car.state;
       const contact = CollisionSystem.vehicleVsVehicle(state, halfSize, other, car.halfSize);
       if (!contact) continue;
-      const correction = Math.min(contact.penetration + 0.01, 0.5);
-      state.x += contact.nx * correction;
-      state.z += contact.nz * correction;
-      const relative = (state.vx - other.vx) * contact.nx + (state.vz - other.vz) * contact.nz;
-      if (relative < 0) {
-        const impulse = -relative * 0.55;
-        state.vx += impulse * contact.nx;
-        state.vz += impulse * contact.nz;
-        other.vx -= impulse * contact.nx;
-        other.vz -= impulse * contact.nz;
-        car.speed = Math.max(0, other.vx * Math.sin(other.h) + other.vz * Math.cos(other.h));
-        car.targetSpeed = Math.min(car.targetSpeed, car.speed);
-      }
+      const beforeX = other.x, beforeZ = other.z, beforeVx = other.vx, beforeVz = other.vz, beforeR = other.r || 0;
+      CollisionSystem.resolveVehicleContact(state, vehicleConfig.physics, other, VEHICLES[car.vehicleId].physics, contact);
+      const heading = other.h;
+      const alongRoad = other.vx * Math.sin(heading) + other.vz * Math.cos(heading);
+      car.speed = Math.min(TRAFFIC.MAX_TRAFFIC_SPEED, Math.max(0, alongRoad));
+      car.targetSpeed = Math.min(car.targetSpeed, car.speed);
+      car.impact.x += other.x - beforeX;
+      car.impact.z += other.z - beforeZ;
+      car.impact.vx = other.vx - Math.sin(heading) * car.speed;
+      car.impact.vz = other.vz - Math.cos(heading) * car.speed;
+      car.impact.yawRate += other.r - beforeR;
+      car.root.position.set(other.x, this.map.surfaceHeight?.(other.x, other.z) ?? 0, other.z);
       state.vf = state.vx * Math.sin(state.h) + state.vz * Math.cos(state.h);
     }
   }
@@ -141,6 +159,7 @@ export class TrafficSystem {
   }
 
   collideBody(body, radius = 0.45) {
+    if (this.raceActive) return;
     for (const car of this.slots) {
       if (!car.active) continue;
       const dx = body.x - car.state.x, dz = body.z - car.state.z;
@@ -185,7 +204,8 @@ export class TrafficSystem {
         wheels,
         halfSize: config.bodyHalfSize || [0.9, 2.2],
         active: false,
-        state: { x: 0, z: 0, h: 0, vx: 0, vz: 0, vf: 0 },
+        state: { x: 0, z: 0, h: 0, vx: 0, vz: 0, vf: 0, r: 0 },
+        impact: { x: 0, z: 0, vx: 0, vz: 0, heading: 0, yawRate: 0 },
         edge: null,
         direction: 1,
         progress: 0,
@@ -300,6 +320,8 @@ export class TrafficSystem {
     this.#releaseJunction(car);
     car.active = false;
     car.root.visible = false;
+    car.impact.x = car.impact.z = car.impact.vx = car.impact.vz = car.impact.heading = car.impact.yawRate = 0;
+    car.state.r = 0;
     car.edge = car.nextEdge = car.connector = null;
     car.waitingNode = car.reservedNode = car.clearanceNode = -1;
   }
@@ -333,6 +355,8 @@ export class TrafficSystem {
       car.connectorProgress = 0;
       car.speed = 0;
       car.targetSpeed = 0;
+      car.impact.x = car.impact.z = car.impact.vx = car.impact.vz = car.impact.heading = car.impact.yawRate = 0;
+      car.state.r = 0;
       car.cruiseSpeed = TRAFFIC.TRAFFIC_MIN_SPEED
         + Math.random() * (TRAFFIC.TRAFFIC_MAX_SPEED - TRAFFIC.TRAFFIC_MIN_SPEED);
       car.acceleration = 1.2 + Math.random() * 0.8;
@@ -643,9 +667,10 @@ export class TrafficSystem {
 
     this.#prepareNext(car);
     this.#place(car, this.#sampleAhead(car, 0), dt);
-    car.state.vx = Math.sin(car.state.h) * car.speed;
-    car.state.vz = Math.cos(car.state.h) * car.speed;
-    car.state.vf = car.speed;
+    car.state.vx = Math.sin(car.state.h) * car.speed + car.impact.vx;
+    car.state.vz = Math.cos(car.state.h) * car.speed + car.impact.vz;
+    car.state.vf = car.state.vx * Math.sin(car.state.h) + car.state.vz * Math.cos(car.state.h);
+    car.state.r = car.impact.yawRate;
     car.wheelSpin += car.speed * dt / 0.32;
     for (const wheel of car.wheels) wheel.rotation.x = car.wheelSpin;
     const steer = clamp(WRAP(this.#sampleAhead(car, 8).h - car.state.h), -0.5, 0.5);
@@ -705,11 +730,17 @@ export class TrafficSystem {
   }
 
   #place(car, point, dt = 0.12) {
+    const impact = car.impact;
+    if (dt > 0) {
+      dampImpact(impact, 'x', 'vx', dt);
+      dampImpact(impact, 'z', 'vz', dt);
+      dampImpact(impact, 'heading', 'yawRate', dt);
+    }
     const state = car.state;
-    state.x = point.x;
-    state.z = point.z;
-    state.h = point.h;
-    car.root.position.set(point.x, this.map.surfaceHeight?.(point.x, point.z) ?? 0, point.z);
+    state.x = point.x + impact.x;
+    state.z = point.z + impact.z;
+    state.h = point.h + impact.heading;
+    car.root.position.set(state.x, this.map.surfaceHeight?.(state.x, state.z) ?? 0, state.z);
     car.root.rotation.y = state.h;
   }
 }

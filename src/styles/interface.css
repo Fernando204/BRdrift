@@ -352,3 +352,26 @@
   .workshop .panel{left:10px;right:10px;width:auto;top:auto;bottom:10px;max-height:52vh}
   .workshop .parts{grid-template-columns:1fr}
 }
+
+/* Volante e controles personalizados (WheelSettings.js) */
+#wheel-settings select{background:rgba(255,255,255,.06);color:var(--ui-text);border:1px solid var(--ui-line);border-radius:8px;padding:6px 8px;max-width:60%}
+#wheel-settings select option{color:#111}
+.wh-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.wh-role{display:flex;align-items:center;gap:6px;font-size:13px}
+.wh-wizard{margin:12px 0;padding:12px;border:1px solid var(--ui-accent);border-radius:12px;background:rgba(255,77,58,.07)}
+.wh-bar{position:relative;height:10px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden;flex:1}
+.wh-bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--ui-accent),var(--ui-accent-2))}
+.wh-bipolar i{left:calc(50% - 4px);width:8px;border-radius:4px;background:var(--ui-text)}
+.wh-steer,.wh-meter,.wh-axis{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:13px}
+.wh-meter span,.wh-axis span{min-width:92px;color:var(--ui-muted)}
+.wh-axis span{min-width:28px}
+.wh-live output{min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
+.wh-raw{display:grid;gap:6px;margin:12px 0}
+.wh-axes{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0 16px}
+.wh-btns{display:flex;flex-wrap:wrap;gap:4px}
+.wh-led{min-width:24px;padding:3px 0;text-align:center;font-size:11px;border-radius:6px;background:rgba(255,255,255,.08);color:var(--ui-muted)}
+.wh-led.on{background:var(--ui-accent);color:#fff}
+.wh-live h4{margin:16px 0 4px}
+.wh-inverts{display:flex;flex-wrap:wrap;gap:4px 18px}
+.wh-buttons{display:grid;grid-template-columns:1fr auto auto;gap:6px 10px;align-items:center;font-size:13px}
+.wh-json{width:100%;margin-top:8px;background:rgba(255,255,255,.05);color:var(--ui-text);border:1px solid var(--ui-line);border-radius:8px;font:12px monospace}

@@ -1,0 +1,123 @@
+import { steerOutput, steerDegrees, pedalOutput, readSource } from './AxisChannel.js';
+import { ProfileStore, BUTTON_ACTIONS, isConfigured } from './ProfileStore.js';
+import { classifyPad, deviceKey, deviceName } from './deviceId.js';
+
+/**
+ * Volante / controle com mapeamento próprio. Escolhe o dispositivo, aplica o perfil calibrado e entrega
+ * valores prontos por papel (direção, acelerador, freio, embreagem, freio de mão, botões).
+ *
+ * É chamado uma vez por quadro pelo InputSystem com a lista de pads já lida (nenhuma leitura extra do
+ * navegador) e não aloca objetos no laço: `out` e os vetores são reaproveitados.
+ */
+export class WheelInput {
+  constructor(store = new ProfileStore()) {
+    this.store = store;
+    this.pad = null;             // pad bruto do quadro (para o painel e a calibração)
+    this.key = '';
+    this.profile = null;
+    this.active = false;         // há dispositivo com perfil configurado
+    this.out = {
+      hasSteer: false, steer: 0, steerDeg: 0,
+      throttle: 0, brake: 0, clutch: 0, handbrake: 0,
+    };
+    this.down = {};
+    this.pressedNow = new Set();
+    this.prev = {};
+    this.#roleCache = new Map();
+    this.#cacheVersion = -1;
+    this.onChange = null;        // (pad|null) => void quando o dispositivo ativo muda
+  }
+
+  #roleCache;
+  #cacheVersion;
+
+  /** Papel do pad: perfil gravado > nome/mapeamento. 'unknown' sem perfil segue o caminho do controle. */
+  roleOf(pad) {
+    if (this.#cacheVersion !== this.store.version) this.#roleCache.clear(), this.#cacheVersion = this.store.version;
+    const id = pad.index + '|' + pad.id;
+    let role = this.#roleCache.get(id);
+    if (role === undefined) {
+      const profile = this.store.get(deviceKey(pad));
+      role = classifyPad(pad, profile?.role);
+      if (role === 'unknown') role = isConfigured(profile) ? 'wheel' : 'gamepad';   // sem perfil: caminho antigo
+      this.#roleCache.set(id, role);
+    }
+    return role;
+  }
+
+  /** O pad deve ser tratado como volante (e não como controle padrão)? */
+  owns(pad) {
+    return this.roleOf(pad) === 'wheel';
+  }
+
+  /** @param connected pads conectados deste quadro */
+  update(connected) {
+    let chosen = null;
+    for (const pad of connected) {
+      if (!this.owns(pad)) continue;
+      if (this.pad && pad.index === this.pad.index && pad.id === this.pad.id) { chosen = pad; break; }
+      if (!chosen || (!isConfigured(this.store.get(deviceKey(chosen))) && isConfigured(this.store.get(deviceKey(pad))))) chosen = pad;
+    }
+    const previous = this.pad;
+    this.pad = chosen;
+    if ((chosen?.index ?? -1) !== (previous?.index ?? -1) || chosen?.id !== previous?.id) {
+      this.key = chosen ? deviceKey(chosen) : '';
+      this.profile = chosen ? this.store.ensure(this.key, deviceName(chosen)) : null;
+      this.onChange?.(chosen);
+    }
+    this.#compute();
+  }
+
+  /** Recarrega o perfil do dispositivo atual (após salvar/editar no painel). */
+  refresh() {
+    if (!this.pad) return;
+    this.profile = this.store.ensure(this.key, deviceName(this.pad));
+  }
+
+  #compute() {
+    const o = this.out, pad = this.pad, p = this.profile;
+    this.pressedNow.clear();
+    this.active = !!(pad && isConfigured(p));
+    if (!this.active) {
+      o.hasSteer = false; o.steer = o.steerDeg = o.throttle = o.brake = o.clutch = o.handbrake = 0;
+      for (const a in this.down) this.down[a] = false;
+      return;
+    }
+    o.hasSteer = !!p.steer;
+    if (p.steer) {
+      const raw = pad.axes?.[p.steer.index] || 0;
+      o.steer = steerOutput(raw, p.steer);
+      o.steerDeg = steerDegrees(raw, p.steer);
+    } else o.steer = o.steerDeg = 0;
+    o.throttle = p.throttle ? pedalOutput(readSource(pad, p.throttle), p.throttle) : 0;
+    o.brake = p.brake ? pedalOutput(readSource(pad, p.brake), p.brake) : 0;
+    o.clutch = p.clutch ? pedalOutput(readSource(pad, p.clutch), p.clutch) : 0;
+    let hb = p.handbrake ? pedalOutput(readSource(pad, p.handbrake), p.handbrake) : 0;
+    const buttons = pad.buttons;
+    for (let i = 0; i < BUTTON_ACTIONS.length; i++) {
+      const action = BUTTON_ACTIONS[i][0], index = p.buttons[action];
+      const b = index === undefined ? null : buttons?.[index];
+      const on = !!b && (b.pressed || (b.value || 0) > 0.5);
+      if (on && !this.prev[action]) this.pressedNow.add(action);
+      this.prev[action] = on;
+      this.down[action] = on;
+    }
+    if (this.down.handbrake) hb = 1;
+    o.handbrake = hb;
+  }
+
+  /** Borda de subida do botão da ação neste quadro. */
+  pressed(action) {
+    return this.pressedNow.has(action);
+  }
+
+  held(action) {
+    return !!this.down[action];
+  }
+
+  /** Alguma entrada relevante acima de ruído (para trocar a fonte ativa). */
+  get activity() {
+    const o = this.out;
+    return this.active && (Math.abs(o.steer) > 0.08 || o.throttle > 0.08 || o.brake > 0.08 || o.clutch > 0.08 || this.pressedNow.size > 0);
+  }
+}

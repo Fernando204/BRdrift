@@ -146,7 +146,8 @@ export class RaceSystem {
         this.panel.setFinal(m);
         break;
       case 'race_error':
-        this.game.hud.message(m.message || 'Não foi possível entrar na corrida.', 3);
+        if (this.busy) this.#out(m.message || 'A corrida foi encerrada.');
+        else this.game.hud.message(m.message || 'Não foi possível entrar na corrida.', 3);
         this.pending = null;
         break;
     }
@@ -163,8 +164,7 @@ export class RaceSystem {
     if (mine && (!this.my || this.my.id !== e.id) && !mine.finishMs && !mine.out) this.#join(e);
     if (this.my?.id === e.id && mine) this.my.slot = mine.slot;
     if (!mine && this.my?.id === e.id && !this.my.finish) {   // saí da espera
-      this.my = null;
-      this.markers.hide();
+      this.#clearMine();
     }
     if (e.phase === 'run' && old?.phase !== 'run') this.#started(e);
     if (e.phase === 'lobby' && !old && !mine && e.map === this.game.world.mapId && !this.announced.has(e.id)) {
@@ -211,7 +211,10 @@ export class RaceSystem {
   leave(reason = 'Abandonou a corrida.') {
     if (!this.my) return;
     const e = this.event(this.my.id);
-    if (this.online && !e?.local) this.mp.raceLeave();
+    if (this.online && !e?.local) {
+      this.#out(reason);
+      this.mp.raceLeave();
+    }
     else if (e) {
       const en = e.entrants.find(x => x.id === this.me);
       if (en && !en.finishMs) en.out = reason;
@@ -250,6 +253,7 @@ export class RaceSystem {
     if (!track) return;
     const def = this.def(e.race);
     this.my = { id: e.id, raceId: e.race, track, def, mode: raceMode(def), cps: track.checkpoints(), slot: -1, cp: 0, s: 0, placed: false, finish: null, out: null, driftBank: 0 };
+    this.#syncTraffic();
     this.lastCount = null;
     this.panel.close();
     this.markers.setRoute(track);
@@ -268,6 +272,7 @@ export class RaceSystem {
 
   #clearMine() {
     this.my = null;
+    this.#syncTraffic();
     this.markers.hide();
     this.#showBox(false);
     this.#semaphore(null);
@@ -372,6 +377,7 @@ export class RaceSystem {
     const my = this.my;
     if (!my || my.finish) return;
     my.finish = { ms, place, valid };
+    this.#syncTraffic();
     my.finishedAt = this.now();
     this.markers.hide();                 // chegou: o resultado fica no painel
     this.#showBox(false);
@@ -383,10 +389,15 @@ export class RaceSystem {
   #out(reason) {
     if (!this.my || this.my.out) return;
     this.my.out = reason;
+    this.#syncTraffic();
     this.game.hud.message('Fora da corrida: ' + reason, 3.5);
     this.markers.hide();
     this.#showBox(false);
     this.#semaphore(null);
+  }
+
+  #syncTraffic() {
+    this.game.traffic.setRaceActive(this.busy);
   }
 
   /** Checkpoint por checkpoint, igual ao servidor (distância até o centro do checkpoint menor que o raio). */

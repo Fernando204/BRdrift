@@ -66,6 +66,7 @@ import { GarageManager } from '../environment/garage/GarageManager.js';
 import { DealerManager } from '../environment/dealer/DealerManager.js';
 import { residenceWorldPoint, DEBUG_SPOT as RESIDENCE_DEBUG_SPOT, HEADING_TO_BUILDING as RESIDENCE_HEADING } from '../environment/residence/ResidenceLayout.js';
 import { TrafficSystem } from '../systems/TrafficSystem.js';
+import { deviceName } from '../input/wheel/deviceId.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar' };
 const TRAVEL_MIN_MS = 1800;
@@ -83,7 +84,7 @@ export class Game {
     this.editMode = true;
     this.pausedAt = 0;
     this.vehicleId = GAME.defaultVehicle;     // trocado pelo salvo nas opções, logo abaixo
-    this.physicsInput = { accel: false, brake: false, handbrake: false, steer: 0 };   // reaproveitado a cada passo
+    this.physicsInput = { accel: false, brake: false, handbrake: false, steer: 0, steerDirect: false, speedSens: 0.6, assist: 0.5 };   // reaproveitado a cada passo
     this.shownLap = 0;
     this.exploringShown = null;
     this.keyLabelsVersion = 0;                  // muda quando as teclas são reconfiguradas (textos das ações)
@@ -262,6 +263,11 @@ export class Game {
       const status = $('controller-status');
       status.hidden = !pad;
       if (pad) status.textContent = /xbox|xinput/i.test(pad.id) ? 'Controle Xbox conectado' : 'Controle conectado';
+    };
+    this.input.wheel.onChange = pad => {
+      const status = $('controller-status');
+      if (pad) status.hidden = false, status.textContent = 'Volante conectado: ' + deviceName(pad);
+      else status.hidden = !this.input.gamepad;
     };
     this.input.onSourceChange = () => {
       this.updateHelp();
@@ -677,7 +683,6 @@ export class Game {
       this.fuel.setEnabled(this.#fuelOn(map));
       map.stations?.setPrice(this.fuel.price);
       this.taxi.onMapChanged();
-      this.race.onMapChanged();
       this.skidMarks.clear();
       if (this.matchRoom) this.mp.announceMap(mapId), this.remote.setLocalMap(mapId);   // sala: avisa os outros
       await new Promise(r => setTimeout(r, Math.max(0, TRAVEL_MIN_MS - (performance.now() - t0))));
@@ -1018,6 +1023,7 @@ export class Game {
   // ------------------------------------------------------------------ mapa
   async selectMap(id, { initial = false } = {}) {
     if (this.world.mapId === id || this.loadingMap) return;
+    if (this.world.mapId) this.race.onMapChanged();
     this.loadingMap = true;
     try {
       const map = await this.world.setMap(id);
@@ -1230,6 +1236,12 @@ export class Game {
       || (this.boating?.active && this.boating.role === 'pilot'));
     this.input.context.boating = !!this.boating?.active;
     const k = a => this.input.label(a), city = !!this.world.map?.gps;
+    if (this.input.source === 'wheel' && this.input.wheel.active) {
+      this.hud.setHelp(this.player?.inVehicle
+        ? 'Volante esterçar · pedais acelerar/frear · ' + k('up') + '/' + k('dn') + ' marchas · ' + k('partida') + ' partida · ' + k('cam') + ' câmera'
+        : k('acao') + ' interagir · ' + k('cam') + ' câmera');
+      return;
+    }
     if (this.input.source === 'gamepad' && this.input.gamepad) {
       if (this.boating?.active) {
         this.hud.setHelp(this.boating.role === 'pilot'
@@ -1422,6 +1434,7 @@ export class Game {
       || (this.boating.active && this.boating.role === 'pilot'));
     this.input.context.boating = !!this.boating.active;
     this.#handleGamepad(dt);
+    this.#handleWheel();
     const map = this.world.map, ctrl = this.controller, vehicle = this.vehicle;
     if (!map) return;
     monitor.frameStart(now);
@@ -1612,13 +1625,17 @@ export class Game {
     inp.handbrake = !driving || held || input.isDown('hb');
     // teclado e botões ◀ ▶ da tela de toque (o analógico do controle entra com a sensibilidade dele)
     const keyboardSteer = (input.held('right') ? 1 : 0) - (input.held('left') ? 1 : 0);
+    const wheel = driving && input.wheel.active && input.wheel.out.hasSteer ? input.wheel : null;
     inp.steer = driving
-      ? Math.max(-1, Math.min(1, keyboardSteer + input.axis('leftX') * this.settings.gamepadSteeringSensitivity))
+      ? Math.max(-1, Math.min(1, keyboardSteer + input.axis('leftX') * this.settings.gamepadSteeringSensitivity + (wheel ? wheel.out.steer : 0)))
       : 0;
+    // volante: esterço direto, sem o filtro do teclado; a influência da velocidade e a ajuda vêm do perfil
+    inp.steerDirect = !!wheel && input.source === 'wheel';
+    if (wheel) inp.speedSens = wheel.profile.tuning.speedSensitivity, inp.assist = wheel.profile.tuning.assist;
     const steps = Math.ceil(dt / GAME.physicsStep);
     for (let i = 0; i < steps; i++) {
       PhysicsSystem.step(ctrl, inp, map, dt / steps);
-      if (driving) this.traffic.collideVehicle(ctrl.state, this.vehicles.config.bodyHalfSize);
+      if (driving) this.traffic.collideVehicle(ctrl.state, this.vehicles.config);
       this.race.collide(ctrl.state, this.vehicles.config.bodyHalfSize);
       if (held) ctrl.state.vx = ctrl.state.vz = ctrl.state.vf = ctrl.state.r = 0;
     }
@@ -1655,6 +1672,24 @@ export class Game {
     if (this.player.inVehicle && this.controller.manual) {
       if (input.buttonPressed('x')) this.controller.shiftDown();
       if (input.buttonPressed('b')) this.controller.shiftUp();
+    }
+  }
+
+  /** Botões do volante (câmbio, partida, câmera…) pela borda de subida; os pedais e a direção vão pela física. */
+  #handleWheel() {
+    const w = this.input.wheel;
+    if (!w.active) return;
+    if (w.pressed('pause') && this.started) {
+      if (this.paused) this.resume();
+      else this.pause();
+    }
+    if (!this.playing) return;
+    if (w.pressed('camera')) this.cameraController.toggleMode();
+    if (w.pressed('action')) this.primaryAction();
+    if (w.pressed('ignition') && (this.garages.seated || (this.player.inVehicle && this.controller.speedMs < 0.5))) this.toggleIgnition();
+    if (this.player.inVehicle && !this.garages.seated) {
+      if (w.pressed('shiftUp')) this.controller.shiftUp();
+      if (w.pressed('shiftDown')) this.controller.shiftDown();
     }
   }
 

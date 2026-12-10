@@ -1,5 +1,6 @@
 import { $ } from '../utils/Helpers.js';
 import { ACTIONS } from '../systems/InputSystem.js';
+import { WheelSettings } from './WheelSettings.js';
 
 const SHADOW_LEVELS = ['off', 'low', 'medium', 'high'];
 const SPEED_FX = ['off', 'low', 'high'];
@@ -16,6 +17,7 @@ export class Menu {
     this.game = game;
     this.actions = actions;
     this.capture = null;        // { action, slot } enquanto espera a nova tecla
+    this.wheel = new WheelSettings(game);
 
     $('pbtn').onpointerdown = e => { e.preventDefault(); if (game.started && !game.paused) actions.pause(); };
     $('o-gb').onclick = this.#segment(v => actions.setGearbox(v === 1));

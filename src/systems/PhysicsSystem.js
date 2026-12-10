@@ -20,12 +20,17 @@ import { contactHeight, contourRadius } from '../vehicles/TireContact.js';
 const tireDrift = (load, shape, slip) => -load * Math.sin(shape * Math.atan(11 * slip));
 const surface = { onRoad: true, distance: 0, height: 0 };   // reaproveitado a cada passo (sem alocação)
 const _n = { nx: 0, nz: 0 };
+// esterço direto (volante): o filtro do teclado (taxa 6/s) atrasaria o contra-esterço; aqui só suaviza a quantização
+const STEER_DIRECT_RATE = 50;
+const FULL_LOCK = 0.55;
 
 export class PhysicsSystem {
   /**
    * Um passo de simulação.
    * @param ctrl   VehicleController
-   * @param input  { accel, brake, handbrake, steer (-1..1) } já filtrado (sem motorista = tudo zerado)
+   * @param input  { accel, brake, handbrake, steer (-1..1) } já filtrado (sem motorista = tudo zerado).
+   *               Volante: steerDirect (sem o filtro do teclado), speedSens (0 = ângulo de roda proporcional ao volante,
+   *               1 = curso reduzido com a velocidade como no teclado) e assist (0..1) do contra-esterço automático.
    * @param map    mapa ativo (piso, obstáculos, limites)
    */
   static step(ctrl, input, map, dt) {
@@ -35,7 +40,8 @@ export class PhysicsSystem {
     const rpmAt = (gear, v) => Math.abs(v) / R * Math.abs(ratios[gear + 1]) * 9.549;
 
     const accel = input.accel, brake = input.brake, handbrake = input.handbrake;
-    ctrl.steerInput += (input.steer - ctrl.steerInput) * Math.min(1, dt * (input.steer ? 6 : 10));
+    const direct = !!input.steerDirect;
+    ctrl.steerInput += (input.steer - ctrl.steerInput) * Math.min(1, dt * (direct ? STEER_DIRECT_RATE : input.steer ? 6 : 10));
     ctrl.shiftTimer = Math.max(0, ctrl.shiftTimer - dt);
     ctrl.autoShiftTimer = Math.max(0, ctrl.autoShiftTimer - dt);
 
@@ -89,8 +95,10 @@ export class PhysicsSystem {
     // volante solto, sumindo conforme o jogador esterça: quem manda nas rodas é o jogador
     const userSteer = Math.abs(ctrl.steerInput);
     if (drift && vLong > 3) steerLimit = Math.max(steerLimit, Math.min(0.55, Math.abs(bodySlip) * 1.1 + 0.12));
+    if (direct) steerLimit = FULL_LOCK + (steerLimit - FULL_LOCK) * clamp(input.speedSens ?? 0.6, 0, 1);
+    const assist = direct ? clamp(input.assist ?? 0.5, 0, 1) : 1;
     let steer = -ctrl.steerInput * steerLimit * (handbrake ? 0.65 : 1);
-    if (vLong > 3) steer += (drift ? 0.9 * (1 - userSteer) : 0.3) * bodySlip * Math.min(1, vLong / 8);
+    if (vLong > 3) steer += assist * (drift ? 0.9 * (1 - userSteer) : 0.3) * bodySlip * Math.min(1, vLong / 8);
     steer = clamp(steer, -0.55, 0.55);
     K.steer = -steer;
 

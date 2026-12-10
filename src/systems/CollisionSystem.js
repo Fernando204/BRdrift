@@ -3,6 +3,22 @@
  * Construções da cidade são tratadas pelo próprio mapa (índice espacial em CityMap).
  */
 const CAR_RADIUS = 1;
+const COLLISION_RESTITUTION = 0.08;
+const COLLISION_FRICTION = 0.3;
+const POSITION_SLOP = 0.02;
+const POSITION_CORRECTION = 0.2;
+
+function supportPoint(state, halfSize, x, z) {
+  const c = Math.cos(state.h), s = Math.sin(state.h);
+  const sideX = c, sideZ = -s, forwardX = s, forwardZ = c;
+  const sideDot = x * sideX + z * sideZ, forwardDot = x * forwardX + z * forwardZ;
+  const side = Math.abs(sideDot) < 1e-6 ? 0 : Math.sign(sideDot) * halfSize[0];
+  const forward = Math.abs(forwardDot) < 1e-6 ? 0 : Math.sign(forwardDot) * halfSize[1];
+  return {
+    x: state.x + side * sideX + forward * forwardX,
+    z: state.z + side * sideZ + forward * forwardZ,
+  };
+}
 
 export class CollisionSystem {
   /** Carro contra árvores/postes próximos: empurra para fora e rebate a velocidade. */
@@ -74,6 +90,62 @@ export class CollisionSystem {
       return true;
     };
     if (!test(ca, -sa) || !test(sa, ca) || !test(cb, -sb) || !test(sb, cb)) return null;
-    return { nx, nz, penetration };
+    const pointA = supportPoint(a, sizeA, -nx, -nz);
+    const pointB = supportPoint(b, sizeB, nx, nz);
+    return { nx, nz, penetration, x: (pointA.x + pointB.x) * 0.5, z: (pointA.z + pointB.z) * 0.5 };
+  }
+
+  /** Resolve o contato usando a massa e a inércia de guinada configuradas para cada carro. */
+  static resolveVehicleContact(a, physicsA, b, physicsB, contact) {
+    const invMassA = 1 / Math.max(1, physicsA.mass);
+    const invMassB = 1 / Math.max(1, physicsB.mass);
+    const invInertiaA = 1 / Math.max(1, physicsA.yawInertia);
+    const invInertiaB = 1 / Math.max(1, physicsB.yawInertia);
+    const rAx = contact.x - a.x, rAz = contact.z - a.z;
+    const rBx = contact.x - b.x, rBz = contact.z - b.z;
+    const nx = contact.nx, nz = contact.nz;
+
+    const applyImpulse = (impulse, x, z) => {
+      a.vx += impulse * invMassA * x;
+      a.vz += impulse * invMassA * z;
+      a.r = (a.r || 0) + invInertiaA * (rAz * impulse * x - rAx * impulse * z);
+      b.vx -= impulse * invMassB * x;
+      b.vz -= impulse * invMassB * z;
+      b.r = (b.r || 0) - invInertiaB * (rBz * impulse * x - rBx * impulse * z);
+    };
+    let relativeX = a.vx + (a.r || 0) * rAz - b.vx - (b.r || 0) * rBz;
+    let relativeZ = a.vz - (a.r || 0) * rAx - b.vz + (b.r || 0) * rBx;
+    const normalSpeed = relativeX * nx + relativeZ * nz;
+    let normalImpulse = 0;
+    if (normalSpeed < -0.05) {
+      const raCrossN = rAz * nx - rAx * nz;
+      const rbCrossN = rBz * nx - rBx * nz;
+      const denominator = invMassA + invMassB
+        + raCrossN * raCrossN * invInertiaA + rbCrossN * rbCrossN * invInertiaB;
+      normalImpulse = -(1 + COLLISION_RESTITUTION) * normalSpeed / denominator;
+      applyImpulse(normalImpulse, nx, nz);
+
+      relativeX = a.vx + (a.r || 0) * rAz - b.vx - (b.r || 0) * rBz;
+      relativeZ = a.vz - (a.r || 0) * rAx - b.vz + (b.r || 0) * rBx;
+      const tangentSpeed = relativeX * -nz + relativeZ * nx;
+      const tx = -nz, tz = nx;
+      const raCrossT = rAz * tx - rAx * tz;
+      const rbCrossT = rBz * tx - rBx * tz;
+      const tangentDenominator = invMassA + invMassB
+        + raCrossT * raCrossT * invInertiaA + rbCrossT * rbCrossT * invInertiaB;
+      const frictionImpulse = Math.max(
+        -COLLISION_FRICTION * normalImpulse,
+        Math.min(COLLISION_FRICTION * normalImpulse, -tangentSpeed / tangentDenominator),
+      );
+      applyImpulse(frictionImpulse, tx, tz);
+    }
+
+    const correction = Math.max(contact.penetration - POSITION_SLOP, 0)
+      * POSITION_CORRECTION / (invMassA + invMassB);
+    a.x += correction * invMassA * nx;
+    a.z += correction * invMassA * nz;
+    b.x -= correction * invMassB * nx;
+    b.z -= correction * invMassB * nz;
+    return normalImpulse;
   }
 }

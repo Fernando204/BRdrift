@@ -171,11 +171,12 @@ export class RaceRivals {
 
   /** O trânsito da cidade sai da frente (empurrado como se batesse num carro pesado). */
   pushTraffic(traffic) {
+    if (traffic.raceActive) return;
     const ghost = { x: 0, z: 0, h: 0, vx: 0, vz: 0, vf: 0 };
     for (const r of this.list) {
       const o = r.proxy.state;
       ghost.x = o.x, ghost.z = o.z, ghost.h = o.h, ghost.vx = o.vx || 0, ghost.vz = o.vz || 0, ghost.vf = o.vf;
-      traffic.collideVehicle(ghost, VEHICLES[r.carId].bodyHalfSize || [0.9, 2.2]);
+      traffic.collideVehicle(ghost, VEHICLES[r.carId]);
     }
   }
 

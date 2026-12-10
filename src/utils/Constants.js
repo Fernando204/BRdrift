@@ -13,6 +13,7 @@ export const STORAGE_KEYS = {
   options: 'opts',
   bindings: 'binds',
   bestLap: 'best',
+  wheel: 'wheel',
 };
 
 /** Direção do sol (normalizada no uso). */
