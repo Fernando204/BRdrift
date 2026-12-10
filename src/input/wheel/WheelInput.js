@@ -39,7 +39,9 @@ export class WheelInput {
     if (role === undefined) {
       const profile = this.store.get(deviceKey(pad));
       role = classifyPad(pad, profile?.role);
-      if (role === 'unknown') role = isConfigured(profile) ? 'wheel' : 'gamepad';   // sem perfil: caminho antigo
+      // mapeamento fora do padrão e nome desconhecido (volante com nome genérico, perfil de outro endereço do
+      // site): não dá para tratar como Xbox sem ler eixos errados, então vai para o pipeline calibrável
+      if (role === 'unknown') role = 'wheel';
       this.#roleCache.set(id, role);
     }
     return role;

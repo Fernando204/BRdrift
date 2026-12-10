@@ -266,7 +266,12 @@ export class Game {
     };
     this.input.wheel.onChange = pad => {
       const status = $('controller-status');
-      if (pad) status.hidden = false, status.textContent = 'Volante conectado: ' + deviceName(pad);
+      if (pad) {
+        status.hidden = false;
+        status.textContent = 'Volante conectado: ' + deviceName(pad);
+        const prof = this.input.wheel.profile;
+        if (!(prof && (prof.steer || prof.throttle || prof.brake))) this.hud.message('Volante sem calibração neste site: Menu → Controles → Calibrar (ou importe o perfil)', 6);
+      }
       else status.hidden = !this.input.gamepad;
     };
     this.input.onSourceChange = () => {
