@@ -1,5 +1,7 @@
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled):not([type="color"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
+const WHEEL_NAV = { up: 'dpadUp', down: 'dpadDown', left: 'dpadLeft', right: 'dpadRight', a: 'confirm', b: 'back' };
+
 export class GamepadNavigator {
   constructor(game, input) {
     this.game = game;
@@ -18,9 +20,16 @@ export class GamepadNavigator {
     return !!this.#roots().length;
   }
 
+  /** Botão do controle ou o comando equivalente do volante (direcional, confirmar, voltar) pela borda de subida. */
+  #pressed(name) {
+    if (this.input.buttonPressed(name)) return true;
+    const w = this.input.wheel, id = WHEEL_NAV[name];
+    return !!id && w.active && w.pressed(id);
+  }
+
   update(dt) {
     const roots = this.#roots();
-    if (!this.input.gamepad || !roots.length) {
+    if ((!this.input.gamepad && !this.input.wheel.active) || !roots.length) {
       this.#setFocused(null);
       return false;
     }
@@ -29,8 +38,8 @@ export class GamepadNavigator {
     if (!candidates.length) return true;
     if (!candidates.includes(this.focused)) this.#setFocused(candidates[0]);
 
-    if (this.input.buttonPressed('up') || this.input.buttonPressed('down')) {
-      this.#move(this.input.buttonPressed('up') ? -1 : 1, candidates);
+    if (this.#pressed('up') || this.#pressed('down')) {
+      this.#move(this.#pressed('up') ? -1 : 1, candidates);
       this.repeatDirection = '';
     } else {
       const axis = this.input.axis('leftY');
@@ -41,7 +50,7 @@ export class GamepadNavigator {
     if (this.input.buttonPressed('lb')) this.#cycleTab(-1);
     if (this.input.buttonPressed('rb')) this.#cycleTab(1);
     const horizontal = this.input.axis('leftX');
-    const horizontalButton = this.input.buttonPressed('left') ? -1 : this.input.buttonPressed('right') ? 1 : 0;
+    const horizontalButton = this.#pressed('left') ? -1 : this.#pressed('right') ? 1 : 0;
     const horizontalDirection = horizontalButton || (Math.abs(horizontal) > 0.6 ? Math.sign(horizontal) : 0);
     if (horizontalButton) {
       if (this.#adjustable()) this.#adjust(horizontalButton);
@@ -52,8 +61,8 @@ export class GamepadNavigator {
     } else {
       this.#repeatHorizontal(horizontalDirection, dt, false, candidates);
     }
-    if (this.input.buttonPressed('a')) this.#confirm();
-    if (this.input.buttonPressed('b')) this.gamepadBack();
+    if (this.#pressed('a')) this.#confirm();
+    if (this.#pressed('b')) this.gamepadBack();
     return true;
   }
 

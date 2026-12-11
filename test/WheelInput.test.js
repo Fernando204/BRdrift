@@ -232,3 +232,62 @@ test('física: sem steerDirect o comportamento do teclado/controle é idêntico 
   }
   assert.equal(a.state.h, b.state.h); assert.equal(a.state.vx, b.state.vx);
 });
+
+// ---- direcional do volante (eixo "hat"), ré manual e navegação por volante
+test('calibração: direcional exposto como eixo (um valor por direção) vira botão; segurar não cascateia', () => {
+  const cal = new Calibrator();
+  const H = (hat, buttons = []) => W([0, 1, 1, 0.5, 1.2857, hat], buttons);
+  cal.start(H(1.2857), 0);
+  driveCalibration(cal, [{ pad: H(1.2857), n: 40 }]);
+  while (cal.step.id !== 'dpadUp') cal.skip();                                // até "Direcional ↑"
+  assert.equal(cal.step.id, 'dpadUp');
+  driveCalibration(cal, [{ pad: H(1.2857), n: 2 }, { pad: H(-1), n: 5 }]);   // pressiona "cima"
+  assert.deepEqual(cal.result.buttons.dpadUp, { axis: 5, value: -1 });
+  driveCalibration(cal, [{ pad: H(-1), n: 6 }]);                              // segura: não pode capturar de novo
+  assert.equal(cal.step.id, 'dpadDown');
+  driveCalibration(cal, [{ pad: H(1.2857), n: 2 }, { pad: H(0.1429), n: 5 }]);
+  assert.deepEqual(cal.result.buttons.dpadDown, { axis: 5, value: 0.1429 });
+  cal.skipRest();
+  assert.equal(cal.done, true);
+});
+
+test('perfil: ligação de eixo/direcional é validada e ativada pelo valor do eixo', async () => {
+  const { bindingActive, sameBinding } = await import('../src/input/wheel/AxisChannel.js');
+  const p = sanitizeProfile({ buttons: { dpadUp: { axis: 5, value: -1 }, dpadDown: { axis: 'x', value: 1 }, back: 3 } });
+  assert.deepEqual(p.buttons, { dpadUp: { axis: 5, value: -1 }, back: 3 });
+  const dev = W([0, 0, 0, 0, 0, -1]);
+  assert.equal(bindingActive(dev, p.buttons.dpadUp), true);
+  assert.equal(bindingActive(W([0, 0, 0, 0, 0, 1.2857]), p.buttons.dpadUp), false);
+  assert.equal(sameBinding({ axis: 5, value: -1 }, { axis: 5, value: -0.95 }), true);
+});
+
+test('WheelInput: o direcional (eixo) dispara borda de subida e serve à navegação', () => {
+  const store = new ProfileStore(memory(), 'w');
+  const prof = defaultProfile('11ff:3331', 'PXN');
+  prof.steer = { index: 0, min: -1, center: 0, max: 1 };
+  prof.buttons = { dpadDown: { axis: 5, value: 0.1429 }, confirm: 2 };
+  store.set(prof);
+  const wheel = new WheelInput(store);
+  wheel.update([W([0, 1, 1, 0, 0, 1.2857])]);
+  assert.equal(wheel.pressed('dpadDown'), false);
+  wheel.update([W([0, 1, 1, 0, 0, 0.1429])]);
+  assert.equal(wheel.pressed('dpadDown'), true);
+  wheel.update([W([0, 1, 1, 0, 0, 0.1429])]);
+  assert.equal(wheel.pressed('dpadDown'), false);
+});
+
+test('física: com volante a ré não engata sozinha no automático; engatada, o acelerador dá ré', () => {
+  const base = { brake: 1, accel: 0, handbrake: false, steer: 0 };
+  const keyboard = carAt(0); keyboard.manual = false; keyboard.gear = 1;
+  const wheel = carAt(0); wheel.manual = false; wheel.gear = 1;
+  for (let i = 0; i < 20; i++) {
+    PhysicsSystem.step(keyboard, base, map, 0.0085);
+    PhysicsSystem.step(wheel, { ...base, manualReverse: true }, map, 0.0085);
+  }
+  assert.equal(keyboard.gear, -1);                                            // comportamento antigo preservado
+  assert.equal(wheel.gear, 1);                                                // volante: só o jogador engata a ré
+  const rev = carAt(0); rev.manual = false; rev.gear = -1;
+  for (let i = 0; i < 200; i++) PhysicsSystem.step(rev, { accel: 1, brake: 0, handbrake: false, steer: 0, manualReverse: true }, map, 0.0085);
+  assert.equal(rev.gear, -1);                                                 // não volta sozinho para a 1ª
+  assert.ok(rev.state.vf < -0.5, 'deveria andar de ré: ' + rev.state.vf);     // acelerador = ré
+});

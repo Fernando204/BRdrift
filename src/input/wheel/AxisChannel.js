@@ -74,6 +74,42 @@ export function readSource(pad, cfg) {
   return pad.axes?.[cfg.index] || 0;
 }
 
+/**
+ * Ligação de um comando: número = botão; {axis, value} = eixo parado num valor discreto (direcional/"hat"
+ * de volantes, que muitos navegadores expõem como um eixo com um valor por direção, não como botões).
+ */
+export const HAT_TOLERANCE = 0.1;
+
+export function bindingActive(pad, b) {
+  if (b === undefined || b === null || !pad) return false;
+  if (typeof b === 'number') {
+    const x = pad.buttons?.[b];
+    return !!x && (x.pressed || (x.value || 0) > 0.5);
+  }
+  const v = pad.axes?.[b.axis];
+  return v !== undefined && Math.abs(v - b.value) < HAT_TOLERANCE;
+}
+
+export function sameBinding(a, b) {
+  if (a === undefined || b === undefined) return false;
+  if (typeof a === 'number' || typeof b === 'number') return a === b;
+  return a.axis === b.axis && Math.abs(a.value - b.value) < HAT_TOLERANCE;
+}
+
+export function bindingLabel(b) {
+  if (typeof b === 'number') return 'Botão ' + (b + 1);
+  if (b && typeof b === 'object') return 'Direcional (E' + b.axis + ' = ' + (+b.value).toFixed(2) + ')';
+  return '—';
+}
+
+export function sanitizeBinding(b) {
+  if (Number.isInteger(b) && b >= 0 && b < 64) return b;
+  if (b && typeof b === 'object' && Number.isInteger(b.axis) && b.axis >= 0 && b.axis < 64 && typeof b.value === 'number' && Number.isFinite(b.value)) {
+    return { axis: b.axis, value: clamp(b.value, -4, 4) };
+  }
+  return null;
+}
+
 const num = (v, d, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : d);
 const int = (v, d = null) => (Number.isInteger(v) && v >= 0 && v < 64 ? v : d);
 

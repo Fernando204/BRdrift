@@ -1,4 +1,4 @@
-import { steerOutput, steerDegrees, pedalOutput, readSource } from './AxisChannel.js';
+import { steerOutput, steerDegrees, pedalOutput, readSource, bindingActive } from './AxisChannel.js';
 import { ProfileStore, BUTTON_ACTIONS, isConfigured } from './ProfileStore.js';
 import { classifyPad, deviceKey, deviceName } from './deviceId.js';
 
@@ -95,11 +95,9 @@ export class WheelInput {
     o.brake = p.brake ? pedalOutput(readSource(pad, p.brake), p.brake) : 0;
     o.clutch = p.clutch ? pedalOutput(readSource(pad, p.clutch), p.clutch) : 0;
     let hb = p.handbrake ? pedalOutput(readSource(pad, p.handbrake), p.handbrake) : 0;
-    const buttons = pad.buttons;
     for (let i = 0; i < BUTTON_ACTIONS.length; i++) {
-      const action = BUTTON_ACTIONS[i][0], index = p.buttons[action];
-      const b = index === undefined ? null : buttons?.[index];
-      const on = !!b && (b.pressed || (b.value || 0) > 0.5);
+      const action = BUTTON_ACTIONS[i][0];
+      const on = bindingActive(pad, p.buttons[action]);
       if (on && !this.prev[action]) this.pressedNow.add(action);
       this.prev[action] = on;
       this.down[action] = on;

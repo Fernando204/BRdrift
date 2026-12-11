@@ -84,7 +84,7 @@ export class Game {
     this.editMode = true;
     this.pausedAt = 0;
     this.vehicleId = GAME.defaultVehicle;     // trocado pelo salvo nas opções, logo abaixo
-    this.physicsInput = { accel: false, brake: false, handbrake: false, steer: 0, steerDirect: false, speedSens: 0.6, assist: 0.5 };   // reaproveitado a cada passo
+    this.physicsInput = { accel: false, brake: false, handbrake: false, steer: 0, steerDirect: false, manualReverse: false, speedSens: 0.6, assist: 0.5 };   // reaproveitado a cada passo
     this.shownLap = 0;
     this.exploringShown = null;
     this.keyLabelsVersion = 0;                  // muda quando as teclas são reconfiguradas (textos das ações)
@@ -1638,6 +1638,8 @@ export class Game {
       : 0;
     // volante: esterço direto, sem o filtro do teclado; a influência da velocidade e a ajuda vêm do perfil
     inp.steerDirect = !!wheel && input.source === 'wheel';
+    // com o volante a ré é uma marcha escolhida pelo jogador, mesmo no câmbio automático (nada de freio = ré)
+    inp.manualReverse = driving && input.wheel.active && input.source === 'wheel';
     if (wheel) inp.speedSens = wheel.profile.tuning.speedSensitivity, inp.assist = wheel.profile.tuning.assist;
     const steps = Math.ceil(dt / GAME.physicsStep);
     const st = ctrl.state;
@@ -1654,7 +1656,7 @@ export class Game {
 
   #handleGamepad(dt) {
     const input = this.input;
-    if (!input.gamepad) return;
+    if (!input.gamepad && !input.wheel.active) return;   // o volante também navega nos menus (direcional/confirmar/voltar)
     if (input.buttonPressed('start') && this.started) {
       if (this.paused) this.resume();
       else this.pause();
@@ -1694,13 +1696,42 @@ export class Game {
       if (this.paused) this.resume();
       else this.pause();
     }
-    if (!this.playing) return;
+    if (!this.playing || this.gamepadNavigator.active) return;
     if (w.pressed('camera')) this.cameraController.toggleMode();
     if (w.pressed('action')) this.primaryAction();
     if (w.pressed('ignition') && (this.garages.seated || (this.player.inVehicle && this.controller.speedMs < 0.5))) this.toggleIgnition();
-    if (this.player.inVehicle && !this.garages.seated) {
-      if (w.pressed('shiftUp')) this.controller.shiftUp();
-      if (w.pressed('shiftDown')) this.controller.shiftDown();
+    for (const id of ['lights', 'sigL', 'sigR', 'hazard', 'map']) if (w.pressed(id)) this.input.handlers[id]?.();
+    if (this.player.inVehicle && !this.garages.seated) this.#wheelGears(w);
+  }
+
+  /**
+   * Marchas pelo volante. Em manual: sequencial (aletas) como sempre. Em automático: a ré nunca engata sozinha;
+   * o jogador escolhe pelo botão de ré ou por "descer marcha" parado (e "subir marcha" sai da ré). Com o carro
+   * andando, as aletas continuam passando para o manual.
+   */
+  #wheelGears(w) {
+    const c = this.controller, parado = Math.abs(c.state.vf) < 1.5;
+    const toReverse = () => { c.setGear(-1); c.onMessage?.('Ré engatada', 1.2); };
+    const toDrive = () => { c.setGear(1); c.onMessage?.(c.manual ? 'Primeira marcha' : 'Drive (automático)', 1.2); };
+    const blocked = () => c.onMessage?.('Pare o carro para trocar entre ré e frente', 1.5);
+    if (w.pressed('reverse')) {
+      if (!parado) blocked();
+      else if (c.gear === -1) toDrive();
+      else toReverse();
+      return;
+    }
+    if (c.manual) {
+      if (w.pressed('shiftUp')) c.shiftUp();
+      if (w.pressed('shiftDown')) c.shiftDown();
+      return;
+    }
+    if (w.pressed('shiftDown')) {
+      if (c.gear >= 0 && c.gear <= 1 && parado) toReverse();
+      else if (c.gear !== -1) c.shiftDown();
+    }
+    if (w.pressed('shiftUp')) {
+      if (c.gear === -1) parado ? toDrive() : blocked();
+      else c.shiftUp();
     }
   }
 

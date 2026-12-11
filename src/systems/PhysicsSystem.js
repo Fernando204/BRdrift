@@ -59,8 +59,9 @@ export class PhysicsSystem {
 
     // câmbio automático
     if (!ctrl.manual) {
-      if (ctrl.gear < 1 && accel && vLong > -1.5) ctrl.setGear(1);
-      else if (brake && !accel && vLong < 1.5 && ctrl.gear !== -1) ctrl.setGear(-1);
+      // volante (manualReverse): a ré só entra por escolha do jogador; o ponto morto ainda engata a 1ª ao acelerar
+      if (ctrl.gear < 1 && accel && vLong > -1.5 && (!input.manualReverse || ctrl.gear === 0)) ctrl.setGear(1);
+      else if (brake && !accel && vLong < 1.5 && ctrl.gear !== -1 && !input.manualReverse) ctrl.setGear(-1);
       if (ctrl.gear >= 1 && ctrl.autoShiftTimer <= 0) {
         const rpm = rpmAt(ctrl.gear, speed), S = E?.shift, top = ctrl.gear >= ratios.length - 2;
         if (S) {
@@ -77,7 +78,10 @@ export class PhysicsSystem {
       }
     }
     let throttle = 0, braking = 0;
-    if (ctrl.gear === -1) {
+    if (ctrl.gear === -1 && input.manualReverse) {
+      // ré escolhida: os pedais funcionam como num carro de verdade (acelerador dá ré, freio freia)
+      throttle = accel; braking = brake;
+    } else if (ctrl.gear === -1) {
       throttle = brake && vLong <= 0.5 ? brake : 0;
       braking = brake && vLong > 0.5 ? 1 : accel && vLong < -1 ? 1 : 0;
     } else if (ctrl.manual) throttle = accel, braking = brake;

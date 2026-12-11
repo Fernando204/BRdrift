@@ -1,5 +1,5 @@
-import { DEFAULT_STEER, DEFAULT_PEDAL } from './AxisChannel.js';
-import { BUTTON_ACTIONS } from './ProfileStore.js';
+import { DEFAULT_STEER, DEFAULT_PEDAL, sameBinding } from './AxisChannel.js';
+import { BUTTON_ACTIONS, WIZARD_BUTTONS } from './ProfileStore.js';
 
 /**
  * Assistente de calibração por captura: nenhum índice de eixo/botão é presumido. O jogador executa o gesto
@@ -13,8 +13,8 @@ export const CAL_STEPS = [
   { id: 'brake', type: 'pedal', text: 'Pise fundo no FREIO e solte.' },
   { id: 'clutch', type: 'pedal', text: 'Pise fundo na EMBREAGEM e solte (opcional).' },
   { id: 'handbrake', type: 'any', text: 'Acione o FREIO DE MÃO: alavanca ou botão (opcional).' },
-  ...BUTTON_ACTIONS.filter(([id]) => id !== 'handbrake').map(([id, label]) => (
-    { id, type: 'button', text: 'Pressione o botão para: ' + label + ' (opcional).' })),
+  ...WIZARD_BUTTONS.map(id => (
+    { id, type: 'button', text: 'Pressione o botão ou direcional para: ' + BUTTON_ACTIONS.find(a => a[0] === id)[1] + ' (opcional).' })),
 ];
 
 const MIN_EXCURSION = 0.35;     // variação mínima de um eixo para contar como "movido"
@@ -69,6 +69,9 @@ export class Calibrator {
     this.lo = new Float64Array(na); this.hi = new Float64Array(na);
     this.blo = new Float64Array(nb); this.bhi = new Float64Array(nb);
     this.armed = new Uint8Array(nb);
+    this.axArmed = new Uint8Array(na);      // eixo visto em repouso nesta etapa (para direcionais/"hat")
+    this.axLast = new Float64Array(na);
+    this.axStable = new Uint8Array(na);
     this.centerSince = null;
   }
 
@@ -76,6 +79,7 @@ export class Calibrator {
     this.phase = 'step';
     const na = this.base.length, nb = this.bbase.length;
     this.#clearStep(na, nb);
+    this.axLast.set(this.base);
     this.lo.set(this.base); this.hi.set(this.base);
     this.blo.set(this.bbase); this.bhi.set(this.bbase);
     // botões só "armam" depois de vistos soltos no quadro atual: o botão que acabou de ser atribuído, ainda
@@ -118,7 +122,7 @@ export class Calibrator {
     if (type === 'steer') this.#steer(axes, now);
     else if (type === 'pedal') this.#pedal(axes, buttons, false);
     else if (type === 'any') this.#pedal(axes, buttons, true);
-    else this.#button(buttons);
+    else this.#button(buttons, false, axes);
   }
 
   #noise(i) {
@@ -180,7 +184,7 @@ export class Calibrator {
       return;
     }
     this.progress = 0;
-    if (allowButton) { this.#button(buttons, true); return; }
+    if (allowButton) { this.#button(buttons, true, axes); return; }
     // pedal ligado a botão analógico (sem eixo): aceita o que variou ≥ 0.5 e foi solto
     for (let j = 0; j < this.bbase.length; j++) {
       if (this.#buttonUsed(j) || this.bhi[j] - this.bbase[j] < 0.5) continue;
@@ -194,16 +198,39 @@ export class Calibrator {
       ['throttle', 'brake', 'clutch', 'handbrake'].some(role => r[role]?.src === 'button' && r[role].index === j);
   }
 
-  #button(buttons, forHandbrake = false) {
+  #assignButton(binding, forHandbrake) {
+    for (const [a, b] of Object.entries(this.result.buttons)) {
+      if (sameBinding(b, binding)) { delete this.result.buttons[a]; this.notice = 'Este comando foi movido de “' + a + '”.'; }
+    }
+    this.result.buttons[forHandbrake ? 'handbrake' : this.step.id] = binding;
+    this.#next();
+  }
+
+  /**
+   * Botão (borda de subida) ou, se nenhum botão foi apertado, direção de um eixo ainda não usado que saltou
+   * para um valor e ficou estável (direcional/"hat" exposto como eixo: um valor por direção).
+   */
+  #button(buttons, forHandbrake = false, axes = null) {
     for (let j = 0; j < buttons.length; j++) {
       if (!this.armed[j] || btnValue(buttons[j]) < 0.6) continue;
-      const id = this.step.id;
-      for (const [a, idx] of Object.entries(this.result.buttons)) {
-        if (idx === j) { delete this.result.buttons[a]; this.notice = 'O botão ' + (j + 1) + ' foi movido de “' + a + '”.'; }
-      }
-      this.result.buttons[forHandbrake ? 'handbrake' : id] = j;
-      this.#next();
+      this.#assignButton(j, forHandbrake);
       return;
+    }
+    if (!axes) return;
+    const used = this.#usedAxes();
+    for (let i = 0; i < this.base.length; i++) {
+      const v = axes[i] || 0, dev = Math.abs(v - this.base[i]);
+      if (used.has(i) || this.#noise(i) > 0.05) continue;
+      if (dev < 0.05) { this.axArmed[i] = 1; this.axStable[i] = 0; }
+      else if (this.axArmed[i] && dev >= 0.1) {
+        this.axStable[i] = Math.abs(v - this.axLast[i]) < 0.02 ? Math.min(255, this.axStable[i] + 1) : 0;
+        if (this.axStable[i] >= 3) {
+          this.axArmed[i] = 0;
+          this.#assignButton({ axis: i, value: v }, forHandbrake);
+          return;
+        }
+      }
+      this.axLast[i] = v;
     }
   }
 
@@ -233,6 +260,13 @@ export class Calibrator {
     return false;
   }
 
+  /** Pula todas as perguntas de botões que restam. */
+  skipRest() {
+    if (!this.running || this.phase !== 'step') return;
+    this.index = this.steps.length - 1;
+    this.#next();
+  }
+
   /** Pula a etapa atual (o papel fica sem atribuição). */
   skip() {
     if (this.running && this.phase === 'step') this.#next();
@@ -258,7 +292,11 @@ export class Calibrator {
     const r = this.result;
     if (!r) return profile;
     for (const k of ['steer', 'throttle', 'brake', 'clutch', 'handbrake']) profile[k] = r[k] || null;
-    profile.buttons = { ...r.buttons };
+    // botões: o que foi captado vence; o resto (ex.: faróis atribuídos no painel) é mantido
+    for (const [action, b] of Object.entries(r.buttons)) {
+      for (const [other, ob] of Object.entries(profile.buttons)) if (other !== action && sameBinding(ob, b)) delete profile.buttons[other];
+      profile.buttons[action] = b;
+    }
     return profile;
   }
 }

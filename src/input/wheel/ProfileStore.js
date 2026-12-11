@@ -1,6 +1,6 @@
 import { storage } from '../../utils/Helpers.js';
 import { STORAGE_KEYS } from '../../utils/Constants.js';
-import { sanitizeSteer, sanitizePedal, clamp } from './AxisChannel.js';
+import { sanitizeSteer, sanitizePedal, sanitizeBinding, clamp } from './AxisChannel.js';
 
 /** Ações que podem ser ligadas a botões do volante/controle: [id, descrição]. */
 export const BUTTON_ACTIONS = [
@@ -12,7 +12,23 @@ export const BUTTON_ACTIONS = [
   ['nitro', 'Nitro (segurar)'],
   ['action', 'Entrar / sair / interagir'],
   ['pause', 'Pausar'],
+  ['reverse', 'Ré (alternar ré / frente)'],
+  ['dpadUp', 'Direcional ↑ (menus)'],
+  ['dpadDown', 'Direcional ↓ (menus)'],
+  ['dpadLeft', 'Direcional ← (menus)'],
+  ['dpadRight', 'Direcional → (menus)'],
+  ['confirm', 'Confirmar (menus)'],
+  ['back', 'Voltar (menus)'],
+  ['lights', 'Faróis'],
+  ['sigL', 'Seta esquerda'],
+  ['sigR', 'Seta direita'],
+  ['hazard', 'Pisca-alerta'],
+  ['map', 'Mapa / GPS'],
 ];
+
+/** Botões que o assistente pergunta (os demais ficam para a lista de botões do painel). */
+export const WIZARD_BUTTONS = ['shiftUp', 'shiftDown', 'reverse', 'ignition', 'camera', 'nitro', 'action', 'pause',
+  'dpadUp', 'dpadDown', 'dpadLeft', 'dpadRight', 'confirm', 'back'];
 
 export const PEDAL_ROLES = ['throttle', 'brake', 'clutch', 'handbrake'];
 export const PROFILE_VERSION = 1;
@@ -35,8 +51,8 @@ export function sanitizeProfile(raw, key = '') {
   for (const r of PEDAL_ROLES) base[r] = sanitizePedal(raw[r]);
   if (raw.buttons && typeof raw.buttons === 'object') {
     for (const [action] of BUTTON_ACTIONS) {
-      const v = raw.buttons[action];
-      if (Number.isInteger(v) && v >= 0 && v < 64) base.buttons[action] = v;
+      const v = sanitizeBinding(raw.buttons[action]);
+      if (v !== null) base.buttons[action] = v;
     }
   }
   const t = raw.tuning || {};

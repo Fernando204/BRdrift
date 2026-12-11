@@ -1,7 +1,7 @@
 import { $ } from '../utils/Helpers.js';
 import { Calibrator } from '../input/wheel/Calibration.js';
 import { BUTTON_ACTIONS, isConfigured } from '../input/wheel/ProfileStore.js';
-import { steerOutput, steerDegrees, pedalOutput, readSource } from '../input/wheel/AxisChannel.js';
+import { steerOutput, steerDegrees, pedalOutput, readSource, bindingLabel, bindingActive, sameBinding } from '../input/wheel/AxisChannel.js';
 import { deviceKey, deviceName, classifyPad } from '../input/wheel/deviceId.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -50,7 +50,7 @@ export class WheelSettings {
         <b id="wh-prompt"></b>
         <div class="wh-bar"><i id="wh-prog"></i></div>
         <p id="wh-notice" class="muted small"></p>
-        <div class="wh-actions"><button class="btn" id="wh-finish" type="button">Concluir etapa</button><button class="btn" id="wh-skip" type="button">Pular</button><button class="btn" id="wh-cancel" type="button">Cancelar</button></div>
+        <div class="wh-actions"><button class="btn" id="wh-finish" type="button">Concluir etapa</button><button class="btn" id="wh-skip" type="button">Pular</button><button class="btn" id="wh-skiprest" type="button">Pular os botões restantes</button><button class="btn" id="wh-cancel" type="button">Cancelar</button></div>
       </div>
       <div id="wh-live" class="wh-live" hidden>
         <div class="wh-steer"><div class="wh-bar wh-bipolar"><i id="wh-steer"></i></div><output id="wh-steer-v">0°</output></div>
@@ -80,6 +80,7 @@ export class WheelSettings {
     on('wh-cal', 'onclick', () => this.#startCal());
     on('wh-finish', 'onclick', () => this.cal.finishStep());
     on('wh-skip', 'onclick', () => this.cal.skip());
+    on('wh-skiprest', 'onclick', () => this.cal.skipRest());
     on('wh-cancel', 'onclick', () => this.#cancelCal());
     on('wh-role', 'onchange', e => this.#edit(p => { p.role = e.target.value; }));
     on('wh-reset', 'onclick', () => { const k = this.#key(); if (k) this.store.remove(k), this.#refreshWheel(), this.sig = ''; });
@@ -103,7 +104,7 @@ export class WheelSettings {
       const b = e.target.closest('button[data-act]');
       if (!b) return;
       if (b.dataset.clear) this.#edit(p => { delete p.buttons[b.dataset.act]; });
-      else this.capture = b.dataset.act;
+      else this.capture = b.dataset.act, this.capRef = null;
       this.sig = '';
     };
     $('wh-export').onclick = () => { const t = $('wh-json'); t.hidden = false; t.value = this.store.exportJson(this.#key()); t.select(); };
@@ -192,19 +193,34 @@ export class WheelSettings {
       $('wh-prompt').textContent = this.cal.prompt;
       $('wh-prog').style.width = Math.round((this.cal.progress || 0) * 100) + '%';
       $('wh-notice').textContent = this.cal.notice || '';
+      $('wh-skiprest').hidden = this.cal.step?.type !== 'button';
     } else if (this.capture) {
-      const b = pad.buttons;
-      for (let j = 0; j < b.length; j++) {
-        if (b[j].pressed || b[j].value > 0.6) {
-          const act = this.capture;
-          this.capture = null;
-          this.#edit(p => { for (const k in p.buttons) if (p.buttons[k] === j) delete p.buttons[k]; p.buttons[act] = j; });
-          this.sig = '';
-          break;
-        }
+      const binding = this.#captureBinding(pad, profile);
+      if (binding !== null) {
+        const act = this.capture;
+        this.capture = null;
+        this.#edit(p => { for (const k in p.buttons) if (sameBinding(p.buttons[k], binding)) delete p.buttons[k]; p.buttons[act] = binding; });
+        this.sig = '';
       }
     }
     this.#renderLive(pad, profile);
+  }
+
+  /** Botão apertado ou direcional (eixo que saltou e ficou estável num valor) desde o início da captura. */
+  #captureBinding(pad, profile) {
+    const b = pad.buttons, a = pad.axes;
+    if (!this.capRef || this.capRef.length !== a.length) this.capRef = Float64Array.from(a), this.capLast = Float64Array.from(a), this.capStable = new Uint8Array(a.length);
+    for (let j = 0; j < b.length; j++) if (b[j].pressed || b[j].value > 0.6) return j;
+    const used = new Set([profile.steer?.index, ...['throttle', 'brake', 'clutch', 'handbrake'].map(r => profile[r]?.src === 'axis' ? profile[r].index : undefined)]);
+    for (let i = 0; i < a.length; i++) {
+      if (used.has(i)) continue;
+      const v = a[i] || 0;
+      if (Math.abs(v - this.capRef[i]) < 0.1) { this.capStable[i] = 0; this.capLast[i] = v; continue; }
+      this.capStable[i] = Math.abs(v - this.capLast[i]) < 0.02 ? Math.min(255, this.capStable[i] + 1) : 0;
+      this.capLast[i] = v;
+      if (this.capStable[i] >= 3) return { axis: i, value: v };
+    }
+    return null;
   }
 
   #renderStatic(pad, pads) {
@@ -219,7 +235,7 @@ export class WheelSettings {
       return;
     }
     const p = this.#profile();
-    const kind = classifyPad(pad, p.role);
+    const kind = this.input.wheel.roleOf(pad);   // o mesmo critério usado no jogo
     $('wh-cal').disabled = false;
     $('wh-role').value = p.role;
     $('wh-status').textContent = (this.saved ? 'Calibração salva. ' : '') + (isConfigured(p)
@@ -232,9 +248,8 @@ export class WheelSettings {
     this.#buildRaw(pad);
     this.#fillControls(p);
     const rows = BUTTON_ACTIONS.map(([id, label]) => {
-      const n = p.buttons[id];
       const waiting = this.capture === id;
-      return `<span>${label}</span><button class="kbtn${waiting ? ' cap' : ''}" data-act="${id}">${waiting ? 'Pressione…' : Number.isInteger(n) ? 'Botão ' + (n + 1) : '—'}</button><button class="btn-small" data-act="${id}" data-clear="1" aria-label="Limpar">×</button>`;
+      return `<span>${label}</span><button class="kbtn${waiting ? ' cap' : ''}" data-act="${id}">${waiting ? 'Pressione…' : bindingLabel(p.buttons[id])}</button><button class="btn-small" data-act="${id}" data-clear="1" aria-label="Limpar">×</button>`;
     });
     $('wh-buttons').innerHTML = rows.join('');
   }
@@ -281,7 +296,7 @@ export class WheelSettings {
     bar('wh-thr', p.throttle ? pedalOutput(readSource(pad, p.throttle), p.throttle) : 0);
     bar('wh-brk', p.brake ? pedalOutput(readSource(pad, p.brake), p.brake) : 0);
     bar('wh-clu', p.clutch ? pedalOutput(readSource(pad, p.clutch), p.clutch) : 0);
-    const held = BUTTON_ACTIONS.length && Number.isInteger(p.buttons.handbrake) && buttons[p.buttons.handbrake]?.pressed;
+    const held = bindingActive(pad, p.buttons.handbrake);
     bar('wh-hb', held ? 1 : p.handbrake ? pedalOutput(readSource(pad, p.handbrake), p.handbrake) : 0);
   }
 }
