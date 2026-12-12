@@ -94,6 +94,28 @@ class MultiplayerMapTest {
     private static final String STATE = "{\"t\":\"s\",\"p\":[1,2,0,0,0,0,0,0,0],\"f\":0}";
 
     @Test
+    void estadoComCarretaECargaChegaInteiroAosOutros() throws Exception {
+        a = connect(register("Carreteiro1"));
+        b = connect(register("Carreteiro2"));
+        a.send("{\"t\":\"join\",\"room\":\"global\"}");
+        a.next("welcome", 5000);
+        b.send("{\"t\":\"join\",\"room\":\"global\"}");
+        b.next("welcome", 5000);
+        a.next("join", 5000);
+        // 10 números do carro + [código da carreta, x, z, h]
+        b.send("{\"t\":\"s\",\"p\":[1,2,0,0,0,0,0,0,3,0,1117,4.5,-6.25,0.5],\"f\":0}");
+        JsonNode s = a.next("s", 3000);
+        assertEquals(14, s.path("p").size());
+        assertEquals(1117, s.path("p").get(10).asInt());
+        assertEquals(-6.25, s.path("p").get(12).asDouble(), 1e-9);
+        // mais que o limite continua sendo descartado
+        StringBuilder many = new StringBuilder("{\"t\":\"s\",\"p\":[0");
+        for (int i = 0; i < 20; i++) many.append(",0");
+        b.send(many + "],\"f\":0}");
+        assertNull(a.next("s", 600));
+    }
+
+    @Test
     void tunelLevaParaOutroMapaSemSairDaSala() throws Exception {
         a = connect(register("Viajante1"));
         b = connect(register("Viajante2"));

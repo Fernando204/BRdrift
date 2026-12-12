@@ -40,6 +40,7 @@ import { appBridge } from '../platform/AppBridge.js';
 import { ApiClient } from '../net/ApiClient.js';
 import { Session } from '../net/Session.js';
 import { MultiplayerClient } from '../net/MultiplayerClient.js';
+import { encodeRig } from '../freight/RigNet.js';
 import { RemotePlayers, STATE_FLAGS } from '../multiplayer/RemotePlayers.js';
 import { TaxiSystem } from '../systems/TaxiSystem.js';
 import { FreightSystem } from '../freight/FreightSystem.js';
@@ -773,6 +774,14 @@ export class Game {
    * Valores enviados à sala. Dirigindo (9): [x, z, h, vx, vz, esterço, arfagem, rolagem, vel. longitudinal].
    * A pé (8): o carro estacionado [x, z, h] + o personagem [x, z, y, direção do corpo, velocidade com sinal].
    */
+  /** Carreta e carga no fim do estado (ver RigNet): sem carreta, nada é enviado. */
+  #netRig(v) {
+    const t = this.trailer;
+    if (!t.root || !t.cfg || this.garages.stored || this.boating.active) return;
+    const cargo = this.freight.cargo;
+    v.push(encodeRig(t.coupled, cargo?.variant, cargo?.count || 0), t.state.x, t.state.z, t.state.h);
+  }
+
   #netState(ctrl) {
     const s = ctrl.state, v = this.netValues;
     v[0] = s.x; v[1] = s.z; v[2] = s.h;
@@ -787,6 +796,7 @@ export class Game {
       v[3] = b.x; v[4] = b.z; v[5] = b.y || 0; v[6] = c.netYaw; v[7] = c.netSpeed;
       v[8] = s.groundY || 0;                     // altura do piso do carro parado
     }
+    this.#netRig(v);
     return v;
   }
 

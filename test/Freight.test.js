@@ -211,3 +211,13 @@ test('o ciclo dos contratos dura 20 minutos', () => {
   assert.equal(cycleAt(20 * 60 * 1000 - 1), 0);
   assert.equal(cycleAt(20 * 60 * 1000), 1);
 });
+
+test('carreta e carga na rede: o código volta igual ao que foi enviado', async () => {
+  const { encodeRig, decodeRig } = await import('../src/freight/RigNet.js');
+  assert.equal(decodeRig(0), null);
+  assert.deepEqual(decodeRig(encodeRig(true, null, 0)), { coupled: true, variant: null, count: 0 });
+  for (const variant of Object.keys(VARIANTS)) for (const coupled of [true, false]) for (const count of [0, 1, 17, 28]) {
+    assert.deepEqual(decodeRig(encodeRig(coupled, variant, count)), { coupled, variant, count });
+  }
+  assert.ok(encodeRig(true, 'barras', 28) < 4000, 'cabe no que o servidor repassa');
+});

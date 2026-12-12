@@ -6,12 +6,16 @@ import { Character } from '../characters/Character.js';
 import { Appearance } from '../characters/Appearance.js';
 import { CollisionSystem } from '../systems/CollisionSystem.js';
 import { angleDiff } from '../utils/MathUtils.js';
+import { TrailerRig } from '../vehicles/TrailerRig.js';
+import { CargoMeshes } from '../freight/CargoModels.js';
+import { decodeRig, RIG_VALUES } from '../freight/RigNet.js';
 
 const INTERP_DELAY = 120;      // ms: desenha os outros um pouco no passado para interpolar entre dois estados
 const LABEL_RANGE = 160;       // m: nomes só aparecem perto
 const CAR_RADIUS = 1.0;        // colisão simples: dois círculos por carro (frente e traseira)
 const CAR_HALF = 1.05;
 const PERSON_RADIUS = 0.32;
+const _rigPts = [];            // pontos [x, z, ...] dos círculos da carreta de um jogador (reaproveitado)
 const _v = new Vector3();
 
 /**
@@ -122,6 +126,7 @@ export class RemotePlayers {
     if (p.boatRole && this.boat && p.map === 'praia') this.#attachBoatCharacter(p);
     else if (scene && p.character.root.parent !== scene) scene.add(p.character.root);
     if (p.vehicle) p.vehicle.root.visible = here && p.map !== 'club' && !p.passengerDriverId && !p.boatRole;
+    if (p.rigView) p.rigView.rig.root.visible = !!p.vehicle?.root.visible;
     p.character.root.visible = here && !!scene;
     p.onFoot = undefined;                     // reposiciona o personagem no próximo pacote
   }
@@ -247,6 +252,7 @@ export class RemotePlayers {
   }
 
   #unloadCar(p) {
+    this.#dropRig(p);
     if (!p.vehicle) return;
     p.sign = null;
     for (const [passengerId, driverId] of this.passengerDriver) {
@@ -397,9 +403,72 @@ export class RemotePlayers {
       if (noCar !== !!p.noCar) p.noCar = noCar;
       if (p.vehicle.root.visible === noCar) p.vehicle.root.visible = !noCar;
       p.vehicle.update(dt, p.proxy);
+      this.#updateRig(p, A, B, k, footA, footB, dt);
       this.#updatePerformance(p, f, footB, dt);
       this.#updateCharacter(p, A, B, footA, footB, k, f);
     }
+  }
+
+  // ------------------------------------------------------------------ carreta e carga dos outros (ver RigNet)
+  /** Carreta (e carga) no fim do pacote: depois dos 10 números de quem dirige ou dos 9 de quem está a pé. */
+  #rigOf(v, foot) {
+    const at = foot ? 9 : 10;
+    const rig = v.length >= at + RIG_VALUES ? decodeRig(v[at]) : null;
+    return rig && { ...rig, x: v[at + 1], z: v[at + 2], h: v[at + 3] };
+  }
+
+  #dropRig(p) {
+    const view = p.rigView;
+    p.rigToken = null;
+    if (!view) return;
+    view.cargo?.dispose();
+    view.rig.dispose();
+    p.rigView = null;
+  }
+
+  async #makeRig(p, cfg) {
+    const token = (p.rigToken = {});
+    let gltf;
+    try {
+      gltf = await this.vehicles.assets.loadGLTF(cfg.model);
+    } catch { p.rigToken = null; return; }
+    if (p.rigToken !== token || !this.players.has(p.id) || !p.vehicle) return;
+    const rig = new TrailerRig(gltf, cfg);
+    this.scene.add(rig.root);
+    p.rigView = { rig, cargo: null, x: 0, z: 0, spinX: undefined, spinZ: undefined };
+  }
+
+  #updateRig(p, A, B, k, footA, footB, dt) {
+    const cfg = VEHICLES[p.carId]?.trailer, rb = cfg && this.#rigOf(B, footB), view = p.rigView;
+    if (!rb) return void (view && this.#dropRig(p));
+    if (!view) return void (p.rigToken || this.#makeRig(p, cfg));
+    const ra = this.#rigOf(A, footA) || rb, s = p.proxy.state, rig = view.rig;
+    const x = ra.x + (rb.x - ra.x) * k, z = ra.z + (rb.z - ra.z) * k, h = ra.h + angleDiff(rb.h, ra.h) * k;
+    rig.root.visible = p.vehicle.root.visible;
+    rig.place(x, s.groundY || 0, z, h);
+    rig.setCoupled(rb.coupled);
+    if (rb.coupled && view.spinX !== undefined) rig.roll((x - view.spinX) * Math.sin(h) + (z - view.spinZ) * Math.cos(h));
+    view.spinX = x;
+    view.spinZ = z;
+    rig.light({ brake: s.brake, lights: p.proxy.lightsMode, reverse: s.reverse, left: p.proxy.indicatorLeftOn, right: p.proxy.indicatorRightOn });
+    // carga: mesma peça por peça do jogador; some quando o contrato acaba
+    if (view.cargo && view.cargo.variant !== rb.variant) view.cargo.dispose(), view.cargo = null;
+    if (rb.variant && !view.cargo && cfg.deck) {
+      let seed = 0;
+      for (const ch of String(p.id)) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+      view.cargo = new CargoMeshes(rb.variant, cfg.deck, seed % 997 + 1);
+      rig.root.add(view.cargo.group);
+    }
+    if (view.cargo && view.cargo.count !== rb.count) view.cargo.setCount(rb.count);
+    view.x = x; view.z = z; view.h = h;
+  }
+
+  /** Círculos de colisão ao longo da carreta de um jogador (mundo). */
+  #rigCircles(p, out) {
+    const view = p.rigView, cfg = VEHICLES[p.carId]?.trailer;
+    if (!view || !cfg || !view.rig.root.visible || view.h === undefined) return;
+    const sh = Math.sin(view.h), ch = Math.cos(view.h);
+    for (const dz of cfg.collisionPoints) out.push(view.x + sh * dz, view.z + ch * dz);
   }
 
   /**
@@ -511,6 +580,12 @@ export class RemotePlayers {
         }
         if (p.onFoot) pushCircle(state, ax, az, p.foot.x, p.foot.z, CAR_RADIUS + PERSON_RADIUS);
       }
+      // carreta do outro jogador: círculos ao longo dela contra os dois círculos do seu carro
+      _rigPts.length = 0;
+      this.#rigCircles(p, _rigPts);
+      for (let i = 0; i < _rigPts.length; i += 2) {
+        for (const sa of [-1, 1]) pushCircle(state, state.x + Math.sin(state.h) * CAR_HALF * sa, state.z + Math.cos(state.h) * CAR_HALF * sa, _rigPts[i], _rigPts[i + 1], CAR_RADIUS + 1.35);
+      }
     }
   }
 
@@ -519,6 +594,9 @@ export class RemotePlayers {
     for (const p of this.players.values()) {
       if (!p.vehicle || p.passengerDriverId || p.boatRole || !p.snapshots.length || !this.#here(p)) continue;
       if (!p.noCar) CollisionSystem.circleVsVehicle(body, PERSON_RADIUS, p.proxy.state, VEHICLES[p.carId].bodyHalfSize);
+      _rigPts.length = 0;
+      this.#rigCircles(p, _rigPts);
+      for (let i = 0; i < _rigPts.length; i += 2) pushCircle(body, body.x, body.z, _rigPts[i], _rigPts[i + 1], PERSON_RADIUS + 1.35);
       if (!p.onFoot) continue;
       let dx = body.x - p.foot.x, dz = body.z - p.foot.z;
       const d = Math.hypot(dx, dz), min = PERSON_RADIUS * 2;

@@ -1,7 +1,6 @@
-import { Group, Mesh, BoxGeometry, MeshStandardMaterial } from 'three';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { CollisionSystem } from './CollisionSystem.js';
-import { RENDER_LAYERS } from '../utils/Constants.js';
+import { TrailerRig } from '../vehicles/TrailerRig.js';
 
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const COUPLE_DISTANCE = 1.6;     // m: pino-rei da carreta até a quinta roda do cavalo
@@ -32,9 +31,9 @@ export class TrailerSystem {
     this.coupled = false;
     this.state = { x: 0, z: 0, h: 0, groundY: 0, speed: 0 };   // pino-rei (x, z), rumo da carreta
     this.root = null;
+    this.rig = null;
     this.wheels = [];
     this.legs = null;
-    this.spin = 0;
     this.token = 0;
     this.carId = null;
   }
@@ -64,10 +63,8 @@ export class TrailerSystem {
 
   remove() {
     this.token++;
-    if (this.root) {
-      this.root.traverse(o => { if (o.isMesh && o.userData.own) { o.geometry.dispose(); o.material.dispose(); } });
-      this.root.removeFromParent();
-    }
+    this.rig?.dispose();
+    this.rig = null;
     this.root = null;
     this.wheels = [];
     this.legs = null;
@@ -78,29 +75,12 @@ export class TrailerSystem {
   }
 
   #build(gltf) {
-    const cfg = this.cfg, root = new Group(), model = gltf.scene.clone(true);
-    root.add(model);
-    this.wheels = cfg.wheels.map(name => model.getObjectByName(name)).filter(Boolean);
-    // pernas de apoio (só aparecem com a carreta desengatada): sob a ponta da carreta, atrás do pino-rei
-    const legs = new Group(), mat = new MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.7, metalness: 0.4 });
-    for (const x of [-0.9, 0.9]) {
-      const leg = new Mesh(new BoxGeometry(0.16, cfg.legHeight, 0.16), mat);
-      leg.position.set(x, cfg.legHeight / 2, cfg.legZ);
-      leg.userData.own = true;
-      legs.add(leg);
-      const foot = new Mesh(new BoxGeometry(0.5, 0.08, 0.5), mat);
-      foot.position.set(x, 0.04, cfg.legZ);
-      foot.userData.own = true;
-      legs.add(foot);
-    }
-    root.add(legs);
-    this.legs = legs;
-    root.traverse(o => {
-      o.layers.set(RENDER_LAYERS.VEHICLE);
-      if (o.isMesh) o.castShadow = o.receiveShadow = true;
-    });
-    this.root = root;
-    this.game.scene.add(root);
+    const rig = new TrailerRig(gltf, this.cfg);
+    this.rig = rig;
+    this.wheels = rig.wheels;
+    this.legs = rig.legs;
+    this.root = rig.root;
+    this.game.scene.add(rig.root);
   }
 
   /** Carreta engatada logo atrás do cavalo, alinhada com ele (largada, "voltar à rua", teleporte). */
@@ -221,15 +201,11 @@ export class TrailerSystem {
   }
 
   #syncVisual(dt) {
-    const root = this.root;
-    if (!root) return;
-    const st = this.state;
-    root.position.set(st.x, st.groundY, st.z);
-    root.rotation.y = st.h;
-    if (this.coupled && dt) {
-      this.spin += st.speed * dt / this.cfg.wheelRadius;
-      for (const w of this.wheels) w.rotation.x = this.spin;
-    }
-    root.updateMatrixWorld(true);
+    const rig = this.rig;
+    if (!rig) return;
+    const st = this.state, ctrl = this.ctrl;
+    rig.place(st.x, st.groundY, st.z, st.h);
+    if (this.coupled && dt) rig.roll(st.speed * dt);
+    if (ctrl) rig.light({ brake: !!ctrl.state.brake, lights: ctrl.lightsMode, reverse: !!ctrl.state.reverse, left: ctrl.indicatorLeftOn, right: ctrl.indicatorRightOn });
   }
 }

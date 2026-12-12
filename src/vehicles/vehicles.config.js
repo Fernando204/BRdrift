@@ -1051,6 +1051,14 @@ export const VEHICLES = {
       indicator: 'Lente_Ambar',
       headlightOffset: [0.8, 1.0, 3.76],
     },
+    /** O modelo não traz lanternas: faróis, setas (x > 0 = esquerda), lanternas e ré (ver Lamps.js). Posições a conferir à vista. */
+    lamps: [
+      { k: 'head', p: [0.88, 1.0, 3.79], s: [0.3, 0.12, 0.04] },
+      { k: 'ind', p: [1.16, 0.95, 3.76], s: [0.16, 0.16, 0.05] },
+      { k: 'tail', p: [0.9, 0.95, -3.48], s: [0.18, 0.2, 0.05] },
+      { k: 'ind', p: [1.1, 0.95, -3.48], s: [0.14, 0.2, 0.05] },
+      { k: 'rev', p: [0.7, 0.95, -3.48], s: [0.12, 0.12, 0.05] },
+    ],
 
     cockpitCamera: [0.52, 2.55, 2.36],
     driverSeat: { position: [0.52, 1.03, 2.5], tilt: -0.05, scale: 1 },
@@ -1099,6 +1107,11 @@ export const VEHICLES = {
       collisionPoints: [-3, -6, -9, -12],
       parkedBox: { z: -8.2, half: [1.3, 4.7] },
       deck: { y: 0.85, z0: -2.4, z1: -12.4, half: 1.12 },   // piso da carga (referencial da carreta): ver freight/CargoLayout.js
+    /** Lanternas de trás (as setas e as luzes seguem o cavalo; ver Lamps.js). */
+    lamps: [
+      { k: 'tail', p: [0.98, 1.55, -12.86], s: [0.22, 0.24, 0.05] },
+      { k: 'ind', p: [0.98, 1.25, -12.86], s: [0.22, 0.2, 0.05] },
+    ],
     legHeight: 1.35,
       legZ: -1.3,
       coupledPhysics: {

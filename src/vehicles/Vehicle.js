@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { wheelLibrary } from './WheelLibrary.js';
 import { Suspension } from './Suspension.js';
+import { buildLamps } from './Lamps.js';
 import { DEFAULT_NEON_COLOR, NEON_INTENSITY, neonLayout, normalizeNeonColor } from './Neon.js';
 
 const KEEP_ATTRIBUTES = ['position', 'normal', 'uv'];
@@ -446,6 +447,15 @@ export class Vehicle {
       if (name === lights.head) material.emissive = new Color(16773846), material.emissiveIntensity = 0.05, this.materials.head = material;
       if (name === lights.indicator) material.emissive = new Color(16742912), material.emissiveIntensity = 0;
       if (name === this.config.paintMaterial) this.materials.paint = material;
+    }
+    if (this.config.lamps) {   // modelo sem lanternas próprias (caminhão): faróis, setas, lanternas e ré acrescentados por configuração
+      const lamps = buildLamps(this.config.lamps), m = this.materials;
+      for (const mesh of lamps.meshes) scene.add(mesh);
+      lamps.geometries.forEach(g => this.ownedGeometries.add(g));
+      Object.assign(m.indicators, lamps.materials.indicators);
+      m.tail.push(...lamps.materials.tail);
+      if (lamps.materials.head) m.head = lamps.materials.head;
+      if (lamps.materials.reverse) m.reverse = lamps.materials.reverse;
     }
     if (this.materials.paint) this.paintMaterials.push(this.materials.paint);
   }

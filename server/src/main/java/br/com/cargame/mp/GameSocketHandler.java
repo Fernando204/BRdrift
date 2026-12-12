@@ -32,7 +32,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  *                        · kicked {message} · pong {time}
  * Corridas de rua (RoomRace): cliente -> race_open {race} · race_go · race_leave · race_score {points}; servidor -> race_world, race_event,
  * race_event_del, race_cp, race_finish, race_out, race_result, race_end, race_error.
- * Estado "s": 9 números dirigindo (carro) ou 8 a pé (carro estacionado + personagem: posição, direção do
+ * Estado "s": 10 números dirigindo (carro) ou 9 a pé (carro estacionado + personagem: posição, direção do
  * corpo e velocidade); os bits de f dizem se está a pé, no ar, com a porta aberta etc. O servidor não
  * interpreta os números, só limita a quantidade e arredonda.
  * O servidor só repassa o estado de cada carro aos outros jogadores da sala que estão no mesmo mapa
@@ -44,7 +44,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  */
 @Component
 public class GameSocketHandler extends TextWebSocketHandler {
-    private static final int MAX_STATE_VALUES = 12;
+    private static final int MAX_STATE_VALUES = 16;   // 10 do carro + 4 da carreta (código, x, z, h)
     private static final int MAX_MESSAGES_PER_SECOND = 40;
     private static final int MAX_CLUB_AGENTS = 40;
     private static final int MAX_BOAT_STATE_VALUES = 15;
