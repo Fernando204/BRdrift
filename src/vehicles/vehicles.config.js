@@ -1060,7 +1060,8 @@ export const VEHICLES = {
       { k: 'rev', p: [0.7, 0.95, -3.48], s: [0.12, 0.12, 0.05] },
     ],
 
-    cockpitCamera: [0.52, 2.55, 2.36],
+    // olho do motorista, junto ao para-brisa (cabine avançada): vê os montantes e a borda do painel, sem ficar dentro da lataria
+    cockpitCamera: [0.5, 2.5, 3.0],
     driverSeat: { position: [0.52, 1.03, 2.5], tilt: -0.05, scale: 1 },
     bodyHalfSize: [1.3, 3.4],
     neon: { halfWidth: 0.95, front: 3.7, rear: -2.8, y: 0.12, radius: 0.85, corner: 0.2 },
