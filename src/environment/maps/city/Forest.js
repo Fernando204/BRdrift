@@ -35,7 +35,7 @@ export class ForestRing {
         const x = Math.sin(a) * rr, z = Math.cos(a) * rr, s = 0.85 + rand() * 0.8, round = rand() < 0.45;
         const p = net.nearest(x, z);
         if (p && p[0] - p[2][4] < ROAD_CLEARANCE) continue;
-        if (tunnels.some(t => t.blocks(x, z, 3))) continue;
+        if (tunnels.some(t => t.blocks(x, z, 3)) || this.map.town?.inWater(x, z, 3)) continue;
         out.push([x, z, s, round]);
       }
     }

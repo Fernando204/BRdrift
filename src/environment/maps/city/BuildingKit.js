@@ -10,7 +10,7 @@ import { FAC, createFacadeMaterial, createRoofMaterial, createPlainMaterial, cre
 const CASA = 0, SOBRADO = 1, CASA_SIMPLES = 2, COMERCIO = 3, MISTO = 4, PREDIO = 5, TORRE = 6, COMERCIAL = 7, GALPAO = 8, MERCADO = 9, VAGO = 10, ESTACIONAMENTO = 11;
 
 const C = s => parseInt(s.slice(1), 16);
-const PAL = {
+const PAL_BASE = {
   casa: ['#f1e6d2', '#f4d9b0', '#e9eef0', '#f2e19a', '#cfe0c3', '#f0c9bd', '#d8e4f0', '#fafafa', '#e8c39e', '#c9d6a3', '#f5b97f', '#b7d3d6', '#e4d4c0', '#dcb8a0', '#efe0f0', '#f7efe0'].map(C),
   loja: ['#e85d3f', '#2f7fbf', '#f2b134', '#3aa56b', '#8e6bb0', '#e6e2da', '#d4622a', '#1f6f8b', '#f7f1e3', '#c0392b', '#f4e04d', '#5a9e9a', '#ef8fa0'].map(C),
   predio: ['#e6e1d7', '#c9c3b8', '#d9cfc0', '#b8c4cc', '#e8dcc8', '#9fb1bc', '#efe9df', '#cbb9a6', '#d6d0c8', '#a9a29a', '#e2c9a8', '#bfcfd8'].map(C),
@@ -22,6 +22,7 @@ const PAL = {
   galpao: ['#9aa3a8', '#b8bfc2', '#6d8aa0', '#c8c2b0', '#8a9a8a'].map(C),
   toldo: ['#c62828', '#1565c0', '#2e7d32', '#ef6c00', '#6a1b9a', '#00838f'].map(C),
 };
+let PAL = PAL_BASE;   // a paleta da cidade (map.palette: cores em '#rrggbb' por tipo) vale sobre a padrão
 
 /**
  * Biblioteca modular de construções: cada lote do plano urbano (tools/urbanismo.py) vira um conjunto de
@@ -35,6 +36,7 @@ const PAL = {
 export class BuildingKit {
   constructor(map) {
     this.map = map;
+    PAL = map.palette ? { ...PAL_BASE, ...Object.fromEntries(Object.entries(map.palette).map(([k, v]) => [k, v.map(C)])) } : PAL_BASE;
     this.night = map.windowUniform;
     const box = new BoxGeometry(1, 1, 1);
     box.translate(0, 0.5, 0);

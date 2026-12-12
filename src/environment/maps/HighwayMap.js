@@ -9,6 +9,7 @@ import { seededRandom } from '../../utils/MathUtils.js';
 import { drawPlayers } from '../../ui/PlayerMarkers.js';
 import { Tunnel } from './city/Tunnel.js';
 import { SeaWater, SEA_Y } from './city/SeaWater.js';
+import { EXITS, Exit, taperWidth } from './ExitRamps.js';
 
 /**
  * Rodovia do Mar: 25 km de ponte sobre o mar para acelerar. Duas pistas de duas faixas (uma em cada
@@ -55,9 +56,9 @@ function headingAt(s) {
   return w * (0.22 * Math.sin(2 * Math.PI * u / 11000) + 0.07 * Math.sin(2 * Math.PI * u / 3700 + 0.6));
 }
 /** Muretas laterais: face interna a FACE do eixo, abrindo em funil até o largo diante do túnel. */
-function outerFace(s) {
+function outerFace(s, side = 1) {
   if (s < APRON) return Infinity;
-  return FACE + (APRON_W - FACE) * (1 - smooth((s - APRON) / (FUNNEL_END - APRON)));
+  return FACE + (APRON_W - FACE) * (1 - smooth((s - APRON) / (FUNNEL_END - APRON))) + (side < 0 ? taperWidth(s) : 0);   // à direita: faixas das saídas
 }
 
 const _v = new Vector3(), _m = new Matrix4(), _q = new Quaternion(), _s = new Vector3(), _up = new Vector3(0, 1, 0);
@@ -134,7 +135,7 @@ export class HighwayMap {
     this.id = config.id;
     this.title = config.title || config.name;
     this.credit = config.attribution || '';
-    this.welcome = 'Rodovia do Mar: 25 km de ponte. O retorno fica no fim';
+    this.welcome = 'Rodovia do Mar: 25 km de ponte, com saídas para Jua, Tupi, Maracá e Pitanga. O retorno fica no fim';
     this.returnHint = 'volte para a rodovia';
     this.bodyClass = 'cidade';          // HUD da cidade: nome do lugar e, no lugar do tempo, o quilômetro
     this.fogFar = 1100;
@@ -163,6 +164,10 @@ export class HighwayMap {
     this.segments = [];
     for (let s0 = -72; s0 < RING_ENTRY; s0 = s0 < 0 ? SEG : s0 + SEG) this.#buildSegment(s0, Math.min(s0 < 0 ? SEG : s0 + SEG, RING_ENTRY));
     this.ring = this.#buildRing();
+    // as quatro saídas para as cidades (alças, ilhas e túneis)
+    const kit = { hw: this, Buf, extrude, placed, PARAPET, mat: this.mat, FACE, ROAD, DECK, DECK_DEPTH, WATER, ROAD_Y, sign: (t, s) => this.#signMaterial(t, s) };
+    this.exits = EXITS.map(def => new Exit(this, def, kit));
+    for (const ex of this.exits) ex.build(), this.tunnels.push(ex.tunnel);
     this.land = this.#buildLand();
     this.islands = this.#buildIslands();
     this.#buildSea();
@@ -359,8 +364,16 @@ export class HighwayMap {
 
     // muretas laterais (funil perto do túnel), mureta central e fundo do tabuleiro
     const clip = (a, b) => (Math.max(s0, a) < Math.min(s1, b) ? this.#rows(Math.max(s0, a), Math.min(s1, b)) : null);
-    let rows = clip(APRON, RING_ENTRY);
-    if (rows) for (const side of [-1, 1]) extrude(B.concrete, this.#path(rows, s => side * outerFace(s), side), PARAPET);
+    let rows;
+    for (const side of [-1, 1]) {   // à direita a mureta é cortada em cada saída (a faixa de desaceleração acaba na ponta da separação)
+      const cuts = side < 0 ? [APRON, ...EXITS.map(e => e.s), RING_ENTRY] : [APRON, RING_ENTRY];
+      for (let k = 0; k < cuts.length - 1; k++) {
+        rows = clip(cuts[k], cuts[k + 1]);
+        if (!rows) continue;
+        const last = rows[rows.length - 1], atExit = side < 0 && k < cuts.length - 2 && last === cuts[k + 1];
+        extrude(B.concrete, this.#path(rows, s => side * outerFace(atExit && s === last ? s - 1e-3 : s, side), side), PARAPET);
+      }
+    }
     if (s0 <= APRON && s1 > APRON) for (const side of [-1, 1]) {   // ponta das muretas no largo do túnel
       const p = P(APRON + 0.2, side * (APRON_W + 0.12));
       B.concrete.add(box, placed(p.x, 0.5, p.z, p.h, 0.62, 1.1, 0.5));
@@ -660,6 +673,7 @@ export class HighwayMap {
       const s = 1100 + k * (L - 2200) / ISLANDS + rand() * 700, side = k % 2 ? 1 : -1;
       const r = 50 + rand() * 170, peak = 6 + rand() * 50, d = DECK + 60 + r + rand() * 650;
       const p = this.world(s, side * d);
+      if (this.exits.some(ex => Math.hypot(p.x - ex.tunnel.x, p.z - ex.tunnel.z) < 420 + r || (side < 0 && Math.abs(s - ex.s - 100) < 360 + r))) continue;   // longe das ilhas das saídas
       const mesh = this.#mound(p.x, p.z, r, peak, rand, () => WATER - 3, true);
       this.group.add(mesh);
       list.push({ x: p.x, z: p.z, r, mesh });
@@ -680,6 +694,7 @@ export class HighwayMap {
     const cam = camera.position, s = this.project(cam.x, cam.z).s, reach = this.viewDistance + SEG / 2;
     for (const seg of this.segments) seg.group.visible = seg.s1 > s - reach && seg.s0 < s + reach;
     this.ring.visible = s > L - reach - 100;
+    for (const ex of this.exits) ex.update(s);
     this.land.visible = s < SHORE_S + reach + 2500;
     for (const isl of this.islands) isl.mesh.visible = Math.hypot(isl.x - cam.x, isl.z - cam.z) < this.viewDistance + isl.r + 200;
     this.sea.update(performance.now() / 1000, camera);
@@ -697,16 +712,18 @@ export class HighwayMap {
     for (const m of this.signs) m.emissiveIntensity = night ? 0.45 : 0;
     this.lantern.emissiveIntensity = night ? 4 : 0.3;
     this.sea.setNight(night);
-    this.tunnel.setNight(night);
+    for (const t of this.tunnels) t.setNight(night);
   }
 
   // ------------------------------------------------------------------ túnel
   tunnelAt(state) {
-    return this.tunnel.contains(state) ? this.tunnel : null;
+    return this.tunnels.find(t => t.contains(state)) || null;
   }
 
-  tunnelArrival() {
-    return this.tunnel.arrival();
+  /** Quem chega por uma das cidades reaparece na pista de volta, em frente à saída; os demais, na boca do túnel. */
+  tunnelArrival(from) {
+    const ex = this.exits.find(e => e.id === from);
+    return ex ? ex.arrival() : this.tunnel.arrival();
   }
 
   addObstacle(o) {
@@ -722,7 +739,10 @@ export class HighwayMap {
     if (p.s > RING_ENTRY - 2) {
       const d = Math.hypot(x - this.ringCenter.x, z - this.ringCenter.z);
       road = (d <= RING.r && d >= RING.island) || (p.s <= RING_ENTRY + 0.5 && Math.abs(p.l) <= ROAD);
-    } else road = p.s >= -72 && Math.abs(p.l) <= ROAD;
+    } else {
+      road = p.s >= -72 && Math.abs(p.l) <= ROAD;
+      if (!road && p.l < 0 && p.s > APRON) road = -p.l <= FACE + taperWidth(p.s) - 0.15 && taperWidth(p.s) > 0.3 || this.exits.some(ex => ex.onRamp(x, z));
+    }
     out.onRoad = road;
     out.height = road || p.s > SHORE_S - 10 ? ROAD_Y : 0;   // fora do asfalto: gramado em terra, tabuleiro na ponte
     return out;
@@ -754,11 +774,14 @@ export class HighwayMap {
 
   #collide(body, extent, radius) {
     const p = this.project(body.x, body.z), s = p.s, l = p.l;
-    if (s < 200) for (const o of this.rects) pushOutOfRect(body, o, radius);   // boca e encostas do túnel
+    const onSide = l < -(FACE + 0.2);   // à direita da mureta: só pela alça de uma das saídas
+    if (s < 200 || onSide) for (const o of this.rects) pushOutOfRect(body, o, radius);   // boca e encostas dos túneis
+    if (onSide) for (const ex of this.exits) if (s > ex.s - 0.5 && ex.collide(body, extent, (b, nx, nz, d) => this.#pushDir(b, nx, nz, d))) return;
+    if (l < -(FACE + 8) && s > 200) return;   // longe da ponte: alça, ilha e túnel (só as muretas da alça e as encostas valem)
     if (s < RING_ENTRY) {
-      const f = this.frame(s), ext = extent(body.h === undefined ? 0 : body.h - f.h), lim = outerFace(s) - ext;
-      if (l > lim) this.#push(body, f.h, l - lim, -1);
-      else if (l < -lim) this.#push(body, f.h, -lim - l, 1);
+      const f = this.frame(s), ext = extent(body.h === undefined ? 0 : body.h - f.h), limL = outerFace(s) - ext, limR = outerFace(s, -1) - ext;
+      if (l > limL) this.#push(body, f.h, l - limL, -1);
+      else if (l < -limR) this.#push(body, f.h, -limR - l, 1);
       if (s > MEDIAN_START - 0.5 && s < MEDIAN_END + 0.5) {
         const m = MEDIAN - 0.08 + ext;
         if (Math.abs(l) < m) this.#push(body, f.h, m - Math.abs(l), l >= 0 ? 1 : -1);
@@ -806,7 +829,8 @@ export class HighwayMap {
       const d = Math.hypot(x - this.ringCenter.x, z - this.ringCenter.z);
       return d > RING.r + 1.5 && !(p.s < RING_ENTRY + 1 && Math.abs(p.l) < DECK + 1);
     }
-    return Math.abs(p.l) > (p.s < APRON ? APRON_W + 2 : outerFace(p.s) + 1.5);
+    if (p.l < -ROAD && this.exits.some(ex => ex.inBox(x, z) && ex.locate(x, z).dist < 60)) return false;   // alça e ilha da saída
+    return Math.abs(p.l) > (p.s < APRON ? APRON_W + 2 : outerFace(p.s, p.l < 0 ? -1 : 1) + 1.5);
   }
 
   /**
@@ -877,6 +901,11 @@ export class HighwayMap {
       g.lineJoin = 'round', g.lineCap = 'butt';
       g.strokeStyle = '#d7dadf', g.lineWidth = Math.max(4, DECK * 2 * sc), line(0);
       g.strokeStyle = '#ffd84a', g.lineWidth = Math.max(1, 0.9 * sc), line(0);
+    }
+    for (const ex of this.exits) {
+      if (Math.abs(s0 - ex.s) > 900) continue;
+      g.strokeStyle = '#d7dadf', ex.drawMap(g, P, Math.max(3, 9.4 * sc));
+      ex.tunnel.drawMapTop(g, P, sc / 4);
     }
     if (s0 > L - 500) {
       const [x, y] = P(this.ringCenter.x, this.ringCenter.z);
@@ -950,6 +979,11 @@ export class HighwayMap {
       g.strokeStyle = '#5b636b', g.lineWidth = Math.max(2, 3 * scale), g.beginPath(), g.moveTo(...a), g.lineTo(...b), g.stroke();
     }
     this.tunnel.drawMapTop(g, (x, z) => [...P(x, z)], scale);
+    for (const ex of this.exits) {
+      g.strokeStyle = '#0c2436', ex.drawMap(g, P, Math.max(3, 9.4 * scale) + 3);
+      g.strokeStyle = '#e3e5e8', ex.drawMap(g, P, Math.max(3, 9.4 * scale));
+      ex.tunnel.drawMapTop(g, (x, z) => [...P(x, z)], scale);
+    }
     // quilômetros e nomes, do lado direito da ponte
     g.font = '600 12px system-ui, sans-serif';
     g.textBaseline = 'middle';
@@ -967,6 +1001,11 @@ export class HighwayMap {
     }
     g.font = '700 13px system-ui, sans-serif';
     label('Túnel do Mar → Salto de Pirapora', 0, '#ffd84a', 6);
+    for (const ex of this.exits) {
+      const q = ex.pts[ex.pts.length - 1], [x, y] = P(q.x, q.z);
+      g.fillStyle = '#ffd84a';
+      g.strokeText(ex.name, x + 12, y), g.fillText(ex.name, x + 12, y);
+    }
     label('Ponte estaiada', (STAY_TOWERS[0] + STAY_TOWERS[1]) / 2, '#ffffff', 40);
     label('Retorno (farol) · km 25', RING_S, '#ffd84a', rr - deckW / 2);
     g.restore();

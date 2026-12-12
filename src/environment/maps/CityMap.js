@@ -16,6 +16,7 @@ import { FishMarket } from './city/FishMarket.js';
 import { ForestRing } from './city/Forest.js';
 import { Tunnel } from './city/Tunnel.js';
 import { Coast } from './city/Coast.js';
+import { Town } from './city/Town.js';
 import { ClubExterior } from '../club/ClubExterior.js';
 import { WorkshopExterior } from '../workshop/WorkshopExterior.js';
 import { ResidenceExterior } from '../residence/ResidenceExterior.js';
@@ -80,6 +81,7 @@ export class CityMap {
     this.groundScale = 4.2;
     this.bodyClass = 'cidade';
     this.half = D.meia;
+    this.palette = D.paleta || null;        // cores das fachadas desta cidade (opcional)
     this.sidewalkWidth = D.calcada;
     this.names = D.nomes;
     this.start = D.inicio;
@@ -100,6 +102,7 @@ export class CityMap {
     this.tunnels = [].concat(D.tunel || config.tunnel || []).map(def => new Tunnel(this, def));
     this.tunnel = this.tunnels[0] || null;
     this.features.push(...this.tunnels);
+    if (D.marcos || D.aguas) this.features.push(this.town = new Town(this, D));   // cidades da Rodovia do Mar: praças, chafarizes, lagos...
     if (D.litoral) this.features.push(this.coast = new Coast(this, D.litoral, boatModel));
     if (D.litoral) this.features.push(this.fishMarket = new FishMarket(this, D.postos || []));   // peixaria (lugar sorteado)
     if (config.club) this.features.push(this.club = new ClubExterior(this));                     // Astral Night Club (Rua Sorocaba)

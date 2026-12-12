@@ -68,9 +68,9 @@ import { residenceWorldPoint, DEBUG_SPOT as RESIDENCE_DEBUG_SPOT, HEADING_TO_BUI
 import { TrafficSystem } from '../systems/TrafficSystem.js';
 import { deviceName } from '../input/wheel/deviceId.js';
 
-const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar' };
+const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga' };
 const TRAVEL_MIN_MS = 1800;
-const TUNNEL_MAPS = ['salto', 'praia', 'rodovia'];   // ligados por túneis (dentro de uma sala dá para ir de um ao outro)
+const TUNNEL_MAPS = ['salto', 'praia', 'rodovia', 'jua', 'tupi', 'maraca', 'pitanga'];   // ligados por túneis (dentro de uma sala dá para ir de um ao outro)
 const SAVE_POSITION_EVERY = 15;           // s: grava a posição online de tempos em tempos   // a tela do túnel fica pelo menos isso (dá tempo de ver a animação)
 
 /**
