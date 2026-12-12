@@ -2,6 +2,7 @@ package br.com.cargame.auth;
 
 import br.com.cargame.fish.CaughtFish;
 import br.com.cargame.fish.FishBite;
+import br.com.cargame.freight.ActiveFreight;
 import br.com.cargame.garage.OwnedCar;
 import br.com.cargame.taxi.TaxiRideRecord;
 import java.time.Instant;
@@ -54,6 +55,11 @@ public class UserAccount {
     private long racePodiums;
     private long raceCoins;
     private String lastRaceEventId;
+    /** Transporte de cargas: o contrato em andamento (null: nenhum) e o que já entregou. */
+    private ActiveFreight freightActive;
+    private long freightDeliveries;
+    private long freightTons;
+    private long freightCoins;
     /** Onde estava no modo online ao sair (null: nunca jogou online). */
     private SavedPosition lastPosition;
     /** Caixa térmica: peixes pescados ainda não vendidos (limite em game.fishing.box-size). */
@@ -127,6 +133,12 @@ public class UserAccount {
     public List<TaxiRideRecord> getTaxiHistory() { return taxiHistory == null ? (taxiHistory = new ArrayList<>()) : taxiHistory; }
     public SavedPosition getLastPosition() { return lastPosition; }
     public void setLastPosition(SavedPosition lastPosition) { this.lastPosition = lastPosition; }
+    public ActiveFreight getFreightActive() { return freightActive; }
+    public void setFreightActive(ActiveFreight f) { this.freightActive = f; }
+    public long getFreightDeliveries() { return freightDeliveries; }
+    public long getFreightTons() { return freightTons; }
+    public long getFreightCoins() { return freightCoins; }
+    public void addFreightDelivery(long tons, long coins) { freightDeliveries++; freightTons += tons; freightCoins += coins; }
     public List<CaughtFish> getFishBox() { return fishBox == null ? (fishBox = new ArrayList<>()) : fishBox; }
     public FishBite getFishBite() { return fishBite; }
     public void setFishBite(FishBite fishBite) { this.fishBite = fishBite; }

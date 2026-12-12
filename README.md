@@ -74,6 +74,16 @@ Controles Xbox são detectados automaticamente pelo navegador. O analógico esqu
 
 **Volantes e controles personalizados:** em **Menu → Controles → Volante e controles personalizados**, escolha o dispositivo e clique em **Calibrar**. O assistente descobre pelo seu gesto (girar, pisar, apertar) quais eixos e botões são direção, acelerador, freio, embreagem, freio de mão e câmbio, inclusive pedais invertidos ou combinados num eixo só, sem presumir marca ou modelo; o perfil fica salvo por dispositivo (`localStorage`, chave `wheel`) e pode ser exportado/importado. Há medidores ao vivo, zona morta, curva, giro físico × giro usado no jogo, inversões, influência da velocidade no esterço e ajuda de contra-esterço. Com volante o esterço é direto (sem o filtro do teclado). Force feedback não é suportado (a Gamepad API não o oferece). Análise e plano: `docs/volantes/ANALISE_TECNICA_VOLANTES.md`. Código em `src/input/wheel/` e `src/ui/WheelSettings.js`.
 
+## Transporte de cargas
+
+Com o **Actros + carreta prancha** (única combinação que carrega), cada uma das 6 cidades tem dois centros logísticos fixos (`src/freight/FreightSites.js`, achados com `tools/achar_centros.mjs`): **carga** (verde, galpão fechado com docas) e **descarga** (laranja, galpão aberto). Estacione o conjunto inteiro, paralelo, na vaga pintada e use a ação do HUD (não precisa descer do caminhão).
+
+- **Central de Fretes** (centro de carga): 6 contratos por cidade, renovados a cada 20 min (`FreightRules.generateContracts`, determinístico por ciclo). Sempre entre cidades diferentes, 1 a 4 paradas, madeira ou ferro, 6 a 28 t, às vezes com prazo.
+- **Carga visível** na carreta (`CargoLayout`/`CargoModels`, 1 peça = 1 t, 4 variantes) que some peça a peça a cada entrega; o pórtico do centro anima carga e descarga.
+- **GPS** guia ao centro de descarga da próxima parada; entre cidades guia ao túnel (a Rodovia do Mar não tem GPS: o painel mostra saída e km).
+- **Pagamento** (`tools/gerar_fretes.mjs` gera `src/freight/freight.rules.json` e `server/.../freight.json`, mesma tabela nos dois lados): por km, mercadoria, toneladas, paradas e prazo; abandonar custa multa.
+- **Servidor** (`/api/freight/*`): um contrato por conta, entrega só na ordem, paga uma vez, recusa entrega impossível de tão rápida, retoma o contrato ao entrar. Sem login (modo offline) o frete funciona mas não paga moedas.
+
 ## Desenvolvimento
 
 O código-fonte está em `src/` (módulos ES). O navegador carrega o pacote compilado `dist/game.js`, que vai versionado para o jogo abrir sem compilar nada.

@@ -1098,7 +1098,8 @@ export const VEHICLES = {
       axleDistance: 10.55,
       collisionPoints: [-3, -6, -9, -12],
       parkedBox: { z: -8.2, half: [1.3, 4.7] },
-      legHeight: 1.35,
+      deck: { y: 0.85, z0: -2.4, z1: -12.4, half: 1.12 },   // piso da carga (referencial da carreta): ver freight/CargoLayout.js
+    legHeight: 1.35,
       legZ: -1.3,
       coupledPhysics: {
         mass: 18700, yawInertia: 150000, cgToFront: 2.81, cgToRear: 1.0, cgHeight: 1.5,

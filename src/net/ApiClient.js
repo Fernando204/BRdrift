@@ -79,6 +79,11 @@ export class ApiClient {
   fishSell(ids) { return this.request('POST', '/fish/sell', { ids }); }
   taxiRates() { return this.request('GET', '/taxi/rates'); }
   taxiCareer() { return this.request('GET', '/taxi/career'); }
+  /** Transporte de cargas: contrato em andamento (ou null), aceitar, entregar uma parada, abandonar. */
+  freightActive() { return this.request('GET', '/freight/active'); }
+  freightAccept(contract) { return this.request('POST', '/freight/accept', contract); }
+  freightDeliver(id, stop) { return this.request('POST', '/freight/deliver', { id, stop }); }
+  freightAbandon(id) { return this.request('POST', '/freight/abandon', { id }); }
   bankDrift(points, durationMs) { return this.request('POST', '/score/drift', { points, durationMs }); }
   leaderboard() { return this.request('GET', '/leaderboard'); }
   raceRecords() { return this.request('GET', '/races/records'); }

@@ -313,6 +313,17 @@
       <button id="taxi-cancel" type="button" hidden>Cancelar</button>
     </div>
   </div>
+  <div id="frete" class="p" hidden>
+    <div class="frete-head"><span class="frete-tag">FRETE</span><span id="frete-ganho" class="frete-ganho"></span></div>
+    <div id="frete-title"></div>
+    <div id="frete-sub"></div>
+    <div id="frete-steps" class="frete-steps"></div>
+    <div id="frete-info"></div>
+    <div class="frete-btns">
+      <button id="frete-act" type="button" class="pri" hidden></button>
+      <button id="frete-abandon" type="button">Abandonar</button>
+    </div>
+  </div>
   <div id="corrida" class="p" hidden>
     <div class="corrida-head"><span class="corrida-tag">CORRIDA</span><b id="corrida-nome"></b></div>
     <div id="corrida-espera" hidden></div>
@@ -354,6 +365,17 @@
       <div id="loja-cars" class="loja-grid"></div>
       <div id="loja-buy" class="loja-buy" hidden></div>
       <p id="loja-error" class="form-error" role="alert"></p>
+    </div>
+  </div>
+  <div id="central" class="ui painel-cidade" hidden>
+    <div class="caixa-card central-card" role="dialog" aria-labelledby="central-title">
+      <div class="caixa-head"><b id="central-title">CENTRAL DE <span class="loja-red">FRETES</span></b><span id="central-timer" class="muted small"></span><button id="central-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>
+      <p id="central-fala" class="caixa-fala"></p>
+      <div class="central-body">
+        <div id="central-list" class="central-list"></div>
+        <div id="central-detail" class="central-detail"></div>
+      </div>
+      <p id="central-error" class="form-error" role="alert"></p>
     </div>
   </div>
   <!-- Corrida de rua: na largada (percurso, recordes, correr) e depois da chegada (resultado) -->

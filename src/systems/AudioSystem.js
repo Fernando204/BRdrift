@@ -185,6 +185,45 @@ export class AudioSystem {
     osc.stop(this.ctx.currentTime + 0.025);
   }
 
+  /**
+   * Sons do centro logístico (transporte de cargas): 'thud' (peça pousando na carreta: pancada grave + chacoalho metálico),
+   * 'alarm' (bipe do pórtico ao começar), 'bell' (entrega concluída: dois sinos) e 'motor' (zumbido curto do pórtico).
+   */
+  playFreight(kind, volume = 1) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+    const t0 = ctx.currentTime, out = ctx.createGain();
+    out.gain.value = volume;
+    out.connect(this.master || ctx.destination);
+    const tone = (type, f0, f1, t, dur, gain) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, t0 + t);
+      if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t0 + t + dur);
+      g.gain.setValueAtTime(0, t0 + t);
+      g.gain.linearRampToValueAtTime(gain, t0 + t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + t + dur);
+      o.connect(g), g.connect(out);
+      o.start(t0 + t), o.stop(t0 + t + dur + 0.05);
+    };
+    if (kind === 'thud') {
+      tone('sine', 120, 45, 0, 0.22, 0.7);
+      const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.18), ctx.sampleRate), ch = buf.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.03));
+      const src = ctx.createBufferSource(), band = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = buf, band.type = 'bandpass', band.frequency.value = 900, band.Q.value = 1.2, g.gain.value = 0.5;
+      src.connect(band), band.connect(g), g.connect(out);
+      src.start(t0);
+    } else if (kind === 'alarm') {
+      for (let i = 0; i < 3; i++) tone('square', 880, 880, i * 0.22, 0.12, 0.12);
+    } else if (kind === 'bell') {
+      tone('sine', 988, 988, 0, 0.7, 0.28), tone('sine', 1319, 1319, 0.16, 0.9, 0.26);
+    } else if (kind === 'motor') {
+      tone('sawtooth', 70, 90, 0, 0.5, 0.06);
+    }
+  }
+
   /** Motor de arranque: zumbido elétrico + compressões do motor girando + ruído mecânico (~0,95 s). */
   playStarter() {
     const ctx = this.ctx;

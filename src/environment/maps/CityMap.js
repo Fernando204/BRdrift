@@ -13,6 +13,8 @@ import { ShadowCasters } from './city/ShadowCasters.js';
 import { GasStations, LOT_Y } from './city/GasStations.js';
 import { POSTOS } from './city/postos.js';
 import { FishMarket } from './city/FishMarket.js';
+import { LogisticsHub } from '../../freight/LogisticsHub.js';
+import { FREIGHT_SITES } from '../../freight/FreightSites.js';
 import { ForestRing } from './city/Forest.js';
 import { Tunnel } from './city/Tunnel.js';
 import { Coast } from './city/Coast.js';
@@ -105,6 +107,10 @@ export class CityMap {
     if (D.marcos || D.aguas) this.features.push(this.town = new Town(this, D));   // cidades da Rodovia do Mar: praças, chafarizes, lagos...
     if (D.litoral) this.features.push(this.coast = new Coast(this, D.litoral, boatModel));
     if (D.litoral) this.features.push(this.fishMarket = new FishMarket(this, D.postos || []));   // peixaria (lugar sorteado)
+    if (FREIGHT_SITES[config.id]) {                                                               // centros de carga e de descarga (transporte de cargas)
+      this.hubs = { carga: new LogisticsHub(this, config.id, 'carga'), descarga: new LogisticsHub(this, config.id, 'descarga') };
+      this.features.push(this.hubs.carga, this.hubs.descarga);
+    }
     if (config.club) this.features.push(this.club = new ClubExterior(this));                     // Astral Night Club (Rua Sorocaba)
     if (config.workshop) this.features.push(this.workshop = new WorkshopExterior(this));         // oficina (Rua Belarmino Cerqueira César)
     if (config.residence) this.features.push(this.residence = new ResidenceExterior(this));      // prédio do protagonista (Rua Mário Antunes dos Santos)

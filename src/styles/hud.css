@@ -453,3 +453,48 @@ body.ui-hidden #controller-status{display:none !important}
   #semaforo .luzes i{width:24px;height:24px}
   #semaforo b{font-size:44px}
 }
+
+/* Transporte de cargas: painel compacto durante o frete e a Central de Fretes */
+#frete{--lv:#5ed39a;position:fixed;right:12px;top:calc(166px + env(safe-area-inset-top,0px));width:258px;box-sizing:border-box;padding:10px 14px;border-left:4px solid var(--lv);pointer-events:auto}
+#frete[hidden]{display:none}
+#frete .frete-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#frete .frete-tag{font-size:10px;font-weight:800;letter-spacing:.3em;color:var(--lv)}
+#frete .frete-ganho{font-size:12px;font-weight:700;color:#ffc928}
+#frete-title{font-size:16px;font-weight:700;margin-top:2px}
+#frete-sub{font-size:13px;opacity:.85;margin-top:2px}
+#frete-steps{display:flex;gap:4px;margin:7px 0 4px}
+#frete-steps i{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.18)}
+#frete-steps i.ok{background:var(--lv)}
+#frete-steps i.now{background:#ffc928;box-shadow:0 0 6px rgba(255,201,40,.7)}
+#frete-info{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12.5px;margin-top:4px}
+#frete-info span{opacity:.65}
+#frete-info b{font-weight:600;text-align:right;white-space:nowrap}
+#frete-info b.late{color:#ff8a7f}
+.frete-btns{display:flex;gap:6px;margin-top:8px}
+.frete-btns button{flex:1;padding:6px 8px;border-radius:8px;border:1px solid var(--ui-line);background:rgba(255,255,255,.07);color:var(--ui-text);font-size:12.5px;font-weight:600;cursor:pointer}
+.frete-btns button.pri{background:var(--lv);border-color:transparent;color:#07140d}
+.frete-btns button[hidden]{display:none}
+.frete-btns button.armed{background:#c0392b;border-color:transparent}
+.central-card{width:min(860px,96vw);max-height:90vh}
+.central-body{display:grid;grid-template-columns:minmax(250px,1fr) minmax(260px,1.1fr);gap:12px;margin-top:8px}
+@media (max-width:700px){.central-body{grid-template-columns:1fr}}
+.central-list{display:flex;flex-direction:column;gap:6px;max-height:56vh;overflow:auto;padding-right:2px}
+.contrato{--cg:#9aa3ad;display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--ui-line);border-left:4px solid var(--cg);text-align:left;color:inherit;cursor:pointer;font:inherit}
+.contrato.madeira{--cg:#c99a5b}
+.contrato.ferro{--cg:#7fa6c9}
+.contrato.sel{box-shadow:0 0 0 2px var(--ui-accent)}
+.contrato .c-top{display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:14px}
+.contrato .c-sub{font-size:12px;color:var(--ui-muted)}
+.contrato .c-tags{display:flex;gap:5px;margin-top:2px}
+.contrato .c-tags i{font-style:normal;font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.1)}
+.contrato .c-tags i.urg{background:rgba(255,74,61,.22);color:#ff8a7f}
+.central-detail{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--ui-line);min-height:180px;font-size:13px}
+.central-detail h4{margin:0 0 6px;font-size:16px}
+.central-detail ol{margin:6px 0 8px;padding-left:18px;display:flex;flex-direction:column;gap:3px}
+.central-detail .d-grid{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:6px 0}
+.central-detail .d-grid span{opacity:.65}
+.central-detail .d-grid b{text-align:right}
+.central-detail .d-pay{font-size:20px;font-weight:800;color:#ffc928}
+.central-detail button.pri{width:100%;margin-top:8px;padding:9px;border-radius:10px;border:0;background:var(--ui-accent);color:#07140d;font-weight:800;cursor:pointer;font-size:14px}
+.central-detail button[disabled]{opacity:.5;cursor:default}
+.central-detail .d-warn{margin-top:6px;font-size:12px;color:#ffb36b}

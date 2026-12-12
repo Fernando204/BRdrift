@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "cities": [
+    "salto",
+    "praia",
+    "jua",
+    "tupi",
+    "maraca",
+    "pitanga"
+  ],
+  "pay": {
+    "perKm": 38,
+    "loadFloor": 0.45,
+    "stopFee": 30,
+    "extraStop": 0.06,
+    "urgentBonus": 0.15,
+    "lateFactor": 0.7
+  },
+  "cargo": {
+    "madeira": {
+      "name": "Madeira",
+      "mult": 1,
+      "variants": [
+        "toras",
+        "serrada"
+      ]
+    },
+    "ferro": {
+      "name": "Ferro",
+      "mult": 1.25,
+      "variants": [
+        "vigas",
+        "barras"
+      ]
+    }
+  },
+  "limits": {
+    "maxStops": 4,
+    "minTons": 6,
+    "maxTons": 28,
+    "minStopTons": 2,
+    "maxSpeedMs": 28
+  },
+  "abandon": {
+    "frac": 0.1,
+    "min": 40,
+    "max": 300
+  },
+  "deadline": {
+    "kmh": 35,
+    "perStopMin": 4,
+    "chance": 0.4
+  },
+  "km": {
+    "carga": {
+      "salto": {
+        "praia": 1.9,
+        "jua": 11.1,
+        "tupi": 15.6,
+        "maraca": 24.1,
+        "pitanga": 29
+      },
+      "praia": {
+        "salto": 8.4,
+        "jua": 13,
+        "tupi": 17.5,
+        "maraca": 26,
+        "pitanga": 30.9
+      },
+      "jua": {
+        "salto": 4.6,
+        "praia": 13,
+        "tupi": 6.3,
+        "maraca": 14.8,
+        "pitanga": 19.6
+      },
+      "tupi": {
+        "salto": 9,
+        "praia": 17.4,
+        "jua": 6.2,
+        "maraca": 10.2,
+        "pitanga": 15
+      },
+      "maraca": {
+        "salto": 17.5,
+        "praia": 25.8,
+        "jua": 14.6,
+        "tupi": 10.1,
+        "pitanga": 6.4
+      },
+      "pitanga": {
+        "salto": 22.7,
+        "praia": 31,
+        "jua": 19.8,
+        "tupi": 15.3,
+        "maraca": 6.8
+      }
+    },
+    "descarga": {
+      "salto": {
+        "praia": 8.3,
+        "jua": 4.6,
+        "tupi": 9.1,
+        "maraca": 17.6,
+        "pitanga": 22.5
+      },
+      "praia": {
+        "salto": 8.3,
+        "jua": 13,
+        "tupi": 17.5,
+        "maraca": 26,
+        "pitanga": 30.8
+      },
+      "jua": {
+        "salto": 4.6,
+        "praia": 13,
+        "tupi": 6.3,
+        "maraca": 14.8,
+        "pitanga": 19.6
+      },
+      "tupi": {
+        "salto": 9.1,
+        "praia": 17.5,
+        "jua": 6.3,
+        "maraca": 10.3,
+        "pitanga": 15.1
+      },
+      "maraca": {
+        "salto": 17.6,
+        "praia": 26,
+        "jua": 14.8,
+        "tupi": 10.3,
+        "pitanga": 6.6
+      },
+      "pitanga": {
+        "salto": 22.5,
+        "praia": 30.8,
+        "jua": 19.6,
+        "tupi": 15.1,
+        "maraca": 6.6
+      }
+    }
+  },
+  "exitKm": {
+    "carga": {
+      "salto": {
+        "praia": 0.7,
+        "jua": 6.7,
+        "tupi": 6.7,
+        "maraca": 6.7,
+        "pitanga": 6.7
+      },
+      "praia": {
+        "salto": 1.3,
+        "jua": 1.3,
+        "tupi": 1.3,
+        "maraca": 1.3,
+        "pitanga": 1.3
+      },
+      "jua": {
+        "salto": 0.4,
+        "praia": 0.4,
+        "tupi": 0.4,
+        "maraca": 0.4,
+        "pitanga": 0.4
+      },
+      "tupi": {
+        "salto": 0.3,
+        "praia": 0.3,
+        "jua": 0.3,
+        "maraca": 0.3,
+        "pitanga": 0.3
+      },
+      "maraca": {
+        "salto": 0.2,
+        "praia": 0.2,
+        "jua": 0.2,
+        "tupi": 0.2,
+        "pitanga": 0.2
+      },
+      "pitanga": {
+        "salto": 0.4,
+        "praia": 0.4,
+        "jua": 0.4,
+        "tupi": 0.4,
+        "maraca": 0.4
+      }
+    },
+    "descarga": {
+      "salto": {
+        "praia": 7.1,
+        "jua": 0.2,
+        "tupi": 0.2,
+        "maraca": 0.2,
+        "pitanga": 0.2
+      },
+      "praia": {
+        "salto": 1.2,
+        "jua": 1.2,
+        "tupi": 1.2,
+        "maraca": 1.2,
+        "pitanga": 1.2
+      },
+      "jua": {
+        "salto": 0.4,
+        "praia": 0.4,
+        "tupi": 0.4,
+        "maraca": 0.4,
+        "pitanga": 0.4
+      },
+      "tupi": {
+        "salto": 0.4,
+        "praia": 0.4,
+        "jua": 0.4,
+        "maraca": 0.4,
+        "pitanga": 0.4
+      },
+      "maraca": {
+        "salto": 0.4,
+        "praia": 0.4,
+        "jua": 0.4,
+        "tupi": 0.4,
+        "pitanga": 0.4
+      },
+      "pitanga": {
+        "salto": 0.2,
+        "praia": 0.2,
+        "jua": 0.2,
+        "tupi": 0.2,
+        "maraca": 0.2
+      }
+    }
+  },
+  "entryKm": {
+    "salto": 0.2,
+    "praia": 1.2,
+    "jua": 0.4,
+    "tupi": 0.4,
+    "maraca": 0.4,
+    "pitanga": 0.2
+  },
+  "crossKm": 7.4,
+  "highwayKm": {
+    "jua": 3.5,
+    "tupi": 8,
+    "maraca": 16.5,
+    "pitanga": 21.5
+  },
+  "rampKm": 0.5
+}

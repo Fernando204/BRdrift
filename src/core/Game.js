@@ -42,6 +42,7 @@ import { Session } from '../net/Session.js';
 import { MultiplayerClient } from '../net/MultiplayerClient.js';
 import { RemotePlayers, STATE_FLAGS } from '../multiplayer/RemotePlayers.js';
 import { TaxiSystem } from '../systems/TaxiSystem.js';
+import { FreightSystem } from '../freight/FreightSystem.js';
 import { RaceSystem } from '../systems/race/RaceSystem.js';
 import { FuelSystem } from '../systems/FuelSystem.js';
 import { Refueling } from '../systems/Refueling.js';
@@ -157,6 +158,7 @@ export class Game {
     this.fishShop = new FishShop(this);         // caixa térmica e peixaria
     this.garages = new GarageManager(this);      // garagens dos jogadores: galpões com interior (pegar e guardar carros)
     this.trailer = new TrailerSystem(this);       // carreta do caminhão: engate, desengate e física articulada
+    this.freight = new FreightSystem(this);       // transporte de cargas: centros logísticos, contratos, carga na carreta e GPS
     this.dealer = new DealerManager(this);       // concessionária: vitrine do dia e compra de carros
     this.race = new RaceSystem(this);            // corridas de rua: largadas na cidade, grid com NPCs e resultado
     this.boundary = new Boundary(this);         // fim do mapa: leva de volta para trás (sem parede invisível)
@@ -339,7 +341,7 @@ export class Game {
   get playing() { return this.started && this.vehicleReady && !this.paused; }
 
   /** Tela da peixaria, da garagem ou da concessionária aberta (o jogo fica parado atrás dela). */
-  get panelOpen() { return !!(this.fishShop?.open || this.garages?.open || this.dealer?.open || this.race?.panel.open); }
+  get panelOpen() { return !!(this.fishShop?.open || this.garages?.open || this.dealer?.open || this.race?.panel.open || this.freight?.panel.open); }
 
   /** Posição seguida pela câmera, minimapa, GPS e sombras (o carro ou o jogador a pé). */
   get focus() {
@@ -407,6 +409,7 @@ export class Game {
     this.iface.setOffline(false);
     if (!this.session.catalog) this.session.catalog = await this.api.catalog();
     this.session.set(profile);
+    this.freight.restore();                      // contrato de frete que ficou em andamento
     this.player.setIdentity(profile.username);   // aparência do personagem: a mesma que os outros calculam pelo nome
     this.setEditMode(false, true);   // online, a pintura é feita (e paga) na oficina
     if (profile.needsStarter) return this.iface.show('starter');
@@ -484,6 +487,7 @@ export class Game {
   async logout() {
     if (this.started) this.exitToMenu();
     this.mp.disconnect();
+    this.freight.reset();
     try { await this.api.logout(); } catch { /* sessão já inválida */ }
     this.session.profile = null;
     this.iface.showAuth('', false);
@@ -588,6 +592,7 @@ export class Game {
     this.showroom.release(this.scene);
     this.#spawnVehicle(false);
     this.start();
+    this.freight.restore();                     // retoma o frete em andamento (servidor)
     this.fuel.useCar(this.carKey, this.vehicles.config);
     this.fuel.setEnabled(this.#fuelOn(this.world.map));
     this.world.map.stations?.setPrice(this.fuel.price);
@@ -603,6 +608,7 @@ export class Game {
   }
 
   #endMatch() {
+    this.freight.reset();                         // o contrato fica guardado no servidor (volta ao entrar de novo)
     if (this.matchRoom) this.#savePosition();   // online: guarda onde parou
     if (this.player.inPassengerSeat) this.player.exitPassenger(this.world.map, false);
     if (this.vehicle) this.vehicle.root.visible = true;
@@ -690,6 +696,8 @@ export class Game {
       this.fuel.setEnabled(this.#fuelOn(map));
       map.stations?.setPrice(this.fuel.price);
       this.taxi.onMapChanged();
+      this.trailer.recouple();                     // a carreta atravessa o túnel atrás do cavalo (e a carga junto)
+      this.freight.onMapChanged();
       this.skidMarks.clear();
       if (this.matchRoom) this.mp.announceMap(mapId), this.remote.setLocalMap(mapId);   // sala: avisa os outros
       await new Promise(r => setTimeout(r, Math.max(0, TRAVEL_MIN_MS - (performance.now() - t0))));
@@ -856,7 +864,7 @@ export class Game {
         return true;
       }
       if (this.garages.open || this.dealer.open || this.race.panel.open) {   // garagem, concessionária e corrida: o mesmo
-        if (code === 'Escape') e.preventDefault(), this.garages.panel.close(), this.dealer.panel.close(), this.race.panel.close();
+        if (code === 'Escape') e.preventDefault(), this.garages.panel.close(), this.dealer.panel.close(), this.race.panel.close(), this.freight.panel.close();
         return true;
       }
       if (this.gpsMap.open) {
@@ -1350,6 +1358,7 @@ export class Game {
     if (id.startsWith('residencia-')) return void this.residence.run(id);
     if (id.startsWith('garagem')) return void this.garages.run(id);
     if (id === 'concessionaria') return void this.dealer.run();
+    if (id.startsWith('frete')) return void this.freight.runAction(id);
     if (id.startsWith('corrida')) return void this.race.run(id);
     if (this.workshop.active) return;
     if (id === 'abrir') this.vehicle.doorTarget = 1;
@@ -1415,6 +1424,8 @@ export class Game {
     if (this.#needsTow()) list.push(['guincho', 'Chamar guincho', '']);
     const hitch = this.trailer.action();   // caminhão: engatar / desengatar a carreta
     if (hitch) list.push([hitch[0], hitch[1], hitch[0] ? this.input.label('carreta') : '']);
+    const freight = this.freight.action();   // Central de Fretes (centro de carga) ou DESCARREGAR (centro de descarga)
+    if (freight) list.unshift([freight[0], freight[1], freight[0] ? key : '']);
     if (clubAction) list.unshift(clubAction);
     if (shop) list.unshift(shop);
     // portão: no fim da lista (a tecla de ação continua entrando/saindo do carro); porta do prédio: na frente
@@ -1478,6 +1489,7 @@ export class Game {
       this.traffic.update(dt, this.focus, inside ? null : this.player.inVehicle ? ctrl.state : this.player.body);
       this.#stepPhysics(dt, map);
       this.trailer.update(dt);
+      this.freight.update(dt);
       if (bench?.running) bench.afterPhysics();
       if (this.remote.count && !this.garages.stored) this.remote.collideLocal(ctrl.state);
       this.drift.update(dt, ctrl, this.player.inVehicle);
@@ -1518,7 +1530,7 @@ export class Game {
       const passengerTarget = !this.player.inVehicle && !this.player.inPassengerSeat && this.mp.inRoom
         ? this.remote.findPassengerTarget(this.player.body)?.id || '' : '';
       this.hud.updateActions((this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 12))
-        + '|' + fishKey + '|' + clubKey + '|passenger:' + passengerTarget + '|taxi:' + (this.taxi.action() ? 1 : 0)
+        + '|' + fishKey + '|' + clubKey + '|passenger:' + passengerTarget + '|taxi:' + (this.taxi.action() ? 1 : 0) + '|frete:' + (this.freight.action()?.[1] || '')
         + '|boat:' + this.boating.pilotId + ':' + this.boating.passengers.length, this.availableActionsBuilder);
       const focus = this.focus;
       if (map.gps) map.gps.update(focus, dt), this.hud.setDestination(map.gps);
@@ -1639,7 +1651,7 @@ export class Game {
     if (this.workshop.active) return;           // na oficina o carro é movido pela própria oficina
     if (this.garages.stored) return;            // carro guardado num galpão: fora do mundo
     const ctrl = this.controller, input = this.input, driving = this.player.inVehicle, inp = this.physicsInput;
-    const held = this.race.frozen;               // no grid até o "VAI": pode acelerar parado (giro), mas não sai
+    const held = this.race.frozen || this.freight.holding;               // no grid até o "VAI": pode acelerar parado (giro), mas não sai
     inp.accel = driving && ctrl.engineOn ? input.value('accel') : 0;
     inp.brake = driving ? input.value('brake') : 0;
     inp.handbrake = !driving || held || input.isDown('hb');
