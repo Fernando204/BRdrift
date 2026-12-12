@@ -265,7 +265,7 @@ export class GarageManager {
         const active = session.selected, bays = this.bayCars(id), i = bays.findIndex(c => c?.id === active?.id);
         const cfg = VEHICLES[active?.carId];
         if (i >= 0 && cfg) {   // desce ao lado do próprio carro, já na vaga dele
-          const [lx, lz] = cfg.door.standPoint, q = bayPoint(INTERIOR_BAYS[i], lx + 0.25, lz);
+          const k = cfg.garageScale ?? 1, [lx, lz] = cfg.door.standPoint, q = bayPoint(INTERIOR_BAYS[i], lx * k + 0.25, lz * k);
           spawn = { x: q.x, z: q.z, h: Math.PI / 2 };
         }
       }
@@ -327,7 +327,7 @@ export class GarageManager {
     const seat = this.seat;
     if (!seat || this.busy) return;
     this.seat = null;
-    const [lx, lz] = VEHICLES[seat.car.carId].door.standPoint, q = bayPoint(INTERIOR_BAYS[seat.bay], lx + 0.25, lz);
+    const k = VEHICLES[seat.car.carId].garageScale ?? 1, [lx, lz] = VEHICLES[seat.car.carId].door.standPoint, q = bayPoint(INTERIOR_BAYS[seat.bay], lx * k + 0.25, lz * k);
     this.#placeIn(q.x, q.z, Math.PI / 2);
   }
 
@@ -399,11 +399,11 @@ export class GarageManager {
     this.bayCars(id).forEach((car, i) => {
       if (!car || !VEHICLES[car.carId] || (car.id === activeId && this.stored !== id)) return;
       const bay = INTERIOR_BAYS[i];
-      list.push({ key: car.id, carId: car.carId, look: car, x: bay.x, z: bay.z, h: 0, y: 0.02, bay: i });
+      list.push({ key: car.id, carId: car.carId, look: car, x: bay.x, z: bay.z, h: 0, y: 0.02, bay: i, scale: VEHICLES[car.carId].garageScale });
     });
     this.shown = list;
     this.display.set(list);
-    this.interior.setCars(list.map(c => ({ x: c.x, z: c.z, h: 0, half: VEHICLES[c.carId].bodyHalfSize || [0.9, 2.2] })));
+    this.interior.setCars(list.map(c => ({ x: c.x, z: c.z, h: 0, half: (VEHICLES[c.carId].bodyHalfSize || [0.9, 2.2]).map(v => v * (VEHICLES[c.carId].garageScale ?? 1)) })));
   }
 
   /** Carro parado cuja porta do motorista está perto de (x, z): { car, vehicle, state, bay }. */
@@ -412,7 +412,7 @@ export class GarageManager {
     for (const c of this.shown || []) {
       const item = this.display.get(c.key);
       if (!item?.vehicle) continue;
-      const [lx, lz] = VEHICLES[c.carId].door.standPoint, q = bayPoint(INTERIOR_BAYS[c.bay], lx, lz), d = Math.hypot(x - q.x, z - q.z);
+      const k = VEHICLES[c.carId].garageScale ?? 1, [lx, lz] = VEHICLES[c.carId].door.standPoint, q = bayPoint(INTERIOR_BAYS[c.bay], lx * k, lz * k), d = Math.hypot(x - q.x, z - q.z);
       if (d < bestD) bestD = d, best = { car: c.look, vehicle: item.vehicle, state: item.pose.state, bay: c.bay };
     }
     return best;

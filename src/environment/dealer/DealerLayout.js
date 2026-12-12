@@ -45,6 +45,19 @@ export const DEALER_SPOTS = Object.freeze([
   Object.freeze({ u: 8.8, v: -25.2, yaw: -2.3, inside: true }),
 ]);
 
+/**
+ * Vagas dos carros FIXOS da vitrine (catalog.json, dealer.permanent: o caminhão), que vêm depois das sorteadas
+ * (slot = número de vagas sorteadas + índice aqui). O cavalo mecânico fica no pátio, paralelo à rua, entre as duas
+ * bases (u e v são a origem do modelo, o centro de gravidade, 0,5 m atrás do meio do cavalo). half é a caixa que ele
+ * ocupa (meia largura, meio comprimento) e base a placa de asfalto desenhada embaixo. A carreta não fica exposta.
+ */
+export const DEALER_FIXED_SPOTS = Object.freeze([
+  Object.freeze({ u: -0.5, v: -2.4, yaw: Math.PI / 2, inside: false, fixed: true, half: Object.freeze([1.35, 3.5]), base: Object.freeze({ u0: -4.8, u1: 4.8, v0: -4.4, v1: -0.4 }) }),
+]);
+
+/** Todas as vagas na ordem do servidor: as sorteadas e depois as fixas. */
+export const ALL_DEALER_SPOTS = Object.freeze([...DEALER_SPOTS, ...DEALER_FIXED_SPOTS]);
+
 /** Raio das plataformas giratórias e das bases do pátio. */
 export const SPOT_RADIUS = 3.05;
 
@@ -114,7 +127,7 @@ export function dealerSolids() {
 }
 
 /** Carro exposto como obstáculo girado ([x, z, cos, sin, meia largura, meia profundidade] do CityMap). */
-export function spotRect(spot, half = [1.0, 2.3]) {
+export function spotRect(spot, half = spot.half || [1.0, 2.3]) {
   const c = dealerWorldPoint(spot.u, spot.v), h = spotHeading(spot);
   return [c.x, c.z, Math.cos(h), -Math.sin(h), half[0], half[1]];
 }

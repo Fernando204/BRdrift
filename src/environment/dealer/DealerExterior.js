@@ -2,7 +2,7 @@ import { Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, CylinderGeometry,
 import { MeshBatcher, canvasTexture, radialGlowTexture, noise } from '../club/ClubGeometry.js';
 import { ExteriorLighting } from '../club/ClubLighting.js';
 import {
-  DEALER_LAYOUT as L, DEALER_FLOOR_Y, TURNTABLE_Y, DEALER_SPOTS, SPOT_RADIUS, dealerWorldPoint, dealerRect, dealerBlocks,
+  DEALER_LAYOUT as L, DEALER_FLOOR_Y, TURNTABLE_Y, DEALER_SPOTS, DEALER_FIXED_SPOTS, SPOT_RADIUS, dealerWorldPoint, dealerRect, dealerBlocks,
   dealerFloorAt, dealerSolids, spotRect,
 } from './DealerLayout.js';
 
@@ -59,7 +59,7 @@ export class DealerExterior {
     for (const mesh of this.detail) chunk.detail.push(mesh);
     this.lighting.setNight(false);
     for (const r of dealerSolids()) this.map.addObstacle(dealerRect(...r));
-    for (const spot of DEALER_SPOTS) this.map.addObstacle(spotRect(spot));
+    for (const spot of [...DEALER_SPOTS, ...DEALER_FIXED_SPOTS]) this.map.addObstacle(spotRect(spot));
     const totem = dealerWorldPoint(-15.6, -0.9);
     this.map.addCircle([totem.x, totem.z, 0.5]);
   }
@@ -324,6 +324,8 @@ export class DealerExterior {
       this.root.add(g);
       this.turntables.push(g);
     }
+    // vaga do caminhão: placa de asfalto retangular, mais baixa que as bases redondas
+    for (const spot of DEALER_FIXED_SPOTS) bases.span(m.base, spot.base.u0, Y0, spot.base.v0, spot.base.u1, Y0 + 0.1, spot.base.v1);
     this.#flush(bases, { shadow: false });
   }
 }

@@ -145,11 +145,14 @@ public class CarCatalog {
      * do jogo, virando às openHour horas) e é igual para todos (sorteio pela semente seed e pelo número do dia).
      * tunedChance: chance de cada carro vir tunado; priceSpread: variação do preço do dia (± fração);
      * tunedValueFactor: quanto das peças de um tunado entra no preço; colors/neonColors: cores sorteadas.
+     * permanent: modelos que estão SEMPRE à venda (o caminhão): ficam nas vagas depois das sorteadas (slots, slots + 1...),
+     * de fábrica, pelo preço de tabela, e podem ser comprados quantas vezes o jogador quiser (sem o limite de um por dia).
      */
     public record Dealer(int slots, int cycleMinutes, double openHour, long seed, double tunedChance, int maxSameModel,
                          double priceSpread, double tunedValueFactor, List<String> colors, List<String> neonColors,
-                         List<Rarity> rarities) {
+                         List<Rarity> rarities, List<String> permanent) {
         public Dealer {
+            permanent = permanent == null ? List.of() : List.copyOf(permanent);
             colors = colors == null ? List.of("#e9e9e6") : List.copyOf(colors);
             neonColors = neonColors == null ? List.of("#2563eb") : List.copyOf(neonColors);
             rarities = rarities == null ? List.of() : List.copyOf(rarities);
@@ -181,6 +184,8 @@ public class CarCatalog {
             if (garages == null || dealer == null) throw new IllegalStateException("catalog.json sem garagens ou concessionária.");
             for (Rarity r : dealer.rarities())
                 for (String id : r.cars().keySet()) if (!cars.containsKey(id)) throw new IllegalStateException("Raridade de carro desconhecido: " + id);
+            for (String id : dealer.permanent())
+                if (!cars.containsKey(id)) throw new IllegalStateException("Carro fixo da concessionária desconhecido: " + id);
         }
     }
 

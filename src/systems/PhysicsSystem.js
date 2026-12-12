@@ -20,6 +20,7 @@ import { contactHeight, contourRadius } from '../vehicles/TireContact.js';
 const tireDrift = (load, shape, slip) => -load * Math.sin(shape * Math.atan(11 * slip));
 const surface = { onRoad: true, distance: 0, height: 0 };   // reaproveitado a cada passo (sem alocação)
 const _n = { nx: 0, nz: 0 };
+const _body = { x: 0, z: 0, vx: 0, vz: 0, r: 0 };   // ponto de colisão auxiliar (collisionPoints)
 // esterço direto (volante): o filtro do teclado (taxa 6/s) atrasaria o contra-esterço; aqui só suaviza a quantização
 const STEER_DIRECT_RATE = 50;
 const FULL_LOCK = 0.55;
@@ -146,9 +147,9 @@ export class PhysicsSystem {
     // freio-motor: atrito e bombeamento com a borboleta fechada (motor modelado) e o corte acima do limite
     const engineBrake = ratio === 0 ? 0 : -dir * longFade * ((1 - throttle) * (E ? lookup(E.table, E.table.brake, wheelRpm) * Math.abs(ratio) / R : 150 + wheelRpm * 0.12) + Math.max(0, wheelRpm - cut) * 1.5);
     ctrl.rpm += (engineRpm - ctrl.rpm) * Math.min(1, dt * 10);
-    const rolling = E ? E.crr * mass * GRAVITY + 0.6 * E.cda * vLong * vLong : 150 + 0.42 * vLong * vLong;
+    const rolling = E ? E.crr * mass * GRAVITY + 0.6 * E.cda * vLong * vLong : (P.rollingResistance ?? 150) + (P.aeroDrag ?? 0.42) * vLong * vLong;
     const resistance = -dir * longFade * (rolling + (surface.onRoad ? 0 : 900));
-    const brakeForce = -dir * longFade * braking * 11e3;
+    const brakeForce = -dir * longFade * braking * (P.brakeForce ?? 11e3);
     const capF = 1.3 * grip * loadF, capR = 1.3 * grip * loadR;
     const longF = clamp(brakeForce * 0.6, -0.9 * capF, 0.9 * capF);
     const longR = clamp(drive + brakeForce * 0.4 - dir * longFade * hb * 1500, -0.9 * capR, 0.9 * capR);
@@ -217,6 +218,7 @@ export class PhysicsSystem {
 
     CollisionSystem.vehicleVsObstacles(K, map);
     map.collideVehicle(K, surface);
+    if (P.collisionPoints && map.collideBody) PhysicsSystem.#collideAlongBody(K, P.collisionPoints, map);
 
     K.ax = accLong;
     K.ay = accLat;
@@ -238,6 +240,22 @@ export class PhysicsSystem {
 
     map.updateProgress(K);
     ctrl.engineSound = 0.25 + 0.75 * clamp(ctrl.rpm / (E ? E.limiter * 0.97 : 7e3), 0, 1.05);
+  }
+
+  /**
+   * Carros compridos (caminhão): além do centro, a carroceria também bate nas construções em outros pontos ao longo
+   * do carro (z em metros, a partir do centro). Cada ponto é um círculo como o do centro; a correção move o carro todo.
+   */
+  static #collideAlongBody(K, points, map) {
+    const sh = Math.sin(K.h), ch = Math.cos(K.h), body = _body;
+    for (const dz of points) {
+      const px = K.x + sh * dz, pz = K.z + ch * dz;
+      body.x = px, body.z = pz, body.vx = K.vx, body.vz = K.vz, body.r = K.r;
+      map.collideBody(body);
+      K.x += body.x - px;
+      K.z += body.z - pz;
+      K.vx = body.vx, K.vz = body.vz, K.r = body.r;
+    }
   }
 
   /**

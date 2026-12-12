@@ -24,7 +24,8 @@
     "optimize:mustang_rtr": "node tools/optimize_glb.mjs blender/export/mustang_rtr.glb assets/models/vehicles/mustang_rtr/mustang_rtr.glb",
     "optimize:golf_gti": "node tools/optimize_glb.mjs blender/export/golf_gti.glb assets/models/vehicles/golf_gti/golf_gti.glb",
     "optimize:gol_g5": "node tools/optimize_glb.mjs blender/export/gol_g5.glb assets/models/vehicles/gol_g5/gol_g5.glb",
-    "optimize:astra": "node tools/optimize_glb.mjs blender/export/astra.glb assets/models/vehicles/astra/astra.glb"
+    "optimize:astra": "node tools/optimize_glb.mjs blender/export/astra.glb assets/models/vehicles/astra/astra.glb",
+    "import:actros": "node tools/build_caminhao.mjs blender/import/actros_prancha.glb assets/models/vehicles/actros/actros.glb assets/models/vehicles/actros/carreta.glb && python tools/embed_assets.py"
   },
   "dependencies": {
     "three": "0.170.0"

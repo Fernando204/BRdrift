@@ -64,6 +64,7 @@ import { CLUB_HEADING_TO_BUILDING, clubWorldPoint } from '../environment/club/Cl
 import { ResidenceManager } from '../environment/residence/ResidenceManager.js';
 import { GarageManager } from '../environment/garage/GarageManager.js';
 import { DealerManager } from '../environment/dealer/DealerManager.js';
+import { TrailerSystem } from '../systems/TrailerSystem.js';
 import { residenceWorldPoint, DEBUG_SPOT as RESIDENCE_DEBUG_SPOT, HEADING_TO_BUILDING as RESIDENCE_HEADING } from '../environment/residence/ResidenceLayout.js';
 import { TrafficSystem } from '../systems/TrafficSystem.js';
 import { deviceName } from '../input/wheel/deviceId.js';
@@ -155,6 +156,7 @@ export class Game {
     this.fishing = new Fishing(this);           // pesca no barco
     this.fishShop = new FishShop(this);         // caixa térmica e peixaria
     this.garages = new GarageManager(this);      // garagens dos jogadores: galpões com interior (pegar e guardar carros)
+    this.trailer = new TrailerSystem(this);       // carreta do caminhão: engate, desengate e física articulada
     this.dealer = new DealerManager(this);       // concessionária: vitrine do dia e compra de carros
     this.race = new RaceSystem(this);            // corridas de rua: largadas na cidade, grid com NPCs e resultado
     this.boundary = new Boundary(this);         // fim do mapa: leva de volta para trás (sem parede invisível)
@@ -806,6 +808,7 @@ export class Game {
       this.#spawnVehicle(false);
     }
     if (this.player.inVehicle) this.player.sitIn(this.vehicle);
+    this.trailer.setup(this.vehicleId);
     this.prewarmShaders();
   }
 
@@ -897,6 +900,7 @@ export class Game {
       if (this.garages.active || this.garages.stored) return this.hud.message('Seu carro está guardado na garagem', 2);
       if (!this.workshop.active && !this.player.inPassengerSeat) this.#spawnVehicle(true);
     });
+    input.on('carreta', () => { if (this.playing && this.player.inVehicle) this.trailer.toggle(); });
     input.on('pesca', () => this.fishing.press());   // no barco: lança, recolhe, fisga
     input.on('map', () => { if (!this.vehicleCustomization.open && !this.workshop.active) this.gpsMap.show(this.focus); });
     input.on('paint', () => this.#freePaint());
@@ -1016,6 +1020,7 @@ export class Game {
     }
     ctrl.resetMotion();
     this.cameraController.heading = ctrl.state.h;
+    this.trailer.recouple();
   }
 
   #resetLaps(timerText) {
@@ -1363,6 +1368,7 @@ export class Game {
     else if (id === 'paint') this.#freePaint();
     else if (id === 'acao') this.primaryAction();
     else if (id === 'guincho') this.refuel.tow();
+    else if (id === 'carreta') this.trailer.toggle();
     else if (id === 'barco') this.boating.board();
     else if (id === 'descer') this.boating.leave();
     else if (id === 'pescar') this.fishing.press();
@@ -1407,6 +1413,8 @@ export class Game {
     if (garage) list.unshift(garage);
     if (this.refuel.filling) list.push(['parar', 'Parar de abastecer', '']);
     if (this.#needsTow()) list.push(['guincho', 'Chamar guincho', '']);
+    const hitch = this.trailer.action();   // caminhão: engatar / desengatar a carreta
+    if (hitch) list.push([hitch[0], hitch[1], hitch[0] ? this.input.label('carreta') : '']);
     if (clubAction) list.unshift(clubAction);
     if (shop) list.unshift(shop);
     // portão: no fim da lista (a tecla de ação continua entrando/saindo do carro); porta do prédio: na frente
@@ -1469,6 +1477,7 @@ export class Game {
       const inside = this.club.active || this.residence.active || this.garages.active || this.boating?.active;
       this.traffic.update(dt, this.focus, inside ? null : this.player.inVehicle ? ctrl.state : this.player.body);
       this.#stepPhysics(dt, map);
+      this.trailer.update(dt);
       if (bench?.running) bench.afterPhysics();
       if (this.remote.count && !this.garages.stored) this.remote.collideLocal(ctrl.state);
       this.drift.update(dt, ctrl, this.player.inVehicle);
@@ -1566,7 +1575,11 @@ export class Game {
     c.onFoot = !this.player.inVehicle && !this.boating.active;
     c.forceChase = this.boating.active;           // barco: sempre a câmera de fora, mais afastada
     if (this.boating.active) c.vehicleState = this.boating.state, c.chaseDistance = 13, c.chaseLookY = 1.8;
-    else c.chaseDistance = c.chaseLookY = undefined;
+    else {   // caminhão: câmera mais longe (mais ainda com a carreta engatada)
+      const cam = VEHICLES[this.vehicleId].camera;
+      c.chaseDistance = cam && (this.trailer.coupled ? cam.chaseDistanceCoupled : cam.chaseDistance);
+      c.chaseLookY = cam?.lookY;
+    }
     c.playerBody = this.player.body;
     c.ceilingRef = c.onFoot ? this.player.body.y : c.vehicleState.groundY;
     c.ceilingAt ||= (x, z) => this.world.map?.ceilingAt?.(x, z, c.ceilingRef) ?? Infinity;

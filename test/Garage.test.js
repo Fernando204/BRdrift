@@ -8,7 +8,7 @@ import {
 } from '../src/environment/garage/GarageLayout.js';
 import { VEHICLES } from '../src/vehicles/vehicles.config.js';
 import {
-  DEALER_LAYOUT as DL, DEALER_SPOTS, SPOT_RADIUS, dealerWorldPoint, dealerToLocal, dealerHeading, spotHeading, dealerBlocks,
+  DEALER_LAYOUT as DL, DEALER_SPOTS, DEALER_FIXED_SPOTS, SPOT_RADIUS, dealerWorldPoint, dealerToLocal, dealerHeading, spotHeading, dealerBlocks,
   atDealerDesk, dealerSolids, spotRect,
 } from '../src/environment/dealer/DealerLayout.js';
 import { CLUB_LAYOUT } from '../src/environment/club/ClubLayout.js';
@@ -203,16 +203,17 @@ test('concessionária: 6 vagas da vitrine (as do servidor), plataformas sem enco
 
 test('raridade do servidor: todos os carros do jogo têm peso; Mustangs e Porsche são os mais raros', () => {
   const weights = Object.assign({}, ...CATALOG.dealer.rarities.map(r => r.cars));
-  for (const c of CATALOG.cars) assert.ok(weights[c.id] > 0, `${c.id} nunca aparece na concessionária`);
-  const rare = ['mustang', 'porsche', 'mustang_rtr'], others = CATALOG.cars.map(c => c.id).filter(id => !rare.includes(id));
+  for (const c of CATALOG.cars.filter(c => !CATALOG.dealer.permanent.includes(c.id))) assert.ok(weights[c.id] > 0, `${c.id} nunca aparece na concessionária`);
+  const rare = ['mustang', 'porsche', 'mustang_rtr'], others = Object.keys(weights).filter(id => !rare.includes(id));
   for (const r of rare) for (const o of others) assert.ok(weights[r] < weights[o], `${r} não é mais raro que ${o}`);
   assert.ok(weights.gol_g5 === Math.max(...Object.values(weights)), 'o Gol é o mais comum');
   assert.ok(CATALOG.dealer.tunedChance > 0 && CATALOG.dealer.tunedChance <= 0.15, 'tunados: chance pequena');
 });
 
-test('vitrine offline (enfeite sem servidor): 6 carros conhecidos, igual no mesmo dia', () => {
+test('vitrine offline (enfeite sem servidor): 6 carros sorteados + o caminhão fixo, igual no mesmo dia', () => {
   const a = offlineStock(123), b = offlineStock(123), c = offlineStock(124);
-  assert.equal(a.length, DEALER_SPOTS.length);
+  assert.equal(a.length, DEALER_SPOTS.length + DEALER_FIXED_SPOTS.length);
+  assert.equal(a.at(-1).carId, 'actros', 'o caminhão está sempre na vitrine');
   assert.deepEqual(a, b);
   assert.notDeepEqual(a, c);
 });

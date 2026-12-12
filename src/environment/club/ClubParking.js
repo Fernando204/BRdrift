@@ -20,7 +20,7 @@ export const SESSION_SEED = (Math.random() * 0xffffffff) >>> 0;
  */
 export function planParkedCars(seed, catalog = VEHICLES) {
   const rand = mulberry32(seed);
-  const ids = Object.keys(catalog).filter(id => catalog[id]?.model);
+  const ids = Object.keys(catalog).filter(id => catalog[id]?.model && !catalog[id].oversized);   // sem o caminhão
   if (!ids.length) return [];
   const count = PARKED_MIN + Math.floor(rand() * (PARKED_MAX - PARKED_MIN + 1));
   const bays = [...CLUB_BAYS];

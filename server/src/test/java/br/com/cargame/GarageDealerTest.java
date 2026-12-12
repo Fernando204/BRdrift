@@ -1,6 +1,7 @@
 package br.com.cargame;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -151,7 +152,7 @@ class GarageDealerTest {
         Cookie c = player("Comprador1", "saveiro");
         JsonNode s = stock(c);
         long cycle = s.get("cycle").asLong();
-        assertEquals(6, s.get("cars").size());
+        assertEquals(7, s.get("cars").size(), "6 sorteados + o caminhão fixo");
         assertTrue(s.get("endsAt").asLong() > s.get("now").asLong() && s.get("startsAt").asLong() <= s.get("now").asLong());
         JsonNode offer = s.get("cars").get(0);
         long price = offer.get("price").asLong();
@@ -185,6 +186,25 @@ class GarageDealerTest {
         for (int i = 0; i < 3; i++) giveCar("Comprador1", "gol_g5", "praia-1");
         postJson(c, "/api/dealer/buy", "{\"cycle\":" + cycle + ",\"slot\":1,\"garage\":\"praia-1\"}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("garage_full"));
+    }
+
+    @Test
+    void caminhaoEstaSempreNaVitrineEPodeSerCompradoDeNovo() throws Exception {
+        for (long cycle : new long[] {0, 1, 1234, 98765}) {
+            DealerService.Offer truck = dealer.stock(cycle).cars().get(6);
+            assertEquals("actros", truck.carId());
+            assertEquals("fixo", truck.rarity());
+            assertFalse(truck.tuned());
+            assertEquals(catalog.get("actros").price(), truck.price(), "preço de tabela, sem variação do dia");
+        }
+        Cookie c = player("Caminhoneiro1", "chevette");
+        giveCoins("Caminhoneiro1", 100000);
+        long cycle = stock(c).get("cycle").asLong();
+        String body = "{\"cycle\":" + cycle + ",\"slot\":6,\"garage\":\"praia-1\"}";
+        postJson(c, "/api/dealer/buy", body).andExpect(status().isOk());
+        postJson(c, "/api/dealer/buy", body).andExpect(status().isOk());   // o fixo não tem o limite de uma compra por dia
+        assertEquals(2, user("Caminhoneiro1").getCars().stream().filter(car -> car.getCarId().equals("actros")).count());
+        assertEquals(0, stock(c).get("bought").size(), "o fixo não entra na lista de comprados do dia");
     }
 
     @Test

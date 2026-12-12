@@ -83,7 +83,7 @@ test('botão ENTRAR só na calçada diante da porta (nunca atrás da parede)', (
 });
 
 test('carros estacionados: quantidade, vagas, variedade e semente', () => {
-  const ids = Object.keys(VEHICLES).filter(id => VEHICLES[id].model);
+  const ids = Object.keys(VEHICLES).filter(id => VEHICLES[id].model && !VEHICLES[id].oversized);
   const counts = new Set();
   for (let seed = 1; seed <= 300; seed++) {
     const plan = planParkedCars(seed);

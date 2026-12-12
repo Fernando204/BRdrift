@@ -6,7 +6,7 @@ import { DisplayCars } from '../DisplayCars.js';
 import { DealerPanel } from '../../ui/DealerPanel.js';
 import { offlineStock } from './DealerStock.js';
 import {
-  DEALER_LAYOUT as L, DEALER_SPOTS, DEALER_FLOOR_Y, TURNTABLE_Y, dealerWorldPoint, dealerHeading, spotHeading, atDealerDesk,
+  DEALER_LAYOUT as L, ALL_DEALER_SPOTS, DEALER_FLOOR_Y, TURNTABLE_Y, dealerWorldPoint, dealerHeading, spotHeading, atDealerDesk,
 } from './DealerLayout.js';
 
 const SHOW_RANGE = 170, HIDE_RANGE = 230;     // m: os carros da vitrine aparecem perto da loja
@@ -114,14 +114,14 @@ export class DealerManager {
     const key = (this.session.loggedIn ? 's' + (this.stock?.cycle ?? '') : 'o' + Math.floor(Date.now() / CYCLE_MS)) + ':' + offers.length;
     if (key !== this.shownKey) {
       this.shownKey = key;
-      this.display.set(offers.slice(0, DEALER_SPOTS.length).map((o, i) => {
-        const spot = DEALER_SPOTS[i], p = dealerWorldPoint(spot.u, spot.v);
+      this.display.set(offers.slice(0, ALL_DEALER_SPOTS.length).map((o, i) => {
+        const spot = ALL_DEALER_SPOTS[i], p = dealerWorldPoint(spot.u, spot.v);
         return { key: key + ':' + i, carId: o.carId, look: o.look, x: p.x, z: p.z, h: spotHeading(spot) + (spot.inside ? spin : 0), y: spot.inside ? TURNTABLE_Y : DEALER_FLOOR_Y };
       }));
     }
     // carros do salão giram com as plataformas
-    offers.slice(0, DEALER_SPOTS.length).forEach((o, i) => {
-      const spot = DEALER_SPOTS[i];
+    offers.slice(0, ALL_DEALER_SPOTS.length).forEach((o, i) => {
+      const spot = ALL_DEALER_SPOTS[i];
       if (!spot.inside) return;
       const p = dealerWorldPoint(spot.u, spot.v);
       this.display.pose(key + ':' + i, p.x, p.z, spotHeading(spot) + spin, TURNTABLE_Y);

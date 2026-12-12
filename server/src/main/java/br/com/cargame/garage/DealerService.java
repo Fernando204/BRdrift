@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
  * Concessionária (a loja de carros da cidade): uma vitrine com alguns carros de modelo e cor sorteados, igual
  * para todos os jogadores e trocada a cada dia do jogo (o ciclo de dia e noite do modo online). O sorteio usa só
  * a semente do catálogo e o número do dia, então qualquer servidor chega na mesma vitrine sem guardar nada.
+ * Depois das vagas sorteadas ficam os carros fixos (catalog.json, dealer.permanent: o caminhão), que estão sempre
+ * à venda, de fábrica e pelo preço de tabela, sem o limite de uma compra por dia.
  *
  * Raridade: cada modelo tem um peso (catalog.json, dealer.rarities): os comuns (Gol, Chevette, Saveiro) aparecem
  * muito mais que os raros (os Mustangs e o Porsche). Alguns carros vêm tunados (rodas, rebaixamento e, às vezes,
@@ -94,7 +96,8 @@ public class DealerService {
             user.setDealerCycle(cycle);
             user.getDealerBought().clear();
         }
-        if (user.getDealerBought().contains(slot)) throw ApiException.conflict("already_bought", "Você já comprou esse carro hoje.");
+        boolean permanent = slot >= catalog.dealer().slots();
+        if (!permanent && user.getDealerBought().contains(slot)) throw ApiException.conflict("already_bought", "Você já comprou esse carro hoje.");
         GarageService.charge(user, offer.price());
         OwnedCar car = new OwnedCar(ProfileService.newCarId(user), offer.carId(), null);
         user.park(car, garage, g.capacity());
@@ -112,7 +115,7 @@ public class DealerService {
         car.setNeonEnabled(l.neonEnabled());
         car.setNeonColor(l.neonColor());
         user.getCars().add(car);
-        user.getDealerBought().add(slot);
+        if (!permanent) user.getDealerBought().add(slot);
         users.save(user);
         return new Purchase(car.getId(), offer.price());
     }
@@ -133,6 +136,11 @@ public class DealerService {
                 color = d.colors().get((d.colors().indexOf(color) + 1) % d.colors().size());
             boolean tuned = rnd.nextDouble() < d.tunedChance();
             offers.add(offer(rnd, d, slot, catalog.get(model), color, tuned));
+        }
+        for (String id : d.permanent()) {
+            CarCatalog.Car car = catalog.get(id);
+            Offer o = offer(rnd, d, offers.size(), car, car.defaultColor(), false);
+            offers.add(new Offer(o.slot(), o.carId(), o.name(), "fixo", "Sempre à venda", o.color(), false, List.of(), car.price(), o.look()));
         }
         long start = cycle * d.cycleMs() + d.offsetMs();
         return new Stock(cycle, start, start + d.cycleMs(), List.copyOf(offers));

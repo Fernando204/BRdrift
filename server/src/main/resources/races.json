@@ -53,7 +53,8 @@
             "mustang_rtr": 175.638,
             "golf_gti": 177.453,
             "gol_g5": 189.616,
-            "astra": 199.31
+            "astra": 199.31,
+            "actros": 213.053
         }
     },
     {
@@ -125,7 +126,8 @@
             "mustang_rtr": 73.754,
             "golf_gti": 75.479,
             "gol_g5": 82.018,
-            "astra": 85.74
+            "astra": 85.74,
+            "actros": 94.404
         }
     },
     {
@@ -237,7 +239,8 @@
             "mustang_rtr": 138.134,
             "golf_gti": 140.702,
             "gol_g5": 154.061,
-            "astra": 161.828
+            "astra": 161.828,
+            "actros": 181.21
         }
     },
     {
@@ -309,7 +312,8 @@
             "mustang_rtr": 41.843,
             "golf_gti": 43.606,
             "gol_g5": 53.477,
-            "astra": 56.402
+            "astra": 56.402,
+            "actros": 73.439
         }
     },
     {
@@ -371,7 +375,8 @@
             "mustang_rtr": 122.217,
             "golf_gti": 124.422,
             "gol_g5": 136.801,
-            "astra": 145.099
+            "astra": 145.099,
+            "actros": 158.778
         }
     },
     {
@@ -428,7 +433,8 @@
             "mustang_rtr": 43.713,
             "golf_gti": 44.726,
             "gol_g5": 49.227,
-            "astra": 51.862
+            "astra": 51.862,
+            "actros": 58.237
         }
     },
     {
@@ -565,7 +571,8 @@
             "mustang_rtr": 279.492,
             "golf_gti": 279.408,
             "gol_g5": 281.695,
-            "astra": 286.224
+            "astra": 286.224,
+            "actros": 291.077
         }
     },
     {
@@ -707,7 +714,8 @@
             "mustang_rtr": 93.982,
             "golf_gti": 93.845,
             "gol_g5": 94.583,
-            "astra": 96.364
+            "astra": 96.364,
+            "actros": 98.308
         }
     },
     {
@@ -799,7 +807,8 @@
             "mustang_rtr": 48.241,
             "golf_gti": 48.147,
             "gol_g5": 48.86,
-            "astra": 50.41
+            "astra": 50.41,
+            "actros": 52.306
         }
     },
     {
@@ -881,7 +890,8 @@
             "mustang_rtr": 50.239,
             "golf_gti": 50.178,
             "gol_g5": 50.228,
-            "astra": 50.598
+            "astra": 50.598,
+            "actros": 51.322
         }
     },
     {
@@ -968,7 +978,8 @@
             "mustang_rtr": 52.527,
             "golf_gti": 52.467,
             "gol_g5": 52.519,
-            "astra": 52.938
+            "astra": 52.938,
+            "actros": 53.739
         }
     }
 ]

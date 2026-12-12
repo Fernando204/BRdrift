@@ -482,8 +482,8 @@ class GameApiTest {
                 .andExpect(jsonPath("$.error").value("not_starter"));
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
                 .andExpect(status().isOk());
-        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.cars[2].id").value("mustang"))
-                .andExpect(jsonPath("$.cars[2].starter").value(false))
+        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.cars[3].id").value("mustang"))
+                .andExpect(jsonPath("$.cars[3].starter").value(false))
                 .andExpect(jsonPath("$.dealer.rarities[2].cars.mustang").exists());
     }
 

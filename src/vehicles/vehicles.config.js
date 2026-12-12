@@ -1009,4 +1009,117 @@ export const VEHICLES = {
         source: 'Chevrolet Astra Sedã 2.0 8V Flexpower (gasolina): 121 cv a 5.200 rpm, 18,3 kgfm a 2.600 rpm, 9,8 s, 198 km/h' },
     },
   },
+  /**
+   * Caminhão: cavalo mecânico Mercedes-Benz Actros 6x4 e semirreboque prancha (Mercedes Actros com Semi Reboque Prancha
+   * Carrega, LuizZed36, CC-BY-4.0), preparados por tools/build_caminhao.mjs. O cavalo é o veículo que se dirige; a
+   * carreta (config.trailer) é uma entidade separada que se engata e desengata (systems/TrailerSystem.js) e muda a
+   * física do cavalo quando engatada (trailer.coupledPhysics). Está sempre à venda na concessionária (catalog.json,
+   * dealer.permanent). Origem do modelo = centro de gravidade do cavalo. O que o modelo não tem (volante, porta,
+   * pintura por peça, faróis separados) fica de fora: o jogo aceita carros sem isso. A roda do 1º eixo de tração só gira.
+   */
+  actros: {
+    name: 'Mercedes-Benz Actros',
+    model: 'assets/models/vehicles/actros/actros.glb',
+
+    // sem pintura por peça: o azul vem da textura. A lista de cores precisa ter o mesmo tamanho das dos outros carros.
+    paintMaterial: 'Pintura_Actros',
+    colors: ['#2a63b8', '#c4161c', '#e9e9e6', '#151618', '#2a5a3c', '#e0a800'],
+    customizableParts: [],
+    /** Grande demais para as vagas de estacionamento e a boate (a garagem usa garageScale). */
+    oversized: true,
+
+    wheels: {
+      fl: 'Roda_Dianteira_Esquerda',
+      fr: 'Roda_Dianteira_Direita',
+      rl: 'Roda_Traseira_Esquerda',
+      rr: 'Roda_Traseira_Direita',
+    },
+    extraWheels: ['Roda_Extra_1', 'Roda_Extra_2'],
+    steeringWheel: 'Volante',
+    door: {
+      hinge: [1.2, 1.0, 3.06],
+      openAngle: 0,
+      interactionAction: 'toggleDoor',
+      standPoint: [2.1, 2.56],
+      parts: [],
+    },
+
+    lights: {
+      head: 'Lente_Farol',
+      tail: 'Lente_Vermelha',
+      reverse: 'Lente_Re_Branca',
+      indicator: 'Lente_Ambar',
+      headlightOffset: [0.8, 1.0, 3.76],
+    },
+
+    cockpitCamera: [0.52, 2.55, 2.36],
+    driverSeat: { position: [0.52, 1.03, 2.5], tilt: -0.05, scale: 1 },
+    bodyHalfSize: [1.3, 3.4],
+    neon: { halfWidth: 0.95, front: 3.7, rear: -2.8, y: 0.12, radius: 0.85, corner: 0.2 },
+    tireContacts: [[0.98, 2.43, 0], [-0.98, 2.43, 0], [0.8, -1.99, 1], [-0.8, -1.99, 1]],
+
+    /** Câmera de fora mais afastada e alta (mais ainda com a carreta) e tamanho no box da garagem (miniatura). */
+    camera: { chaseDistance: 11, chaseDistanceCoupled: 19, lookY: 2.6 },
+    garageScale: 0.5,
+
+    /** Cavalo sozinho (carreta desengatada). */
+    physics: {
+      mass: 8200,            // kg
+      yawInertia: 22000,     // kg·m²
+      wheelbase: 3.81,       // m: eixo da frente até o meio do tandem de tração
+      cgToFront: 2.43,       // m
+      cgToRear: 1.38,        // m (36% do peso na frente)
+      cgHeight: 1.2,         // m
+      trackWidth: 1.96,      // m
+      wheelRadius: 0.525,    // m (295/80 R22,5)
+      gearRatios: [-14, 0, 24, 19, 15, 12, 9.5, 7.6],   // relação total (câmbio × diferencial)
+      maxTorque: 700,        // N·m na curva do jogo
+      idleRpm: 850,
+      redlineRpm: 6500,
+      brakeForce: 55e3,      // N: freio a ar
+      rollingResistance: 800, // N (0,01 · m · g)
+      aeroDrag: 7,           // N por (m/s)² (½ · ρ · Cx · A, com o vão atrás da cabine)
+      // círculos de colisão com as construções, ao longo do carro (z em relação ao centro): o carro normal usa só um
+      collisionPoints: [3.0, 0.4, -2.2],
+    },
+
+    /**
+     * Semirreboque prancha: modelo com a origem no pino-rei. hitch: quinta roda no referencial do cavalo; axleDistance:
+     * do pino-rei ao meio dos 3 eixos (m); coupledPhysics: o que muda na física do cavalo quando está engatada (massa
+     * do conjunto, freio nas 3 rodas da carreta, arrasto). collisionPoints: círculos de colisão ao longo da carreta
+     * (z a partir do pino-rei); parkedBox: o que o cavalo não atravessa quando ela está parada (deixa livre a frente,
+     * sobre a quinta roda, para dar ré e engatar). legHeight/legZ: pernas de apoio da carreta desengatada.
+     */
+    trailer: {
+      model: 'assets/models/vehicles/actros/carreta.glb',
+      wheels: ['Roda_1', 'Roda_2', 'Roda_3', 'Roda_4', 'Roda_5', 'Roda_6'],
+      wheelRadius: 0.375,
+      hitch: [0, 1.25, -1.6],
+      axleDistance: 10.55,
+      collisionPoints: [-3, -6, -9, -12],
+      parkedBox: { z: -8.2, half: [1.3, 4.7] },
+      legHeight: 1.35,
+      legZ: -1.3,
+      coupledPhysics: {
+        mass: 18700, yawInertia: 150000, cgToFront: 2.81, cgToRear: 1.0, cgHeight: 1.5,
+        brakeForce: 100e3, rollingResistance: 1900, aeroDrag: 7.5,
+      },
+    },
+
+    sound: { baseFrequency: 22, frequencyRange: 70 },
+
+    suspension: { maxDrop: 0 },
+
+    /** Combustível (diesel): tanque de 400 L; ~1,8 km/l na cidade e ~3,1 km/l na estrada (com a carreta carregada). */
+    fuel: { tankLiters: 400, cityKmL: 1.8, highwayKmL: 3.1, idleLph: 2.5 },
+
+    tuning: {
+      powerCv: 408,
+      drivetrain: 'RWD',
+      turbo: { stockBar: 0, bar: [0.4, 0.7, 1.0], gainPerBar: 0.55, spoolRpm: 2600 },
+      maxTorqueMul: 1.8,
+      nitro: { tankKg: 4.5, flowKgS: 0.18, gain: 0.45 },
+      exhaust: [[0.0, 0.7, -2.8]],   // as chamas do nitro saem pela traseira (o jogo espera o escape atrás)
+    },
+  },
 };

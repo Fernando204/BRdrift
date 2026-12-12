@@ -36,7 +36,7 @@ export class DisplayCars {
         cur = null;
       }
       if (!cur) {
-        cur = { carId: it.carId, sig, vehicle: null, pose: null, look: it.look, token: {} };
+        cur = { carId: it.carId, sig, vehicle: null, pose: null, look: it.look, token: {}, scale: it.scale || 1 };
         this.items.set(it.key, cur);
         this.#load(it.key, cur);
       } else if (cur.sig !== sig) {
@@ -87,6 +87,7 @@ export class DisplayCars {
     if (this.items.get(key) !== cur || cur.token !== token) return void this.vehicles.releaseModel(id);
     const v = new Vehicle(gltf, VEHICLES[id], { remote: true, assets: this.vehicles.assets });
     v.suspensionOff = true;                 // parado no piso da vaga (sem a suspensão do mapa)
+    if (cur.scale !== 1) v.root.scale.setScalar(cur.scale);   // caminhão: miniatura no box da garagem
     v.applyLook(cur.look);
     v.setNeonNight(this.night);
     cur.vehicle = v;

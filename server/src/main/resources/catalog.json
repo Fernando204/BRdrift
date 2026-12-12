@@ -53,6 +53,17 @@
       "starter": true
     },
     {
+      "id": "actros",
+      "name": "Mercedes-Benz Actros",
+      "price": 8000,
+      "starter": false,
+      "defaultColor": "#2a63b8",
+      "maxDropCm": 0,
+      "tankLiters": 400,
+      "nitro": { "tankKg": 4.5, "flowKgS": 0.18 },
+      "parts": []
+    },
+    {
       "id": "mustang",
       "name": "Mustang 1965",
       "price": 1000,
@@ -293,6 +304,7 @@
     "cycleMinutes": 20,
     "openHour": 6,
     "seed": 731905,
+    "permanent": ["actros"],
     "tunedChance": 0.1,
     "maxSameModel": 2,
     "priceSpread": 0.08,

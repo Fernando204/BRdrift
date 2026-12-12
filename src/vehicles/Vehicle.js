@@ -144,6 +144,7 @@ export class Vehicle {
     this.wheelList = Object.values(this.wheels);
     this.suspension = new Suspension(this.wheelList.map(w => ({ lx: w.pivot.userData.baseX, lz: w.pivot.position.z })), cfg.physics?.wheelRadius);
     this.steeringWheel = scene.getObjectByName(cfg.steeringWheel);
+    if (!this.steeringWheel) scene.add(this.steeringWheel = new Group());   // modelo sem volante separado (caminhão)
     this.steeringRest = this.steeringWheel.quaternion.clone();
     scene.updateMatrixWorld(true);
 
@@ -185,7 +186,9 @@ export class Vehicle {
     }
     this.passengerDoorAngle = 0;
     this.passengerDoorTarget = 0;
-    this.movingParts = new Set([this.steeringWheel, this.door, ...(this.passengerDoor ? [this.passengerDoor] : []), ...Object.values(this.wheels).map(w => w.pivot)]);
+    // rodas extras (config.extraWheels: os outros eixos de um caminhão): só giram, com a origem no centro de cada uma
+    this.spinners = (cfg.extraWheels || []).map(name => scene.getObjectByName(name)).filter(Boolean);
+    this.movingParts = new Set([this.steeringWheel, this.door, ...(this.passengerDoor ? [this.passengerDoor] : []), ...Object.values(this.wheels).map(w => w.pivot), ...this.spinners]);
   }
 
   #prepareCustomizableParts() {
@@ -652,6 +655,7 @@ export class Vehicle {
       w.wheel.rotation.x = this.wheelSpin;
       if (w.front) w.pivot.rotation.y = -s.steer * 1.2;
     }
+    for (const o of this.spinners) o.rotation.x = this.wheelSpin;
 
     // volante: segue o esterço com uma mola amortecida (integração em passos de 20 ms)
     const target = -s.steer / 0.45 * 2.8, step = 0.02;
@@ -663,7 +667,7 @@ export class Vehicle {
 
     const mode = ctrl.lightsMode, high = mode === 2, m = this.materials;
     for (const tail of m.tail) tail.emissiveIntensity = s.brake ? 3 : mode ? 0.7 : 0.15;
-    m.head.emissiveIntensity = [0.05, 2.5, 4][mode];
+    if (m.head) m.head.emissiveIntensity = [0.05, 2.5, 4][mode];     // modelos sem lente de farol própria (caminhão) só têm os holofotes
     for (const light of this.headlights) {
       if (this.remote) { light.visible = false; continue; }   // carros remotos: só a lente acesa
       const side = light.userData.side;
@@ -677,7 +681,7 @@ export class Vehicle {
       light.distance = high ? 140 : 70;
       light.target.position.set(side * (high ? 0.4 : 0.5), 0, high ? 30 : 14);
     }
-    m.reverse.emissiveIntensity = s.reverse ? 2 : 0;
+    if (m.reverse) m.reverse.emissiveIntensity = s.reverse ? 2 : 0;
     if (m.indicators.L) m.indicators.L.emissiveIntensity = ctrl.indicatorLeftOn ? 4 : 0;
     if (m.indicators.R) m.indicators.R.emissiveIntensity = ctrl.indicatorRightOn ? 4 : 0;
     this.root.updateMatrixWorld(true);

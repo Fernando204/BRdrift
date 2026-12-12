@@ -193,6 +193,7 @@ body.cidade #mini{border-radius:50%}
 .loja-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:10px 0}
 .oferta{--rar:#9aa3ad;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--ui-line);border-top:3px solid var(--rar)}
 .oferta.incomum{--rar:#4aa8ff}
+.oferta.fixo{--rar:#5ed39a}
 .oferta.raro{--rar:#ffc83d;background:linear-gradient(180deg,rgba(255,200,61,.10),rgba(255,255,255,.03))}
 .oferta.vendida{opacity:.55}
 .oferta.escolhida{box-shadow:0 0 0 2px var(--ui-accent)}
