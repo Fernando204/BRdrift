@@ -22,15 +22,22 @@ export function drawArrow(g, x, y, h, size, fill) {
  * como um ponto, indicando a direção em que ele está. Com `labels`, escreve o nome (mapa do GPS).
  */
 export function drawPlayers(g, remote, P, { size = 7, radius = 0, center = [0, 0], labels = false } = {}) {
-  if (!remote || (!remote.count && !remote.taxiPoints?.length)) return;
+  if (!remote || (!remote.count && !remote.taxiPoints?.length && !remote.ownPoints?.length)) return;
   g.lineWidth = Math.max(1.5, size / 5);
   g.strokeStyle = '#fff';
   g.lineJoin = 'round';
-  for (const t of remote.taxiPoints || []) {   // táxi: passageiros esperando, embarque e destino da corrida
+  for (const t of [...(remote.taxiPoints || []), ...(remote.ownPoints || [])]) {   // táxi (passageiros, embarque, destino) e a sua carreta parada
     const [tx, ty] = P(t.x, t.z), dx = tx - center[0], dy = ty - center[1], l = Math.hypot(dx, dy);
-    if (radius && l > radius) continue;
+    if (radius && l > radius) {
+      if (t.shape === 'trailer') {   // longe: ponto na borda do minimapa, na direção da carreta
+        g.fillStyle = t.color;
+        g.beginPath(), g.arc(center[0] + dx * radius / l, center[1] + dy * radius / l, size * 0.55, 0, 7), g.fill(), g.stroke();
+      }
+      continue;
+    }
     g.fillStyle = t.color;
-    g.beginPath(), g.arc(tx, ty, size * (t.big ? 0.8 : 0.5), 0, 7), g.fill(), g.stroke();
+    if (t.shape === 'trailer') drawTrailerIcon(g, tx, ty, t.h, size);
+    else g.beginPath(), g.arc(tx, ty, size * (t.big ? 0.8 : 0.5), 0, 7), g.fill(), g.stroke();
     if (labels && t.label) {
       g.font = '600 12px "Segoe UI", system-ui, sans-serif';
       g.textAlign = 'center';
@@ -64,4 +71,17 @@ export function drawPlayers(g, remote, P, { size = 7, radius = 0, center = [0, 0
       g.strokeStyle = '#fff';
     }
   });
+}
+
+/** Carreta vista de cima: retângulo comprido alinhado com o rumo h (comprimento = 4 × size, na escala do marcador). */
+function drawTrailerIcon(g, x, y, h, size) {
+  const fx = Math.sin(h), fz = Math.cos(h), L = size * 1.8, W = size * 0.62;
+  g.beginPath();
+  g.moveTo(x + fx * L + fz * W, y + fz * L - fx * W);
+  g.lineTo(x + fx * L - fz * W, y + fz * L + fx * W);
+  g.lineTo(x - fx * L - fz * W, y - fz * L + fx * W);
+  g.lineTo(x - fx * L + fz * W, y - fz * L - fx * W);
+  g.closePath();
+  g.fill();
+  g.stroke();
 }

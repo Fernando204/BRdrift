@@ -1,4 +1,4 @@
-import { Group, Mesh, Vector2, Vector3, Quaternion, Color, SpotLight, DoubleSide, Float32BufferAttribute, BufferAttribute, Box3, BoxGeometry, PlaneGeometry, ShaderMaterial, MeshBasicMaterial, AdditiveBlending } from 'three';
+import { Group, Mesh, MeshStandardMaterial, TorusGeometry, CylinderGeometry, Vector2, Vector3, Quaternion, Color, SpotLight, DoubleSide, Float32BufferAttribute, BufferAttribute, Box3, BoxGeometry, PlaneGeometry, ShaderMaterial, MeshBasicMaterial, AdditiveBlending } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { wheelLibrary } from './WheelLibrary.js';
@@ -145,7 +145,10 @@ export class Vehicle {
     this.wheelList = Object.values(this.wheels);
     this.suspension = new Suspension(this.wheelList.map(w => ({ lx: w.pivot.userData.baseX, lz: w.pivot.position.z })), cfg.physics?.wheelRadius);
     this.steeringWheel = scene.getObjectByName(cfg.steeringWheel);
-    if (!this.steeringWheel) scene.add(this.steeringWheel = new Group());   // modelo sem volante separado (caminhão)
+    if (!this.steeringWheel) {                                                // modelo sem volante separado (caminhão)
+      scene.add(this.steeringWheel = new Group());
+      if (cfg.steeringWheelSpec) this.#buildSteeringWheel(this.steeringWheel, cfg.steeringWheelSpec);
+    }
     this.steeringRest = this.steeringWheel.quaternion.clone();
     scene.updateMatrixWorld(true);
 
@@ -400,6 +403,32 @@ export class Vehicle {
     this.neonNight = false;
     this.neonEnabled = false;
     this.neonColor = DEFAULT_NEON_COLOR;
+  }
+
+  /**
+   * Volante de caminhão (o modelo não traz): aro, miolo e 3 raios, com o eixo no y local como nos outros carros, para o
+   * giro do volante e as mãos do motorista (Character) funcionarem igual. spec: { pos, radius, tilt (rad em torno de x) }.
+   */
+  #buildSteeringWheel(group, spec) {
+    const dark = new MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.55, metalness: 0.15 });
+    const part = (name, geometry, x = 0, y = 0, z = 0) => {
+      const mesh = new Mesh(geometry, dark);
+      mesh.name = name;
+      mesh.position.set(x, y, z);
+      mesh.castShadow = false;
+      group.add(mesh);
+      this.ownedGeometries.add(geometry);
+      return mesh;
+    };
+    const R = spec.radius;
+    part('Aro', new TorusGeometry(R, R * 0.11, 10, 28).rotateX(Math.PI / 2));
+    part('Miolo', new CylinderGeometry(R * 0.2, R * 0.24, R * 0.18, 14));
+    for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI]) {   // raios: os dois das laterais e o de baixo (o eixo aponta para o motorista)
+      const spoke = part('Raio', new BoxGeometry(R * 0.12, R * 0.07, R * 0.86).translate(0, 0, R * 0.43));
+      spoke.rotation.y = a;
+    }
+    group.position.set(...spec.pos);
+    group.rotation.x = spec.tilt;
   }
 
   /** Funde todas as malhas estáticas que usam o mesmo material numa só (menos chamadas de desenho). */

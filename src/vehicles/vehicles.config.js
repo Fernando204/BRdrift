@@ -1062,6 +1062,8 @@ export const VEHICLES = {
 
     // olho do motorista, junto ao para-brisa (cabine avançada): vê os montantes e a borda do painel, sem ficar dentro da lataria
     cockpitCamera: [0.5, 2.5, 3.0],
+    /** Volante (o modelo não traz um): posição no referencial do cavalo, raio e inclinação do eixo (rad em torno de x; o eixo aponta para o motorista). */
+    steeringWheelSpec: { pos: [0.5, 2.12, 3.5], radius: 0.21, tilt: -0.94 },
     driverSeat: { position: [0.52, 1.03, 2.5], tilt: -0.05, scale: 1 },
     bodyHalfSize: [1.3, 3.4],
     neon: { halfWidth: 0.95, front: 3.7, rear: -2.8, y: 0.12, radius: 0.85, corner: 0.2 },

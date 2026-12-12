@@ -166,6 +166,23 @@ class FreightTest {
     }
 
     @Test
+    void carretaGuardaOndeFicouEVoltaNoPerfil() throws Exception {
+        Cookie c = register("Carreteiro9");
+        mvc.perform(get("/api/me").cookie(c)).andExpect(status().isOk());
+        mvc.perform(post("/api/trailer").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"map\":\"tupi\",\"x\":-120.456,\"z\":33.2,\"h\":1.57,\"coupled\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.map").value("tupi")).andExpect(jsonPath("$.x").value(-120.46));
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.trailer.map").value("tupi"))
+                .andExpect(jsonPath("$.trailer.coupled").value(false)).andExpect(jsonPath("$.trailer.z").value(33.2));
+        mvc.perform(post("/api/trailer").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"map\":\"marte\",\"x\":0,\"z\":0,\"h\":0,\"coupled\":false}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/trailer").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"map\":\"salto\",\"x\":99999999,\"z\":0,\"h\":0,\"coupled\":false}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/trailer").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"map\":\"salto\",\"x\":0,\"z\":0,\"h\":0,\"coupled\":true}")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void apiAceitaRecusaContratoInvalidoEDevolveOAtivo() throws Exception {
         Cookie c = register("Caminhoneiro3");
         String ok = "{\"id\":\"api-1\",\"cargo\":\"ferro\",\"variant\":\"vigas\",\"origin\":\"tupi\",\"stops\":[{\"city\":\"maraca\",\"tons\":12}],\"tons\":12,\"urgent\":false}";

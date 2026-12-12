@@ -410,6 +410,7 @@ export class Game {
     this.iface.setOffline(false);
     if (!this.session.catalog) this.session.catalog = await this.api.catalog();
     this.session.set(profile);
+    this.trailer.load(profile.trailer);
     this.freight.restore();                      // contrato de frete que ficou em andamento
     this.player.setIdentity(profile.username);   // aparência do personagem: a mesma que os outros calculam pelo nome
     this.setEditMode(false, true);   // online, a pintura é feita (e paga) na oficina
@@ -491,6 +492,7 @@ export class Game {
     this.freight.reset();
     try { await this.api.logout(); } catch { /* sessão já inválida */ }
     this.session.profile = null;
+    this.trailer.load(null);
     this.iface.showAuth('', false);
   }
 
@@ -575,6 +577,7 @@ export class Game {
     }
     if (p.onFoot) this.garages.restoreStored();   // o carro ficou guardado num galpão: continua sem carro
     this.boundary.reset();
+    if (this.trailer.coupled) this.trailer.recouple(false);   // o cavalo voltou para onde parou: a carreta engatada vai atrás
     this.positionTimer = SAVE_POSITION_EVERY;
     this.hud.message('Você voltou de onde parou', 3);
   }
@@ -591,7 +594,7 @@ export class Game {
     this.mode = mode;
     this.#useDayCycle(!!room);
     this.showroom.release(this.scene);
-    this.#spawnVehicle(false);
+    this.#spawnVehicle(false, true);
     this.start();
     this.freight.restore();                     // retoma o frete em andamento (servidor)
     this.fuel.useCar(this.carKey, this.vehicles.config);
@@ -697,7 +700,7 @@ export class Game {
       this.fuel.setEnabled(this.#fuelOn(map));
       map.stations?.setPrice(this.fuel.price);
       this.taxi.onMapChanged();
-      this.trailer.recouple();                     // a carreta atravessa o túnel atrás do cavalo (e a carga junto)
+      this.trailer.onMapChanged();                 // engatada, a carreta atravessa o túnel atrás do cavalo (e a carga junto); parada, fica
       this.freight.onMapChanged();
       this.skidMarks.clear();
       if (this.matchRoom) this.mp.announceMap(mapId), this.remote.setLocalMap(mapId);   // sala: avisa os outros
@@ -777,7 +780,7 @@ export class Game {
   /** Carreta e carga no fim do estado (ver RigNet): sem carreta, nada é enviado. */
   #netRig(v) {
     const t = this.trailer;
-    if (!t.root || !t.cfg || this.garages.stored || this.boating.active) return;
+    if (!t.root || !t.cfg || !t.here || this.garages.stored || this.boating.active) return;
     const cargo = this.freight.cargo;
     v.push(encodeRig(t.coupled, cargo?.variant, cargo?.count || 0), t.state.x, t.state.z, t.state.h);
   }
@@ -823,7 +826,7 @@ export class Game {
       ctrl.resetMotion();
       this.cameraController.heading = keep.h;
     } else {
-      this.#spawnVehicle(false);
+      this.#spawnVehicle(false, true);
     }
     if (this.player.inVehicle) this.player.sitIn(this.vehicle);
     this.trailer.setup(this.vehicleId);
@@ -1014,7 +1017,7 @@ export class Game {
   }
 
   /** Coloca o carro na largada (ou na pista/rua mais próxima) e zera o movimento. */
-  #spawnVehicle(nearCurrent) {
+  #spawnVehicle(nearCurrent, keepTrailer = false) {
     if (this.player.inPassengerSeat) return;
     const ctrl = this.controller;
     if (!ctrl) return;
@@ -1038,7 +1041,7 @@ export class Game {
     }
     ctrl.resetMotion();
     this.cameraController.heading = ctrl.state.h;
-    this.trailer.recouple();
+    this.trailer.respawn(keepTrailer);
   }
 
   #resetLaps(timerText) {
@@ -1077,7 +1080,7 @@ export class Game {
       this.hud.setBest(map.best);
       this.skidMarks.clear();
       this.#resetLaps(map.gps ? '' : '0:00.000');
-      this.#spawnVehicle(false);
+      this.#spawnVehicle(false, true);
       this.updateHelp();
       await this.prewarmShaders();
       if (!initial) this.saveSettings(), this.menu.refresh();

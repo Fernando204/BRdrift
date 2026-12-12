@@ -72,6 +72,7 @@ export class ApiClient {
   fuelReport(carId, liters, odometerKm, keepalive = false) { return this.request('POST', '/fuel/report', { carId, liters, odometerKm }, keepalive); }
   fuelRefill(carId, currentLiters, liters) { return this.request('POST', '/fuel/refill', { carId, currentLiters, liters }); }
   savePosition(position, keepalive = false) { return this.request('POST', '/position', position, keepalive); }
+  saveTrailer(t) { return this.request('POST', '/trailer', t); }
   fishCast(distance) { return this.request('POST', '/fish/cast', { distance }); }
   fishHook() { return this.request('POST', '/fish/hook'); }
   fishLand() { return this.request('POST', '/fish/land'); }

@@ -1,6 +1,7 @@
 package br.com.cargame.garage;
 
 import br.com.cargame.auth.SavedPosition;
+import br.com.cargame.freight.SavedTrailer;
 import br.com.cargame.auth.UserAccount;
 import br.com.cargame.auth.UserAccountRepository;
 import br.com.cargame.common.ApiException;
@@ -50,18 +51,19 @@ public class ProfileService {
 
     /**
      * selectedCar: id do carro em uso; garages: garagens do jogador; fuel e odometer: litros no tanque e km rodados
-     * de cada carro (pelo id); position: onde parou no modo online; fishBox: peixes na caixa térmica.
+     * de cada carro (pelo id); position: onde parou no modo online; fishBox: peixes na caixa térmica; trailer: onde a carreta ficou.
      */
     public record Profile(String username, long coins, String selectedCar, boolean needsStarter,
                           List<Look> cars, List<String> garages, long bestDrift, long totalDriftPoints, Map<String, Double> fuel,
-                          Map<String, Double> odometer, SavedPosition position, List<CaughtFish> fishBox) {}
+                          Map<String, Double> odometer, SavedPosition position, List<CaughtFish> fishBox,
+                          SavedTrailer trailer) {}
 
     public Profile profile(String userId) {
         UserAccount u = user(userId);
         List<Look> owned = u.getCars().stream().map(ProfileService::look).toList();
         return new Profile(u.getUsername(), u.getCoins(), u.getSelectedCar(), owned.isEmpty(), owned, List.copyOf(u.getGarages()),
                 u.getBestDrift(), u.getTotalDriftPoints(), fuel.levels(u), fuel.odometers(u), u.getLastPosition(),
-                List.copyOf(u.getFishBox()));
+                List.copyOf(u.getFishBox()), u.getSavedTrailer());
     }
 
     private static Look emptyLook(String carId) {

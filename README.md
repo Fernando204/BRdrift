@@ -82,6 +82,7 @@ Com o **Actros + carreta prancha** (única combinação que carrega), cada uma d
 - **Carga visível** na carreta (`CargoLayout`/`CargoModels`, 1 peça = 1 t, 4 variantes) que some peça a peça a cada entrega; o pórtico do centro anima carga e descarga.
 - **GPS** guia ao centro de descarga da próxima parada; entre cidades guia ao túnel (a Rodovia do Mar não tem GPS: o painel mostra saída e km).
 - **Pagamento** (`tools/gerar_fretes.mjs` gera `src/freight/freight.rules.json` e `server/.../freight.json`, mesma tabela nos dois lados): por km, mercadoria, toneladas, paradas e prazo; abandonar custa multa.
+- **Carreta parada:** desengatada, ela fica onde foi deixada, também depois de sair e entrar no jogo (a conta guarda mapa e posição: `/api/trailer`), e aparece no mapa e no minimapa para o dono. Engatada, vai junto pelos túneis; desengatada, fica no mapa em que foi deixada.
 - **Servidor** (`/api/freight/*`): um contrato por conta, entrega só na ordem, paga uma vez, recusa entrega impossível de tão rápida, retoma o contrato ao entrar. Sem login (modo offline) o frete funciona mas não paga moedas.
 
 ## Desenvolvimento

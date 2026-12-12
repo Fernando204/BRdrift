@@ -3,6 +3,7 @@ package br.com.cargame.auth;
 import br.com.cargame.fish.CaughtFish;
 import br.com.cargame.fish.FishBite;
 import br.com.cargame.freight.ActiveFreight;
+import br.com.cargame.freight.SavedTrailer;
 import br.com.cargame.garage.OwnedCar;
 import br.com.cargame.taxi.TaxiRideRecord;
 import java.time.Instant;
@@ -57,6 +58,8 @@ public class UserAccount {
     private String lastRaceEventId;
     /** Transporte de cargas: o contrato em andamento (null: nenhum) e o que já entregou. */
     private ActiveFreight freightActive;
+    /** Onde a carreta ficou (null: nunca saiu do lugar de origem, engatada). */
+    private SavedTrailer savedTrailer;
     private long freightDeliveries;
     private long freightTons;
     private long freightCoins;
@@ -133,6 +136,8 @@ public class UserAccount {
     public List<TaxiRideRecord> getTaxiHistory() { return taxiHistory == null ? (taxiHistory = new ArrayList<>()) : taxiHistory; }
     public SavedPosition getLastPosition() { return lastPosition; }
     public void setLastPosition(SavedPosition lastPosition) { this.lastPosition = lastPosition; }
+    public SavedTrailer getSavedTrailer() { return savedTrailer; }
+    public void setSavedTrailer(SavedTrailer t) { this.savedTrailer = t; }
     public ActiveFreight getFreightActive() { return freightActive; }
     public void setFreightActive(ActiveFreight f) { this.freightActive = f; }
     public long getFreightDeliveries() { return freightDeliveries; }
