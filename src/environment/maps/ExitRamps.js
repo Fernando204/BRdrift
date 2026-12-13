@@ -1,12 +1,14 @@
 import { Group, Mesh, BoxGeometry, CylinderGeometry, PlaneGeometry, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, Color } from 'three';
 import { Tunnel } from './city/Tunnel.js';
 import { seededRandom } from '../../utils/MathUtils.js';
+import { CityRing, RING } from './highway/CityRing.js';
 
 /**
  * Saídas da Rodovia do Mar para as quatro cidades. Cada uma sai da pista de ida (a da direita):
  * uma faixa de desaceleração que vai abrindo por 220 m, a ponta da separação (o "nariz"), uma alça
  * de 9,4 m de largura que faz uma curva suave para a direita e chega a uma ilha rochosa, onde fica o
- * túnel da cidade (a boca do túnel é a mesma da cidade, ver city/Tunnel.js e maps.config.js).
+ * túnel da cidade (a boca do túnel é a mesma da cidade, ver city/Tunnel.js e maps.config.js). Antes do
+ * túnel há uma rotatória (highway/CityRing.js): a alça entra nela e o túnel fica em frente.
  *
  * Referencial local: s' ao longo da rodovia a partir da saída e r para a direita. Quem volta da cidade
  * reaparece na pista de volta, no sentido de Salto (a alça é de mão única).
@@ -66,13 +68,15 @@ export class Exit {
     }
     this.pts = pts;
     const end = pts[pts.length - 1];
+    const mouth = { x: end.x + Math.sin(end.h) * RING.entry, z: end.z + Math.cos(end.h) * RING.entry };   // a rotatória fica entre o fim da alça e a boca
     this.tunnel = new Tunnel(hw, {
-      x: end.x, z: end.z, h: end.h, width: EXIT_W, archHeight: 4.8,
+      x: mouth.x, z: mouth.z, h: end.h, width: EXIT_W, archHeight: 4.8,
       to: def.id, name: 'Túnel de ' + def.name, destination: def.name,
     });
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    const area = [...pts, ...[[-112, -34], [112, -34], [-112, 172], [112, 172]].map(([l, d]) => this.tunnel.world(l, d))];   // alça + o morro do túnel
+    const area = [...pts, ...[[-112, -RING.padBack - 12], [112, -RING.padBack - 12], [-112, 172], [112, 172]].map(([l, d]) => this.tunnel.world(l, d))];   // alça + o morro do túnel
     for (const p of area) x0 = Math.min(x0, p.x), x1 = Math.max(x1, p.x), z0 = Math.min(z0, p.z), z1 = Math.max(z1, p.z);
+    this.ring = new CityRing(this, this.tunnel, HW);
     this.bb = [x0 - HW - 4, x1 + HW + 4, z0 - HW - 4, z1 + HW + 4];
   }
 
@@ -121,7 +125,7 @@ export class Exit {
     // (a mureta ao longo da faixa de desaceleração é a da própria ponte, ver outerFace em HighwayMap.js)
     const rightPath = pts.map((q, i) => ({ x: q.r.x, z: q.r.z, nx: q.rt.x, nz: q.rt.z, u: tp.length + i }));
     const leftPath = pts.map((q, i) => ({ x: q.l.x, z: q.l.z, nx: -q.rt.x, nz: -q.rt.z, u: i }));
-    const cut = list => { const k = list.findIndex(q => this.tunnelD(q.x, q.z) > -1.5); return k < 0 ? list : list.slice(0, k + 1); };
+    const cut = list => { const k = list.findIndex(q => this.tunnelD(q.x, q.z) > -RING.padBack); return k < 0 ? list : list.slice(0, k + 1); };
     extrude(conc, cut(rightPath), PARAPET);
     extrude(conc, cut(leftPath), PARAPET);
 
@@ -182,6 +186,7 @@ export class Exit {
       group.add(panel);
     }
 
+    this.ring.build({ road, paint, conc, metal, lamp, stripes }, this.kit, group);
     for (const [B, name, opts] of [[road, 'ringRoad', { up: true, cast: false }], [paint, 'paint', { up: true, cast: false }], [conc, 'concrete'], [metal, 'metal'], [lamp, 'lamp'], [stripes, 'stripes']]) {
       const m = B.mesh(mat[name], opts);
       if (m) group.add(m);
@@ -199,9 +204,8 @@ export class Exit {
   }
 
   /** Ilha de rocha sob o morro do túnel: o morro termina a -1,5 m e o mar fica a -7 m. */
-  pedestal() {
-    const T = this.tunnel, rand = seededRandom(900 + this.s), pos = [], colr = [], idx = [], c = new Color();
-    const X = 110, Z0 = -34, Z1 = 172;
+  pedestal(X = 110, Z0 = -34, Z1 = 172, salt = 0) {
+    const T = this.tunnel, rand = seededRandom(900 + this.s + salt), pos = [], colr = [], idx = [], c = new Color();
     // perímetro do retângulo do morro (em coordenadas do túnel), de 9 em 9 m
     const ring = [];
     for (let z = Z0; z < Z1; z += 9) ring.push([X, z, 1, 0]);
@@ -273,9 +277,15 @@ export class Exit {
     return q.dist < HW + slack && Math.abs(q.d) <= HW + slack;
   }
 
+  /** Sobre a alça, o anel da rotatória ou a perna do túnel? */
+  onRoad(x, z, slack = 0) {
+    return this.onRamp(x, z, slack) || (this.inBox(x, z) && this.ring.onRoad(x, z, slack));
+  }
+
   /** Muretas da alça: empurra o corpo para dentro (extent(ângulo com a alça) = meia largura do corpo). */
   collide(body, extent, pushDir) {
     if (!this.inBox(body.x, body.z)) return false;
+    if (this.ring.collide(body, extent, pushDir)) return true;
     const q = this.locate(body.x, body.z);
     if (Math.abs(q.d) > HW + 0.6 || q.dist > HW + 3) return false;
     const lim = HW - extent(body.h === undefined ? 0 : body.h - this.pts[q.i].h);
@@ -302,6 +312,7 @@ export class Exit {
       i ? g.lineTo(x, y) : g.moveTo(x, y);
     });
     for (const p of this.pts) g.lineTo(...P(p.x, p.z));
+    this.ring.drawMap(g, P, width);
     g.lineWidth = width;
     g.stroke();
   }

@@ -1550,6 +1550,7 @@ export class Game {
       this.taxi.update(dt);
       this.race.update(dt);
       this.refuel.update(dt);
+      map.updateLife?.(dt, this, focus);
       this.skidMarks.update(ctrl.state, map);
       this.hud.setTimerText(map.timerText(now, focus));
       if (map.currentLap !== undefined && map.currentLap !== this.shownLap) this.shownLap = map.currentLap, this.hud.setLap(this.shownLap);

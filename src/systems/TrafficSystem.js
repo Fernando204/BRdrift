@@ -4,6 +4,7 @@ import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { CollisionSystem } from './CollisionSystem.js';
 import { signalPhaseAt } from '../environment/maps/city/StreetFurniture.js';
+import { RouteDriver } from './RouteTraffic.js';
 
 export const TRAFFIC = {
   TRAFFIC_ENABLED: true,
@@ -52,7 +53,15 @@ export class TrafficSystem {
     this.elapsed = 0;
     this.junctionOwners = new Int32Array(0);
     this.raceActive = false;
+    this.routes = null;                 // mapas sem malha de ruas (rodovia): rotas prontas, ver RouteTraffic.js
+    this.driver = new RouteDriver(this);
   }
+
+  /** Tira um carro da rua (usado pelo trânsito por rotas). */
+  release(car) { this.#deactivateCar(car); }
+
+  /** Mola de impacto (usada pelo trânsito por rotas). */
+  damp(impact, positionKey, velocityKey, dt) { dampImpact(impact, positionKey, velocityKey, dt); }
 
   /** Suspende apenas o trânsito convencional enquanto o jogador participa de uma corrida. */
   setRaceActive(active) {
@@ -66,10 +75,19 @@ export class TrafficSystem {
     clearTimeout(this.releaseTimer);
     this.#deactivate();
     this.map = null;
+    this.routes = null;
     this.junctionOwners = new Int32Array(0);
 
     if (!TRAFFIC.TRAFFIC_ENABLED) {
       this.#releasePool();
+      return;
+    }
+    if (!map?.network && map?.trafficRoutes) {
+      this.routes = map.trafficRoutes();
+      if (!this.slots.length) await this.#createPool();
+      await this.#ensureTruck();
+      this.map = map;
+      this.spawnTimer = 0;
       return;
     }
     if (!map?.network) {
@@ -101,6 +119,7 @@ export class TrafficSystem {
     if (!map || !TRAFFIC.TRAFFIC_ENABLED || this.raceActive) return;
     this.elapsed += dt;
     this.player = player;
+    if (this.routes) return this.driver.update(dt, focus, player);
 
     const maxDistance2 = TRAFFIC.TRAFFIC_DESPAWN_DISTANCE ** 2;
     let activeCount = 0;
@@ -128,7 +147,7 @@ export class TrafficSystem {
     this.spawnTimer += dt;
     if (this.spawnTimer >= 0.8) {
       this.spawnTimer = 0;
-      const car = this.slots.find(slot => !slot.active);
+      const car = this.slots.find(slot => !slot.active && !slot.truck);
       if (car && this.#spawn(car, focus)) car.active = true;
     }
   }
@@ -138,6 +157,7 @@ export class TrafficSystem {
     const halfSize = vehicleConfig.bodyHalfSize || [0.9, 2.2];
     for (const car of this.slots) {
       if (!car.active) continue;
+      if (car.route && Math.abs(car.y - (state.groundY ?? 0)) > 2.6) continue;   // viaduto por cima ou por baixo
       const other = car.state;
       const contact = CollisionSystem.vehicleVsVehicle(state, halfSize, other, car.halfSize);
       if (!contact) continue;
@@ -155,7 +175,7 @@ export class TrafficSystem {
       car.impact.vx = other.vx - Math.sin(heading) * car.speed;
       car.impact.vz = other.vz - Math.cos(heading) * car.speed;
       car.impact.yawRate += other.r - beforeR;
-      car.root.position.set(other.x, this.map.surfaceHeight?.(other.x, other.z) ?? 0, other.z);
+      car.root.position.set(other.x, car.route ? car.y : this.map.surfaceHeight?.(other.x, other.z) ?? 0, other.z);
       state.vf = state.vx * Math.sin(state.h) + state.vz * Math.cos(state.h);
     }
   }
@@ -171,6 +191,7 @@ export class TrafficSystem {
     if (this.raceActive) return;
     for (const car of this.slots) {
       if (!car.active) continue;
+      if (car.route && Math.abs(car.y - (body.y ?? 0)) > 2.6) continue;
       const dx = body.x - car.state.x, dz = body.z - car.state.z;
       if (dx * dx + dz * dz > (car.halfSize[1] + radius + 1) ** 2) continue;
       CollisionSystem.circleVsVehicle(body, radius, car.state, car.halfSize);
@@ -242,6 +263,37 @@ export class TrafficSystem {
         clearanceRemaining: 0,
         stopAtNode: false,
       });
+    }
+  }
+
+  /** Um caminhão para as rotas do posto (só em mapas com rotas; falhou ao carregar: segue sem caminhão). */
+  async #ensureTruck() {
+    if (this.slots.some(slot => slot.truck)) return;
+    try {
+      const id = 'actros', config = VEHICLES[id];
+      if (!config) return;
+      const gltf = await this.vehicleSystem.acquireModel(id);
+      this.modelIds.push(id);
+      const root = new Group(), model = this.#createTemplate(gltf, config, new Map()).clone(true);
+      const wheels = Object.values(config.wheels || {}).map(name => model.getObjectByName(name)).filter(Boolean);
+      root.add(model);
+      root.traverse(object => {
+        object.layers.set(RENDER_LAYERS.VEHICLE);
+        if (object.isMesh) object.castShadow = false;
+      });
+      root.visible = false;
+      this.scene.add(root);
+      const slot = {
+        id: this.slots.length, vehicleId: id, truck: true, root, wheels, halfSize: config.bodyHalfSize || [1.3, 3.4], active: false,
+        state: { x: 0, z: 0, h: 0, vx: 0, vz: 0, vf: 0, r: 0 }, impact: { x: 0, z: 0, vx: 0, vz: 0, heading: 0, yawRate: 0 },
+        edge: null, direction: 1, progress: 0, nextEdge: null, nextDirection: 1, nextConnector: null, speed: 0, targetSpeed: 0, cruiseSpeed: 0,
+        acceleration: 0, safeDistance: 0, reaction: 0, wheelSpin: 0, aiTimer: 0, aiInterval: [TRAFFIC.TRAFFIC_UPDATE_INTERVAL, 0.35, 0.8],
+        distance2: Infinity, junctionPause: 0, turnBias: 0, connector: null, connectorProgress: 0, waitingNode: -1, waitingSince: Infinity,
+        reservedNode: -1, clearanceNode: -1, clearanceRemaining: 0, stopAtNode: false,
+      };
+      this.slots.push(slot);
+    } catch (error) {
+      console.warn('Caminhão do trânsito indisponível:', error);
     }
   }
 
@@ -332,6 +384,7 @@ export class TrafficSystem {
     car.impact.x = car.impact.z = car.impact.vx = car.impact.vz = car.impact.heading = car.impact.yawRate = 0;
     car.state.r = 0;
     car.edge = car.nextEdge = car.connector = null;
+    car.route = null;
     car.waitingNode = car.reservedNode = car.clearanceNode = -1;
   }
 

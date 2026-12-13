@@ -20,6 +20,8 @@ const COURTESY = 5;               // litros que o frentista dá em pane seca sem
 const BAYS = GasStations.bays();
 const UNIFORM = { shirt: 0x127c6a, pants: 0x2a2f3b, shoes: 0x1b1b1b, longSleeves: false, shorts: false, beard: false };
 const liters = v => v.toFixed(1).replace('.', ',');
+/** Vagas de bomba de um posto: as do posto (se ele define as suas, como o Maré Alta da rodovia) ou as padrão da cidade. */
+const baysOf = (st, station) => st.bays?.(station) || BAYS;
 
 export class Refueling {
   constructor(game) {
@@ -66,7 +68,7 @@ export class Refueling {
       if (to) g.towAcross(to);
       return;
     }
-    const s = g.controller.state, station = st.nearest(s.x, s.z), bay = BAYS[0];
+    const s = g.controller.state, station = st.nearest(s.x, s.z), bay = baysOf(st, station)[0];
     const p = st.toWorld(station, bay.u, bay.v);
     s.x = p.x, s.z = p.z, s.h = st.heading(station, 1, 0);
     g.controller.resetMotion();
@@ -78,7 +80,7 @@ export class Refueling {
   guideToNearest() {
     const st = this.stations, gps = this.game.world.map?.gps;
     if (!st || !gps || gps.hasDestination) return false;
-    const s = this.game.controller.state, station = st.nearest(s.x, s.z), p = st.toWorld(station, 0, BAYS[0].v);
+    const s = this.game.controller.state, station = st.nearest(s.x, s.z), bay0 = baysOf(st, station)[0], p = st.toWorld(station, bay0.u, bay0.v);
     gps.setDestination(p.x, p.z);
     return true;
   }
@@ -100,12 +102,12 @@ export class Refueling {
   }
 
   #spawnCrew(st, station) {
-    const homes = [[-3.95, ISLANDS[0]], [3.95, ISLANDS[1]]];
-    const members = homes.map(([u, v]) => {
-      const look = Appearance.random(UNIFORM);          // uniforme do posto; rosto, cabelo e corpo variam
+    const homes = st.homes?.(station) || [[-3.95, ISLANDS[0]], [3.95, ISLANDS[1]]].map(([u, v]) => ({ u, v }));
+    const members = homes.map(({ u, v, h: face }, index) => {
+      const look = Appearance.random(station.uniform || UNIFORM);          // uniforme do posto; rosto, cabelo e corpo variam
       const char = new Character(look);
       // boné (preso à cabeça) e bico da bomba (na mão direita, só aparece abastecendo)
-      const capMat = new MeshStandardMaterial({ color: 0x127c6a, roughness: 0.7 });
+      const capMat = new MeshStandardMaterial({ color: station.capColor ?? 0x127c6a, roughness: 0.7 });
       const top = (look.body === 'male' ? 1.81 : 1.767) - 0.04;   // topo da cabeça do modelo, na pose de referência
       const cap = new Mesh(new CylinderGeometry(0.1, 0.118, 0.085, 16), capMat);
       const visor = new Mesh(new BoxGeometry(0.19, 0.012, 0.11), capMat);
@@ -117,9 +119,9 @@ export class Refueling {
       nozzle.position.set(0, 0.1, 0.03);
       nozzle.visible = false;
       char.attach('hand_r', nozzle);
-      const p = st.toWorld(station, u, v), h = st.heading(station, 0, -1);
+      const p = st.toWorld(station, u, v), h = face ?? st.heading(station, 0, -1);
       char.standIn(this.game.scene, p.x, p.z, h);
-      return { char, nozzle, x: p.x, z: p.z, heading: h, home: { x: p.x, z: p.z, h }, target: null, face: 0, arrived: true, filling: false, phase: 0 };
+      return { char, nozzle, x: p.x, z: p.z, heading: h, home: { x: p.x, z: p.z, h }, target: null, face: 0, arrived: true, filling: false, phase: 0, index };
     });
     return { members };
   }
@@ -152,7 +154,7 @@ export class Refueling {
     const station = st.lotAt(s.x, s.z);
     if (!station) return null;
     const p = st.toLocal(station, s.x, s.z);
-    const bay = BAYS.find(b => Math.abs(p.u - b.u) < 3.6 && Math.abs(p.v - b.v) < 0.95);
+    const bay = baysOf(st, station).find(b => Math.abs(p.u - b.u) < 3.6 && Math.abs(p.v - b.v) < 0.95);
     return bay ? { station, bay } : null;
   }
 
@@ -218,8 +220,9 @@ export class Refueling {
     const g = this.game, s = g.controller.state, crew = this.crews.get(hit.station.id);
     if (!crew) return;
     // frentista mais perto vai até a traseira do carro, do lado da ilha
-    const attendant = crew.members.reduce((a, b) => (Math.hypot(a.x - s.x, a.z - s.z) <= Math.hypot(b.x - s.x, b.z - s.z) ? a : b));
-    const local = st.toLocal(hit.station, s.x, s.z), island = st.toWorld(hit.station, local.u, ISLANDS[hit.bay.island]);
+    const attendant = crew.members.find(m => m.index === hit.bay.index && hit.bay.index !== undefined)   // posto grande: cada vaga tem o seu frentista
+      || crew.members.reduce((a, b) => (Math.hypot(a.x - s.x, a.z - s.z) <= Math.hypot(b.x - s.x, b.z - s.z) ? a : b));
+    const local = st.toLocal(hit.station, s.x, s.z), island = st.toWorld(hit.station, local.u, hit.bay.vIsland ?? ISLANDS[hit.bay.island]);
     const sx = island.x - s.x, sz = island.z - s.z, sl = Math.hypot(sx, sz) || 1;
     const fx = Math.sin(s.h), fz = Math.cos(s.h);
     const tx = s.x - fx * 1.3 + sx / sl * 1.2, tz = s.z - fz * 1.3 + sz / sl * 1.2;
