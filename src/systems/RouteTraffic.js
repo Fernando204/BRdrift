@@ -100,7 +100,7 @@ export class RouteDriver {
     car.blockAt = Infinity, car.stuck = 0;
     const lane = r.kind === 'lane';
     car.cruiseSpeed = r.truck ? 16 + Math.random() * 4 : lane ? 21 + Math.random() * 7 : 11 + Math.random() * 4;
-    car.speed = lane ? car.cruiseSpeed * 0.9 : Math.min(car.cruiseSpeed, r.limitAhead(rp, 10)) * 0.6;
+    car.speed = lane ? Math.min(car.cruiseSpeed * 0.9, r.limitAhead(rp, 10)) : Math.min(car.cruiseSpeed, r.limitAhead(rp, 10)) * 0.6;
     car.targetSpeed = car.speed;
     car.acceleration = r.truck ? 0.9 + Math.random() * 0.4 : 1.4 + Math.random() * 0.9;
     car.safeDistance = SAFE_MIN + Math.random() * 3 + (r.truck ? 3 : 0);

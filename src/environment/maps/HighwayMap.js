@@ -10,6 +10,8 @@ import { drawPlayers } from '../../ui/PlayerMarkers.js';
 import { Tunnel } from './city/Tunnel.js';
 import { SeaWater, SEA_Y } from './city/SeaWater.js';
 import { EXITS, Exit, taperWidth } from './ExitRamps.js';
+import { RING as JUNCTION } from './highway/CityRing.js';
+import { drawStationMap } from './highway/RestMap.js';
 import { buildHighwayRoutes } from './highway/HighwayRoutes.js';
 import { RestComplex } from './highway/RestComplex.js';
 import { S0 as REST_S0, leftStrip, rightStrip, NOSE_A, NOSE_B, DECEL, ACCEL } from './highway/RestLayout.js';
@@ -52,6 +54,16 @@ const LAND_TREES = 650, ISLANDS = 18;
 
 const PARAPET = [[-0.15, 0], [-0.05, 0.08], [0.1, 0.33], [0.25, 1.05], [0.4, 1.05], [0.4, -DECK_DEPTH]];   // o: a partir da face
 const MEDIAN_PROFILE = [[-0.4, 0], [-0.32, 0.08], [-0.2, 0.33], [-0.09, 0.9], [0.09, 0.9], [0.2, 0.33], [0.32, 0.08], [0.4, 0]];
+
+/** Trechos da mureta central: ela para antes de cada rotatória (o disco da rotatória corta a ponte). */
+const MEDIAN_RANGES = (() => {
+  const out = [];
+  let a = MEDIAN_START;
+  for (const e of EXITS) out.push([a, e.s - JUNCTION.median]), a = e.s + JUNCTION.median;
+  out.push([a, MEDIAN_END]);
+  return out;
+})();
+const nearJunction = (s, m = 0) => EXITS.some(e => Math.abs(s - e.s) < JUNCTION.gap + m);
 
 const smooth = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** Rumo do eixo em s: reto nos primeiros 700 m e nos últimos 600 m; no meio, curvas longas (raio > 2 km). */
@@ -375,24 +387,32 @@ export class HighwayMap {
     const clip = (a, b) => (Math.max(s0, a) < Math.min(s1, b) ? this.#rows(Math.max(s0, a), Math.min(s1, b)) : null);
     let rows;
     for (const side of [-1, 1]) {   // à direita a mureta é cortada em cada saída (a faixa de desaceleração acaba na ponta da separação)
-      const cuts = side < 0 ? [APRON, ...[...EXITS.map(e => e.s), REST_S0 + NOSE_A, REST_S0 + NOSE_B].sort((a, b) => a - b), RING_ENTRY] : [APRON, REST_S0 + ACCEL_NOSE, REST_S0 + DECEL_NOSE, RING_ENTRY];
+      const cuts = side < 0 ? [APRON, ...[REST_S0 + NOSE_A, REST_S0 + NOSE_B].sort((a, b) => a - b), RING_ENTRY] : [APRON, REST_S0 + ACCEL_NOSE, REST_S0 + DECEL_NOSE, RING_ENTRY];
       for (let k = 0; k < cuts.length - 1; k++) {
-        rows = clip(cuts[k], cuts[k + 1]);
-        if (!rows) continue;
-        const last = rows[rows.length - 1], atExit = side < 0 && k < cuts.length - 2 && last === cuts[k + 1];
-        extrude(B.concrete, this.#path(rows, s => side * outerFace(atExit && s === last ? s - 1e-3 : s, side), side), PARAPET);
+        // as muretas param nas rotatórias (cada uma tem a sua, em volta do disco)
+        let parts = [[cuts[k], cuts[k + 1]]];
+        for (const e of EXITS) parts = parts.flatMap(([p, q]) => (q <= e.s - JUNCTION.gap || p >= e.s + JUNCTION.gap ? [[p, q]] : [...(p < e.s - JUNCTION.gap ? [[p, e.s - JUNCTION.gap]] : []), ...(q > e.s + JUNCTION.gap ? [[e.s + JUNCTION.gap, q]] : [])]));
+        for (const [p, q] of parts) {
+          rows = clip(p, q);
+          if (!rows) continue;
+          const last = rows[rows.length - 1], atExit = side < 0 && k < cuts.length - 2 && q === cuts[k + 1] && last === q;
+          extrude(B.concrete, this.#path(rows, s => side * outerFace(atExit && s === last ? s - 1e-3 : s, side), side), PARAPET);
+        }
       }
     }
     if (s0 <= APRON && s1 > APRON) for (const side of [-1, 1]) {   // ponta das muretas no largo do túnel
       const p = P(APRON + 0.2, side * (APRON_W + 0.12));
       B.concrete.add(box, placed(p.x, 0.5, p.z, p.h, 0.62, 1.1, 0.5));
     }
-    rows = clip(MEDIAN_START, MEDIAN_END);
-    if (rows) extrude(B.concrete, this.#path(rows, () => 0, 1), MEDIAN_PROFILE);
+    for (const [a, b] of MEDIAN_RANGES) {
+      rows = clip(a, b);
+      if (rows) extrude(B.concrete, this.#path(rows, () => 0, 1), MEDIAN_PROFILE);
+    }
     rows = clip(SHORE_S - 25, RING_ENTRY);
     if (rows) extrude(B.concrete, this.#path(rows, () => 0, 1), [[-DECK, -DECK_DEPTH], [DECK, -DECK_DEPTH]]);
-    for (const s of [MEDIAN_START, MEDIAN_END]) {     // amortecedores zebrados nas pontas da mureta central
+    for (const s of MEDIAN_RANGES.flat().filter(v => v !== MEDIAN_START && v !== MEDIAN_END).concat([MEDIAN_START, MEDIAN_END])) {     // amortecedores zebrados nas pontas da mureta central
       if (s < s0 || s >= s1) continue;
+      if (EXITS.some(e => Math.abs(s - e.s) < JUNCTION.median + 0.5)) continue;   // (os das rotatórias vêm com o anel)
       const p = P(s, 0);
       B.stripes.add(box, placed(p.x, 0.5, p.z, p.h, 0.85, 1, 1.4));
     }
@@ -414,7 +434,7 @@ export class HighwayMap {
 
     // postes de dois braços no canteiro central, com as poças de luz no asfalto (à noite)
     for (let s = MEDIAN_START + 20; s < MEDIAN_END - 10; s += LAMP_EVERY) {
-      if (s < s0 || s >= s1) continue;
+      if (s < s0 || s >= s1 || nearJunction(s, 8)) continue;
       const p = P(s, 0);
       B.metal.add(box, placed(p.x, 0.9 + 5.1, p.z, p.h, 0.26, 10.2, 0.26));
       for (const side of [-1, 1]) {
@@ -433,7 +453,7 @@ export class HighwayMap {
     // marcos de quilômetro sobre as muretas, um para cada sentido (de frente para quem vem)
     for (let k = 1; k < 25; k++) {
       const s = k * 1000;
-      if (s < s0 || s >= s1) continue;
+      if (s < s0 || s >= s1 || nearJunction(s, 4)) continue;
       const u = (k % 4) * 0.25, v = 1 - Math.floor(k / 4) * 0.125;
       const rect = [u + 2 / 512, v - 62 / 512, u + 126 / 512, v - 2 / 512];
       for (const side of [-1, 1]) {       // -1: ida (placa de frente para -s); +1: volta
@@ -752,6 +772,10 @@ export class HighwayMap {
   #surfaceAt(x, z, out, y = 0) {
     const p = this.project(x, z);
     if (Math.abs(p.s - REST_S0) < 560 && this.rest.surface(x, z, y, out, p)) return out;   // plataforma do posto e viadutos
+    for (const ex of this.exits) if (Math.abs(p.s - ex.s) < 40 && ex.ring.onDeck(x, z)) {   // disco da rotatória
+      out.onRoad = ex.ring.onRoad(x, z), out.height = ROAD_Y;
+      return out;
+    }
     let road;
     if (p.s > RING_ENTRY - 2) {
       const d = Math.hypot(x - this.ringCenter.x, z - this.ringCenter.z);
@@ -795,7 +819,7 @@ export class HighwayMap {
     if (Math.abs(s - REST_S0) < 560 && this.rest.collide(body, extent, radius, p, (b, nx, nz, d) => this.#pushDir(b, nx, nz, d))) return;   // em cima do viaduto ou na plataforma: valem as muretas do posto
     const onSide = l < -(FACE + 0.2);   // à direita da mureta: só pela alça de uma das saídas
     if (s < 200 || onSide) for (const o of this.rects) pushOutOfRect(body, o, radius);   // boca e encostas dos túneis
-    if (onSide) for (const ex of this.exits) if (s > ex.s - 0.5 && ex.collide(body, extent, (b, nx, nz, d) => this.#pushDir(b, nx, nz, d))) return;
+    for (const ex of this.exits) if (Math.abs(s - ex.s) < 200 && ex.collide(body, extent, (b, nx, nz, d) => this.#pushDir(b, nx, nz, d))) return;   // disco da rotatória e perna da cidade
     if (l < -(FACE + 8) && s > 200) return;   // longe da ponte: alça, ilha e túnel (só as muretas da alça e as encostas valem)
     if (s < RING_ENTRY) {
       const f = this.frame(s), ext = extent(body.h === undefined ? 0 : body.h - f.h), limL = outerFace(s) - ext, limR = outerFace(s, -1) - ext;
@@ -849,6 +873,7 @@ export class HighwayMap {
       const d = Math.hypot(x - this.ringCenter.x, z - this.ringCenter.z);
       return d > RING.r + 1.5 && !(p.s < RING_ENTRY + 1 && Math.abs(p.l) < DECK + 1);
     }
+    if (this.exits.some(ex => Math.abs(p.s - ex.s) < 40 && ex.ring.near(x, z, 3))) return false;   // disco da rotatória
     if (p.l < -ROAD && this.exits.some(ex => ex.inBox(x, z) && ex.locate(x, z).dist < 140)) return false;   // alça e ilha da saída
     return Math.abs(p.l) > (p.s < APRON ? APRON_W + 2 : outerFace(p.s, p.l < 0 ? -1 : 1) + 1.5);
   }
@@ -922,6 +947,7 @@ export class HighwayMap {
       g.strokeStyle = '#d7dadf', g.lineWidth = Math.max(4, DECK * 2 * sc), line(0);
       g.strokeStyle = '#ffd84a', g.lineWidth = Math.max(1, 0.9 * sc), line(0);
     }
+    if (Math.abs(s0 - REST_S0) < 760) drawStationMap(this.rest, g, P, sc);
     for (const ex of this.exits) {
       if (Math.abs(s0 - ex.s) > 900) continue;
       g.strokeStyle = '#d7dadf', ex.drawMap(g, P, Math.max(3, 9.4 * sc));
@@ -999,6 +1025,7 @@ export class HighwayMap {
       g.strokeStyle = '#5b636b', g.lineWidth = Math.max(2, 3 * scale), g.beginPath(), g.moveTo(...a), g.lineTo(...b), g.stroke();
     }
     this.tunnel.drawMapTop(g, (x, z) => [...P(x, z)], scale);
+    drawStationMap(this.rest, g, P, scale, { labels: true });   // Posto Maré Alta
     for (const ex of this.exits) {
       g.strokeStyle = '#0c2436', ex.drawMap(g, P, Math.max(3, 9.4 * scale) + 3);
       g.strokeStyle = '#e3e5e8', ex.drawMap(g, P, Math.max(3, 9.4 * scale));

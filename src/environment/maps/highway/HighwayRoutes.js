@@ -1,5 +1,5 @@
 import { AVENUE_B, CANOPY, buildViaductA, mirrorReverse, truckStalls, carStalls } from './RestLayout.js';
-import { RING as CITY_RING } from './CityRing.js';
+import { RING as CITY_RING, LEG_LANE } from './CityRing.js';
 
 /**
  * Rotas do trânsito da rodovia (usadas pelo TrafficSystem em modo "rotas", ver systems/RouteTraffic.js).
@@ -88,7 +88,7 @@ export class Route {
 
 /** Montador de trajetos em um plano (a, b): vértices com curva de concordância, arcos e trechos prontos. */
 class Trace {
-  constructor() { this.items = []; }
+  constructor(gap = 3) { this.items = [], this.gap = gap; }
   pt(a, b, o = {}) { this.items.push({ k: 'pt', a, b, ...o }); return this; }
   arc(c, t0, t1, o = {}) { this.items.push({ k: 'arc', c, t0, t1, ...o }); return this; }
   raw(list, o = {}) { this.items.push({ k: 'raw', list, ...o }); return this; }
@@ -131,7 +131,7 @@ class Trace {
     for (let i = 0; i < out.length; i++) {
       const p = out[i], q = res[res.length - 1];
       if (q && !p.brk) {
-        const d = Math.hypot(p.a - q.a, p.b - q.b), n = Math.ceil(d / 3);
+        const d = Math.hypot(p.a - q.a, p.b - q.b), n = Math.ceil(d / this.gap);
         for (let k = 1; k < n; k++) {
           const t = k / n;
           res.push({ a: q.a + (p.a - q.a) * t, b: q.b + (p.b - q.b) * t, y: q.y + (p.y - q.y) * t, v: q.v });
@@ -163,16 +163,46 @@ function finish(id, trace, M, theta, opts, y0) {
 export function buildHighwayRoutes(hw) {
   const M = hw.rest.M, routes = [], ROAD_Y = 0.04;
 
-  // ------------------------------------------------------------------ faixas da ponte
-  const S_END = 24700, S_BEG = 120;
+  // ------------------------------------------------------------------ rotatórias nas saídas das cidades
+  // Referencial das rotas da rodovia: (a, b) = (s, l), convertido por hw.world. A rotatória de cada saída fica no eixo (s = ex.s):
+  // quem anda no sentido de s usa as faixas l < 0 (entra pelo oeste do anel, contorna a ilha pela direita e sai pelo leste);
+  // a volta é o espelho. Todas dão a preferência a quem já circula na linha de retenção (raio yieldR).
+  const WORLD = (a, b) => hw.world(a, b);
+  const deg = r => ((r * 180 / Math.PI) % 360 + 360) % 360;
+  const { laneIn: LI, laneOut: LO, yieldR: YR } = CITY_RING, S_END = 24700, S_BEG = 120;
+  const ringGeom = (b0, dir) => {
+    const rl = Math.abs(b0) > 5 ? LO : LI, hh = Math.sqrt(rl * rl - b0 * b0), tin = deg(Math.atan2(b0, -dir * hh));
+    let tout = deg(Math.atan2(b0, dir * hh));
+    if (tout < tin) tout += 360;
+    return { rl, ae: -dir * hh, ax: dir * hh, tin, tout };
+  };
+  const yieldAt = (ex, entryDeg) => ({ world: { x: ex.ring.cx, z: ex.ring.cz }, r: YR - 2, dir: 1, entry: rad(entryDeg), theta: (x, z) => ex.ring.theta(x, z) });
+  /** Da pista (lado b0, sentido dir em a) até o anel: freia, dá a preferência e entra; devolve a geometria do anel. */
+  const enter = (T, ex, b0, dir) => {
+    const E = ex.s, g = ringGeom(b0, dir), ay = -dir * Math.sqrt(YR * YR - b0 * b0);
+    T.pt(E - dir * 90, b0, { v: V_HW }).pt(E - dir * 52, b0, { v: 12 }).pt(E + ay, b0, { yield: yieldAt(ex, g.tin), v: 9 }).pt(E + g.ae, b0, { r: 7, v: 9 });
+    return g;
+  };
+  const arcPt = (E, rl, d) => [E + rl * Math.cos(rad(d)), rl * Math.sin(rad(d))];
+  const around = (T, ex, g, from, to) => T.pt(...arcPt(ex.s, g.rl, from)).arc({ a: ex.s, b: 0 }, from, to, { R: g.rl, v: 9 });
+  const lead = (T, E, b0, dir, from, to) => { for (let d = from; d <= to; d += 20) T.pt(E + dir * d, b0, { v: V_HW }); };
+  /** Passa direto: entra, contorna a ilha e sai na mesma pista do outro lado. */
+  const through = (T, ex, b0, dir) => {
+    const g = enter(T, ex, b0, dir);
+    around(T, ex, g, g.tin + 10, g.tout - 10).pt(...arcPt(ex.s, g.rl, g.tout - 10)).pt(ex.s + g.ax, b0, { r: 7, v: 9 }).pt(ex.s + dir * (YR + 16), b0, { v: 12 }).pt(ex.s + dir * 90, b0, { v: V_HW });
+  };
+
+  // ------------------------------------------------------------------ faixas da ponte (passam pelas quatro rotatórias)
   for (const l of [-6.8, -3.2, 3.2, 6.8]) {
-    const pts = [];
-    const fwd = l < 0, step = 10;
-    for (let s = S_BEG; s <= S_END; s += step) {
-      const p = hw.world(fwd ? s : S_END - (s - S_BEG), l);
-      pts.push({ x: p.x, z: p.z, y: ROAD_Y, v: V_HW });
+    const T = new Trace(10), dir = l < 0 ? 1 : -1, list = dir > 0 ? hw.exits : [...hw.exits].reverse();
+    let s = dir > 0 ? S_BEG : S_END;
+    for (const ex of list) {
+      for (; dir > 0 ? s < ex.s - 100 : s > ex.s + 100; s += dir * 10) T.pt(s, l, { v: V_HW });
+      through(T, ex, l, dir);
+      s = ex.s + dir * 110;
     }
-    routes.push(new Route(`ponte ${l}`, pts, { kind: 'lane', weight: 1.2, spawn: [140, 420] }));
+    for (; dir > 0 ? s <= S_END : s >= S_BEG; s += dir * 10) T.pt(s, l, { v: V_HW });
+    routes.push(finish(`ponte ${l}`, T, M, null, { kind: 'lane', weight: 1.2, spawn: [140, 420], conv: WORLD }, ROAD_Y));
   }
 
   // ------------------------------------------------------------------ visitas ao posto
@@ -234,24 +264,33 @@ export function buildHighwayRoutes(hw) {
   { const T = new Trace(); inboundApproach(T).pt(124, 88.2, { r: 6, v: V_ST }); parkTruck(T, stallsTruck[6], 88); toRingRE(T, 262); southReturn(T); add('posto volta: caminhão', T, { ...st, truck: true, weight: 1.4 }); }
   { const T = new Trace(); outboundApproach(T); parkTruck(T, stallsTruck[10], 84); toRingRE(T, 330); viaductB(T); add('posto ida: caminhão', T, { ...st, truck: true, weight: 1.4 }); }
 
-  // ------------------------------------------------------------------ entradas das cidades
+  // ------------------------------------------------------------------ cidades: da pista ao túnel e do túnel à pista
   for (const ex of hw.exits) {
-    const T = new Trace(), ring = ex.ring, tn = ex.tunnel, RLc = (CITY_RING.island + CITY_RING.lane) / 2;
-    const w = (l, d) => tn.world(l, d);
-    for (let s = ex.s - 1000; s <= ex.s - 280; s += 20) { const p = hw.world(s, -6.8); T.pt(p.x, p.z, { v: V_HW }); }
-    const tp = ex.taper, from = Math.floor(tp.length * 0.55), lane = hw.world(ex.s - 240, -6.8);
-    T.pt(lane.x, lane.z, { v: V_STRIP });
-    for (let k = from; k < tp.length; k += 3) T.pt((tp[k].a.x + tp[k].b.x) / 2, (tp[k].a.z + tp[k].b.z) / 2);
-    for (let i = 0; i < ex.pts.length - 4; i += 2) T.pt(ex.pts[i].x, ex.pts[i].z, { v: V_STRIP });
-    const theta = (x, z) => { const rx = x - ring.cx, rz = z - ring.cz; return Math.atan2(rx * ring.rx + rz * ring.rz, -(rx * ring.fx + rz * ring.fz)); };
-    const e0 = w(0, -CITY_RING.entry - 6);
-    T.pt(e0.x, e0.z, { v: 9, yield: { world: { x: ring.cx, z: ring.cz }, r: CITY_RING.lane + 4, dir: 1, entry: 0, theta } });
-    const q = ring.at(0, RLc);
-    T.pt(q.x, q.z, { r: 5, v: V_RING });
-    for (let t = 0.5; t <= Math.PI - 0.5; t += 0.12) { const p = ring.at(t, RLc); T.pt(p.x, p.z, { v: V_RING }); }
-    const q2 = ring.at(Math.PI, RLc), leg = w(-2.4, -CITY_RING.centerD + CITY_RING.lane + 4), mouth = w(-2.4, 12);
-    T.pt(q2.x, q2.z, { r: 5 }).pt(leg.x, leg.z, { v: V_ST }).pt(mouth.x, mouth.z, { v: 8 });
-    add('cidade ' + ex.id, T, { kind: 'city', weight: 2.4, spawn: [60, 260], conv: (a, b) => ({ x: a, z: b }) });
+    const E = ex.s, LEG = CITY_RING.leg, W = ex.ring;
+    const city = { kind: 'lane', spawn: [60, 260], conv: WORLD };
+    const toCity = (b0, dir, weight, name) => {   // pista → rotatória → perna (faixa da direita de quem sai: a = -LEG_LANE) → boca do túnel
+      const T = new Trace();
+      for (let d = 1000; d >= 100; d -= 20) T.pt(E - dir * d, b0, { v: V_HW });
+      const g = enter(T, ex, b0, dir);
+      around(T, ex, g, g.tin + 10, 248).pt(E - LEG_LANE, -(YR + 3), { r: 7, v: 9 }).pt(E - LEG_LANE, -70, { v: 11 }).pt(E - LEG_LANE, -(LEG - 25), { v: 9 }).pt(E - LEG_LANE, -(LEG + 10), { v: 7 });
+      routes.push(finish(`${ex.id}: ${name}`, T, M, null, { ...city, weight }, ROAD_Y));
+    };
+    const fromCity = (b0, dir, weight, name) => {   // boca do túnel → perna (faixa a = +LEG_LANE) → rotatória → pista
+      const T = new Trace(), g = ringGeom(b0, dir), t0 = deg(Math.atan2(-Math.sqrt(LO * LO - LEG_LANE * LEG_LANE), LEG_LANE));
+      let tout = g.tout;
+      while (tout < t0 + 30) tout += 360;
+      T.pt(E + LEG_LANE, -(LEG + 10), { v: 7 }).pt(E + LEG_LANE, -(LEG - 12), { v: 11 }).pt(E + LEG_LANE, -70, { v: 12 }).pt(E + LEG_LANE, -(YR + 12), { v: 9 });
+      T.pt(E + LEG_LANE, -YR, { yield: yieldAt(ex, t0), v: 9 }).pt(E + LEG_LANE, -Math.sqrt(LO * LO - LEG_LANE * LEG_LANE), { r: 7, v: 9 });
+      around(T, ex, { rl: LO }, t0 + 10, tout - 10).pt(...arcPt(E, LO, tout - 10)).pt(E + g.ax, b0, { r: 7, v: 9 });
+      T.pt(E + dir * (YR + 16), b0, { v: 12 }).pt(E + dir * 90, b0, { v: V_HW });
+      for (let d = 110; d <= 1000; d += 20) T.pt(E + dir * d, b0, { v: V_HW });
+      routes.push(finish(`${ex.id}: ${name}`, T, M, null, { ...city, weight }, ROAD_Y));
+    };
+    void W;
+    toCity(-6.8, 1, 1.8, 'ida → cidade');
+    toCity(6.8, -1, 1.0, 'volta → cidade');
+    fromCity(-6.8, 1, 1.4, 'cidade → ida');
+    fromCity(6.8, -1, 1.0, 'cidade → volta');
   }
   return routes;
 }

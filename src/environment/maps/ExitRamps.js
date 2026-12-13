@@ -1,7 +1,7 @@
 import { Group, Mesh, BoxGeometry, CylinderGeometry, PlaneGeometry, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, Color } from 'three';
 import { Tunnel } from './city/Tunnel.js';
 import { seededRandom } from '../../utils/MathUtils.js';
-import { CityRing, RING } from './highway/CityRing.js';
+import { CityRing, RING, LEG_LANE } from './highway/CityRing.js';
 
 /**
  * Saídas da Rodovia do Mar para as quatro cidades. Cada uma sai da pista de ida (a da direita):
@@ -13,7 +13,6 @@ import { CityRing, RING } from './highway/CityRing.js';
  * Referencial local: s' ao longo da rodovia a partir da saída e r para a direita. Quem volta da cidade
  * reaparece na pista de volta, no sentido de Salto (a alça é de mão única).
  */
-const smooth = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 export const EXITS = [
   { id: 'jua', name: 'Jua', info: 'cidade colonial', s: 3500 },
@@ -22,14 +21,12 @@ export const EXITS = [
   { id: 'pitanga', name: 'Pitanga', info: 'cidade das flores', s: 21500 },
 ];
 
-export const TAPER = 220;          // comprimento da faixa de desaceleração
-export const EXIT_W = 9.4;         // largura da alça (e do túnel)
+export const EXIT_W = 9.4;         // largura da perna (e do túnel)
 const HW = EXIT_W / 2;
-const R = 150, LC = 90, THETA = 1.38, APPROACH = 46, STEP = 4;   // curva: raio, entrada em espiral, ângulo, reta final, passo
+const STEP = 4;
 
-/** Largura da faixa extra à direita da ponte em s (0 fora das faixas de desaceleração). */
-export function taperWidth(s) {
-  for (const e of EXITS) if (s > e.s - TAPER && s < e.s) return EXIT_W * smooth((s - (e.s - TAPER)) / TAPER);
+/** Não há mais faixa de desaceleração: a saída é a rotatória sobre a própria ponte (highway/CityRing.js). */
+export function taperWidth() {
   return 0;
 }
 
@@ -37,44 +34,26 @@ export class Exit {
   constructor(hw, def, kit) {
     Object.assign(this, def);
     this.hw = hw, this.kit = kit;
-    const { FACE, ROAD } = kit;
     const F = hw.frame(def.s), h = F.h;
-    const tx = Math.sin(h), tz = Math.cos(h), rx = -Math.cos(h), rz = Math.sin(h);
-    const loc = (sp, r) => ({ x: F.x + sp * tx + r * rx, z: F.z + sp * tz + r * rz });
-
-    // faixa de desaceleração (segue o eixo curvo da ponte)
+    const rt = { x: -Math.cos(h), z: Math.sin(h) };   // direita da rodovia: sentido da perna
+    const H = Math.atan2(rt.x, rt.z);
+    const mouth = { x: F.x + rt.x * RING.leg, z: F.z + rt.z * RING.leg };
     this.taper = [];
-    for (let k = 0; k <= TAPER / 4; k++) {
-      const s = def.s - TAPER + k * 4, w = EXIT_W * smooth(k * 4 / TAPER), f = hw.frame(s);
-      const at = r => ({ x: f.x - r * Math.cos(f.h), z: f.z + r * Math.sin(f.h) });
-      this.taper.push({ s, w, h: f.h, a: at(ROAD - 0.05), b: at(FACE + w), rt: { x: -Math.cos(f.h), z: Math.sin(f.h) } });
-    }
-
-    // alça: curvatura crescendo (espiral) até o raio R, depois reta até a boca do túnel
-    const pts = [];
-    let sp = 0, r = FACE + HW, th = 0, u = 0, straight = 0;
-    const push = () => {
-      const c = loc(sp, r), H = h - th, rt = { x: -Math.cos(H), z: Math.sin(H) };
-      pts.push({ x: c.x, z: c.z, h: H, u, rt, l: { x: c.x - rt.x * HW, z: c.z - rt.z * HW }, r: { x: c.x + rt.x * HW, z: c.z + rt.z * HW } });
-    };
-    push();
-    for (;;) {
-      const turning = th < THETA, k = Math.min(u / LC, 1) / R;
-      const dth = turning ? Math.min(k * STEP, THETA - th) : 0, thm = th + dth / 2;
-      sp += Math.cos(thm) * STEP, r += Math.sin(thm) * STEP, th += dth, u += STEP;
-      if (!turning) straight += STEP;
-      push();
-      if (!turning && straight >= APPROACH) break;
+    // perna: reta, do disco da rotatória (a 26,2 m do centro) até a boca do túnel
+    const pts = [], nrt = { x: -Math.cos(H), z: Math.sin(H) };
+    for (let d = 26.2; ; d += STEP) {
+      const dd = Math.min(d, RING.leg), c = { x: F.x + rt.x * dd, z: F.z + rt.z * dd };
+      pts.push({ x: c.x, z: c.z, h: H, u: dd, rt: nrt, l: { x: c.x - nrt.x * HW, z: c.z - nrt.z * HW }, r: { x: c.x + nrt.x * HW, z: c.z + nrt.z * HW } });
+      if (dd >= RING.leg) break;
     }
     this.pts = pts;
-    const end = pts[pts.length - 1];
-    const mouth = { x: end.x + Math.sin(end.h) * RING.entry, z: end.z + Math.cos(end.h) * RING.entry };   // a rotatória fica entre o fim da alça e a boca
     this.tunnel = new Tunnel(hw, {
-      x: mouth.x, z: mouth.z, h: end.h, width: EXIT_W, archHeight: 4.8,
+      x: mouth.x, z: mouth.z, h: H, width: EXIT_W, archHeight: 4.8, arrivalLane: LEG_LANE,
       to: def.id, name: 'Túnel de ' + def.name, destination: def.name,
     });
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    const area = [...pts, ...[[-112, -RING.padBack - 12], [112, -RING.padBack - 12], [-112, 172], [112, 172]].map(([l, d]) => this.tunnel.world(l, d))];   // alça + o morro do túnel
+    const area = [...pts, ...[[-112, -40], [112, -40], [-112, 172], [112, 172]].map(([l, d]) => this.tunnel.world(l, d)),
+      ...[[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([i, j]) => ({ x: F.x + i * (RING.rim + 6), z: F.z + j * (RING.rim + 6) }))];
     for (const p of area) x0 = Math.min(x0, p.x), x1 = Math.max(x1, p.x), z0 = Math.min(z0, p.z), z1 = Math.max(z1, p.z);
     this.ring = new CityRing(this, this.tunnel, HW);
     this.bb = [x0 - HW - 4, x1 + HW + 4, z0 - HW - 4, z1 + HW + 4];
@@ -125,21 +104,8 @@ export class Exit {
     // (a mureta ao longo da faixa de desaceleração é a da própria ponte, ver outerFace em HighwayMap.js)
     const rightPath = pts.map((q, i) => ({ x: q.r.x, z: q.r.z, nx: q.rt.x, nz: q.rt.z, u: tp.length + i }));
     const leftPath = pts.map((q, i) => ({ x: q.l.x, z: q.l.z, nx: -q.rt.x, nz: -q.rt.z, u: i }));
-    const cut = list => { const k = list.findIndex(q => this.tunnelD(q.x, q.z) > -RING.padBack); return k < 0 ? list : list.slice(0, k + 1); };
-    extrude(conc, cut(rightPath), PARAPET);
-    extrude(conc, cut(leftPath), PARAPET);
-
-    // ponta da separação: amortecedor zebrado e placa
-    const p0 = pts[0];
-    stripes.add(box, placed(p0.l.x + p0.rt.x * 0.9, 0.5, p0.l.z + p0.rt.z * 0.9, p0.h, 0.9, 1, 1.6));
-    const nose = this.hw.world(E + 3, -(FACE + 0.6));
-    const noseH = hw.frame(E).h;
-    metal.add(box, placed(nose.x, 1.6, nose.z, noseH, 0.12, 3.2, 0.12));
-    const board = new Mesh(new PlaneGeometry(3.6, 1.2), this.kit.sign(this.name.toUpperCase(), 'Saída'));
-    board.position.set(nose.x, 3.5, nose.z - 0.1 * Math.cos(noseH)), board.rotation.y = noseH + Math.PI;
-    board.position.x = nose.x - 0.1 * Math.sin(noseH);
-    group.add(board);
-    metal.add(box, placed(nose.x, 3.5, nose.z, noseH, 3.8, 1.4, 0.1));
+    extrude(conc, rightPath, PARAPET);
+    extrude(conc, leftPath, PARAPET);
 
     // pilares da alça e da faixa de desaceleração (sob as lajes)
     const top = -DECK_DEPTH - 1.3, bottom = WATER - 5;
@@ -294,10 +260,9 @@ export class Exit {
     return true;
   }
 
-  /** Quem volta da cidade reaparece na pista de volta (sentido de Salto), em frente à saída. */
+  /** Quem volta da cidade reaparece na perna, um pouco fora da boca do túnel, na faixa da direita, de frente para a rotatória. */
   arrival() {
-    const p = this.hw.world(this.s + 80, 6.8);
-    return { x: p.x, z: p.z, h: p.h + Math.PI };
+    return this.tunnel.arrival();
   }
 
   update(s) {

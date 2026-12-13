@@ -2,203 +2,256 @@ import {
   Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, MeshStandardMaterial,
 } from 'three';
 import { createCanvasTexture } from '../../textures.js';
-import { put, ribbon, stripe, annulus } from './RestKit.js';
+import { put, stripe, annulus } from './RestKit.js';
 
 /**
- * Rotatória na entrada de cada cidade (Jua, Tupi, Maracá e Pitanga). A alça da saída (ExitRamps.js) chega
- * pela direita da rodovia, entra na rotatória de frente e o túnel da cidade fica do outro lado do anel,
- * "em frente" (meia volta de anel). Circula-se no sentido horário visto de cima (mão direita: quem entra
- * vira à direita), a ilha central tem meio-fio, gramado, arbustos e as placas de sentido (setas), a
- * entrada tem "dentes de tubarão" (dê a preferência a quem já circula), placa R-2 e a placa da cidade.
+ * Rotatória das saídas para as cidades (Jua, Tupi, Maracá e Pitanga), no eixo da própria rodovia: a ponte é
+ * "cortada" por um disco de tabuleiro de 27 m de raio, com a ilha central e um anel de duas faixas. As duas pistas
+ * chegam ao anel pelos lados (a ida pelo oeste, a volta pelo leste, em relação ao sentido de s), contornam a ilha
+ * pela direita (sentido anti-horário visto de cima, mão brasileira) e seguem em frente; a perna da cidade sai do
+ * anel para a direita da ida (a alça de ExitRamps.js, reta, até o túnel). Quem vai para a cidade pela ida faz um
+ * quarto de volta; quem vem pela volta, três quartos.
  *
- * O anel fica sobre uma plataforma de terra (a "ilha da rotatória") ao pé do morro do túnel: plano a
- * 0,03 m, com muretas nas bordas e saia de rocha (a mesma da ilha do túnel). Colisões exatas: a ilha
- * central é um círculo, as bordas da plataforma são retas no referencial do túnel.
+ * Referencial (a, b) do anel: a ao longo da rodovia (sentido de s), b para a esquerda de quem anda para +a; o ângulo
+ * θ cresce no sentido de circulação (a = r·cosθ, b = r·sinθ). Entradas: ida em θ ≈ 195°–205°, volta em ≈ 15°–25°,
+ * perna da cidade em 270°.
  */
 export const RING = {
-  island: 8.5,          // raio da ilha central
-  lane: 16,             // raio externo da pista do anel (pista de 7,5 m)
-  curb: 17.2,           // raio externo do meio-fio
-  entry: 81,            // da ponta da alça até a boca do túnel
-  centerD: 65.7,        // do centro do anel até a boca do túnel
-  padW: 44, padBack: 98, padFront: 22,
+  island: 9.4,           // raio da ilha central (com o meio-fio)
+  inner: 10.0,           // borda interna do asfalto
+  outer: 19.6,           // borda externa do anel (duas faixas de 4,8 m)
+  rim: 26.6,             // face da mureta do disco
+  laneIn: 12.4,          // eixo da faixa interna
+  laneOut: 17.2,         // eixo da faixa externa
+  leg: 150,              // do centro até a boca do túnel
+  yieldR: 24.6,          // raio da linha de "dê a preferência" nas quatro entradas
 };
+export const FACE_HW = 11.2;                                     // face das muretas da ponte (HighwayMap)
+export const LEG_LANE = 2.35;                                    // eixo da faixa da perna (a = ±)
+RING.gap = Math.sqrt(RING.rim ** 2 - FACE_HW ** 2);              // ~24,1: onde as muretas da ponte param
+RING.median = 23.4;                                              // onde a mureta central acaba (amortecedor zebrado)
+const OPEN = { hw: Math.asin(FACE_HW / RING.rim), leg: 0 };      // aberturas da mureta do disco (rad)
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const rad = d => d * Math.PI / 180;
 const CY = new CylinderGeometry(1, 1, 1, 40), BX = new BoxGeometry(1, 1, 1), SP = new SphereGeometry(1, 8, 6);
 
 export class CityRing {
   constructor(exit, tunnel, half) {
     this.exit = exit, this.T = tunnel, this.HW = half;
-    const T = tunnel, c = T.world(0, -RING.centerD);
-    this.cx = c.x, this.cz = c.z;
-    this.fx = T.fx, this.fz = T.fz;                    // para o túnel ("em frente")
-    this.rx = -T.fz, this.rz = T.fx;                   // à direita de quem entra: sentido de circulação na entrada
+    const f = exit.hw.frame(exit.s);
+    this.h = f.h, this.cx = f.x, this.cz = f.z;
+    this.ax = Math.sin(f.h), this.az = Math.cos(f.h);       // +a: ao longo da rodovia
+    this.bx = Math.cos(f.h), this.bz = -Math.sin(f.h);      // +b: esquerda
+    OPEN.leg = Math.asin((half + 0.15) / RING.rim);
   }
 
-  /** Ponto do anel no ângulo θ (0 = lado da entrada; θ cresce no sentido de circulação) e raio r. */
+  /** (a, b) do anel → mundo. */
+  xz(a, b) {
+    return { x: this.cx + a * this.ax + b * this.bx, z: this.cz + a * this.az + b * this.bz };
+  }
+
+  /** Ponto do anel no ângulo θ (rad) e raio r. */
   at(theta, r) {
-    const c = Math.cos(theta), s = Math.sin(theta);
-    return { x: this.cx + r * (-c * this.fx + s * this.rx), z: this.cz + r * (-c * this.fz + s * this.rz) };
+    return this.xz(r * Math.cos(theta), r * Math.sin(theta));
+  }
+
+  /** (x, z) do mundo → { a, b }. */
+  local(x, z, out = { a: 0, b: 0 }) {
+    const dx = x - this.cx, dz = z - this.cz;
+    out.a = dx * this.ax + dz * this.az, out.b = dx * this.bx + dz * this.bz;
+    return out;
+  }
+
+  /** Ângulo θ de um ponto do mundo (para quem dá a preferência a quem circula). */
+  theta(x, z) {
+    const p = this.local(x, z);
+    return Math.atan2(p.b, p.a);
   }
 
   // ------------------------------------------------------------------ construção
   /** `B`: { road, paint, conc, metal, lamp, stripes } (Bufs da saída); `kit`: kit da HighwayMap. */
   build(B, kit, group) {
-    const { road, paint, conc, metal, lamp } = B, T = this.T, HW = this.HW, Y = kit.ROAD_Y;
-    const sin = Math.sin, cos = Math.cos;
-    const ringPts = r => Array.from({ length: 97 }, (_, k) => this.at(k / 96 * Math.PI * 2, r));
+    const { road, paint, conc, metal, lamp, stripes } = B, Y = kit.ROAD_Y, HW = this.HW, h = this.h;
+    const sin = Math.sin, cos = Math.cos, DD = kit.DECK_DEPTH, bottom = kit.WATER - 5;
+    const arc = (r, t0, t1, n = 48) => Array.from({ length: n + 1 }, (_, k) => this.at(t0 + (t1 - t0) * k / n, r));
+    const open = [[-OPEN.hw, OPEN.hw], [Math.PI - OPEN.hw, Math.PI + OPEN.hw], [-Math.PI / 2 - OPEN.leg, -Math.PI / 2 + OPEN.leg]];
+    void open;
 
-    // asfalto do anel e da perna do túnel
-    annulus(road, this.cx, this.cz, RING.island, RING.lane, Y, 72, 1 / 6);
-    const legA = T.world(0, -RING.centerD + Math.sqrt(RING.lane * RING.lane - HW * HW) - 0.05), legB = T.world(0, -0.6);
-    ribbon(road, [legA, legB], HW, Y, { uvScale: 1 / 6 });
-    // fecho entre a ponta da alça e o círculo (a borda do anel é curva)
-    const e0 = T.world(0, -RING.entry), e1 = T.world(0, -RING.centerD - Math.sqrt(RING.lane * RING.lane - HW * HW) + 0.05);
-    ribbon(road, [e0, e1], HW, Y, { uvScale: 1 / 6 });
+    // asfalto: do meio-fio da ilha até a mureta do disco (anel + acostamento largo), e a laje por baixo
+    annulus(road, this.cx, this.cz, RING.inner, RING.rim + 0.1, Y, 96, 1 / 6);
+    conc.add(CY, put(this.cx, -DD, this.cz, 0, RING.rim + 0.5, 0.3, RING.rim + 0.5));
+    // pilares (8 em volta, a 16 m) e travessas em cruz sob o disco
+    for (let k = 0; k < 8; k++) {
+      const p = this.at(rad(22.5 + k * 45), 16);
+      conc.add(CY, put(p.x, (-DD + bottom) / 2, p.z, 0, 1.4, -DD - bottom, 1.4));
+    }
+    conc.add(BX, put(this.cx, -DD - 0.65, this.cz, h, 2.6, 1.3, 36));
+    conc.add(BX, put(this.cx, -DD - 0.65, this.cz, h + Math.PI / 2, 2.6, 1.3, 36));
 
-    // marcações: bordas do anel, bordas e eixo da perna do túnel, dentes de tubarão na entrada
-    stripe(paint, ringPts(RING.island + 0.5), 0, 0.15, Y + 0.004);
-    stripe(paint, ringPts(RING.lane - 0.4), 0, 0.15, Y + 0.004);
-    const leg = Array.from({ length: 50 }, (_, k) => T.world(0, -RING.centerD + RING.lane + k));
-    stripe(paint, leg, HW - 0.5, 0.16, Y + 0.004), stripe(paint, leg, -(HW - 0.5), 0.16, Y + 0.004);
-    stripe(paint, leg, 0, 0.14, Y + 0.004, { dash: 3, gap: 6 });
-    const gap = 2.2;   // dentes: bases voltadas ao anel, pontas voltadas a quem chega
-    for (let k = 0; k < 6; k++) {
-      const l = -HW + 0.9 + k * (HW * 2 - 1.8) / 5;
-      const tip = T.world(l, -RING.entry + gap - 1.3);
-      const a = T.world(l - 0.4, -RING.entry + gap), b = T.world(l + 0.4, -RING.entry + gap);
+    // marcações: borda da ilha (contínua), divisão das faixas (tracejada), borda externa (interrompida nas entradas)
+    const full = r => arc(r, 0, Math.PI * 2, 96);
+    stripe(paint, full(RING.inner + 0.5), 0, 0.15, Y + 0.004);
+    stripe(paint, full((RING.laneIn + RING.laneOut) / 2 + 0.0), 0, 0.14, Y + 0.004, { dash: 3, gap: 4.5 });
+    const ro = RING.outer - 0.4, hwA = Math.asin(8.8 / ro), lgA = Math.asin((HW + 0.6) / ro);
+    for (const [t0, t1] of [[hwA, Math.PI - hwA], [Math.PI + hwA, 1.5 * Math.PI - lgA], [1.5 * Math.PI + lgA, 2 * Math.PI - hwA]]) {
+      stripe(paint, arc(ro, t0, t1, 36), 0, 0.15, Y + 0.004);
+    }
+    // continuação das linhas da pista pelo acostamento do disco (até onde a textura da ponte recomeça)
+    for (const sgn of [-1, 1]) {
+      for (const [b, dashed] of [[1.48, 0], [-1.48, 0], [8.52, 0], [-8.52, 0], [5.0, 1], [-5.0, 1]]) {
+        const a0 = sgn * (Math.sqrt(RING.outer ** 2 - b * b) + 0.2), a1 = sgn * (RING.rim + 0.9);
+        const col = Math.abs(b) < 2 ? paint : paint;   // (a cor amarela do canteiro fica na textura da ponte; aqui só o traço)
+        stripe(col, [this.xz(a0, b), this.xz(a1, b)], 0, 0.15, Y + 0.004, dashed ? { dash: 3, gap: 6 } : {});
+      }
+    }
+    // dentes de tubarão (dê a preferência) nas quatro entradas: bases para o anel, pontas para quem chega
+    const tooth = (p0, dir, lat) => {
+      const base = { x: p0.x, z: p0.z }, tip = { x: p0.x + dir.x * 2.3, z: p0.z + dir.z * 2.3 };
+      const a = { x: base.x - lat.x * 0.4, z: base.z - lat.z * 0.4 }, b = { x: base.x + lat.x * 0.4, z: base.z + lat.z * 0.4 };
       const i0 = paint.vert(a.x, Y + 0.005, a.z, 0, 0), i1 = paint.vert(b.x, Y + 0.005, b.z, 0, 0), i2 = paint.vert(tip.x, Y + 0.005, tip.z, 0, 0);
       paint.upTri(i0, i1, i2);
+    };
+    const A = { x: this.ax, z: this.az }, Bv = { x: this.bx, z: this.bz };
+    for (const sgn of [-1, 1]) {
+      for (const b0 of [3.2, 6.8].map(v => -sgn * v)) {
+        const a = sgn * (Math.sqrt(RING.outer ** 2 - b0 * b0) + 1.0);
+        for (const k of [-1.35, -0.45, 0.45, 1.35]) tooth(this.xz(a, b0 + k), { x: sgn * A.x, z: sgn * A.z }, Bv);
+      }
     }
+    for (const k of [-1.35, -0.45, 0.45, 1.35]) tooth(this.xz(LEG_LANE + k, -(RING.outer + 1.4)), { x: -Bv.x, z: -Bv.z }, A);
 
-    // meio-fio em volta do anel (abertura na entrada e na saída do túnel) e a ilha central
-    const gapA = (HW + 1.4) / ((RING.lane + RING.curb) / 2);
-    const rc = (RING.lane + RING.curb) / 2, segs = 72;
-    for (let k = 0; k < segs; k++) {
-      const th = (k + 0.5) / segs * Math.PI * 2;
-      if (Math.abs(th - 0) < gapA || Math.abs(th - Math.PI) < gapA || Math.abs(th - Math.PI * 2) < gapA) continue;
-      const p = this.at(th, rc), tx = sin(th) * this.fx + cos(th) * this.rx, tz = sin(th) * this.fz + cos(th) * this.rz;
-      conc.add(BX, put(p.x, 0.1, p.z, Math.atan2(tx, tz), RING.curb - RING.lane, 0.2, 2 * Math.PI * rc / segs + 0.12));
-    }
+    // ilha: meio-fio, gramado, arbustos, placas com o nome da cidade (uma para cada sentido) e setas
     conc.add(CY, put(this.cx, 0.17, this.cz, 0, RING.island, 0.34, RING.island));
-    // gramado e arbustos da ilha
     const green = new MeshStandardMaterial({ color: 0x4d7c36, roughness: 1 });
     const grass = new Mesh(CY, green);
-    grass.scale.set(RING.island - 0.35, 0.05, RING.island - 0.35), grass.position.set(this.cx, 0.34, this.cz), grass.receiveShadow = true;
+    grass.scale.set(RING.island - 0.4, 0.05, RING.island - 0.4), grass.position.set(this.cx, 0.34, this.cz), grass.receiveShadow = true;
     group.add(grass);
     const bushes = new MeshStandardMaterial({ color: 0x2f6b2a, roughness: 1 });
     const bush = new (kit.Buf)();
-    for (let k = 0; k < 11; k++) {
-      const th = k / 11 * Math.PI * 2 + 0.2, rr = 3.2 + (k % 3) * 1.6, p = this.at(th, rr), s = 0.55 + (k % 4) * 0.12;
+    for (let k = 0; k < 14; k++) {
+      const th = k / 14 * Math.PI * 2 + 0.2, rr = 4.4 + (k % 3) * 1.4, p = this.at(th, rr), s = 0.55 + (k % 4) * 0.12;
       bush.add(SP, put(p.x, 0.4 + s * 0.45, p.z, 0, s * 1.3, s, s * 1.3));
     }
     const bm = bush.mesh(bushes);
     if (bm) group.add(bm);
-    // monumento: pilar com o nome da cidade, de frente para quem chega
-    const c = { x: this.cx, z: this.cz }, face = Math.atan2(-this.fx, -this.fz);
-    metal.add(BX, put(c.x, 1.7, c.z, face, 0.5, 3.0, 0.5));
-    const board = new Mesh(new PlaneGeometry(6.6, 1.9), kit.sign(this.exit.name.toUpperCase(), this.exit.info));
-    board.position.set(c.x - this.fx * 0.3, 3.6, c.z - this.fz * 0.3), board.rotation.y = face;
-    metal.add(BX, put(c.x, 3.6, c.z, face, 6.8, 2.1, 0.2));
-    group.add(board);
-    // setas de sentido (chevrons) na borda da ilha voltada para quem chega
+    for (const dir of [-1, 1]) {   // -1: para quem chega pela ida; +1: pela volta
+      const yaw = dir < 0 ? h + Math.PI : h, off = 0.35 * dir * -1;
+      void off;
+      const bx = this.cx - dir * this.ax * 0.3, bz = this.cz - dir * this.az * 0.3;
+      const board = new Mesh(new PlaneGeometry(6.6, 1.9), kit.sign(this.exit.name.toUpperCase(), this.exit.info));
+      board.position.set(bx, 3.6, bz), board.rotation.y = yaw;
+      group.add(board);
+    }
+    metal.add(BX, put(this.cx, 1.7, this.cz, h, 0.5, 3.0, 0.5));
+    metal.add(BX, put(this.cx, 3.6, this.cz, h, 6.8, 2.1, 0.5));
     const chev = new MeshStandardMaterial({ map: chevronTexture(), roughness: 0.6 });
-    for (const a of [-0.45, -0.15, 0.15, 0.45]) {
-      const th = a < 0 ? a + Math.PI * 2 : a, p = this.at(th, RING.island - 0.5);
-      const nx = p.x - this.cx, nz = p.z - this.cz, nl = Math.hypot(nx, nz), yaw = Math.atan2(nx / nl, nz / nl);
-      const m = new Mesh(new PlaneGeometry(1.5, 1.5), chev);
-      m.position.set(p.x, 1.35, p.z), m.rotation.y = yaw;
-      group.add(m);
-      metal.add(BX, put(p.x - nx / nl * 0.08, 0.7, p.z - nz / nl * 0.08, yaw, 0.1, 1.4, 0.1));
-    }
-    // placas na chegada: "dê a preferência" (R-2) e "rotatória", e a da cidade na perna do túnel
-    const yield2 = new MeshStandardMaterial({ map: yieldTexture(), roughness: 0.6 });
-    const heading = T.h;
-    for (const [d, lat] of [[-RING.entry - 30, -(HW + 1.8)], [-RING.entry - 3, -(HW + 1.8)]]) {
-      const p = T.world(lat, d);
-      metal.add(BX, put(p.x, 1.6, p.z, heading, 0.12, 3.2, 0.12));
-      const m = new Mesh(new PlaneGeometry(1.2, 1.2), yield2);
-      m.position.set(p.x, 3.4, p.z), m.rotation.y = heading + Math.PI;
-      group.add(m);
-    }
-    {
-      const p = T.world(HW + 2.4, -RING.entry - 22);
-      metal.add(BX, put(p.x, 2.2, p.z, heading, 0.14, 4.4, 0.14));
-      const m = new Mesh(new PlaneGeometry(4.6, 1.5), kit.sign('ROTATÓRIA', `${this.exit.name} · 1ª saída em frente`));
-      m.position.set(p.x, 4.4, p.z), m.rotation.y = heading + Math.PI;
-      group.add(m);
-      metal.add(BX, put(p.x, 4.4, p.z, heading, 4.8, 1.7, 0.1));
-    }
-    {
-      const p = T.world(-(HW + 2.4), -RING.centerD + RING.curb + 5);
-      metal.add(BX, put(p.x, 2.0, p.z, heading, 0.14, 4.0, 0.14));
-      const m = new Mesh(new PlaneGeometry(4.6, 1.5), kit.sign(this.exit.name.toUpperCase(), 'Centro · túnel'));
-      m.position.set(p.x, 4.0, p.z), m.rotation.y = heading + Math.PI;
-      group.add(m);
-      metal.add(BX, put(p.x, 4.0, p.z, heading, 4.8, 1.7, 0.1));
-    }
-    // postes de luz em volta (braço sobre o anel)
-    for (const th of [0.75, 1.57, 2.4, 3.9, 4.71, 5.55]) {
-      const p = this.at(th, RING.curb + 1.0), arm = this.at(th, RING.curb - 1.4);
-      metal.add(BX, put(p.x, 3.5, p.z, 0, 0.22, 7, 0.22));
-      metal.add(BX, put((p.x + arm.x) / 2, 7.0, (p.z + arm.z) / 2, Math.atan2(arm.x - p.x, arm.z - p.z), 0.14, 0.14, 2.6));
-      lamp.add(BX, put(arm.x, 6.9, arm.z, Math.atan2(arm.x - p.x, arm.z - p.z), 0.5, 0.2, 1.0));
+    for (const c0 of [200, 20, 270]) {
+      for (const dd of [-11, 0, 11]) {
+        const th = rad(c0 + dd), p = this.at(th, RING.island - 0.5), nx = p.x - this.cx, nz = p.z - this.cz, nl = Math.hypot(nx, nz), yaw = Math.atan2(nx / nl, nz / nl);
+        const m = new Mesh(new PlaneGeometry(1.5, 1.5), chev);
+        m.position.set(p.x, 1.35, p.z), m.rotation.y = yaw;
+        group.add(m);
+        metal.add(BX, put(p.x - nx / nl * 0.08, 0.7, p.z - nz / nl * 0.08, yaw, 0.1, 1.4, 0.1));
+      }
     }
 
-    // plataforma de terra: topo gramado, laterais de rocha, muretas nas bordas
-    const rock = new MeshStandardMaterial({ color: 0x8a857a, roughness: 1 });
-    const top = new MeshStandardMaterial({ color: 0x5a8040, roughness: 1 });
-    const depth = RING.padBack - RING.padFront;
-    const pad = new Mesh(new BoxGeometry(RING.padW * 2, 1.6, depth), [rock, rock, top, rock, rock, rock]);
-    const pc = T.world(0, -(RING.padBack + RING.padFront) / 2);
-    pad.position.set(pc.x, 0.03 - 0.8, pc.z), pad.rotation.y = T.h, pad.receiveShadow = true;
-    group.add(pad);
-    group.add(this.exit.pedestal(RING.padW, -RING.padBack - 4, -RING.padFront, 7));
-    const wall = (l, d, wl, wd) => {
-      const p = T.world(l, d);
-      conc.add(BX, put(p.x, 0.45, p.z, T.h, wl, 0.9, wd));
+    // muretas do disco (com o fundo da laje): três trechos, entre as aberturas da ponte e da perna
+    const wallArc = (t0, t1) => {
+      const n = Math.max(6, Math.ceil((t1 - t0) * RING.rim / 2.2)), path = [];
+      for (let k = 0; k <= n; k++) {
+        const th = t0 + (t1 - t0) * k / n, p = this.at(th, RING.rim), nx = cos(th) * this.ax + sin(th) * this.bx, nz = cos(th) * this.az + sin(th) * this.bz;
+        path.push({ x: p.x, z: p.z, nx, nz, u: k * 0.55 });
+      }
+      kit.extrude(conc, path, kit.PARAPET);
     };
-    const off = RING.padW - 0.3, mid = -(RING.padBack + RING.padFront) / 2;
-    wall(off, mid, 0.6, depth), wall(-off, mid, 0.6, depth);
-    const side = (RING.padW - HW - 0.7);
-    wall((RING.padW + HW + 0.7) / 2, -RING.padBack + 0.3, side, 0.6), wall(-(RING.padW + HW + 0.7) / 2, -RING.padBack + 0.3, side, 0.6);
+    wallArc(OPEN.hw, Math.PI - OPEN.hw);
+    wallArc(Math.PI + OPEN.hw, 1.5 * Math.PI - OPEN.leg);
+    wallArc(1.5 * Math.PI + OPEN.leg, 2 * Math.PI - OPEN.hw);
+    // amortecedores zebrados nas pontas da mureta central (um de cada lado do anel, em cada pista)
+    for (const sgn of [-1, 1]) {
+      const p = this.xz(sgn * RING.median, 0);
+      stripes.add(BX, put(p.x, 0.5, p.z, h, 0.85, 1, 1.4));
+    }
+
+    // placas: "dê a preferência" (R-2) sobre as muretas, uma para cada entrada; e "rotatória" antes
+    const yield2 = new MeshStandardMaterial({ map: yieldTexture(), roughness: 0.6 });
+    const hwx = kit.hw, sign = (s, l, yaw, mat, w, hgt, y0, py) => {
+      const p = hwx.world(s, l);
+      metal.add(BX, put(p.x, y0 + py / 2, p.z, p.h, 0.12, py, 0.12));
+      const m = new Mesh(new PlaneGeometry(w, hgt), mat);
+      m.position.set(p.x, y0 + py + hgt / 2 - 0.1, p.z), m.rotation.y = p.h + yaw;
+      group.add(m);
+      return p;
+    };
+    const E = this.exit.s;
+    sign(E - 38, -11.38, Math.PI, yield2, 1.2, 1.2, 1.05, 2.2);
+    sign(E + 38, 11.38, 0, yield2, 1.2, 1.2, 1.05, 2.2);
+    for (const [s, l, yaw] of [[E - 150, -11.38, Math.PI], [E + 150, 11.38, 0]]) {
+      const p = sign(s, l, yaw, new MeshStandardMaterial({ visible: false }), 0.01, 0.01, 1.05, 3.4);
+      const m = new Mesh(new PlaneGeometry(4.6, 1.5), kit.sign('ROTATÓRIA', `${this.exit.name} · dê a preferência`));
+      m.position.set(p.x, 1.05 + 3.4 + 0.9, p.z), m.rotation.y = p.h + yaw;
+      group.add(m);
+      metal.add(BX, put(p.x, 1.05 + 3.4 + 0.9, p.z, p.h, 4.8, 1.7, 0.1));
+    }
+    {   // a perna: preferência para quem sai da cidade
+      const p = this.xz(HW + 0.2, -(RING.rim + 7)), yawBack = Math.atan2(-this.bx, -this.bz);
+      metal.add(BX, put(p.x, 1.05 + 1.1, p.z, h, 0.12, 2.2, 0.12));
+      const m = new Mesh(new PlaneGeometry(1.2, 1.2), yield2);
+      m.position.set(p.x, 1.05 + 2.8, p.z), m.rotation.y = yawBack;
+      group.add(m);
+    }
+    // postes de luz sobre o acostamento do disco (braço sobre o anel), longe das entradas
+    for (const deg of [40, 90, 140, 230, 310]) {
+      const th = rad(deg), p = this.at(th, RING.rim - 2.2), arm = this.at(th, RING.rim - 5.6);
+      const yaw = Math.atan2(arm.x - p.x, arm.z - p.z);
+      metal.add(BX, put(p.x, 4.3, p.z, 0, 0.22, 8.6, 0.22));
+      metal.add(BX, put((p.x + arm.x) / 2, 8.5, (p.z + arm.z) / 2, yaw, 0.14, 0.14, 3.6));
+      lamp.add(BX, put(arm.x, 8.4, arm.z, yaw, 0.5, 0.2, 1.0));
+    }
   }
 
   // ------------------------------------------------------------------ consultas
-  /** Sobre o asfalto do anel ou da perna do túnel? */
+  /** Sobre o asfalto do disco (anel e acostamento)? */
   onRoad(x, z, slack = 0) {
     const d = Math.hypot(x - this.cx, z - this.cz);
-    if (d <= RING.lane + slack && d >= RING.island - slack) return true;
-    const p = this.T.local(x, z);
-    return p.d > -RING.centerD && p.d < 0 && Math.abs(p.l) <= this.HW + slack;
+    return d <= RING.rim + slack && d >= RING.island - slack;
   }
 
-  /** Dentro da plataforma (e não na boca da alça). */
-  onPad(p, margin = 0) {
-    return p.d > -RING.padBack - margin && p.d < -RING.padFront && Math.abs(p.l) < RING.padW + margin;
+  /** Dentro do tabuleiro do disco (inclusive a ilha)? */
+  onDeck(x, z, slack = 0) {
+    return Math.hypot(x - this.cx, z - this.cz) <= RING.rim + slack;
   }
 
-  /** Muretas da plataforma e a ilha central. true se tratou o corpo (está na plataforma). */
+  /** Perto do disco (para a fronteira da área jogável)? */
+  near(x, z, slack = 0) {
+    return Math.hypot(x - this.cx, z - this.cz) <= RING.rim + 2 + slack;
+  }
+
+  /** A ilha e a mureta do disco (menos as aberturas da ponte e da perna). true se tratou o corpo (está sobre o disco). */
   collide(body, extent, pushDir) {
-    const T = this.T, p = T.local(body.x, body.z);
-    if (!this.onPad(p, 3)) return false;
-    const a = body.h === undefined ? 0 : body.h - T.h;
-    if (p.d < -RING.padBack + 0.5 && Math.abs(p.l) < this.HW + 2) return false;   // na boca da alça: valem as muretas dela
-    const ext = extent(a), lim = RING.padW - 0.6 - ext;
-    if (p.l > lim) pushDir(body, -T.lx, -T.lz, p.l - lim);
-    else if (p.l < -lim) pushDir(body, T.lx, T.lz, -lim - p.l);
-    const back = -RING.padBack + 0.6 + ext;
-    if (p.d < back && Math.abs(p.l) > this.HW + 0.7) pushDir(body, T.fx, T.fz, back - p.d);
-    const dx = body.x - this.cx, dz = body.z - this.cz, dist = Math.hypot(dx, dz), rr = RING.island + 0.15 + Math.max(extent(0), extent(Math.PI / 2));
-    if (dist < rr && dist > 1e-3) pushDir(body, dx / dist, dz / dist, rr - dist);
+    const dx = body.x - this.cx, dz = body.z - this.cz, d = Math.hypot(dx, dz);
+    if (d > RING.rim + 0.5) return false;
+    const a = dx * this.ax + dz * this.az, b = dx * this.bx + dz * this.bz;
+    const nx = d > 1e-3 ? dx / d : 1, nz = d > 1e-3 ? dz / d : 0;
+    const ri = RING.island + 0.15 + Math.max(extent(0), extent(Math.PI / 2));
+    if (d < ri) pushDir(body, nx, nz, ri - d);
+    const th = Math.atan2(b, a), inHw = Math.abs(wrap(th)) < OPEN.hw || Math.abs(wrap(th - Math.PI)) < OPEN.hw;
+    const inLeg = Math.abs(wrap(th + Math.PI / 2)) < OPEN.leg;
+    const ext = body.h === undefined ? extent(0) : extent(body.h - Math.atan2(nz, -nx));
+    if (!inHw && !inLeg && d > RING.rim - ext) pushDir(body, -nx, -nz, d - (RING.rim - ext));
+    if (inLeg && -b > RING.outer + 1) {   // entre as muretas da perna
+      const lim = this.HW - extent(body.h === undefined ? 0 : body.h - this.T.h);
+      if (a > lim) pushDir(body, -this.ax, -this.az, a - lim);
+      else if (a < -lim) pushDir(body, this.ax, this.az, -lim - a);
+    }
     return true;
   }
 
   drawMap(g, P, width) {
-    const [x, y] = P(this.cx, this.cz), [x2, y2] = P(this.cx + (RING.island + RING.lane) / 2, this.cz);
-    const e = this.T.world(0, 0), mouth = P(e.x, e.z);
-    g.lineTo(...mouth);
-    g.moveTo(x + Math.hypot(x2 - x, y2 - y), y);
-    g.arc(x, y, Math.hypot(x2 - x, y2 - y), 0, Math.PI * 2);
+    const rm = (RING.inner + RING.outer) / 2, [x, y] = P(this.cx, this.cz), [x2, y2] = P(this.cx + rm, this.cz);
+    const r = Math.hypot(x2 - x, y2 - y);
+    g.moveTo(x + r, y);
+    g.arc(x, y, r, 0, Math.PI * 2);
     g.lineWidth = width;
   }
 }
@@ -214,7 +267,6 @@ function chevronTexture() {
 
 function yieldTexture() {
   return createCanvasTexture(128, 128, (g, w, h) => {
-    g.fillStyle = 'rgba(0,0,0,0)', g.clearRect(0, 0, w, h);
     g.fillStyle = '#fff', g.fillRect(0, 0, w, h);
     g.fillStyle = '#d3151b';
     g.beginPath(), g.moveTo(6, 14), g.lineTo(122, 14), g.lineTo(64, 118), g.closePath(), g.fill();
@@ -222,4 +274,3 @@ function yieldTexture() {
     g.beginPath(), g.moveTo(26, 26), g.lineTo(102, 26), g.lineTo(64, 94), g.closePath(), g.fill();
   });
 }
-
