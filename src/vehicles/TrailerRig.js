@@ -1,6 +1,8 @@
 import { Group, Mesh, BoxGeometry, MeshStandardMaterial } from 'three';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { buildLamps, driveLamps } from './Lamps.js';
+import { wheelLibrary } from './WheelLibrary.js';
+import { wrapWheel, measureWheel, swapWheel } from './WheelSwap.js';
 
 /**
  * Visual da carreta (config.trailer): o modelo, as rodas que giram, as pernas de apoio (só desengatada) e as lanternas
@@ -13,7 +15,9 @@ export class TrailerRig {
     const root = new Group(), model = gltf.scene.clone(true);
     root.add(model);
     this.root = root;
-    this.wheels = cfg.wheels.map(name => model.getObjectByName(name)).filter(Boolean);
+    this.wheels = cfg.wheels.map(name => model.getObjectByName(name)).filter(Boolean).map(wrapWheel);
+    for (const w of this.wheels) measureWheel(w);
+    this.wheelsMounted = null;
     this.spin = 0;
     // pernas de apoio (só aparecem com a carreta desengatada): sob a ponta da carreta, atrás do pino-rei
     const legs = new Group(), mat = new MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.7, metalness: 0.4 });
@@ -53,7 +57,18 @@ export class TrailerRig {
   /** Gira as rodas pelo caminho andado (m). */
   roll(distance) {
     this.spin += distance / this.cfg.wheelRadius;
-    for (const w of this.wheels) w.rotation.x = this.spin;
+    for (const w of this.wheels) w.wheel.rotation.x = this.spin;
+  }
+
+  /** Rodas iguais às do cavalo (id da biblioteca ou null para as originais); não faz nada se já estão. */
+  syncWheels(id) {
+    id = id || null;
+    if (this.wheelsMounted === id) return;
+    const design = id && wheelLibrary.design(id);
+    if (id && !design) return;                    // a biblioteca ainda carrega: o cavalo também está com as originais
+    this.wheelsMounted = id;
+    for (const w of this.wheels) swapWheel(w, design || null);
+    this.root.updateMatrixWorld(true);
   }
 
   /** Lanternas de trás: as setas e as luzes do cavalo. */
@@ -62,6 +77,7 @@ export class TrailerRig {
   }
 
   dispose() {
+    for (const w of this.wheels) swapWheel(w, null);
     this.root.traverse(o => { if (o.isMesh && o.userData.own) { o.geometry.dispose(); o.material.dispose(); } });
     this.root.removeFromParent();
   }

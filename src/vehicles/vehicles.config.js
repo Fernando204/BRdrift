@@ -1021,9 +1021,10 @@ export const VEHICLES = {
     name: 'Mercedes-Benz Actros',
     model: 'assets/models/vehicles/actros/actros.glb',
 
-    // sem pintura por peça: o azul vem da textura. A lista de cores precisa ter o mesmo tamanho das dos outros carros.
-    paintMaterial: 'Pintura_Actros',
-    colors: ['#2a63b8', '#c4161c', '#e9e9e6', '#151618', '#2a5a3c', '#e0a800'],
+    // a cor da cabine vem da textura: a pintura troca só os pixels azuis (vehicles/PaintMask.js), numa peça só (Carroceria).
+    // A lista de cores precisa ter o mesmo tamanho das dos outros carros; a primeira é a azul de fábrica.
+    paintMask: { part: 'Carroceria', name: 'Cabine', hue: [196, 226], minSat: 0.45, minVal: 0.3 },
+    colors: ['#207bd9', '#c4161c', '#e9e9e6', '#151618', '#2a5a3c', '#e0a800'],
     customizableParts: [],
     /** Grande demais para as vagas de estacionamento e a boate (a garagem usa garageScale). */
     oversized: true,

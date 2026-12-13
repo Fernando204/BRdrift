@@ -57,11 +57,13 @@
       "name": "Mercedes-Benz Actros",
       "price": 8000,
       "starter": false,
-      "defaultColor": "#2a63b8",
+      "defaultColor": "#207bd9",
       "maxDropCm": 0,
       "tankLiters": 400,
       "nitro": { "tankKg": 4.5, "flowKgS": 0.18 },
-      "parts": []
+      "parts": [
+        { "id": "Carroceria", "name": "Cabine (partes azuis de fábrica)" }
+      ]
     },
     {
       "id": "mustang",

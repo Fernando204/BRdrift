@@ -2,6 +2,8 @@ import { Group, Mesh, MeshStandardMaterial, TorusGeometry, CylinderGeometry, Vec
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { wheelLibrary } from './WheelLibrary.js';
+import { wrapWheel, measureWheel, swapWheel } from './WheelSwap.js';
+import { paintMaskFor, applyPaintMask, MaskPaintColor } from './PaintMask.js';
 import { Suspension } from './Suspension.js';
 import { buildLamps } from './Lamps.js';
 import { DEFAULT_NEON_COLOR, NEON_INTENSITY, neonLayout, normalizeNeonColor } from './Neon.js';
@@ -53,6 +55,7 @@ export class Vehicle {
 
     this.#setupMovingParts();
     this.#prepareCustomizableParts();
+    this.#preparePaintMask();
     this.#prepareBodyKit();
     this.#mergeStaticMeshes();
     this.#prepareNeon();   // depois da fusão: o neon fica na raiz, fora das malhas que são fundidas
@@ -190,9 +193,33 @@ export class Vehicle {
     }
     this.passengerDoorAngle = 0;
     this.passengerDoorTarget = 0;
-    // rodas extras (config.extraWheels: os outros eixos de um caminhão): só giram, com a origem no centro de cada uma
-    this.spinners = (cfg.extraWheels || []).map(name => scene.getObjectByName(name)).filter(Boolean);
-    this.movingParts = new Set([this.steeringWheel, this.door, ...(this.passengerDoor ? [this.passengerDoor] : []), ...Object.values(this.wheels).map(w => w.pivot), ...this.spinners]);
+    // rodas extras (config.extraWheels: os outros eixos de um caminhão): só giram, com a origem no centro de cada uma;
+    // ficam num pivô como as outras para a troca de rodas valer para todos os eixos
+    this.extraWheels = (cfg.extraWheels || []).map(name => scene.getObjectByName(name)).filter(Boolean).map(wrapWheel);
+    for (const w of this.extraWheels) measureWheel(w);
+    this.movingParts = new Set([this.steeringWheel, this.door, ...(this.passengerDoor ? [this.passengerDoor] : []), ...Object.values(this.wheels).map(w => w.pivot), ...this.extraWheels.map(w => w.pivot)]);
+  }
+
+  /**
+   * Modelo cuja pintura está na textura (config.paintMask: o caminhão): vira uma peça pintável (spec.part) que troca só os
+   * pixels da cor de fábrica. A peça entra em customizableParts e paintMaterials como as outras (cor em .color).
+   */
+  #preparePaintMask() {
+    const spec = this.config.paintMask;
+    if (!spec) return;
+    const materials = new Set();
+    this.model.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.map && !/Vidro/i.test(m.name)) materials.add(m); });
+    let color = null;
+    for (const m of materials) {
+      const mask = paintMaskFor(m.map, spec);
+      if (!mask) continue;
+      color ||= new MaskPaintColor(mask.original);
+      applyPaintMask(m, mask, color.uniforms);
+    }
+    if (!color) return;
+    const object = this.model.getObjectByName(spec.part) || this.model, paint = { color };
+    this.customizableParts.push({ objectName: spec.part, name: spec.name, object, meshes: [], materials: [], paintMaterials: [paint], originalColor: '#' + color.original });
+    this.paintMaterials.push(paint);
   }
 
   #prepareCustomizableParts() {
@@ -374,8 +401,10 @@ export class Vehicle {
           vec2 q = abs(vLocal) - (uHalf - vec2(uCorner));
           float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uCorner;
           float away = max(d, 0.0);
-          float glow = 0.55 * exp(-away / (uRadius * 0.22)) + 0.45 * exp(-away / uRadius);   // núcleo + halo largo
-          glow *= mix(0.32, 1.0, smoothstep(-0.3, 0.0, d));                                   // sob o carro: mais fraco
+          // só a luz no chão, sem traço: sob o carro uma poça que cresce até a borda dos tubos e, fora, um halo que
+          // cai devagar (sem o núcleo fino de antes, que desenhava o contorno dos tubos no asfalto)
+          float glow = 0.6 * exp(-away / (uRadius * 0.65)) + 0.4 * exp(-away / (uRadius * 1.3));
+          glow *= mix(0.55, 1.0, smoothstep(-0.9, 0.0, d));
           glow *= 1.0 - smoothstep(uReach * 0.55, uReach, away);                              // some antes da borda do plano
           gl_FragColor = vec4(uColor, 0.85 * glow * uStrength);
           #include <colorspace_fragment>
@@ -396,6 +425,7 @@ export class Vehicle {
     }));
     parts.forEach(g => g.dispose());
     tubes.name = 'UnderglowTubes';
+    tubes.visible = false;   // os tubos não aparecem: fica só o brilho no chão
     this.neon.add(tubes);
 
     this.neonUniforms = uniforms;
@@ -611,38 +641,13 @@ export class Vehicle {
   }
 
   /**
-   * Troca as 4 rodas: a roda do modelo é redimensionada para o raio e a largura do pneu original,
+   * Troca as rodas (as 4 e os eixos extras do caminhão): a roda do modelo é redimensionada para o raio e a largura do pneu original,
    * centralizada no mesmo lugar e espelhada no lado direito (x negativo). Gira e esterça como a original.
    */
   #mountWheels(id, design) {
     if (this.wheelsMounted === (design ? id : null)) return;
     this.wheelsMounted = design ? id : null;
-    for (const w of Object.values(this.wheels)) {
-      if (w.custom) {
-        w.custom.traverse(o => { if (o.isMesh) o.material.dispose(); });
-        w.custom.removeFromParent();
-        w.custom = null;
-      }
-      w.original.visible = !design;
-      w.wheel = w.original;
-      if (!design) continue;
-      const box = design.box, size = box.getSize(_size), c = box.getCenter(new Vector3());
-      const radius = Math.max(size.y, size.z) / 2, sr = w.fit.radius / radius, sx = w.fit.width / size.x;
-      const mirror = w.pivot.position.x >= 0 ? 1 : -1;   // modelo = roda esquerda (+x); lado direito: espelha
-      const model = design.node.clone(true);
-      model.position.set(w.fit.cx - c.x * sx * mirror, -c.y * sr, -c.z * sr);
-      model.rotation.set(0, 0, 0);
-      model.scale.set(sx * mirror, sr, sr);
-      const holder = new Group();
-      holder.add(model);
-      holder.rotation.x = w.original.rotation.x;
-      holder.traverse(o => {
-        o.layers.set(RENDER_LAYERS.VEHICLE);
-        if (o.isMesh) o.material = o.material.clone();   // materiais próprios (o dispose do carro não afeta a biblioteca)
-      });
-      w.pivot.add(holder);
-      w.custom = w.wheel = holder;
-    }
+    for (const w of [...Object.values(this.wheels), ...this.extraWheels]) swapWheel(w, design);
     this.root.updateMatrixWorld(true);
   }
 
@@ -694,7 +699,7 @@ export class Vehicle {
       w.wheel.rotation.x = this.wheelSpin;
       if (w.front) w.pivot.rotation.y = -s.steer * 1.2;
     }
-    for (const o of this.spinners) o.rotation.x = this.wheelSpin;
+    for (const w of this.extraWheels) w.wheel.rotation.x = this.wheelSpin;
 
     // volante: segue o esterço com uma mola amortecida (integração em passos de 20 ms)
     const target = -s.steer / 0.45 * 2.8, step = 0.02;
