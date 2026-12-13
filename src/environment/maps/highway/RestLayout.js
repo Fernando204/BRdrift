@@ -42,8 +42,10 @@ export function leftStrip(a) {
 /** Largura da faixa extra à direita da ponte em a (decelera para o viaduto A; acelera vindo do B). */
 export const RIGHT_TAPER = 220;
 export function rightStrip(a) {
-  if (a > NOSE_A - RIGHT_TAPER && a < NOSE_A) return VIA_W * smooth((a - (NOSE_A - RIGHT_TAPER)) / RIGHT_TAPER);
-  if (a >= NOSE_B && a < NOSE_B + RIGHT_TAPER) return VIA_W * (1 - smooth((a - NOSE_B) / RIGHT_TAPER));
+  // s - S0 + S0 não devolve a exato: sem a folga de 0,5 mm a primeira linha da mureta do meio (a = nariz) caía na faixa e a mureta
+  // ganhava um segmento diagonal atravessando a pista; a linha do corte (nariz - 1 mm) continua valendo a largura cheia
+  if (a > NOSE_A - RIGHT_TAPER && a < NOSE_A - 5e-4) return VIA_W * smooth((a - (NOSE_A - RIGHT_TAPER)) / RIGHT_TAPER);
+  if (a >= NOSE_B - 5e-4 && a < NOSE_B + RIGHT_TAPER) return VIA_W * (1 - smooth((a - NOSE_B) / RIGHT_TAPER));
   return 0;
 }
 

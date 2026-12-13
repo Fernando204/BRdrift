@@ -434,7 +434,7 @@ export class HighwayMap {
 
     // postes de dois braços no canteiro central, com as poças de luz no asfalto (à noite)
     for (let s = MEDIAN_START + 20; s < MEDIAN_END - 10; s += LAMP_EVERY) {
-      if (s < s0 || s >= s1 || nearJunction(s, 8)) continue;
+      if (s < s0 || s >= s1 || nearJunction(s, 32)) continue;
       const p = P(s, 0);
       B.metal.add(box, placed(p.x, 0.9 + 5.1, p.z, p.h, 0.26, 10.2, 0.26));
       for (const side of [-1, 1]) {

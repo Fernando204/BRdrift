@@ -4,7 +4,7 @@ import {
 import { createCanvasTexture, noiseFill } from '../../textures.js';
 import { seededRandom } from '../../../utils/MathUtils.js';
 import {
-  S0, PLATFORM, FACE, F_WIDTH, STRIP_CENTER, AVENUE_B, RING, ROAD_W, VIA_W, DECEL, ACCEL, leftStrip, rightStrip,
+  S0, PLATFORM, FACE, F_WIDTH, STRIP_CENTER, AVENUE_B, RING, ROAD_W, VIA_W, DECEL, ACCEL, leftStrip, rightStrip, RIGHT_TAPER, NOSE_A, NOSE_B,
   buildViaductA, mirrorReverse, CAR_LOT, CAR_ROWS, TRUCK_LOT, carStalls, truckStalls, RESTAURANT, SHOP, CANOPY,
 } from './RestLayout.js';
 import { Mapper, put, ribbon, stripe, fan, annulus, rectXZ, segDist } from './RestKit.js';
@@ -197,6 +197,33 @@ export class RestComplex {
       stripe(B.paint, this.P(pts.map(p => ({ a: p.a, b: FACE + p.w - 0.3 }))), 0, 0.15, PAINT_Y);   // bordo externo
     };
     laneStrip(DECEL.start, DECEL.nose), laneStrip(ACCEL.nose, ACCEL.end);
+    // --- faixas extras à direita da ponte (pista de saída para o viaduto A e de entrada vinda do B): a ponte só tem o tabuleiro
+    // até a mureta, então cada faixa leva a sua própria laje (lado e fundo), o asfalto e a linha de borda
+    const sm = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+    const rightLane = (from, to, widthOf) => {
+      const as = [], step = to > from ? 6 : -6;
+      for (let a = from; step > 0 ? a < to : a > to; a += step) as.push(a);
+      as.push(to);
+      const w = as.map(widthOf), P = bs => this.P(as.map((a, i) => ({ a, b: bs(i) })));
+      ribbon(B.asphalt, P(i => -(FACE + 0.05 + w[i] / 2)), i => Math.max(0.02, w[i] / 2 + 0.05), ASPHALT_Y);
+      stripe(B.paint, P(i => -(FACE + w[i] - 0.3)), 0, 0.15, PAINT_Y);
+      const inner = P(() => -(FACE - 0.3)), outer = P(i => -(FACE + w[i] + 0.1)), C = B.concrete, Y0 = 0.02, Y1 = -2;
+      const quad = (p0, y0, p1, y1, p2, y2, p3, y3) => {
+        const n = C.count;
+        for (const [p, y] of [[p0, y0], [p1, y1], [p2, y2], [p3, y3]]) C.vert(p.x, y, p.z, 0, 0);
+        C.i.push(n, n + 1, n + 2, n + 1, n + 3, n + 2, n, n + 2, n + 1, n + 1, n + 2, n + 3);   // as duas faces
+      };
+      for (let i = 0; i < as.length - 1; i++) {
+        quad(outer[i], Y0, outer[i], Y1, outer[i + 1], Y0, outer[i + 1], Y1);       // lado externo
+        quad(inner[i], Y1, outer[i], Y1, inner[i + 1], Y1, outer[i + 1], Y1);       // fundo
+      }
+    };
+    rightLane(NOSE_A - RIGHT_TAPER, NOSE_A, a => VIA_W * sm((a - (NOSE_A - RIGHT_TAPER)) / RIGHT_TAPER));
+    rightLane(NOSE_B, NOSE_B + RIGHT_TAPER, a => VIA_W * (1 - sm((a - NOSE_B) / RIGHT_TAPER)));
+    for (const [a, h] of [[NOSE_A + 0.9, 0], [NOSE_B - 0.9, 0]]) {   // zebrado na ponta da mureta entre a pista e o viaduto
+      const p = M.xz(a, -FACE);
+      B.stripes.add(this.box, put(p.x, 0.5, p.z, M.heading(a) + h, 0.9, 1, 1.6));
+    }
     // zebrado do nariz (início da mureta) nas duas pontas
     for (const a of [DECEL.nose - 1, ACCEL.nose + 1]) {
       const p = M.xz(a, FACE + 2.3), h = M.heading(a);
@@ -365,14 +392,21 @@ export class RestComplex {
 
   /** Laje, parapeitos e pilares de um viaduto. */
   #viaBody(id, pts) {
-    const { B } = this, hwid = VIA_W / 2;
+    const { B } = this, hwid = VIA_W / 2, total = pts[pts.length - 1].d;
+    // perto da ponta da separação a laje já nasce fora da ponte (sem rampa para esconder): corpo e parapeito desde o início
+    const NOSE_LEN = 70, nearNose = p => (id === 'A' ? p.d < NOSE_LEN : p.d > total - NOSE_LEN);
     // parapeitos dos dois lados (onde o piso está acima de 0,45 m) e as muretas de colisão
     for (const side of [-1, 1]) {
       let run = [];
       const edge = [];
-      pts.forEach(p => edge.push({ x: p.x + Math.cos(p.h) * side * hwid, z: p.z - Math.sin(p.h) * side * hwid, nx: Math.cos(p.h) * side, nz: -Math.sin(p.h) * side, y: p.y, u: p.d / 4 }));
+      pts.forEach(p => {
+        const q = { x: p.x + Math.cos(p.h) * side * hwid, z: p.z - Math.sin(p.h) * side * hwid, nx: Math.cos(p.h) * side, nz: -Math.sin(p.h) * side, y: p.y, u: p.d / 4 };
+        // o lado voltado para a pista da ponte já tem a mureta dela: não duplica
+        q.keep = !nearNose(p) ? p.y > 0.45 : Math.abs(this.M.local(q.x, q.z).b) > FACE + 0.6;
+        edge.push(q);
+      });
       for (const q of edge) {
-        if (q.y > 0.45) run.push(q);
+        if (q.keep) run.push(q);
         else if (run.length) this.#extrudeY(B.concrete, run, PARAPET_Y), this.#parapetWall(run), run = [];
       }
       if (run.length) this.#extrudeY(B.concrete, run, PARAPET_Y), this.#parapetWall(run);
@@ -383,7 +417,7 @@ export class RestComplex {
     for (const e of sides) {
       for (let i = 0; i < e.length - 1; i++) {
         const a = e[i], b = e[i + 1];
-        if (a.y < 0.45 && b.y < 0.45) continue;
+        if (a.y < 0.45 && b.y < 0.45 && !(nearNose(pts[i]) && Math.abs(this.M.local(a.x, a.z).b) > FACE + 0.6)) continue;
         const base = B.concrete.count;
         B.concrete.vert(a.x, a.y, a.z, 0, 0), B.concrete.vert(a.x, bottom(a.y), a.z, 0, 1), B.concrete.vert(b.x, b.y, b.z, 1, 0), B.concrete.vert(b.x, bottom(b.y), b.z, 1, 1);
         B.concrete.i.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
@@ -391,7 +425,7 @@ export class RestComplex {
     }
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], b = pts[i + 1];
-      if (a.y < 0.45 && b.y < 0.45) continue;
+      if (a.y < 0.45 && b.y < 0.45 && !nearNose(a)) continue;
       const wl = (p, s) => ({ x: p.x + Math.cos(p.h) * s * hwid, z: p.z - Math.sin(p.h) * s * hwid });
       const base = B.concrete.count, pa = wl(a, -1), pb = wl(a, 1), pc = wl(b, -1), pd = wl(b, 1);
       B.concrete.vert(pa.x, bottom(a.y), pa.z, 0, 0), B.concrete.vert(pb.x, bottom(a.y), pb.z, 1, 0), B.concrete.vert(pc.x, bottom(b.y), pc.z, 0, 1), B.concrete.vert(pd.x, bottom(b.y), pd.z, 1, 1);

@@ -29,7 +29,11 @@ export const RING = {
 export const FACE_HW = 11.2;                                     // face das muretas da ponte (HighwayMap)
 export const LEG_LANE = 2.35;                                    // eixo da faixa da perna (a = ±)
 RING.gap = Math.sqrt(RING.rim ** 2 - FACE_HW ** 2);              // ~24,1: onde as muretas da ponte param
-RING.median = 23.4;                                              // onde a mureta central acaba (amortecedor zebrado)
+// Ilhas triangulares (separadores) de cada entrada: a mureta central acaba na ponta da ilha da rodovia, o triângulo separa os dois
+// sentidos até o anel e as pistas se unem em volta da ilha central. Em (a, b) do anel: a ilha da rodovia fica sobre b = 0 (a = ±base..±apex),
+// a da perna sobre a = 0 (b = -base..-apex).
+export const SPLIT = { base: 21, len: 36, hw: 2.7, legBase: 20.4, legLen: 26, legHw: 1.1, h: 0.18 };
+RING.median = SPLIT.base + SPLIT.len + 2.5;                      // onde a mureta central acaba (amortecedor zebrado, logo depois da ponta)
 const OPEN = { hw: Math.asin(FACE_HW / RING.rim), leg: 0 };      // aberturas da mureta do disco (rad)
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const rad = d => d * Math.PI / 180;
@@ -66,6 +70,14 @@ export class CityRing {
   theta(x, z) {
     const p = this.local(x, z);
     return Math.atan2(p.b, p.a);
+  }
+
+  /** Ilhas triangulares: [{ pts: [{a, b}] (base, base, ponta), axis: 'a' | 'b' }]. */
+  splitters() {
+    const S = SPLIT, out = [];
+    for (const sgn of [-1, 1]) out.push({ pts: [{ a: sgn * S.base, b: -S.hw }, { a: sgn * S.base, b: S.hw }, { a: sgn * (S.base + S.len), b: 0 }], tip: { a: sgn * (S.base + S.len), b: 0 }, out: { x: sgn * this.ax, z: sgn * this.az } });
+    out.push({ pts: [{ a: -S.legHw, b: -S.legBase }, { a: S.legHw, b: -S.legBase }, { a: 0, b: -(S.legBase + S.legLen) }], tip: { a: 0, b: -(S.legBase + S.legLen) }, out: { x: -this.bx, z: -this.bz } });
+    return out;
   }
 
   // ------------------------------------------------------------------ construção
@@ -119,6 +131,36 @@ export class CityRing {
       }
     }
     for (const k of [-1.35, -0.45, 0.45, 1.35]) tooth(this.xz(LEG_LANE + k, -(RING.outer + 1.4)), { x: -Bv.x, z: -Bv.z }, A);
+
+    // ilhas triangulares: meio-fio de concreto, linha de bordo branca em volta, poste com a placa de "siga em frente / mantenha a direita"
+    const keep = new MeshStandardMaterial({ map: keepRightTexture(), roughness: 0.5 }), topBuf = new (kit.Buf)();
+    for (const t of this.splitters()) {
+      const w = t.pts.map(p => this.xz(p.a, p.b)), top = SPLIT.h, n0 = conc.count;
+      for (const p of w) conc.vert(p.x, top, p.z, 0, 0);
+      conc.upTri(n0, n0 + 1, n0 + 2);
+      {   // canteiro gramado dentro do meio-fio (0,3 m de borda de concreto)
+        const cc = { x: (w[0].x + w[1].x + w[2].x) / 3, z: (w[0].z + w[1].z + w[2].z) / 3 }, ids = w.map(p => { const dx = p.x - cc.x, dz = p.z - cc.z, d = Math.hypot(dx, dz) || 1, k = Math.max(0, 1 - 0.32 / d); return topBuf.vert(cc.x + dx * k, top + 0.01, cc.z + dz * k, 0, 0); });
+        topBuf.upTri(ids[0], ids[1], ids[2]);
+      }
+      for (let k = 0; k < 3; k++) {
+        const p = w[k], q = w[(k + 1) % 3], i = conc.count;
+        conc.vert(p.x, 0, p.z, 0, 0), conc.vert(q.x, 0, q.z, 1, 0), conc.vert(q.x, top, q.z, 1, 0.2), conc.vert(p.x, top, p.z, 0, 0.2);
+        conc.i.push(i, i + 1, i + 2, i, i + 2, i + 3, i, i + 2, i + 1, i, i + 3, i + 2);   // as duas faces
+      }
+      // linha de bordo (0,35 m para fora do meio-fio)
+      const c = { x: (w[0].x + w[1].x + w[2].x) / 3, z: (w[0].z + w[1].z + w[2].z) / 3 };
+      const grow = p => { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz) || 1, k = 0.5; return { x: p.x + dx / d * k, z: p.z + dz / d * k }; };
+      const ring = [...w.map(grow), grow(w[0])];
+      stripe(paint, ring, 0, 0.15, Y + 0.004);
+      const tp = this.xz(t.tip.a, t.tip.b), yaw = Math.atan2(t.out.x, t.out.z);
+      metal.add(BX, put(tp.x - t.out.x * 0.5, 1.1, tp.z - t.out.z * 0.5, 0, 0.1, 2.2, 0.1));
+      const m = new Mesh(new PlaneGeometry(0.8, 0.8), keep);
+      m.position.set(tp.x - t.out.x * 0.5 + t.out.x * 0.06, 2.4, tp.z - t.out.z * 0.5 + t.out.z * 0.06), m.rotation.y = yaw;
+      group.add(m);
+      stripes.add(BX, put(tp.x + t.out.x * 0.4, 0.5, tp.z + t.out.z * 0.4, yaw, 0.6, 1, 0.5));   // ponta zebrada
+    }
+
+    { const tm = topBuf.mesh(new MeshStandardMaterial({ color: 0x4d7c36, roughness: 1 }), { cast: false }); if (tm) group.add(tm); }
 
     // ilha: meio-fio, gramado, arbustos, placas com o nome da cidade (uma para cada sentido) e setas
     conc.add(CY, put(this.cx, 0.17, this.cz, 0, RING.island, 0.34, RING.island));
@@ -230,6 +272,17 @@ export class CityRing {
   /** A ilha e a mureta do disco (menos as aberturas da ponte e da perna). true se tratou o corpo (está sobre o disco). */
   collide(body, extent, pushDir) {
     const dx = body.x - this.cx, dz = body.z - this.cz, d = Math.hypot(dx, dz);
+    for (const t of this.splitters()) {   // ilhas triangulares: círculos ao longo do eixo, raio = meia largura na altura (a ponta é fina)
+      const n = 6, p0 = t.pts[0], p1 = t.pts[1], tip = t.tip;
+      for (let k = 0; k <= n; k++) {
+        const u = k / n, c = this.xz((p0.a + p1.a) / 2 * (1 - u) + tip.a * u, (p0.b + p1.b) / 2 * (1 - u) + tip.b * u);
+        const r = Math.hypot(p1.a - p0.a, p1.b - p0.b) / 2 * (1 - u) + 0.2, ex = body.x - c.x, ez = body.z - c.z, dd = Math.hypot(ex, ez);
+        if (dd > r + 4) continue;
+        const nx2 = dd > 1e-3 ? ex / dd : 1, nz2 = dd > 1e-3 ? ez / dd : 0;
+        const e2 = body.h === undefined ? extent(0) : extent(body.h - Math.atan2(nz2, -nx2));
+        if (dd < r + e2) pushDir(body, nx2, nz2, r + e2 - dd);
+      }
+    }
     if (d > RING.rim + 0.5) return false;
     const a = dx * this.ax + dz * this.az, b = dx * this.bx + dz * this.bz;
     const nx = d > 1e-3 ? dx / d : 1, nz = d > 1e-3 ? dz / d : 0;
@@ -252,6 +305,10 @@ export class CityRing {
     const r = Math.hypot(x2 - x, y2 - y);
     g.moveTo(x + r, y);
     g.arc(x, y, r, 0, Math.PI * 2);
+    for (const t of this.splitters()) {
+      t.pts.forEach((p, k) => { const w = this.xz(p.a, p.b), [qx, qy] = P(w.x, w.z); k ? g.lineTo(qx, qy) : g.moveTo(qx, qy); });
+      g.closePath();
+    }
     g.lineWidth = width;
   }
 }
@@ -262,6 +319,14 @@ function chevronTexture() {
     g.strokeStyle = '#111', g.lineWidth = 8, g.strokeRect(4, 4, w - 8, h - 8);
     g.lineWidth = 16, g.lineCap = 'butt', g.lineJoin = 'miter';
     g.beginPath(), g.moveTo(36, 24), g.lineTo(84, 64), g.lineTo(36, 104), g.stroke();
+  });
+}
+
+function keepRightTexture() {
+  return createCanvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = '#fff', g.beginPath(), g.arc(64, 64, 62, 0, Math.PI * 2), g.fill();
+    g.fillStyle = '#1456b8', g.beginPath(), g.arc(64, 64, 55, 0, Math.PI * 2), g.fill();
+    g.fillStyle = '#fff', g.beginPath(), g.moveTo(38, 36), g.lineTo(70, 36), g.lineTo(70, 24), g.lineTo(96, 50), g.lineTo(70, 76), g.lineTo(70, 64), g.lineTo(52, 64), g.lineTo(52, 104), g.lineTo(38, 104), g.closePath(), g.fill();
   });
 }
 
