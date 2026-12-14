@@ -39,7 +39,7 @@
     "minTons": 6,
     "maxTons": 28,
     "minStopTons": 2,
-    "maxSpeedMs": 28
+    "maxSpeedMs": 112
   },
   "abandon": {
     "frac": 0.1,

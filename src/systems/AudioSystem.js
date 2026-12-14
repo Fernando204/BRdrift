@@ -70,6 +70,12 @@ export class AudioSystem {
       // nitro: chiado do gás (ruído agudo); o seu e o dos outros (mais baixo, pela distância)
       this.nitroGain = this.#loop(ctx, 'highpass', 2600, 0.7).gain;
       this.remoteNitroGain = this.#loop(ctx, 'highpass', 2200, 0.7).gain;
+
+      // ultra propulsores (caminhão): ronco grave do jato (ruído filtrado que abre com o empuxo) + chiado da turbina
+      const roar = this.#loop(ctx, 'lowpass', 300, 0.9);
+      this.jetRoarGain = roar.gain;
+      this.jetRoarBand = roar.band;
+      this.jetHissGain = this.#loop(ctx, 'bandpass', 2400, 0.8).gain;
     } catch {
       this.ctx = null;
     }
@@ -106,12 +112,19 @@ export class AudioSystem {
   }
 
   /** Atualizado a cada quadro com o estado do carro. */
-  update({ engineLevel, throttle, engineOn, skid, sound, boost = 0, nitro = 0, remoteNitro = 0 }) {
+  update({ engineLevel, throttle, engineOn, skid, sound, boost = 0, nitro = 0, remoteNitro = 0, jet = 0 }) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, f = sound.baseFrequency + engineLevel * sound.frequencyRange;
     const engine = engineOn ? 0.05 + throttle * 0.06 : 0, tire = Math.min(skid / 6, 1) * 0.06;
     // reagenda só quando o alvo muda de forma audível (antes: 4 eventos de automação por quadro)
-    const last = this.lastTargets || (this.lastTargets = { f: -1, engine: -1, tire: -1, tf: -1, tg: -1, air: -1, n: -1, rn: -1 });
+    const last = this.lastTargets || (this.lastTargets = { f: -1, engine: -1, tire: -1, tf: -1, tg: -1, air: -1, n: -1, rn: -1, jet: -1 });
+    const j = Math.min(1, jet);
+    if (Math.abs(j - last.jet) > 0.01) {
+      this.jetRoarGain.gain.setTargetAtTime(j * 0.2, t, 0.08);
+      this.jetRoarBand.frequency.setTargetAtTime(260 + j * 700, t, 0.12);
+      this.jetHissGain.gain.setTargetAtTime(j * j * 0.035, t, 0.1);
+      last.jet = j;
+    }
     // turbo: o assobio sobe com a pressão (rotação da turbina) e com o giro; o ar passando cresce com a carga
     const b = engineOn ? Math.max(0, boost) : 0;
     const tf = Math.round(1600 + b * 5200 + engineLevel * 900), tg = b * b * (0.008 + 0.014 * throttle), airLevel = b * 0.035 * (0.4 + 0.6 * throttle);

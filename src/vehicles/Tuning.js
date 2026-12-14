@@ -1,5 +1,6 @@
 import { engineFor, lookup, nitroTorque } from './engine/EngineModel.js';
 import { TURBO_TEXT } from './engine/Parts.js';
+import { thrustersFor } from './Thrusters.js';
 
 /**
  * Tunagem de desempenho aplicada na física de verdade: a cada passo, PhysicsSystem pede o torque do motor
@@ -43,7 +44,7 @@ const smooth = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 /**
  * Parâmetros prontos para a física a partir do carro e do que está instalado nele.
- * @param setup { turbo: 0..3, nitroKit: bool, parts: {categoria: opção}, boost: bar }
+ * @param setup { turbo: 0..3, nitroKit: bool, parts: {categoria: opção}, boost: bar, thrusters: 0..4 }
  * @returns null para carros sem config.tuning
  */
 export function tuningFor(config, setup = {}) {
@@ -52,9 +53,11 @@ export function tuningFor(config, setup = {}) {
   const level = Math.max(0, Math.min(3, Math.trunc(Number(setup.turbo) || 0)));
   const engine = engineFor(config, setup);
   const fwd = t.drivetrain === 'FWD', nitroKit = !!setup.nitroKit;
+  // ultra propulsores (caminhão): empuxo direto, fora da curva do motor (Thrusters.js)
+  const thrusters = thrustersFor(config, setup.thrusters);
   if (engine) {
     return {
-      level, engine, nitroKit, fwd,
+      level, engine, nitroKit, fwd, thrusters,
       stockTorque: engineFor(config, {}).peak.torque,
       kitBar: level ? engine.boostTarget - (config.engine.turbo?.bar || 0) : 0,
       stockBar: config.engine.turbo?.bar || 0,
@@ -78,6 +81,7 @@ export function tuningFor(config, setup = {}) {
     nitroGain: t.nitro.gain,
     maxMul: t.maxTorqueMul,
     fwd,
+    thrusters,
     gauge: kitBar + stockBar > 0,     // tem turbo (de fábrica ou do kit): mostra o manômetro
   };
 }

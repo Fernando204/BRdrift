@@ -67,7 +67,7 @@ class RoomRaceTest {
     RoomTaxiTest.Client client(String id, String carId) throws Exception {
         RoomTaxiTest.Client c = new RoomTaxiTest.Client(id, room);
         c.player.look(new ProfileService.Look(id + "-car", carId, "salto-1", 0, Map.of(), 0, List.of(), List.of(), null, List.of(),
-                0, 0, false, 0, Map.of(), Map.of(), null, false, null));
+                0, 0, false, 0, Map.of(), Map.of(), null, false, null, 0, 0));
         c.at(5, -10, 0, 0);
         return c;
     }

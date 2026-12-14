@@ -71,6 +71,54 @@ class TuningApiTest {
         return mvc.perform(post(path).cookie(c).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
+    /** Dá um caminhão (Actros) ao jogador, guardado na garagem 1 de Salto. */
+    private void giveTruck(String name) {
+        UserAccount u = users.findByUsernameKey(name.toLowerCase()).orElseThrow();
+        br.com.cargame.garage.OwnedCar truck = new br.com.cargame.garage.OwnedCar("caminhao-1", "actros", null);
+        u.park(truck, "salto-1", 4);
+        u.getCars().add(truck);
+        users.save(u);
+    }
+
+    @Test
+    void ultraPropulsoresSoNoCaminhaoPagamADiferencaEVoltarEDeGraca() throws Exception {
+        // catalog.json: 4000 / 9000 / 16000 / 26000 (preço total de cada nível)
+        mvc.perform(get("/api/catalog")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.performance.thrusters.cars[0]").value("actros"))
+                .andExpect(jsonPath("$.performance.thrusters.levels.length()").value(4))
+                .andExpect(jsonPath("$.performance.thrusters.levels[3].price").value(26000));
+        Cookie c = playerWithChevette("Jato1", 30000);
+        giveTruck("Jato1");
+        // carro comum não aceita
+        postJson(c, "/api/garage/thrusters", "{\"carId\":\"chevette\",\"level\":1}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("thrusters_unsupported"));
+        postJson(c, "/api/garage/thrusters", "{\"carId\":\"caminhao-1\",\"level\":2}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(9000))
+                .andExpect(jsonPath("$.profile.coins").value(21000));
+        // subir paga só a diferença
+        postJson(c, "/api/garage/thrusters", "{\"carId\":\"caminhao-1\",\"level\":4}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(17000))
+                .andExpect(jsonPath("$.profile.coins").value(4000));
+        // voltar, tirar e recolocar: de graça
+        postJson(c, "/api/garage/thrusters", "{\"carId\":\"caminhao-1\",\"level\":1}").andExpect(jsonPath("$.cost").value(0));
+        postJson(c, "/api/garage/thrusters", "{\"carId\":\"caminhao-1\",\"level\":0}").andExpect(jsonPath("$.cost").value(0));
+        postJson(c, "/api/garage/thrusters", "{\"carId\":\"caminhao-1\",\"level\":4}").andExpect(jsonPath("$.cost").value(0));
+        postJson(c, "/api/garage/thrusters", "{\"carId\":\"caminhao-1\",\"level\":5}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_thrusters"));
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.coins").value(4000))
+                .andExpect(jsonPath("$.cars[1].thrusters").value(4)).andExpect(jsonPath("$.cars[1].thrustersOwned").value(4))
+                .andExpect(jsonPath("$.cars[0].thrusters").value(0));
+    }
+
+    @Test
+    void ultraPropulsoresSemMoedasNaoInstalam() throws Exception {
+        Cookie c = playerWithChevette("Jato2", 3000);
+        giveTruck("Jato2");
+        postJson(c, "/api/garage/thrusters", "{\"carId\":\"caminhao-1\",\"level\":1}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("insufficient_coins"));
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.coins").value(3000)).andExpect(jsonPath("$.cars[1].thrusters").value(0));
+    }
+
     @Test
     void catalogoTrazOsNiveisDoTurboEONitroDeCadaCarro() throws Exception {
         mvc.perform(get("/api/catalog")).andExpect(status().isOk())

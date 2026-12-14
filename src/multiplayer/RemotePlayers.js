@@ -30,6 +30,8 @@ export const STATE_FLAGS = {
   NITRO: 8192, THROTTLE: 16384,
   // NO_CAR: o carro dele está guardado numa garagem (não está no mundo: não aparece nem colide)
   NO_CAR: 32768,
+  // ultra propulsores (caminhão): JET_ON ligados (bocal aceso), JET disparando (chama)
+  JET_ON: 65536, JET: 131072,
 };
 
 /**
@@ -138,7 +140,7 @@ export class RemotePlayers {
       proxy: { state: { x: 0, z: 0, h: 0, vf: 0, steer: 0, pitch: 0, roll: 0, brake: false, reverse: false }, lightsMode: 0, indicatorLeftOn: false, indicatorRightOn: false },
       foot: { x: 0, y: 0, z: 0, h: 0, speed: 0, air: false },   // personagem a pé (interpolado)
       onFoot: undefined, passengerDriverId: null, boatRole: null, boatSeat: undefined, taxiLevel: 0, sign: null,
-      nitroOn: false, nitroLevel: 0, throttle: false,
+      nitroOn: false, nitroLevel: 0, throttle: false, jetLevel: 0,
       character: new Character(Appearance.player(name), { npc: false }),
       label: document.createElement('div'),
     };
@@ -484,6 +486,15 @@ export class RemotePlayers {
     p.nitroLevel += ((nitroOn ? 1 : 0) - p.nitroLevel) * (1 - Math.exp(-dt / (nitroOn ? 0.35 : 0.1)));
     if (p.nitroLevel < 1e-3) p.nitroLevel = 0;
     if (p.nitroLevel > 0.02) this.flames?.emit(p.vehicle, tuning?.exhaust, s, p.nitroLevel, dt);
+    // ultra propulsores (caminhão): bocal aceso com eles ligados, chama com a turbina enchendo como no seu
+    if (p.vehicle?.thrusterPods) {
+      const jet = !onFoot && !!(f & STATE_FLAGS.JET);
+      p.jetLevel += ((jet ? 1 : 0) - p.jetLevel) * (1 - Math.exp(-dt / (jet ? 0.3 : 0.12)));
+      if (p.jetLevel < 1e-3) p.jetLevel = 0;
+      p.vehicle.updateThrusters(!onFoot && !!(f & STATE_FLAGS.JET_ON), p.jetLevel, performance.now() / 1000);
+      const nozzles = p.vehicle.thrusterNozzles;
+      if (nozzles && p.jetLevel > 0.05) this.flames?.emit(p.vehicle, nozzles, s, p.jetLevel, dt, 2.1 + 0.15 * p.vehicle.thrusterPods.level, p);
+    }
     const throttle = !onFoot && !!(f & STATE_FLAGS.THROTTLE);
     if (p.throttle && !throttle && tuning && Math.abs(s.vf) > 8) {
       const level = Math.max(0, Math.min(3, p.look?.turbo | 0)), config = VEHICLES[p.carId];

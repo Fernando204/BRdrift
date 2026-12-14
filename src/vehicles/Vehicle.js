@@ -7,6 +7,8 @@ import { paintMaskFor, applyPaintMask, MaskPaintColor } from './PaintMask.js';
 import { Suspension } from './Suspension.js';
 import { buildLamps } from './Lamps.js';
 import { DEFAULT_NEON_COLOR, NEON_INTENSITY, neonLayout, normalizeNeonColor } from './Neon.js';
+import { ThrusterPods } from './ThrusterPods.js';
+import { thrusterLevel } from './Thrusters.js';
 
 const KEEP_ATTRIBUTES = ['position', 'normal', 'uv'];
 const UP = new Vector3(0, 1, 0);
@@ -624,6 +626,29 @@ export class Vehicle {
     this.setWheels(look?.wheels);
     this.setRideHeight((look?.lowering || 0) * (this.config.suspension?.maxDrop ?? 0));
     this.setNeon(!!look?.neonEnabled, look?.neonColor || DEFAULT_NEON_COLOR);
+    this.setThrusters(look?.thrusters);
+  }
+
+  /** Ultra propulsores instalados (0 = nenhum): as turbinas só são montadas na primeira vez que aparecem. */
+  setThrusters(level) {
+    level = this.config.thrusters ? thrusterLevel(level) : 0;
+    if (!level && !this.thrusterPods) return;
+    if (!this.thrusterPods) {
+      this.thrusterPods = new ThrusterPods(this.config.thrusters, this.ownedGeometries);
+      this.thrusterPods.group.traverse(o => o.layers.set(RENDER_LAYERS.VEHICLE));
+      this.model.add(this.thrusterPods.group);
+    }
+    this.thrusterPods.setLevel(level);
+  }
+
+  /** Chama dos propulsores neste quadro: armed (ligados), f 0..1 (turbina), time (s). */
+  updateThrusters(armed, f, time) {
+    this.thrusterPods?.update(armed, f, time);
+  }
+
+  /** Saídas dos bocais (referencial do modelo) para as partículas, ou null sem propulsores. */
+  get thrusterNozzles() {
+    return this.thrusterPods?.level ? this.thrusterPods.nozzles : null;
   }
 
   /**

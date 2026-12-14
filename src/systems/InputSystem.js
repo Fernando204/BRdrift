@@ -29,6 +29,7 @@ export const ACTIONS = [
   ['partida', 'Dar partida / desligar', ['KeyI', '']],
   ['modo', 'Modo normal / drift', ['KeyB', '']],
   ['carreta', 'Engatar / desengatar carreta', ['KeyJ', '']],
+  ['jato', 'Ultra propulsores (ligar / desligar)', ['KeyU', '']],
   ['pesca', 'Pescar / puxar a linha (barco)', ['Space', '']],
   ['hud', 'Ocultar / mostrar a interface', ['Digit9', 'Numpad9']],
   ['diag', 'Painel de desempenho', ['F3', '']],

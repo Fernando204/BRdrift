@@ -182,13 +182,22 @@ export class Gauges {
     return this.rpmScaleValue;
   }
 
+  /**
+   * Fundo de escala do velocímetro (km/h) e de quantos em quantos traços vai o número: 240 km/h; com os ultra
+   * propulsores do caminhão, acima da velocidade máxima deles (até 440 km/h no nível 4), numerado de 80 em 80.
+   */
+  #speedScale(ctrl) {
+    const T = ctrl.tuning?.thrusters, max = T ? Math.max(240, Math.ceil((T.topSpeedKmh + 20) / 40) * 40) : 240;
+    return max > 240 ? { max, major: 4 } : { max, major: 2 };
+  }
+
   /** Painel compacto: conta-giros à esquerda, velocímetro à direita, marcha e modos no centro. */
   #drawCompact(ctrl, car) {
     const g = this.g, kmh = ctrl.speedMs * 3.6, rpm = ctrl.rpm, s = ctrl.state, cx = this.width / 2, scale = this.#rpmScale(ctrl);
     const shift = rpm > scale.shift, flash = shift && Math.floor(performance.now() / 90) % 2;
     const rpmText = (rpm / 1e3).toFixed(1), kmhText = Math.round(kmh);
     this.#arc(31, 30, 26, rpm / 1000 / scale.max, scale.red / scale.max, shift ? '#ff6a3d' : '#ffffff', rpmText, 'x1000 rpm');
-    this.#arc(this.width - 31, 30, 26, kmh / 240, 1, '#5ab0ff', kmhText, 'km/h');
+    this.#arc(this.width - 31, 30, 26, kmh / this.#speedScale(ctrl).max, 1, '#5ab0ff', kmhText, 'km/h');
     g.textAlign = 'center', g.textBaseline = 'middle';
     g.fillStyle = flash ? '#ff3b30' : '#fff', g.font = '800 27px system-ui,sans-serif';
     g.fillText(ctrl.gear < 0 ? 'R' : ctrl.gear === 0 ? 'N' : ctrl.gear, cx, 22);
@@ -279,7 +288,8 @@ export class Gauges {
     }
     const scale = this.#rpmScale(ctrl);
     this.#dial(80, 86, 74, rpm / 1e3, scale.max, 1, 1, scale.red, (rpm / 1e3).toFixed(1), 'x1000 rpm');
-    this.#dial(260, 86, 74, kmh, 240, 20, 2, 0, Math.round(kmh), 'km/h');
+    const speed = this.#speedScale(ctrl);
+    this.#dial(260, 86, 74, kmh, speed.max, 20, speed.major, 0, Math.round(kmh), 'km/h');
     g.textAlign = 'center', g.textBaseline = 'middle', g.fillStyle = '#fff', g.font = '700 40px system-ui,sans-serif';
     g.fillText(ctrl.gear < 0 ? 'R' : ctrl.gear === 0 ? 'N' : ctrl.gear, 170, 78);
     g.font = '600 11px system-ui,sans-serif', g.fillStyle = ctrl.manual ? '#ffb020' : '#9fe870';

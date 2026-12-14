@@ -2,6 +2,7 @@ import { clamp } from '../utils/MathUtils.js';
 import { GRAVITY } from '../utils/Constants.js';
 import { CollisionSystem } from './CollisionSystem.js';
 import { powerMultiplier, engineTorque } from '../vehicles/Tuning.js';
+import { thrusterStep } from '../vehicles/Thrusters.js';
 import { lookup } from '../vehicles/engine/EngineModel.js';
 import { contactHeight, contourRadius } from '../vehicles/TireContact.js';
 
@@ -16,6 +17,10 @@ import { contactHeight, contourRadius } from '../vehicles/TireContact.js';
  * de giro vêm do motor, o freio-motor do atrito e do bombeamento, e entram o rendimento da transmissão, a
  * inércia do motor e das rodas (massa equivalente: m + (I_motor·relação² + 4·I_roda) / raio²), o arrasto
  * (½·ρ·Cx·A·v²) e a resistência à rolagem do carro. Os outros carros seguem com a física antiga.
+ *
+ * Ultra propulsores (caminhão, vehicles/Thrusters.js): empuxo direto no chassi, somado às forças sem passar pelos
+ * pneus. Com eles instalados, acima do corte de giro na marcha engatada a embreagem abre (o motor fica como em
+ * ponto morto): o jato leva o caminhão além do que as marchas alcançam sem o motor frear ou estourar o giro.
  */
 const tireDrift = (load, shape, slip) => -load * Math.sin(shape * Math.atan(11 * slip));
 const surface = { onRoad: true, distance: 0, height: 0 };   // reaproveitado a cada passo (sem alocação)
@@ -110,11 +115,14 @@ export class PhysicsSystem {
     // cargas por eixo, motor e forças longitudinais
     const transfer = clamp(mass * K.ax * 0.35 / wb, -2e3, 2e3);
     const loadF = staticFront - transfer, loadR = staticRear + transfer;
-    const ratio = ratios[ctrl.gear + 1];
     const wheelRpm = rpmAt(ctrl.gear, vLong);
     const idle = E ? E.idle : 900, cut = E ? E.limiter : 7200, eff = E ? E.driveline : 0.9;
+    const jets = ctrl.tuning?.thrusters;
+    // propulsores: acima do corte na marcha engatada, embreagem aberta (sem tração do motor nem freio-motor)
+    const freewheel = !!jets && ctrl.gear >= 1 && wheelRpm > cut;
+    const ratio = freewheel ? 0 : ratios[ctrl.gear + 1];
     // em ponto morto o giro sobe livre; engrenado, o giro mínimo de arrancada é o da embreagem patinando
-    const engineRpm = ctrl.gear === 0 ? idle + throttle * (cut - 100 - idle) : Math.max(wheelRpm, idle + throttle * ((E ? E.launchRpm : 3500) - idle));
+    const engineRpm = ctrl.gear === 0 || freewheel ? idle + throttle * (cut - 100 - idle) : Math.max(wheelRpm, idle + throttle * ((E ? E.launchRpm : 3500) - idle));
     const limiter = clamp((cut - engineRpm) / (E ? 150 : 400), 0, 1);
     const engaged = ratio !== 0 && ctrl.shiftTimer <= 0;
     let power = 1, torque;
@@ -149,6 +157,8 @@ export class PhysicsSystem {
     ctrl.rpm += (engineRpm - ctrl.rpm) * Math.min(1, dt * 10);
     const rolling = E ? E.crr * mass * GRAVITY + 0.6 * E.cda * vLong * vLong : (P.rollingResistance ?? 150) + (P.aeroDrag ?? 0.42) * vLong * vLong;
     const resistance = -dir * longFade * (rolling + (surface.onRoad ? 0 : 900));
+    // ultra propulsores: só com marcha à frente (ou ponto morto) e o acelerador apertado
+    const thrust = jets ? thrusterStep(ctrl, jets, P, vLong, ctrl.gear >= 0 ? +accel || 0 : 0, surface.onRoad, dt) : 0;
     const brakeForce = -dir * longFade * braking * (P.brakeForce ?? 11e3);
     const capF = 1.3 * grip * loadF, capR = 1.3 * grip * loadR;
     const longF = clamp(brakeForce * 0.6, -0.9 * capF, 0.9 * capF);
@@ -171,7 +181,7 @@ export class PhysicsSystem {
     const cs = Math.cos(steer), sn = Math.sin(steer);
     // massa equivalente: o motor (engrenado) e as rodas também precisam ser acelerados
     const massLong = E ? mass + ((engaged ? E.inertia * ratio * ratio : 0) + 4 * E.wheelInertia) / (R * R) : mass;
-    const accLong = (longF * cs - latF * sn + longR + resistance + engineBrake) / massLong;
+    const accLong = (longF * cs - latF * sn + longR + resistance + engineBrake + thrust) / massLong;
     const accLat = (latF * cs + longF * sn + latR) / mass;
     const nl = vLong + accLong * dt, nt = vLat + accLat * dt, rc = Math.cos(yaw * dt), rs = Math.sin(yaw * dt);
     yaw += (cgF * (latF * cs + longF * sn) - cgR * latR) / P.yawInertia * dt;

@@ -286,6 +286,15 @@
         { "id": "ecu", "prices": [500, 1600] },
         { "id": "intercooler", "prices": [700, 1200] }
       ]
+    },
+    "thrusters": {
+      "cars": ["actros"],
+      "levels": [
+        { "level": 1, "name": "Ultra propulsores · nível 1", "price": 4000, "description": "Par de turbinas a jato presas no chassi, logo atrás da cabine: empurrão forte e velocidade máxima de 200 km/h. Já bebem bem mais diesel que o motor." },
+        { "level": 2, "name": "Ultra propulsores · nível 2", "price": 9000, "description": "Turbinas maiores com pós-combustão: arrancada violenta e 275 km/h. O consumo de diesel dispara." },
+        { "level": 3, "name": "Ultra propulsores · nível 3", "price": 16000, "description": "Turbinas de caça adaptadas: o caminhão gruda o motorista no banco e chega a 340 km/h. Esvazia o tanque depressa." },
+        { "level": 4, "name": "Ultra propulsores · nível 4", "price": 26000, "description": "O máximo: empuxo de foguete, mais de 1 g de aceleração e 400 km/h. Um tanque cheio dura poucos minutos de jato." }
+      ]
     }
   },
   "garages": {

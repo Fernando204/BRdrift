@@ -27,6 +27,7 @@ public class TuningController {
     public record NitroRequest(String carId, boolean on) {}
     public record PartRequest(String carId, String part, int option) {}
     public record BoostRequest(String carId, Double bar) {}
+    public record ThrustersRequest(String carId, int level) {}
 
     /** Turbo: level é o nível que fica no carro (0 = original). */
     @PostMapping("/garage/turbo")
@@ -47,6 +48,13 @@ public class TuningController {
     public Result boost(@CurrentUser String userId, @RequestBody BoostRequest body) {
         tuning.boost(userId, body.carId(), body.bar());
         return new Result(profiles.profile(userId), 0);
+    }
+
+    /** Ultra propulsores (caminhão): level é o nível que fica instalado (0 = nenhum). */
+    @PostMapping("/garage/thrusters")
+    public Result thrusters(@CurrentUser String userId, @RequestBody ThrustersRequest body) {
+        long cost = tuning.thrusters(userId, body.carId(), body.level());
+        return new Result(profiles.profile(userId), cost);
     }
 
     @PostMapping("/garage/nitro-kit")

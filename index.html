@@ -266,6 +266,10 @@
       <div id="perf-dyno"></div>
       <p class="muted small">Toque numa peça para comparar. Os números são medidos com a física do jogo (pé no fundo, pista plana).</p>
       <div id="perf-engine"></div>
+      <div id="perf-jets-wrap" hidden>
+        <div class="section-title">Ultra propulsores <span class="muted small perf-hint">liga/desliga com <kbd id="perf-jet-key">U</kbd> · disparam acelerando</span></div>
+        <div class="perf-items" id="perf-jets"></div>
+      </div>
       <div class="section-title">Turbo</div>
       <div class="perf-items" id="perf-turbo"></div>
       <div id="perf-parts"></div>
@@ -332,7 +336,8 @@
   </div>
   </div>
   <canvas id="mini" class="p" width="140" height="140"></canvas>
-  <div id="sp" class="p"><canvas id="gg" width="340" height="170"></canvas><canvas id="gt" width="340" height="56" hidden></canvas></div>
+  <div id="sp" class="p"><canvas id="gg" width="340" height="170"></canvas><canvas id="gt" width="340" height="56" hidden></canvas>
+    <button id="jet" class="jet" type="button" tabindex="-1" hidden title="Ultra propulsores: liga/desliga"><b>ULTRA PROPULSORES</b><span id="jet-level"></span><span id="jet-state">DESLIGADO</span><i class="jet-track"><i id="jet-bar"></i></i><small id="jet-fuel"></small></button></div>
   <div id="help" class="p">Q/E setas · H alerta · L faróis · N noite · Shift/Ctrl marchas · T manual · P cor · R pista</div>
   <div id="sg"><span id="sl">◀</span><span id="hl">💡</span><span id="sr">▶</span></div>
   <div id="aim" hidden aria-hidden="true"></div>

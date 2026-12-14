@@ -1,7 +1,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Points, ShaderMaterial, Vector3 } from 'three';
 import { RENDER_LAYERS } from '../../utils/Constants.js';
 
-const POOL_SIZE = 256;
+const POOL_SIZE = 640;        // nitro + jato dos ultra propulsores (caminhão)
 const RATE = 240;            // partículas por segundo por saída de escape, com o nitro no máximo
 const _p = new Vector3();
 
@@ -77,14 +77,16 @@ export class NitroFlames {
    * @param exhaust  [[x, y, z], ...] saídas do escape no modelo (x à esquerda, z para a frente)
    * @param state    {h, vf} rumo e velocidade longitudinal (m/s)
    * @param level    0..1 intensidade (entrada progressiva do nitro)
+   * @param scale    tamanho da chama (1 = nitro; os ultra propulsores soltam um jato bem maior e mais longo)
+   * @param key      objeto que guarda a fração de partícula que sobrou (padrão: o carro; o jato usa o seu)
    */
-  emit(vehicle, exhaust, state, level, dt) {
+  emit(vehicle, exhaust, state, level, dt, scale = 1, key = vehicle) {
     if (!exhaust?.length || level <= 0.02) return;
     const m = vehicle.model.matrixWorld;
     const fx = Math.sin(state.h), fz = Math.cos(state.h), v = state.vf || 0;
-    let carry = (this.carry.get(vehicle) || 0) + RATE * level * dt;
+    let carry = (this.carry.get(key) || 0) + RATE * level * dt;
     const count = Math.floor(carry);
-    this.carry.set(vehicle, carry - count);
+    this.carry.set(key, carry - count);
     for (let n = 0; n < count; n++) {
       for (const e of exhaust) {
         const i = this.next, j = i * 3;
@@ -95,14 +97,14 @@ export class NitroFlames {
         this.pos[j] = _p.x - fx * back;
         this.pos[j + 1] = _p.y;
         this.pos[j + 2] = _p.z - fz * back;
-        const jet = 6 + Math.random() * 4;          // m/s para trás, relativo ao carro
+        const jet = (6 + Math.random() * 4) * scale;   // m/s para trás, relativo ao carro
         this.vel[j] = fx * (v * 0.9 - jet) + (Math.random() - 0.5) * 0.8;
         this.vel[j + 1] = 0.2 + Math.random() * 0.5;
         this.vel[j + 2] = fz * (v * 0.9 - jet) + (Math.random() - 0.5) * 0.8;
         if (this.life[i] <= 0) this.alive++;
         this.life[i] = 1;
-        this.decay[i] = 1 / (0.09 + Math.random() * 0.1 * level);
-        this.size[i] = (0.26 + Math.random() * 0.16) * (0.6 + 0.4 * level);
+        this.decay[i] = 1 / ((0.09 + Math.random() * 0.1 * level) * Math.sqrt(scale));
+        this.size[i] = (0.26 + Math.random() * 0.16) * (0.6 + 0.4 * level) * scale;
       }
     }
   }

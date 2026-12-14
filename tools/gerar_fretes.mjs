@@ -49,7 +49,9 @@ const rules = {
     madeira: { name: 'Madeira', mult: 1.0, variants: ['toras', 'serrada'] },
     ferro: { name: 'Ferro', mult: 1.25, variants: ['vigas', 'barras'] },
   },
-  limits: { maxStops: 4, minTons: 6, maxTons: 28, minStopTons: 2, maxSpeedMs: 28 },
+  // maxSpeedMs: velocidade máxima do caminhão (m/s) para o servidor recusar entrega impossível; 112 m/s = 400 km/h, a dos
+  // ultra propulsores no nível 4 (src/vehicles/Thrusters.js)
+  limits: { maxStops: 4, minTons: 6, maxTons: 28, minStopTons: 2, maxSpeedMs: 112 },
   abandon: { frac: 0.1, min: 40, max: 300 },
   deadline: { kmh: 35, perStopMin: 4, chance: 0.4 },
   km: { carga: table('carga', 'descarga'), descarga: table('descarga', 'descarga') },

@@ -66,6 +66,8 @@ export class ApiClient {
   /** Pressão do turbo na ECU programável (bar; null volta para a da wastegate). */
   boost(carId, bar) { return this.request('POST', '/garage/boost', { carId, bar }); }
   nitroKit(carId) { return this.request('POST', '/garage/nitro-kit', { carId }); }
+  /** Ultra propulsores (caminhão): level é o nível que fica instalado (0 = nenhum). */
+  thrusters(carId, level) { return this.request('POST', '/garage/thrusters', { carId, level }); }
   nitroTank(carId) { return this.request('POST', '/garage/nitro-tank', { carId }); }
   /** Apertou (on) ou soltou o nitro fora das salas: o servidor conta o consumo e devolve o que resta. */
   nitro(carId, on, keepalive = false) { return this.request('POST', '/nitro', { carId, on }, keepalive); }

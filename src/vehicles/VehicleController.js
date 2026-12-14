@@ -54,6 +54,13 @@ export class VehicleController {
     this.torqueMul = 1;
     this.engineTorque = 0;         // N·m no virabrequim (motor modelado)
     this.icHeat = 0;               // 0..1: intercooler aquecido por pressão alta prolongada
+    // ultra propulsores (Thrusters.js): ligados pela tecla, proibidos agora (corrida, táxi) e o estado da turbina
+    this.thrustersOn = false;
+    this.thrustersBlocked = false;
+    this.thrustLevel = 0;          // 0..1: a turbina enchendo (acelerador)
+    this.thrust = 0;               // N de empuxo neste passo
+    this.thrustFrac = 0;           // 0..1 do empuxo máximo
+    this.thrustFuelLph = 0;        // L/h de diesel queimados pelos propulsores
   }
 
   /** Motor modelado em uso (com as peças instaladas) ou null nos carros com a física antiga. */
@@ -82,6 +89,7 @@ export class VehicleController {
     this.rpm = this.engine?.idle ?? 900;
     this.nitroOn = false;
     this.nitroLevel = this.boostFrac = this.manifold = this.vacuum = this.icHeat = 0;
+    this.thrustLevel = this.thrust = this.thrustFrac = 0;
     this.torqueMul = 1;
   }
 

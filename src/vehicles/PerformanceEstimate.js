@@ -18,17 +18,20 @@ const FLAT = {
 const cache = new Map();
 
 /**
- * @param setup { turbo: 0..3, nitroKit: bool, parts, boost } (a configuração completa entra na chave do cache)
+ * @param setup { turbo: 0..3, nitroKit: bool, parts, boost, thrusters } (a configuração completa entra na chave do cache)
  * @param nitro true: nitro apertado do começo ao fim (cilindro sem fim; mostra o potencial)
+ * @param thrusters true: ultra propulsores ligados (o nível é o de setup.thrusters)
  * @returns { zeroTo100 (s ou null), topSpeed (km/h), quarterMile (s ou null) }
  */
-export function estimatePerformance(config, setup = {}, { nitro = false, maxSeconds = 80 } = {}) {
-  const key = `${config.name}|${setupKey({ ...setup, nitroKit: setup.nitroKit || nitro })}|${nitro ? 1 : 0}|${maxSeconds}`;
+export function estimatePerformance(config, setup = {}, { nitro = false, thrusters = false, maxSeconds = 80 } = {}) {
+  const jets = thrusters ? setup.thrusters | 0 : 0;
+  const key = `${config.name}|${setupKey({ ...setup, nitroKit: setup.nitroKit || nitro })}|${nitro ? 1 : 0}|${jets}|${maxSeconds}`;
   if (cache.has(key)) return cache.get(key);
   const ctrl = new VehicleController(config), dt = GAME.physicsStep;
-  ctrl.tuning = tuningFor(config, { ...setup, nitroKit: setup.nitroKit || nitro });
+  ctrl.tuning = tuningFor(config, { ...setup, nitroKit: setup.nitroKit || nitro, thrusters: jets });
   ctrl.engineOn = true;
   ctrl.nitroOn = nitro;
+  ctrl.thrustersOn = jets > 0;
   const input = { accel: 1, brake: 0, handbrake: false, steer: 0 };
   let t = 0, zeroTo100 = null, quarterMile = null, top = 0, flat = 0, meters = 0;
   while (t < maxSeconds) {

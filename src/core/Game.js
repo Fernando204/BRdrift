@@ -11,6 +11,7 @@ import { TireSmoke } from '../environment/effects/TireSmoke.js';
 import { NitroFlames } from '../environment/effects/NitroFlames.js';
 import { SpeedEffects } from './SpeedEffects.js';
 import { NitroSystem } from '../systems/NitroSystem.js';
+import { ThrusterSystem } from '../systems/ThrusterSystem.js';
 import { tuningFor } from '../vehicles/Tuning.js';
 import { InputSystem } from '../systems/InputSystem.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
@@ -153,6 +154,8 @@ export class Game {
     this.fuel = new FuelSystem(this);
     this.nitro = new NitroSystem(this);         // kit e cilindro de nitro do carro em uso
     this.nitro.onMessage = (text, seconds) => this.hud.message(text, seconds);
+    this.thrusters = new ThrusterSystem(this);   // ultra propulsores do caminhão (tecla U)
+    this.thrusters.onMessage = (text, seconds) => this.hud.message(text, seconds);
     this.refuel = new Refueling(this);
     this.boating = new Boating(this);           // barco de pesca da praia
     this.fishing = new Fishing(this);           // pesca no barco
@@ -450,7 +453,9 @@ export class Game {
   applyTuning() {
     const ctrl = this.controller;
     if (!ctrl || !this.vehicleId || !this.nitro) return;
-    ctrl.tuning = tuningFor(this.vehicles.config, this.tuningSetup());
+    const setup = this.tuningSetup();
+    ctrl.tuning = tuningFor(this.vehicles.config, setup);
+    this.vehicle?.setThrusters(setup.thrusters);     // turbinas dos ultra propulsores (caminhão)
     if (this.nitro.carId !== this.carKey) this.nitro.useCar(this.carKey, this.vehicles.config);
     else if (!this.nitro.active) this.nitro.reload();
   }
@@ -770,7 +775,8 @@ export class Game {
       | (onFoot && !this.boating.active ? STATE_FLAGS.ON_FOOT : 0) | (onFoot && !this.boating.active && !this.player.body.grounded ? STATE_FLAGS.AIR : 0)
       | (this.vehicle?.doorTarget ? STATE_FLAGS.DOOR : 0) | (this.boating.active || this.garages.active ? STATE_FLAGS.HIDDEN : 0)
       | (this.garages.stored ? STATE_FLAGS.NO_CAR : 0)
-      | (!onFoot && this.nitro.roomFlag ? STATE_FLAGS.NITRO : 0) | (!onFoot && ctrl.throttle > 0.05 ? STATE_FLAGS.THROTTLE : 0);
+      | (!onFoot && this.nitro.roomFlag ? STATE_FLAGS.NITRO : 0) | (!onFoot && ctrl.throttle > 0.05 ? STATE_FLAGS.THROTTLE : 0)
+      | (!onFoot && this.thrusters.armed ? STATE_FLAGS.JET_ON : 0) | (!onFoot && this.thrusters.firing ? STATE_FLAGS.JET : 0);
   }
 
   /**
@@ -922,6 +928,7 @@ export class Game {
       if (!this.workshop.active && !this.player.inPassengerSeat) this.#spawnVehicle(true);
     });
     input.on('carreta', () => { if (this.playing && this.player.inVehicle) this.trailer.toggle(); });
+    input.on('jato', () => this.thrusters.toggle());
     input.on('pesca', () => this.fishing.press());   // no barco: lança, recolhe, fisga
     input.on('map', () => { if (!this.vehicleCustomization.open && !this.workshop.active) this.gpsMap.show(this.focus); });
     input.on('paint', () => this.#freePaint());
@@ -1300,6 +1307,7 @@ export class Game {
     this.hud.setHelp(k('cam') + ' c\xE2mera \xB7 ' + k('reset') + (city ? ' voltar \xE0 rua \xB7 ' : ' voltar \xE0 pista \xB7 ') + k('lights') + ' far\xF3is \xB7 ' +
       k('man') + ' manual \xB7 ' + k('acao') + ' porta/entrar/sair \xB7 ' + k('partida') + ' partida \xB7 ' +
       (this.nitro?.kit && this.player?.inVehicle ? k('nitro') + ' nitro \xB7 ' : '') +
+      (this.controller?.tuning?.thrusters && this.player?.inVehicle ? k('jato') + ' ultra propulsores \xB7 ' : '') +
       (this.player && !this.player.inVehicle ? k('edit') + ' edição \xB7 ' : '') + (city ? k('map') + ' mapa/GPS \xB7 ' : this.world.map?.fullMapView ? k('map') + ' mapa \xB7 ' : '') + k('hud') + ' ocultar interface' + customize + ' \xB7 Esc menu');
   }
 
@@ -1497,6 +1505,7 @@ export class Game {
       const driving = this.player.inVehicle && !this.workshop.active;
       const padNitro = this.input.nitroButtonDown(driving, ctrl.speedMs * 3.6);
       this.nitro.update(dt, ctrl, driving && (this.input.isDown('nitro') || padNitro), driving && this.input.value('accel') > 0.05);
+      this.thrusters.update(dt, ctrl);
       // o jogador na rua (no carro ou a pé) é obstáculo para o trânsito; dentro da boate, do prédio, do galpão ou no barco, não
       const inside = this.club.active || this.residence.active || this.garages.active || this.boating?.active;
       this.traffic.update(dt, this.focus, inside ? null : this.player.inVehicle ? ctrl.state : this.player.body);
@@ -1555,10 +1564,12 @@ export class Game {
       this.hud.setTimerText(map.timerText(now, focus));
       if (map.currentLap !== undefined && map.currentLap !== this.shownLap) this.shownLap = map.currentLap, this.hud.setLap(this.shownLap);
       this.hud.draw(ctrl, map, focus, this.remote, this.fuel, this.nitro);
+      this.thrusters.hud(ctrl, this.player.inVehicle);
       this.hud.setDrift(this.drift);
       const a = this.audioContext, cam = this.cameraController.camera.position;
       a.engineLevel = ctrl.engineSound, a.throttle = ctrl.throttle, a.engineOn = ctrl.engineOn, a.skid = this.skidMarks.intensity, a.sound = this.vehicles.config.sound;
       a.boost = ctrl.boostFrac, a.nitro = ctrl.nitroLevel, a.remoteNitro = this.remote.count ? this.remote.nitroLoudness(cam.x, cam.z) : 0;
+      a.jet = this.thrusters.loudness;
       this.audio.update(a);
       if (ctrl.blowOffs !== this.blowOffsHeard) {        // tirou o pé com o turbo cheio
         if (this.blowOffsHeard !== undefined) this.audio.playBlowOff(ctrl.blowOffBar);
@@ -1572,6 +1583,7 @@ export class Game {
     }
 
     if (vehicle) {
+      this.thrusters.visuals(vehicle, ctrl, dt);
       vehicle.update(dt, ctrl);
       if (ctrl.nitroLevel > 0.02) this.flames.emit(vehicle, this.vehicles.config.tuning?.exhaust, ctrl.state, ctrl.nitroLevel, dt);
       // 1ª pessoa (a pé ou no carro): a câmera fica na cabeça, então o personagem local só projeta sombra

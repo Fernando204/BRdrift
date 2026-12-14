@@ -20,7 +20,9 @@ import org.springframework.stereotype.Service;
  *   entre as já compradas ou voltar para a original é de graça. O efeito de cada peça é calculado no jogo
  *   (src/vehicles/engine), o servidor guarda o que está instalado e cobra;
  * - pressão do turbo: ajustável só com a ECU programável (opção 2 do gerenciamento) e um turbo instalado; trocar
- *   de turbo ou tirar a ECU volta para a pressão da wastegate do kit.
+ *   de turbo ou tirar a ECU volta para a pressão da wastegate do kit;
+ * - ultra propulsores (só nos veículos de performance.thrusters.cars, o caminhão): quatro níveis, com a mesma regra
+ *   de preço do turbo (subir paga a diferença para o maior já comprado; voltar, tirar ou recolocar é de graça).
  */
 @Service
 public class TuningService {
@@ -53,6 +55,27 @@ public class TuningService {
         if (level > owned.getTurboOwned()) owned.setTurboOwned(level);
         if (level != owned.getTurbo()) owned.setBoost(null);   // outro kit, outra wastegate
         owned.setTurbo(level);
+        users.save(user);
+        return cost;
+    }
+
+    /** Preço de deixar o caminhão com os propulsores no nível pedido. */
+    public long thrustersCost(OwnedCar owned, int level) {
+        CarCatalog.Thrusters t = catalog.performance().thrusters();
+        return level > owned.getThrustersOwned() ? t.price(level) - t.price(owned.getThrustersOwned()) : 0;
+    }
+
+    public long thrusters(String userId, String carKey, int level) {
+        CarCatalog.Thrusters t = catalog.performance().thrusters();
+        if (level < 0 || level > t.maxLevel()) throw ApiException.badRequest("invalid_thrusters", "Nível de propulsores inválido.");
+        UserAccount user = user(userId);
+        OwnedCar owned = owned(user, carKey);
+        if (!t.supports(owned.getCarId()))
+            throw ApiException.badRequest("thrusters_unsupported", "Este veículo não aceita ultra propulsores.");
+        long cost = thrustersCost(owned, level);
+        charge(user, cost);
+        if (level > owned.getThrustersOwned()) owned.setThrustersOwned(level);
+        owned.setThrusters(level);
         users.save(user);
         return cost;
     }

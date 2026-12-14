@@ -9,6 +9,23 @@
 #gg{display:block;width:340px;height:170px}
 #gt{display:block;width:340px;height:56px;border-top:1px solid rgba(255,255,255,.12);margin-top:2px}
 #gt[hidden]{display:none}
+/* ultra propulsores (caminhão): painel junto aos mostradores; --jet é a cor do nível. Clique/toque liga e desliga */
+#jet{--jet:#ffc928;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 8px;width:100%;margin-top:4px;padding:5px 8px 6px;
+  border:1px solid rgba(255,255,255,.14);border-radius:8px;background:rgba(0,0,0,.28);color:#fff;font:inherit;text-align:left;cursor:pointer;pointer-events:auto}
+#jet[hidden]{display:none}
+#jet b{font-size:11px;letter-spacing:.08em;color:var(--jet)}
+#jet-level{font-size:11px;opacity:.75;font-variant-numeric:tabular-nums}
+#jet-state{justify-self:end;font-size:10px;font-weight:800;letter-spacing:.08em;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.6)}
+#jet .jet-track{grid-column:1/3;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+#jet-bar{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffe7a8,var(--jet));transition:width .08s linear}
+#jet-fuel{justify-self:end;font-size:11px;opacity:.85;font-variant-numeric:tabular-nums;white-space:nowrap}
+#jet[data-state="ready"]{border-color:color-mix(in srgb,var(--jet) 55%,transparent)}
+#jet[data-state="ready"] #jet-state{background:color-mix(in srgb,var(--jet) 25%,transparent);color:var(--jet)}
+#jet[data-state="fire"]{border-color:var(--jet);box-shadow:0 0 14px color-mix(in srgb,var(--jet) 45%,transparent)}
+#jet[data-state="fire"] #jet-state{background:var(--jet);color:#130b04}
+#jet[data-state="fire"] #jet-fuel{color:#ffb07a;opacity:1}
+#jet[data-state="blocked"] #jet-state{background:rgba(255,90,74,.18);color:#ff8a7a}
+#jet[data-state="nomotor"] #jet-state{background:rgba(255,159,26,.18);color:#ffb35a}
 #sg{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));display:flex;gap:44px;font-size:34px;line-height:1}
 #sg span{color:rgba(255,255,255,.28)}
 #hl{font-size:22px;opacity:.25;align-self:center}

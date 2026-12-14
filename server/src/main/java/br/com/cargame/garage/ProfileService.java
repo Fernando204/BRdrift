@@ -41,13 +41,14 @@ public class ProfileService {
      * turbo: nível instalado (0..3; os outros ouvem o turbo e o alívio); turboOwned: maior nível comprado;
      * nitroKit: kit de nitro instalado; nitro: kg no cilindro; parts: peças de motor instaladas ({categoria: opção});
      * partsOwned: opções já compradas (bits por categoria); boost: pressão ajustada na ECU programável (null: a do kit);
-     * neonEnabled e neonColor: estado e cor do neon inferior.
+     * neonEnabled e neonColor: estado e cor do neon inferior; thrusters: nível dos ultra propulsores instalados (0: nenhum;
+     * os outros veem as turbinas); thrustersOwned: maior nível comprado.
      * Com o turbo, as peças e a pressão, o jogo de cada um calcula o motor dos outros (som do turbo e do alívio).
      */
     public record Look(String id, String carId, String garage, Integer bay, Map<String, String> colors, double lowering, List<String> kit,
                        List<String> kitOwned, String wheels, List<String> wheelsOwned, int turbo, int turboOwned, boolean nitroKit,
                        double nitro, Map<String, Integer> parts, Map<String, Integer> partsOwned, Double boost,
-                       boolean neonEnabled, String neonColor) {}
+                       boolean neonEnabled, String neonColor, int thrusters, int thrustersOwned) {}
 
     /**
      * selectedCar: id do carro em uso; garages: garagens do jogador; fuel e odometer: litros no tanque e km rodados
@@ -67,7 +68,7 @@ public class ProfileService {
     }
 
     private static Look emptyLook(String carId) {
-        return new Look(null, carId, null, null, Map.of(), 0, List.of(), List.of(), null, List.of(), 0, 0, false, 0, Map.of(), Map.of(), null, false, "#2563eb");
+        return new Look(null, carId, null, null, Map.of(), 0, List.of(), List.of(), null, List.of(), 0, 0, false, 0, Map.of(), Map.of(), null, false, "#2563eb", 0, 0);
     }
 
     /** Aparência do carro em uso (usada nas salas multiplayer). */
@@ -86,7 +87,7 @@ public class ProfileService {
                 List.copyOf(car.getKit()), List.copyOf(car.getKitOwned()), car.getWheels(), List.copyOf(car.getWheelsOwned()),
                 car.getTurbo(), car.getTurboOwned(), car.isNitroKit(), Math.round(car.nitroCharge() * 1000) / 1000.0,
                 new LinkedHashMap<>(car.getParts()), new LinkedHashMap<>(car.getPartsOwned()), car.getBoost(),
-                car.isNeonEnabled(), car.getNeonColor());
+                car.isNeonEnabled(), car.getNeonColor(), car.getThrusters(), car.getThrustersOwned());
     }
 
     /** Documento do jogador, já no formato das garagens (contas antigas são convertidas e gravadas aqui). */

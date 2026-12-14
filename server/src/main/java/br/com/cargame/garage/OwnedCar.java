@@ -72,6 +72,12 @@ public class OwnedCar {
     /** Pressão do turbo ajustada na ECU programável (bar); null: a da wastegate do kit. */
     private Double boost;
 
+    /** Nível dos ultra propulsores instalados (0: nenhum; só no caminhão). */
+    private int thrusters;
+
+    /** Maior nível de ultra propulsores já comprado (voltar ou recolocar é de graça). */
+    private int thrustersOwned;
+
     protected OwnedCar() {}
 
     public OwnedCar(String id, String carId, String garage) {
@@ -121,6 +127,10 @@ public class OwnedCar {
     public Map<String, Integer> getPartsOwned() { return partsOwned == null ? (partsOwned = new LinkedHashMap<>()) : partsOwned; }
     public Double getBoost() { return boost; }
     public void setBoost(Double boost) { this.boost = boost; }
+    public int getThrusters() { return thrusters; }
+    public void setThrusters(int thrusters) { this.thrusters = thrusters; }
+    public int getThrustersOwned() { return thrustersOwned; }
+    public void setThrustersOwned(int thrustersOwned) { this.thrustersOwned = thrustersOwned; }
     /** Opção instalada da categoria (0 = original). */
     public int part(String category) { return getParts().getOrDefault(category, 0); }
     /** Já comprou essa opção da categoria (a original é de todos). */

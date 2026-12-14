@@ -1131,6 +1131,16 @@ export const VEHICLES = {
     /** Combustível (diesel): tanque de 400 L; ~1,8 km/l na cidade e ~3,1 km/l na estrada (com a carreta carregada). */
     fuel: { tankLiters: 400, cityKmL: 1.8, highwayKmL: 3.1, idleLph: 2.5 },
 
+    /**
+     * Ultra propulsores (vehicles/Thrusters.js e ThrusterPods.js): turbinas a jato compradas na oficina, uma de cada lado,
+     * encostadas na base do caminhão: apoiadas nas caixas laterais e nos para-lamas de trás, coladas nas longarinas,
+     * logo atrás da cabine (o pescoço da carreta começa uns 0,7 m atrás do centro, entre as duas). sides: lados (x > 0 =
+     * esquerda); base: altura em que se apoiam; front: z da entrada de ar (traseira da cabine); inner: |x| do lado de
+     * dentro (encostado no chassi); length/radius: tamanho no nível 1 (crescem com o nível e continuam encostadas);
+     * mountX: até onde vai a travessa que as prende, em direção ao centro.
+     */
+    thrusters: { sides: [1, -1], base: 1.2, front: 1.45, inner: 0.86, length: 1.5, radius: 0.21, mountX: 0.45 },
+
     tuning: {
       powerCv: 408,
       drivetrain: 'RWD',

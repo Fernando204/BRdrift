@@ -67,7 +67,8 @@ export class FuelSystem {
     this.odometer += km;
     this.trip += km;
     if (this.enabled && ctrl.engineOn && this.liters > 0) {
-      this.liters = Math.max(0, this.liters - fuelFlowLph(this.model, ctrl) * dt / 3600);
+      // motor + ultra propulsores (caminhão: queimam o mesmo diesel, ver Thrusters.js)
+      this.liters = Math.max(0, this.liters - (fuelFlowLph(this.model, ctrl) + (ctrl.thrustFuelLph || 0)) * dt / 3600);
       if (this.liters <= 0) {
         ctrl.stopEngine();
         this.flush();

@@ -4,6 +4,7 @@ import { estimatePerformance } from '../vehicles/PerformanceEstimate.js';
 import { NITRO_EMPTY } from '../systems/NitroSystem.js';
 import { engineFor, dynoCurve, RPM_STEP } from '../vehicles/engine/EngineModel.js';
 import { PART_GROUPS, PART_CATEGORIES, TURBO_TEXT, partName, normalizeParts } from '../vehicles/engine/Parts.js';
+import { THRUSTER_LEVELS, THRUSTER_TEXT, thrusterLevel, thrusterCruise } from '../vehicles/Thrusters.js';
 
 /** Textos das peças no modo offline (online vêm do catálogo do servidor, com os preços). */
 const OFFLINE_CATALOG = {
@@ -14,6 +15,7 @@ const OFFLINE_CATALOG = {
   ],
   nitroKit: { name: 'Kit de nitro', price: 0, description: 'Solenoides, bicos e botão no painel. Instalado uma vez, fica no carro mesmo com o cilindro vazio.' },
   nitroTank: { name: 'Cilindro de nitro', pricePerKg: 0, description: 'Cilindro cheio de óxido nitroso. Gasta só com o botão apertado; vazio, troque por outro.' },
+  thrusters: { levels: THRUSTER_TEXT.slice(1).map((t, i) => ({ level: i + 1, name: t.name, price: 0, description: t.description })) },
 };
 const CONFIRM_MS = 4000;
 const fmt = (v, digits = 1) => v == null ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -157,12 +159,14 @@ export class PerformanceShop {
       return {
         turbo: look.turbo | 0, turboOwned: look.turboOwned | 0, nitroKit: !!look.nitroKit, nitro: look.nitro || 0,
         parts: normalizeParts(look.parts), partsOwned: look.partsOwned || {}, boost: typeof look.boost === 'number' ? look.boost : undefined,
+        thrusters: thrusterLevel(look.thrusters), thrustersOwned: thrusterLevel(look.thrustersOwned),
       };
     }
     const t = g.settings.tuning[id] || {};
     return {
       turbo: t.turbo | 0, turboOwned: 3, nitroKit: !!t.nitroKit, nitro: t.nitro || 0,
       parts: normalizeParts(t.parts), partsOwned: null, boost: typeof t.boost === 'number' ? t.boost : undefined,
+      thrusters: thrusterLevel(t.thrusters), thrustersOwned: THRUSTER_LEVELS.length - 1,
     };
   }
 
@@ -181,6 +185,17 @@ export class PerformanceShop {
 
   #turboCost(setup, level) {
     return this.online && level > setup.turboOwned ? this.#turboPrice(level) - this.#turboPrice(setup.turboOwned) : 0;
+  }
+
+  /** Preço total de um nível dos ultra propulsores (catálogo do servidor; offline, de graça). */
+  #thrusterPrice(level) {
+    if (!level) return 0;
+    return this.catalog.thrusters?.levels?.find(t => t.level === level)?.price ?? 0;
+  }
+
+  /** Como o turbo: subir de nível paga a diferença para o maior já comprado; voltar ou recolocar é de graça. */
+  #thrusterCost(setup, level) {
+    return this.online && level > setup.thrustersOwned ? this.#thrusterPrice(level) - this.#thrusterPrice(setup.thrustersOwned) : 0;
   }
 
   #tankPrice(config) {
@@ -203,6 +218,10 @@ export class PerformanceShop {
     if (config.engine) this.#renderEngine(config, this.setup);
     else this.#renderLegacy(config, this.setup);
     $('perf-key').textContent = this.game.input.label('nitro');
+    const jets = !!config.thrusters;
+    $('perf-jets-wrap').hidden = !jets;
+    $('perf-jets').innerHTML = jets ? this.#thrusterCards(config, this.setup) : '';
+    $('perf-jet-key').textContent = this.game.input.label('jato');
     $('perf-note').textContent = this.online ? '' : 'grátis no modo offline';
   }
 
@@ -418,6 +437,36 @@ export class PerformanceShop {
     $('perf-nitro').innerHTML = this.#nitroCards(config, setup, `+${Math.round(tn.nitro.gain * 100)}% de torque com o botão`);
   }
 
+  // ------------------------------------------------------------------ ultra propulsores (caminhão)
+
+  /** Os quatro níveis (e "sem propulsores"): velocidade máxima, arrancada e o consumo de diesel com o jato. */
+  #thrusterCards(config, setup) {
+    const cat = this.catalog.thrusters?.levels || OFFLINE_CATALOG.thrusters.levels;
+    const base = config.fuel ? `${config.fuel.highwayKmL.toLocaleString('pt-BR')} km/l` : '';
+    return [0, 1, 2, 3, 4].map(level => {
+      const key = 'jet:' + level, installed = setup.thrusters === level, paid = level <= setup.thrustersOwned;
+      const info = level ? cat.find(t => t.level === level) : null;
+      const name = info?.name || THRUSTER_TEXT[level].name, description = info?.description || THRUSTER_TEXT[level].description;
+      const tag = installed ? ['Instalado', 'ok'] : level && paid && this.online ? ['Disponível', 'info'] : level ? ['Não instalado', ''] : ['', ''];
+      let gain;
+      if (level) {
+        const lv = THRUSTER_LEVELS[level], perf = estimatePerformance(config, { thrusters: level }, { thrusters: true, maxSeconds: 60 });
+        const cruise = thrusterCruise(config, level), coupled = thrusterCruise(config, level, true);
+        gain = `<span class="perf-jet" style="--jet:${lv.color}">até ${lv.topSpeedKmh} km/h</span> · 0–100 ${fmt(perf.zeroTo100)} s · 400 m ${fmt(perf.quarterMile)} s`
+          + `<span class="perf-note">Diesel com o jato: até ${Math.round(cruise.fullLph).toLocaleString('pt-BR')} L/h acelerando; `
+          + `~${Math.round(cruise.lph).toLocaleString('pt-BR')} L/h a ${lv.topSpeedKmh} km/h (${fmt(cruise.kmL, 2)} km/l; com a carreta ${fmt(coupled.kmL, 2)} km/l)`
+          + `${base ? `. Sem o jato: ${base} na estrada` : ''}.</span>`;
+      } else {
+        const perf = estimatePerformance(config, {});
+        gain = `Só o motor: ${Math.round(perf.topSpeed)} km/h · 0–100 ${fmt(perf.zeroTo100)} s`;
+      }
+      const cost = this.#thrusterCost(setup, level);
+      const action = installed ? '' : cost > 0 ? this.#buyButton(key, `Comprar · ${coins(cost)}`, cost)
+        : `<button type="button" class="btn-small perf-act" data-act="${key}">${level ? (this.online ? 'Instalar (já pago)' : 'Instalar') : 'Tirar os propulsores'}</button>`;
+      return this.#card(key, name, description, tag, gain, action, installed);
+    }).join('');
+  }
+
   // ------------------------------------------------------------------ comum
 
   /** Kit de nitro e cilindro. */
@@ -489,7 +538,7 @@ export class PerformanceShop {
 
   /**
    * Faz o serviço: online pela API (o servidor cobra), offline no navegador.
-   * key: 'kit' | 'tank' | 'turbo:<nível>' | 'part:<categoria>:<opção>' | 'boost:<bar>' | 'boost:reset'
+   * key: 'kit' | 'tank' | 'turbo:<nível>' | 'part:<categoria>:<opção>' | 'boost:<bar>' | 'boost:reset' | 'jet:<nível>'
    */
   async #apply(key) {
     const g = this.game, carId = g.carKey, config = g.vehicles.config;   // online: o id do carro; offline: o modelo
@@ -503,7 +552,8 @@ export class PerformanceShop {
           : kind === 'tank' ? await g.api.nitroTank(carId)
             : kind === 'part' ? await g.api.part(carId, a, +b)
               : kind === 'boost' ? await g.api.boost(carId, a === 'reset' ? null : +a)
-                : await g.api.turbo(carId, +a);
+                : kind === 'jet' ? await g.api.thrusters(carId, +a)
+                  : await g.api.turbo(carId, +a);
         g.session.set(r.profile);
         g.hud.setCoins?.(r.profile.coins);
         message = r.cost ? `Serviço feito: −${r.cost} moedas` : kind === 'boost' ? 'Pressão ajustada' : 'Peça trocada';
@@ -518,12 +568,15 @@ export class PerformanceShop {
         } else if (kind === 'boost') {
           if (a === 'reset') delete t.boost;
           else t.boost = +a;
+        } else if (kind === 'jet') {
+          if (+a) t.thrusters = thrusterLevel(+a);
+          else delete t.thrusters;
         } else {
           if (t.turbo !== +a) delete t.boost;      // outro kit, outra wastegate
           t.turbo = +a;
         }
         g.saveSettings();
-        message = kind === 'boost' ? 'Pressão ajustada' : 'Peça instalada';
+        message = kind === 'boost' ? 'Pressão ajustada' : kind === 'jet' && !+a ? 'Propulsores retirados' : 'Peça instalada';
       }
       g.applyTuning();                 // física e nitro do carro na hora
       if (kind !== 'tank') g.mp.announceLook();   // turbo, peças e kit fazem parte da aparência na sala

@@ -93,10 +93,27 @@ public class CarCatalog {
             return categories.stream().filter(c -> c.id().equals(id)).findFirst();
         }
     }
-    /** Peças de desempenho (oficina): turbo, kit de nitro, cilindros e a preparação do motor. */
-    public record Performance(List<TurboLevel> turbo, Item nitroKit, Tank nitroTank, EngineParts parts) {
+    /**
+     * Ultra propulsores (turbinas a jato, src/vehicles/Thrusters.js): só para os veículos de cars (o caminhão); levels:
+     * os níveis à venda (1 a 4), cada um com o preço total dele (subir paga a diferença, como o turbo).
+     */
+    public record Thrusters(List<String> cars, List<TurboLevel> levels) {
+        public Thrusters {
+            cars = cars == null ? List.of() : List.copyOf(cars);
+            levels = levels == null ? List.of() : List.copyOf(levels);
+        }
+        public boolean supports(String carId) { return cars.contains(carId); }
+        public int maxLevel() { return levels.stream().mapToInt(TurboLevel::level).max().orElse(0); }
+        /** Preço acumulado até o nível (0 = sem propulsores, de graça). */
+        public int price(int level) {
+            return level <= 0 ? 0 : levels.stream().filter(t -> t.level() == level).findFirst().map(TurboLevel::price).orElseThrow();
+        }
+    }
+    /** Peças de desempenho (oficina): turbo, kit de nitro, cilindros, a preparação do motor e os ultra propulsores. */
+    public record Performance(List<TurboLevel> turbo, Item nitroKit, Tank nitroTank, EngineParts parts, Thrusters thrusters) {
         public Performance {
             if (parts == null) parts = new EngineParts(List.of(), List.of(), 0, List.of());
+            if (thrusters == null) thrusters = new Thrusters(List.of(), List.of());
         }
         public Optional<TurboLevel> turboLevel(int level) {
             return turbo.stream().filter(t -> t.level() == level).findFirst();
