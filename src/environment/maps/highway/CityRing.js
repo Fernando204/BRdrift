@@ -3,6 +3,7 @@ import {
 } from 'three';
 import { createCanvasTexture } from '../../textures.js';
 import { put, stripe, annulus } from './RestKit.js';
+import { ISLAND_TOP, CURB_REACH, inTriangle, triangleCurbNormal, circleCurbNormal, pushCapsule } from './Islands.js';
 
 /**
  * Rotatória das saídas para as cidades (Jua, Tupi, Maracá e Pitanga), no eixo da própria rodovia: a ponte é
@@ -15,6 +16,10 @@ import { put, stripe, annulus } from './RestKit.js';
  * Referencial (a, b) do anel: a ao longo da rodovia (sentido de s), b para a esquerda de quem anda para +a; o ângulo
  * θ cresce no sentido de circulação (a = r·cosθ, b = r·sinθ). Entradas: ida em θ ≈ 195°–205°, volta em ≈ 15°–25°,
  * perna da cidade em 270°.
+ *
+ * A ilha central e os triângulos são como calçadas (highway/Islands.js): meio-fio de 15 cm, dá para subir com o carro
+ * e andar por cima. Sólidos só o poste da placa do meio, as placas de seta na borda da ilha e, na ponta de cada
+ * triângulo, o poste da placa e o amortecedor zebrado.
  */
 export const RING = {
   island: 9.4,           // raio da ilha central (com o meio-fio)
@@ -32,7 +37,7 @@ RING.gap = Math.sqrt(RING.rim ** 2 - FACE_HW ** 2);              // ~24,1: onde 
 // Ilhas triangulares (separadores) de cada entrada: a mureta central acaba na ponta da ilha da rodovia, o triângulo separa os dois
 // sentidos até o anel e as pistas se unem em volta da ilha central. Em (a, b) do anel: a ilha da rodovia fica sobre b = 0 (a = ±base..±apex),
 // a da perna sobre a = 0 (b = -base..-apex).
-export const SPLIT = { base: 21, len: 36, hw: 2.7, legBase: 20.4, legLen: 26, legHw: 1.1, h: 0.18 };
+export const SPLIT = { base: 21, len: 36, hw: 2.7, legBase: 20.4, legLen: 26, legHw: 1.1, h: ISLAND_TOP };
 RING.median = SPLIT.base + SPLIT.len + 2.5;                      // onde a mureta central acaba (amortecedor zebrado, logo depois da ponta)
 const OPEN = { hw: Math.asin(FACE_HW / RING.rim), leg: 0 };      // aberturas da mureta do disco (rad)
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -47,6 +52,28 @@ export class CityRing {
     this.ax = Math.sin(f.h), this.az = Math.cos(f.h);       // +a: ao longo da rodovia
     this.bx = Math.cos(f.h), this.bz = -Math.sin(f.h);      // +b: esquerda
     OPEN.leg = Math.asin((half + 0.15) / RING.rim);
+    this.#solids();
+  }
+
+  /**
+   * Ilhas (no mundo) e o que é sólido em cima delas: triângulos [{x, z} × 3] e cápsulas [ax, az, bx, bz, raio]. As
+   * posições são as mesmas de build().
+   */
+  #solids() {
+    this.tris = this.splitters().map(t => t.pts.map(p => this.xz(p.a, p.b)));
+    const caps = this.caps = [[this.cx, this.cz, this.cx, this.cz, 0.32]];   // poste da placa no meio da ilha (0,5 x 0,5 m)
+    for (const c0 of [200, 20, 270]) {
+      for (const dd of [-11, 0, 11]) {   // placas de seta (1,5 m de largura, embaixo a 0,6 m do chão) na borda da ilha
+        const p = this.at(rad(c0 + dd), RING.island - 0.5), nx = p.x - this.cx, nz = p.z - this.cz, nl = Math.hypot(nx, nz), tx = nz / nl, tz = -nx / nl;
+        caps.push([p.x - tx * 0.75, p.z - tz * 0.75, p.x + tx * 0.75, p.z + tz * 0.75, 0.08]);
+      }
+    }
+    for (const t of this.splitters()) {   // ponta de cada triângulo: poste da placa e amortecedor zebrado (0,6 m de largura)
+      const tp = this.xz(t.tip.a, t.tip.b), o = t.out, lx = o.z, lz = -o.x;
+      caps.push([tp.x - o.x * 0.5, tp.z - o.z * 0.5, tp.x - o.x * 0.5, tp.z - o.z * 0.5, 0.07]);
+      const bx = tp.x + o.x * 0.4, bz = tp.z + o.z * 0.4;
+      caps.push([bx - lx * 0.05, bz - lz * 0.05, bx + lx * 0.05, bz + lz * 0.05, 0.27]);
+    }
   }
 
   /** (a, b) do anel → mundo. */
@@ -162,17 +189,17 @@ export class CityRing {
 
     { const tm = topBuf.mesh(new MeshStandardMaterial({ color: 0x4d7c36, roughness: 1 }), { cast: false }); if (tm) group.add(tm); }
 
-    // ilha: meio-fio, gramado, arbustos, placas com o nome da cidade (uma para cada sentido) e setas
-    conc.add(CY, put(this.cx, 0.17, this.cz, 0, RING.island, 0.34, RING.island));
+    // ilha: meio-fio (altura de calçada), gramado, arbustos, placas com o nome da cidade (uma para cada sentido) e setas
+    conc.add(CY, put(this.cx, ISLAND_TOP / 2, this.cz, 0, RING.island, ISLAND_TOP, RING.island));
     const green = new MeshStandardMaterial({ color: 0x4d7c36, roughness: 1 });
     const grass = new Mesh(CY, green);
-    grass.scale.set(RING.island - 0.4, 0.05, RING.island - 0.4), grass.position.set(this.cx, 0.34, this.cz), grass.receiveShadow = true;
+    grass.scale.set(RING.island - 0.4, 0.02, RING.island - 0.4), grass.position.set(this.cx, ISLAND_TOP + 0.002, this.cz), grass.receiveShadow = true;
     group.add(grass);
     const bushes = new MeshStandardMaterial({ color: 0x2f6b2a, roughness: 1 });
     const bush = new (kit.Buf)();
     for (let k = 0; k < 14; k++) {
       const th = k / 14 * Math.PI * 2 + 0.2, rr = 4.4 + (k % 3) * 1.4, p = this.at(th, rr), s = 0.55 + (k % 4) * 0.12;
-      bush.add(SP, put(p.x, 0.4 + s * 0.45, p.z, 0, s * 1.3, s, s * 1.3));
+      bush.add(SP, put(p.x, ISLAND_TOP + s * 0.35, p.z, 0, s * 1.3, s, s * 1.3));
     }
     const bm = bush.mesh(bushes);
     if (bm) group.add(bm);
@@ -269,25 +296,33 @@ export class CityRing {
     return Math.hypot(x - this.cx, z - this.cz) <= RING.rim + 2 + slack;
   }
 
-  /** A ilha e a mureta do disco (menos as aberturas da ponte e da perna). true se tratou o corpo (está sobre o disco). */
+  /** Piso das ilhas (central e triângulos): altura do topo do meio-fio, ou null fora delas. */
+  islandHeight(x, z) {
+    const dx = x - this.cx, dz = z - this.cz, d = Math.hypot(dx, dz);
+    if (d > SPLIT.base + SPLIT.len + 1) return null;
+    if (d < RING.island) return ISLAND_TOP;
+    for (const w of this.tris) if (inTriangle(x, z, w)) return ISLAND_TOP;
+    return null;
+  }
+
+  /** Normal do meio-fio mais perto (ilha ou triângulo), para a física das rodas e a suspensão. */
+  curbNormal(x, z, out) {
+    if (Math.hypot(x - this.cx, z - this.cz) > SPLIT.base + SPLIT.len + 2) return false;
+    if (circleCurbNormal(x, z, this.cx, this.cz, RING.island, CURB_REACH, out)) return true;
+    for (const w of this.tris) if (triangleCurbNormal(x, z, w, CURB_REACH, out)) return true;
+    return false;
+  }
+
+  /**
+   * Mureta do disco (menos as aberturas da ponte e da perna) e o que é sólido nas ilhas (postes, placas, amortecedores;
+   * as ilhas em si são calçadas, ver islandHeight). true se tratou o corpo (está sobre o disco).
+   */
   collide(body, extent, pushDir) {
     const dx = body.x - this.cx, dz = body.z - this.cz, d = Math.hypot(dx, dz);
-    for (const t of this.splitters()) {   // ilhas triangulares: círculos ao longo do eixo, raio = meia largura na altura (a ponta é fina)
-      const n = 6, p0 = t.pts[0], p1 = t.pts[1], tip = t.tip;
-      for (let k = 0; k <= n; k++) {
-        const u = k / n, c = this.xz((p0.a + p1.a) / 2 * (1 - u) + tip.a * u, (p0.b + p1.b) / 2 * (1 - u) + tip.b * u);
-        const r = Math.hypot(p1.a - p0.a, p1.b - p0.b) / 2 * (1 - u) + 0.2, ex = body.x - c.x, ez = body.z - c.z, dd = Math.hypot(ex, ez);
-        if (dd > r + 4) continue;
-        const nx2 = dd > 1e-3 ? ex / dd : 1, nz2 = dd > 1e-3 ? ez / dd : 0;
-        const e2 = body.h === undefined ? extent(0) : extent(body.h - Math.atan2(nz2, -nx2));
-        if (dd < r + e2) pushDir(body, nx2, nz2, r + e2 - dd);
-      }
-    }
+    if (d < SPLIT.base + SPLIT.len + 4) for (const c of this.caps) pushCapsule(body, c[0], c[1], c[2], c[3], c[4], extent, pushDir);
     if (d > RING.rim + 0.5) return false;
     const a = dx * this.ax + dz * this.az, b = dx * this.bx + dz * this.bz;
     const nx = d > 1e-3 ? dx / d : 1, nz = d > 1e-3 ? dz / d : 0;
-    const ri = RING.island + 0.15 + Math.max(extent(0), extent(Math.PI / 2));
-    if (d < ri) pushDir(body, nx, nz, ri - d);
     const th = Math.atan2(b, a), inHw = Math.abs(wrap(th)) < OPEN.hw || Math.abs(wrap(th - Math.PI)) < OPEN.hw;
     const inLeg = Math.abs(wrap(th + Math.PI / 2)) < OPEN.leg;
     const ext = body.h === undefined ? extent(0) : extent(body.h - Math.atan2(nz, -nx));

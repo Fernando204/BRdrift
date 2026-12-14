@@ -8,6 +8,7 @@ import {
   buildViaductA, mirrorReverse, CAR_LOT, CAR_ROWS, TRUCK_LOT, carStalls, truckStalls, RESTAURANT, SHOP, CANOPY,
 } from './RestLayout.js';
 import { Mapper, put, ribbon, stripe, fan, annulus, rectXZ, segDist } from './RestKit.js';
+import { ISLAND_TOP, CURB_REACH, circleCurbNormal, curbBand } from './Islands.js';
 import { buildBuildings } from './RestBuildings.js';
 import { HighwayStations } from './RestStations.js';
 import { RestCrowd } from './RestCrowd.js';
@@ -30,7 +31,7 @@ export class RestComplex {
     this.group.name = 'Posto Maré Alta';
     this.walls = [];       // segmentos de mureta [x0, z0, x1, z1, y, meia espessura]
     this.rects = [];       // prédios e ilhas [x, z, cos, sin, hs, hl]
-    this.circles = [];     // colunas, árvores, ilhas dos anéis [x, z, r]
+    this.circles = [];     // colunas e árvores [x, z, r] (as ilhas dos anéis são calçadas: ver surface)
     this.vias = [];        // viadutos: pontos {x, z, h, y, a, b, d}
     this.nights = [];      // materiais que acendem à noite [{ mat, day, night }]
     this.signs = [];
@@ -238,11 +239,10 @@ export class RestComplex {
       annulus(B.asphalt, c.x, c.z, RING.island, R + 0.2, ASPHALT_Y);
       annulus(B.paint, c.x, c.z, R - 0.75, R - 0.6, PAINT_Y, 64);
       annulus(B.paint, c.x, c.z, RING.island + 0.5, RING.island + 0.65, PAINT_Y, 64);
-      // ilha central: meio-fio alto, gramado, canteiro e colisão
+      // ilha central: calçada (meio-fio de 15 cm, dá para subir) com gramado
       annulus(B.curb, c.x, c.z, RING.island - 0.05, RING.island + 0.05, 0.2, 48);
-      this.#islandCurb(c, RING.island);
-      annulus(B.grass, c.x, c.z, 0, RING.island - 0.1, 0.19, 40);
-      this.circles.push([c.x, c.z, RING.island + 0.2]);
+      curbBand(B.curb, c.x, c.z, RING.island + 0.05, ASPHALT_Y - 0.01, 0.2, 64);
+      annulus(B.grass, c.x, c.z, 0, RING.island - 0.1, ISLAND_TOP, 40);
     }
 
     // --- conectores F → anel (mão dupla) com curvas de raio 8 nas duas esquedas
@@ -274,15 +274,6 @@ export class RestComplex {
 
     this.#lots();
     this.#apron();
-  }
-
-  /** Meio-fio alto em volta de um círculo (ilha), em segmentos. */
-  #islandCurb(c, r) {
-    const n = 32;
-    for (let i = 0; i < n; i++) {
-      const t = i / n * Math.PI * 2, u = (i + 1) / n * Math.PI * 2;
-      this.walls.push([c.x + Math.sin(t) * r, c.z + Math.cos(t) * r, c.x + Math.sin(u) * r, c.z + Math.cos(u) * r, 0, 0.12]);
-    }
   }
 
   /** Curvas de concordância (raio r) nos dois cantos onde uma rua de meia largura `half` sai de outra em b (dir: 1 sobe, -1 desce). */
@@ -540,9 +531,18 @@ export class RestComplex {
     if (via) return out.onRoad = true, out.height = via.y + ASPHALT_Y, true;
     const a = p.s - S0, b = p.l;
     if (a > PLATFORM.a0 && a < PLATFORM.a1 && b > FACE && b < PLATFORM.b1) {
+      for (const r of this.rings) {   // ilhas dos anéis: calçadas (meio-fio de 15 cm)
+        if (Math.hypot(x - r.x, z - r.z) < RING.island + 0.05) return out.onRoad = false, out.height = ISLAND_TOP, true;
+      }
       out.onRoad = true, out.height = 0.04;
       return true;
     }
+    return false;
+  }
+
+  /** Normal do meio-fio das ilhas dos anéis (até ~1,2 m dele), para a física das rodas. */
+  curbNormal(x, z, out) {
+    for (const r of this.rings) if (circleCurbNormal(x, z, r.x, r.z, RING.island + 0.05, CURB_REACH, out)) return true;
     return false;
   }
 

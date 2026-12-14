@@ -13,6 +13,7 @@ import { EXITS, Exit, taperWidth } from './ExitRamps.js';
 import { RING as JUNCTION } from './highway/CityRing.js';
 import { drawStationMap } from './highway/RestMap.js';
 import { buildHighwayRoutes } from './highway/HighwayRoutes.js';
+import { ISLAND_TOP, CURB_REACH, circleCurbNormal, pushCapsule } from './highway/Islands.js';
 import { RestComplex } from './highway/RestComplex.js';
 import { S0 as REST_S0, leftStrip, rightStrip, NOSE_A, NOSE_B, DECEL, ACCEL } from './highway/RestLayout.js';
 const DECEL_NOSE = DECEL.nose, ACCEL_NOSE = ACCEL.nose;
@@ -32,6 +33,9 @@ const DECEL_NOSE = DECEL.nose, ACCEL_NOSE = ACCEL.nose;
  * O tabuleiro fica na altura 0 (o asfalto a 4 cm, como nas cidades) e o mar 7 m abaixo, com as ondas da
  * Enseada do Sol. A geometria é feita em trechos de 400 m, desenhados só perto da câmera, e as muretas
  * são colisões exatas (pela distância ao eixo), não caixas.
+ *
+ * Ilhas (das rotatórias, os triângulos e a do farol) são calçadas, não paredes: meio-fio de 15 cm que o carro sobe e
+ * desce (altura do piso e normal do meio-fio, ver highway/Islands.js); sólido só o que está em cima delas.
  */
 export const HIGHWAY_LENGTH = 25000;
 const L = HIGHWAY_LENGTH, STEP = 10, N = L / STEP;
@@ -64,6 +68,9 @@ const MEDIAN_RANGES = (() => {
   return out;
 })();
 const nearJunction = (s, m = 0) => EXITS.some(e => Math.abs(s - e.s) < JUNCTION.gap + m);
+/** A mureta central existe em s? (ela para antes de cada rotatória; +0,7 m nas pontas: os amortecedores zebrados) */
+const onMedian = s => MEDIAN_RANGES.some(([a, b]) => s > a - 0.7 && s < b + 0.7);
+const GRASS_Y = ISLAND_TOP + 0.01;   // gramado da ilha do farol, logo acima do meio-fio
 
 const smooth = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** Rumo do eixo em s: reto nos primeiros 700 m e nos últimos 600 m; no meio, curvas longas (raio > 2 km). */
@@ -542,12 +549,12 @@ export class HighwayMap {
     extrude(concrete, arc, PARAPET);
     const circle = [];
     for (let k = 0; k <= 64; k++) { const a = k / 64 * Math.PI * 2, [sx, cz] = dir(a); circle.push({ x: C.x + sx * RING.island, z: C.z + cz * RING.island, nx: sx, nz: cz, u: a * RING.island / 4 }); }
-    extrude(concrete, circle, [[0, 0], [0, 0.35], [-0.45, 0.42]]);
-    const c0 = grass.vert(C.x, 0.42, C.z), b0 = concrete.count;
+    extrude(concrete, circle, [[0, 0], [0, ISLAND_TOP], [-0.3, ISLAND_TOP]]);   // meio-fio com altura de calçada
+    const c0 = grass.vert(C.x, GRASS_Y, C.z), b0 = concrete.count;
     concrete.vert(C.x, -DECK_DEPTH, C.z);
     for (let k = 0; k <= 64; k++) {
       const [sx, cz] = dir(k / 64 * Math.PI * 2);
-      grass.vert(C.x + sx * (RING.island - 0.45), 0.42, C.z + cz * (RING.island - 0.45));
+      grass.vert(C.x + sx * (RING.island - 0.3), GRASS_Y, C.z + cz * (RING.island - 0.3));
       concrete.vert(C.x + sx * (RING.face + 0.4), -DECK_DEPTH, C.z + cz * (RING.face + 0.4));
       if (k) grass.upTri(c0, c0 + k, c0 + k + 1), concrete.upTri(b0, b0 + k, b0 + k + 1);
     }
@@ -567,15 +574,15 @@ export class HighwayMap {
       for (let k = 0; k < 6; k++) g.fillStyle = k % 2 ? '#f4f1ea' : '#c8262b', g.fillRect(0, k * h / 6, w, h / 6);
     });
     const tower = new Mesh(new CylinderGeometry(1.6, 2.4, 22, 20), new MeshStandardMaterial({ map: stripes, roughness: 0.6 }));
-    tower.position.set(C.x, 0.42 + 11, C.z);
+    tower.position.set(C.x, GRASS_Y + 11, C.z);
     tower.castShadow = true;
     const gallery = new Mesh(new CylinderGeometry(2.5, 2.5, 0.35, 20), this.mat.metal);
-    gallery.position.set(C.x, 0.42 + 22.2, C.z);
+    gallery.position.set(C.x, GRASS_Y + 22.2, C.z);
     this.lantern = new MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffd27a, emissiveIntensity: 0.3, roughness: 0.3 });
     const lantern = new Mesh(new CylinderGeometry(1.3, 1.3, 2.2, 16), this.lantern);
-    lantern.position.set(C.x, 0.42 + 23.5, C.z);
+    lantern.position.set(C.x, GRASS_Y + 23.5, C.z);
     const roof = new Mesh(new ConeGeometry(1.9, 1.7, 16), new MeshStandardMaterial({ color: 0xa82024, roughness: 0.6 }));
-    roof.position.set(C.x, 0.42 + 25.45, C.z);
+    roof.position.set(C.x, GRASS_Y + 25.45, C.z);
     group.add(tower, gallery, lantern, roof);
 
     // placa do retorno na beira da ilha, de frente para quem chega
@@ -587,10 +594,13 @@ export class HighwayMap {
     board.position.set(C.x + bx * (RING.island - 1.42), 3.2, C.z + bz * (RING.island - 1.42));
     board.rotation.y = back;
     group.add(sign, board);
+    // sólidos da ilha (ela mesma é calçada): a base do farol e os dois postes da placa [ax, az, bx, bz, raio]
+    this.ringSolids = [[C.x, C.z, C.x, C.z, 2.4]];
     for (const side of [-1, 1]) {
       const post = new Mesh(new BoxGeometry(0.16, 2.6, 0.16), this.mat.metal);
       post.position.set(C.x + bx * (RING.island - 1.55) + Math.cos(back) * side * 2.8, 1.6, C.z + bz * (RING.island - 1.55) - Math.sin(back) * side * 2.8);
       group.add(post);
+      this.ringSolids.push([post.position.x, post.position.z, post.position.x, post.position.z, 0.1]);
     }
     this.group.add(group);
     return group;
@@ -772,13 +782,19 @@ export class HighwayMap {
   #surfaceAt(x, z, out, y = 0) {
     const p = this.project(x, z);
     if (Math.abs(p.s - REST_S0) < 560 && this.rest.surface(x, z, y, out, p)) return out;   // plataforma do posto e viadutos
-    for (const ex of this.exits) if (Math.abs(p.s - ex.s) < 40 && ex.ring.onDeck(x, z)) {   // disco da rotatória
-      out.onRoad = ex.ring.onRoad(x, z), out.height = ROAD_Y;
-      return out;
+    for (const ex of this.exits) {
+      if (Math.abs(p.s - ex.s) > 70) continue;
+      const top = ex.ring.islandHeight(x, z);   // ilha central e triângulos: calçadas
+      if (top !== null) return out.onRoad = false, out.height = top, out;
+      if (Math.abs(p.s - ex.s) < 40 && ex.ring.onDeck(x, z)) {   // disco da rotatória
+        out.onRoad = ex.ring.onRoad(x, z), out.height = ROAD_Y;
+        return out;
+      }
     }
     let road;
     if (p.s > RING_ENTRY - 2) {
       const d = Math.hypot(x - this.ringCenter.x, z - this.ringCenter.z);
+      if (d < RING.island) return out.onRoad = false, out.height = ISLAND_TOP, out;   // ilha do farol
       road = (d <= RING.r && d >= RING.island) || (p.s <= RING_ENTRY + 0.5 && Math.abs(p.l) <= ROAD);
     } else {
       road = p.s >= -72 && Math.abs(p.l) <= ROAD;
@@ -803,6 +819,15 @@ export class HighwayMap {
     return this.#surfaceAt(x, z, this.#surface).onRoad;
   }
 
+  /** Normal do meio-fio das ilhas mais perto (até ~1,2 m dele), para a física das rodas e a suspensão. */
+  curbNormal(x, z, out) {
+    const p = this.project(x, z);
+    for (const ex of this.exits) if (Math.abs(p.s - ex.s) < 70 && ex.ring.curbNormal(x, z, out)) return true;
+    if (p.s > RING_ENTRY - 2) return circleCurbNormal(x, z, this.ringCenter.x, this.ringCenter.z, RING.island, CURB_REACH, out);
+    if (Math.abs(p.s - REST_S0) < 560) return this.rest.curbNormal(x, z, out);
+    return false;
+  }
+
   forEachObstacleNear() {}
 
   /** Carro: a caixa dele (pelo ângulo com o eixo) contra as muretas; pessoa: um círculo. */
@@ -825,14 +850,14 @@ export class HighwayMap {
       const f = this.frame(s), ext = extent(body.h === undefined ? 0 : body.h - f.h), limL = outerFace(s) - ext, limR = outerFace(s, -1) - ext;
       if (l > limL) this.#push(body, f.h, l - limL, -1);
       else if (l < -limR) this.#push(body, f.h, -limR - l, 1);
-      if (s > MEDIAN_START - 0.5 && s < MEDIAN_END + 0.5) {
+      if (onMedian(s)) {   // (nas rotatórias ela acaba: entre os sentidos ficam os triângulos, que são calçadas)
         const m = MEDIAN - 0.08 + ext;
         if (Math.abs(l) < m) this.#push(body, f.h, m - Math.abs(l), l >= 0 ? 1 : -1);
       }
       if (s < RING_ENTRY - 3) return;
     }
     // retorno: mureta do anel (menos a abertura por onde a ponte chega: lá quem segura são as da ponte),
-    // as duas pontas dela e a ilha do farol
+    // as duas pontas dela e, na ilha do farol (que é calçada), o farol e os postes da placa
     const C = this.ringCenter, dx = body.x - C.x, dz = body.z - C.z, d = Math.hypot(dx, dz) || 1e-3, nx = dx / d, nz = dz / d;
     const r = body.h === undefined ? radius : extent(body.h - Math.atan2(nz, -nx));   // de lado para a mureta: meia largura
     const opening = s < RING_S && Math.abs(l) < FACE;
@@ -841,13 +866,15 @@ export class HighwayMap {
       const ex = body.x - e.x, ez = body.z - e.z, de = Math.hypot(ex, ez);
       if (de < radius && de > 1e-4) this.#pushDir(body, ex / de, ez / de, radius - de);
     }
-    if (d < RING.island + r) this.#pushDir(body, nx, nz, RING.island + r - d);
+    if (d < RING.island + 4) for (const c of this.ringSolids) pushCapsule(body, c[0], c[1], c[2], c[3], c[4], extent, this.#pushFn);
   }
 
   /** Empurra para o lado `side` (±1 em l) e tira a velocidade contra a mureta. */
   #push(body, h, depth, side) {
     this.#pushDir(body, side * Math.cos(h), -side * Math.sin(h), depth);
   }
+
+  #pushFn = (b, nx, nz, d) => this.#pushDir(b, nx, nz, d);
 
   #pushDir(body, nx, nz, depth) {
     body.x += nx * depth;
