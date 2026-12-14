@@ -9,19 +9,21 @@ import { S0 } from './RestLayout.js';
 const _m = new Matrix4(), _v = new Vector3(), _q = new Quaternion(), _s = new Vector3(), _up = new Vector3(0, 1, 0);
 
 export class Mapper {
-  constructor(hw) {
+  /** s0: o a = 0 na ponte (o posto usa S0; cada trevo das cidades, o s da saída). */
+  constructor(hw, s0 = S0) {
     this.hw = hw;
+    this.s0 = s0;
     this.tmp = { x: 0, z: 0, h: 0 };
   }
   /** (a, b) → {x, z} do mundo. */
   xz(a, b, out = { x: 0, z: 0 }) {
-    const p = this.hw.world(S0 + a, b, this.tmp);
+    const p = this.hw.world(this.s0 + a, b, this.tmp);
     out.x = p.x, out.z = p.z;
     return out;
   }
   /** Rumo (como o do carro) de quem anda para +a em a. */
   heading(a) {
-    return this.hw.frame(S0 + a).h;
+    return this.hw.frame(this.s0 + a).h;
   }
   /** Direção de +b (esquerda de quem anda para +a) em a, no mundo. */
   left(a) {
@@ -40,7 +42,7 @@ export class Mapper {
   /** Inverso aproximado: (x, z) do mundo → { a, b } (pelo eixo da ponte). */
   local(x, z, out = { a: 0, b: 0 }) {
     const p = this.hw.project(x, z);
-    out.a = p.s - S0, out.b = p.l;
+    out.a = p.s - this.s0, out.b = p.l;
     return out;
   }
 }

@@ -1,9 +1,10 @@
 /**
- * Trânsito por rotas (rodovia, posto, rotatórias das cidades). O TrafficSystem entrega os "slots" (modelo, rodas,
+ * Trânsito por rotas (rodovia, posto, trevos das cidades). O TrafficSystem entrega os "slots" (modelo, rodas,
  * estado) e este arquivo decide para onde cada um vai: segue uma Route (polilinha densa com limite de velocidade por
  * ponto, ver environment/maps/highway/HighwayRoutes.js), freia atrás de quem está na frente (qualquer carro ou o
  * jogador, num cone à frente), para nas bombas e nas vagas (com ré até onde o trajeto de saída recomeça), dá a
- * preferência a quem já circula na rotatória e some quando chega ao fim ou fica longe.
+ * preferência a quem já circula nos anéis do posto, só entra numa faixa (rodovia, entroncamento do trevo) com brecha
+ * e some quando chega ao fim ou fica longe. Quem já está na faixa não muda nada por causa de quem quer entrar.
  *
  * Desempenho: só os slots ativos (no máximo 8 + 1 caminhão) pensam, a intervalos que crescem com a distância; as
  * rotas são vetores prontos (nada é criado por quadro); a busca de pontos de nascimento só roda quando há vaga livre.
@@ -158,6 +159,16 @@ export class RouteDriver {
         }
         break;
       }
+      // convergência: na faixa de aceleração (ou na alça que desce para o túnel) espera uma brecha antes de mudar de faixa
+      for (const m of r.merges) {
+        const dist = m.at - d;
+        if (dist < -0.5 || dist > brake + 50) continue;
+        if (this.#laneBusy(m, car)) {
+          car.blockAt = Math.min(car.blockAt, m.at - 0.5);
+          target = Math.min(target, Math.sqrt(2 * BRAKING * Math.max(0, dist - 1.2)));
+        }
+        break;
+      }
     }
     target = Math.min(target, this.#leadSpeed(car));
     car.targetSpeed = Math.max(0, target);
@@ -182,6 +193,25 @@ export class RouteDriver {
     }
     const p = this.player;
     return !!(p && Number.isFinite(p.x) && check(p.x, p.z, p.h));
+  }
+
+  /**
+   * Alguém na faixa de destino perto do ponto de entrada? (m: { x, z, h, y, win: [atrás, lateral, à frente] }): quem vem
+   * atrás conta de mais longe quanto mais rápido estiver (2,4 s), para não fechar ninguém.
+   */
+  #laneBusy(m, self) {
+    const fx = Math.sin(m.h), fz = Math.cos(m.h), [back, lat, ahead] = m.win;
+    const check = (x, z, h, y, v) => {
+      if (Math.abs((y ?? 0) - m.y) > 2.5 || Math.cos(h - m.h) < 0.5) return false;
+      const dx = x - m.x, dz = z - m.z, u = dx * fx + dz * fz, w = Math.abs(dx * fz - dz * fx);
+      return w < lat && u < ahead && u > -(back + 2.4 * v);
+    };
+    for (const o of this.sys.slots) {
+      if (o === self || !o.active || o.mode === 'wait') continue;
+      if (check(o.state.x, o.state.z, o.state.h, o.y, o.speed)) return true;
+    }
+    const p = this.player;
+    return !!(p && Number.isFinite(p.x) && check(p.x, p.z, p.h, p.groundY ?? p.y ?? 0, Math.hypot(p.vx || 0, p.vz || 0)));
   }
 
   /** Velocidade máxima para não bater em quem está na frente (outros carros e o jogador). */

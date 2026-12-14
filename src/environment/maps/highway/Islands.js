@@ -1,5 +1,5 @@
 /**
- * Ilhas elevadas da rodovia (ilhas das rotatórias, separadores triangulares, ilha do farol no retorno, anéis do posto):
+ * Ilhas elevadas da rodovia (ilha do farol no retorno, anéis do posto, canteiros do entroncamento de cada trevo):
  * são como as calçadas da cidade, não paredes. O meio-fio tem 15 cm (as calçadas da cidade têm de 12 a 18 cm): o carro
  * sobe e desce pela física das rodas (PhysicsSystem e a suspensão, pela altura do piso e pela normal do meio-fio), e a
  * pessoa a pé anda por cima. Só o que está de verdade em cima delas é sólido: postes, placas, o farol, os amortecedores.
