@@ -9,7 +9,7 @@ const COUPLE_SPEED = 1.5;        // m/s
 const MAX_ARTICULATION = 1.45;   // rad (~83°): além disso a carreta dobra sobre o cavalo ("jackknife") e trava
 const SUBSTEP = 1 / 60;
 const MAP_LABEL = { salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga' };
-const _body = { x: 0, z: 0, vx: 0, vz: 0, r: 0 };
+const _body = { x: 0, z: 0, vx: 0, vz: 0, r: 0, groundY: 0 };   // ponto de colisão da carreta (com a altura dela)
 const _box = { x: 0, z: 0, h: 0, vx: 0, vz: 0, r: 0 };
 const STATIC = { mass: 1e9, yawInertia: 1e9 };
 
@@ -247,12 +247,13 @@ export class TrailerSystem {
       K.vx *= 0.985; K.vz *= 0.985;
     }
     st.speed = hitch.vx * Math.sin(st.h) + hitch.vz * Math.cos(st.h);
-    // a carreta também bate nas construções (em vários pontos): quem recua é o conjunto, pelo cavalo
+    // a carreta também bate nas construções (em vários pontos, na altura em que está: num viaduto, as muretas dele e não as
+    // de baixo): quem recua é o conjunto, pelo cavalo
     if (map?.collideBody) {
       const sh = Math.sin(st.h), ch = Math.cos(st.h);
       for (const dz of cfg.collisionPoints) {
         const px = st.x + sh * dz, pz = st.z + ch * dz;
-        _body.x = px; _body.z = pz; _body.vx = K.vx; _body.vz = K.vz; _body.r = K.r;
+        _body.x = px; _body.z = pz; _body.vx = K.vx; _body.vz = K.vz; _body.r = K.r; _body.groundY = st.groundY;
         map.collideBody(_body);
         const dx = _body.x - px, dzz = _body.z - pz;
         if (dx || dzz) { K.x += dx; K.z += dzz; K.vx = _body.vx; K.vz = _body.vz; this.#followHitch(K); }

@@ -21,6 +21,7 @@ import { RestCrowd } from './RestCrowd.js';
 const ASPHALT_Y = 0.05, PAINT_Y = 0.058, SLAB_Y = 0.03, PAINT2_Y = 0.062;
 const PARAPET_Y = [[-0.15, 0], [-0.05, 0.08], [0.1, 0.33], [0.25, 1.05], [0.4, 1.05], [0.4, -1.0]];   // como o da ponte, mas fininho por baixo
 const CAR = [0.95, 2.25];
+const BRIDGE_PARAPET = 1.0;   // laje do viaduto acima disso (m): já passa do topo da mureta da ponte (1,05 m)
 const smooth = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 export class RestComplex {
@@ -388,19 +389,26 @@ export class RestComplex {
     const NOSE_LEN = 70, nearNose = p => (id === 'A' ? p.d < NOSE_LEN : p.d > total - NOSE_LEN);
     // parapeitos dos dois lados (onde o piso está acima de 0,45 m) e as muretas de colisão
     for (const side of [-1, 1]) {
-      let run = [];
+      let run = [], wallRun = [];
       const edge = [];
       pts.forEach(p => {
         const q = { x: p.x + Math.cos(p.h) * side * hwid, z: p.z - Math.sin(p.h) * side * hwid, nx: Math.cos(p.h) * side, nz: -Math.sin(p.h) * side, y: p.y, u: p.d / 4 };
-        // o lado voltado para a pista da ponte já tem a mureta dela: não duplica
-        q.keep = !nearNose(p) ? p.y > 0.45 : Math.abs(this.M.local(q.x, q.z).b) > FACE + 0.6;
+        // perto da ponta, o lado voltado para a pista da ponte encosta na mureta dela: enquanto a laje está abaixo do topo
+        // dela (1,05 m), ela é o parapeito (não duplica o desenho); acima, parapeito próprio. A colisão vale o trecho todo:
+        // antes esse lado ficava aberto e, com a rampa já a vários metros, quem encostava nele caía na pista lá embaixo
+        const bridgeSide = nearNose(p) && Math.abs(this.M.local(q.x, q.z).b) <= FACE + 0.6;
+        q.keep = bridgeSide ? p.y > BRIDGE_PARAPET : nearNose(p) || p.y > 0.45;
+        q.wall = bridgeSide || q.keep;
         edge.push(q);
       });
       for (const q of edge) {
         if (q.keep) run.push(q);
-        else if (run.length) this.#extrudeY(B.concrete, run, PARAPET_Y), this.#parapetWall(run), run = [];
+        else if (run.length) this.#extrudeY(B.concrete, run, PARAPET_Y), run = [];
+        if (q.wall) wallRun.push(q);
+        else if (wallRun.length) this.#parapetWall(wallRun), wallRun = [];
       }
-      if (run.length) this.#extrudeY(B.concrete, run, PARAPET_Y), this.#parapetWall(run);
+      if (run.length) this.#extrudeY(B.concrete, run, PARAPET_Y);
+      if (wallRun.length) this.#parapetWall(wallRun);
     }
     // laje: faces laterais e fundo
     const sides = [-1, 1].map(side => pts.map(p => ({ x: p.x + Math.cos(p.h) * side * (hwid + 0.1), z: p.z - Math.sin(p.h) * side * (hwid + 0.1), y: p.y })));

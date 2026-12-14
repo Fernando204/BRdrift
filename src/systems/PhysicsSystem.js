@@ -25,7 +25,7 @@ import { contactHeight, contourRadius } from '../vehicles/TireContact.js';
 const tireDrift = (load, shape, slip) => -load * Math.sin(shape * Math.atan(11 * slip));
 const surface = { onRoad: true, distance: 0, height: 0 };   // reaproveitado a cada passo (sem alocação)
 const _n = { nx: 0, nz: 0 };
-const _body = { x: 0, z: 0, vx: 0, vz: 0, r: 0 };   // ponto de colisão auxiliar (collisionPoints)
+const _body = { x: 0, z: 0, vx: 0, vz: 0, r: 0, groundY: 0 };   // ponto de colisão auxiliar (collisionPoints)
 // esterço direto (volante): o filtro do teclado (taxa 6/s) atrasaria o contra-esterço; aqui só suaviza a quantização
 const STEER_DIRECT_RATE = 50;
 const FULL_LOCK = 0.55;
@@ -255,12 +255,14 @@ export class PhysicsSystem {
   /**
    * Carros compridos (caminhão): além do centro, a carroceria também bate nas construções em outros pontos ao longo
    * do carro (z em metros, a partir do centro). Cada ponto é um círculo como o do centro; a correção move o carro todo.
+   * Cada ponto leva a altura do carro (groundY): sem ela, num viaduto (a rampa do posto da rodovia) o ponto era testado
+   * no chão, embaixo dele, e a mureta da ponte lá embaixo empurrava o caminhão para fora da rampa.
    */
   static #collideAlongBody(K, points, map) {
     const sh = Math.sin(K.h), ch = Math.cos(K.h), body = _body;
     for (const dz of points) {
       const px = K.x + sh * dz, pz = K.z + ch * dz;
-      body.x = px, body.z = pz, body.vx = K.vx, body.vz = K.vz, body.r = K.r;
+      body.x = px, body.z = pz, body.vx = K.vx, body.vz = K.vz, body.r = K.r, body.groundY = K.groundY ?? 0;
       map.collideBody(body);
       K.x += body.x - px;
       K.z += body.z - pz;
