@@ -894,6 +894,10 @@ export class HighwayMap {
       return d > RING.r + 1.5 && !(p.s < RING_ENTRY + 1 && Math.abs(p.l) < DECK + 1);
     }
     if (this.exits.some(ex => Math.abs(p.s - ex.s) < 260 && ex.contains(x, z))) return false;   // alças, viaduto e entroncamento do trevo
+    for (const ex of this.exits) {                      // o túnel da cidade (e o trecho até ele): sem isso, entrar nele seria "fim do mapa"
+      const q = ex.tunnel.local(x, z);
+      if (q.d > -60 && q.d < 100 && Math.abs(q.l) < ex.tunnel.W / 2 + 6) return false;
+    }
     return Math.abs(p.l) > (p.s < APRON ? APRON_W + 2 : outerFace(p.s, p.l < 0 ? -1 : 1) + 1.5);
   }
 
