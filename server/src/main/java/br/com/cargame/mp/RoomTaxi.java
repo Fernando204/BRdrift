@@ -30,7 +30,6 @@ import java.util.function.LongSupplier;
  * taxi_myreq, taxi_ride, taxi_end, taxi_profile, taxi_error.
  */
 public class RoomTaxi {
-    static final String MAP = "salto";
     private static final int ON_FOOT = 128;
     private static final double MAX_JUMP = 80;          // m entre dois pacotes: acima disso é teletransporte (não conta)
     private static final double ARRIVE_SPEED = 4.5;     // m/s: parado o bastante para descer o passageiro
@@ -42,6 +41,7 @@ public class RoomTaxi {
 
     static final class Npc {
         int id;
+        String map;
         TaxiSpots.Spot spot, dest;
         int seed;
         String state = "wait";          // wait | resv | in
@@ -50,13 +50,13 @@ public class RoomTaxi {
     }
 
     static final class Request {
-        String id, passengerId, passengerName, destName;
+        String id, map, passengerId, passengerName, destName;
         double x, z, dx, dz, straight;
         long createdAt;
     }
 
     static final class Ride {
-        String id, driverId, driverName, passengerId, passengerName, destName, pickupName;
+        String id, map, driverId, driverName, passengerId, passengerName, destName, pickupName;
         int npcId = -1, level;
         Phase phase = Phase.PICKUP;
         double px, pz, dx, dz, straight, planned;
@@ -84,7 +84,7 @@ public class RoomTaxi {
     private final Map<String, Integer> drivers = new LinkedHashMap<>();     // em serviço: id -> nível
     private final Map<String, Long> cooldown = new HashMap<>();
     private int nextNpc = 1;
-    private long lastSpawn;
+    private final Map<String, Long> lastSpawn = new HashMap<>();
 
     public RoomTaxi(Room room, ObjectMapper json, TaxiSpots spots, TaxiService service, Executor settler, LongSupplier clock, Random random) {
         this.room = room;
@@ -160,7 +160,7 @@ public class RoomTaxi {
         if (drivers.containsKey(id)) throw ApiException.badRequest("taxi_busy", "Desligue o Modo Táxi para pedir uma corrida.");
         if (hasRide(id) || requests.values().stream().anyMatch(r -> r.passengerId.equals(id)))
             throw ApiException.badRequest("taxi_busy", "Você já tem um pedido ou corrida em andamento.");
-        if (!MAP.equals(p.map())) throw ApiException.badRequest("taxi_map", "O táxi só atende em Salto de Pirapora.");
+        if (!spots.serves(p.map())) throw ApiException.badRequest("taxi_map", "O táxi só atende nas cidades.");
         if (coins < cfg.minRequestCoins()) throw ApiException.badRequest("taxi_coins", "Saldo insuficiente para chamar um táxi.");
         double[] at = position(p);
         if (at == null || !Double.isFinite(destX) || !Double.isFinite(destZ) || Math.abs(destX) > 3300 || Math.abs(destZ) > 3300)
@@ -180,7 +180,8 @@ public class RoomTaxi {
         r.dx = destX;
         r.dz = destZ;
         r.straight = straight;
-        r.destName = spots.streetNear(destX, destZ);
+        r.map = p.map();
+        r.destName = spots.streetNear(r.map, destX, destZ);
         r.createdAt = clock.getAsLong();
         requests.put(r.id, r);
         p.send(obj("taxi_myreq").put("id", r.id).put("st", "searching").put("drivers", drivers.size()).toString());
@@ -210,15 +211,17 @@ public class RoomTaxi {
         long now = clock.getAsLong();
         Long until = cooldown.get(did);
         if (until != null && now < until) throw ApiException.badRequest("taxi_cooldown", "Aguarde alguns segundos para aceitar outra corrida.");
-        if (position(driver) == null || !MAP.equals(driver.map())) throw ApiException.badRequest("taxi_map", "O táxi só atende em Salto de Pirapora.");
+        if (position(driver) == null || !spots.serves(driver.map())) throw ApiException.badRequest("taxi_map", "O táxi só atende nas cidades.");
         Ride ride = new Ride();
         ride.id = UUID.randomUUID().toString();
         ride.driverId = did;
+        ride.map = driver.map();
         ride.driverName = driver.username();
         ride.level = drivers.get(did);
         ride.acceptedAt = now;
         if (id.startsWith("N")) {
             Npc n = npcs.get(parseId(id));
+            if (n != null && !n.map.equals(ride.map)) throw ApiException.badRequest("taxi_map", "Esse passageiro está em outra cidade.");
             if (n == null || !"wait".equals(n.state)) throw ApiException.conflict("taxi_taken", "Esse passageiro já foi atendido por outro taxista.");
             n.state = "resv";
             n.driverId = did;
@@ -235,6 +238,7 @@ public class RoomTaxi {
         } else {
             Request r = requests.get(id);
             if (r == null) throw ApiException.conflict("taxi_taken", "Esse pedido não está mais disponível.");
+            if (!r.map.equals(ride.map)) throw ApiException.badRequest("taxi_map", "Esse pedido é de outra cidade.");
             Player passenger = player(r.passengerId);
             if (passenger == null || r.passengerId.equals(did)) {
                 dropRequest(r, "expired");
@@ -474,26 +478,29 @@ public class RoomTaxi {
     }
 
     private void spawn(long now) {
-        List<Player> here = new ArrayList<>();
-        for (Player p : room.players()) if (MAP.equals(p.map()) && position(p) != null) here.add(p);
-        if (here.isEmpty()) return;
-        int target = Math.min(cfg.maxNpcs(), 4 + cfg.npcsPerPlayer() * here.size());
-        if (npcs.size() >= target) return;
-        boolean first = npcs.isEmpty();
-        if (!first && now - lastSpawn < cfg.spawnSeconds() * 1000L) return;
-        int burst = first ? Math.min(target, 4) : 1;     // sala nova começa com alguns; depois, um de cada vez
-        for (int i = 0; i < burst; i++) spawnOne(here);
-        lastSpawn = now;
+        for (String map : spots.maps()) {
+            List<Player> here = new ArrayList<>();
+            for (Player p : room.players()) if (map.equals(p.map()) && position(p) != null) here.add(p);
+            if (here.isEmpty()) continue;
+            int target = Math.min(cfg.maxNpcs(), 4 + cfg.npcsPerPlayer() * here.size());
+            int count = (int) npcs.values().stream().filter(n -> map.equals(n.map)).count();
+            if (count >= target) continue;
+            boolean first = count == 0;
+            if (!first && now - lastSpawn.getOrDefault(map, 0L) < cfg.spawnSeconds() * 1000L) continue;
+            int burst = first ? Math.min(target, 4) : 1;     // mapa novo começa com alguns; depois, um de cada vez
+            for (int i = 0; i < burst; i++) spawnOne(map, here);
+            lastSpawn.put(map, now);
+        }
     }
 
-    private void spawnOne(List<Player> here) {
-        List<TaxiSpots.Spot> all = spots.all();
+    private void spawnOne(String map, List<Player> here) {
+        List<TaxiSpots.Spot> all = spots.all(map);
         if (all.size() < 2) return;
         for (int tries = 0; tries < 60; tries++) {
             TaxiSpots.Spot s = all.get(random.nextInt(all.size()));
             boolean crowded = false;
             for (Npc n : npcs.values()) {
-                if (Math.hypot(n.spot.x() - s.x(), n.spot.z() - s.z()) < 90) { crowded = true; break; }
+                if (map.equals(n.map) && Math.hypot(n.spot.x() - s.x(), n.spot.z() - s.z()) < 90) { crowded = true; break; }
             }
             if (crowded) continue;
             double near = Double.MAX_VALUE;
@@ -511,6 +518,7 @@ public class RoomTaxi {
             if (dest == null) continue;
             Npc n = new Npc();
             n.id = nextNpc++;
+            n.map = map;
             n.spot = s;
             n.dest = dest;
             n.seed = random.nextInt(Integer.MAX_VALUE);
@@ -531,7 +539,7 @@ public class RoomTaxi {
     }
 
     private ObjectNode npcJson(Npc n) {
-        ObjectNode o = json.createObjectNode().put("id", n.id).put("x", n.spot.x()).put("z", n.spot.z()).put("f", n.spot.f())
+        ObjectNode o = json.createObjectNode().put("id", n.id).put("map", n.map).put("x", n.spot.x()).put("z", n.spot.z()).put("f", n.spot.f())
                 .put("rx", n.spot.rx()).put("rz", n.spot.rz()).put("seed", n.seed).put("st", n.state).put("at", n.spot.street());
         if (n.driverId != null) o.put("d", n.driverId);
         o.put("dn", n.dest.street()).put("dx", n.dest.rx()).put("dz", n.dest.rz()).put("m", Math.round(rules.plannedMeters(n.straight)));
@@ -539,7 +547,7 @@ public class RoomTaxi {
     }
 
     private ObjectNode requestJson(Request r) {
-        return json.createObjectNode().put("id", r.id).put("name", r.passengerName).put("pid", r.passengerId)
+        return json.createObjectNode().put("id", r.id).put("map", r.map).put("name", r.passengerName).put("pid", r.passengerId)
                 .put("x", Math.round(r.x * 10) / 10.0).put("z", Math.round(r.z * 10) / 10.0).put("dn", r.destName)
                 .put("dx", r.dx).put("dz", r.dz).put("m", Math.round(rules.plannedMeters(r.straight)));
     }
@@ -552,7 +560,7 @@ public class RoomTaxi {
 
     private ObjectNode rideJson(Ride r) {
         ObjectNode o = json.createObjectNode().put("id", r.id).put("phase", r.phase == Phase.PICKUP ? "pickup" : "ride")
-                .put("kind", r.kind()).put("driverId", r.driverId).put("driverName", r.driverName)
+                .put("kind", r.kind()).put("map", r.map).put("driverId", r.driverId).put("driverName", r.driverName)
                 .put("passengerName", r.passengerName).put("pickupName", r.pickupName == null ? "" : r.pickupName).put("destName", r.destName)
                 .put("px", r.px).put("pz", r.pz).put("dx", r.dx).put("dz", r.dz)
                 .put("meters", Math.round(r.planned)).put("seconds", Math.round(rules.estimatedSeconds(r.planned)))

@@ -109,6 +109,34 @@ class RoomTaxiTest {
     }
 
     @Test
+    void taxiTrabalhaEmOutrasCidadesEPassageirosSaoDoMapaDoTaxista() throws Exception {
+        spots = new TaxiSpots(java.util.Map.of(
+                "salto", List.of(new TaxiSpots.Spot(0, "calcada", 0, 0, 0, 0, 0, "Rua A"), new TaxiSpots.Spot(1, "calcada", 1000, 0, 0, 1000, 0, "Rua B")),
+                "jua", List.of(new TaxiSpots.Spot(0, "calcada", 0, 0, 0, 0, 0, "Rua J1"), new TaxiSpots.Spot(1, "calcada", 600, 0, 0, 600, 0, "Rua J2"))));
+        taxi = new RoomTaxi(room, JSON, spots, service, Runnable::run, now::get, new Random(7));
+        Client a = new Client("a", room), s = new Client("s", room);
+        a.player.map("jua");
+        a.at(300, 20, 0, 0);
+        s.at(500, 300, 0, 0);
+        taxi.toggle(a.player, true, 1);
+        taxi.toggle(s.player, true, 1);
+        taxi.tick();
+        JsonNode first = a.last("taxi_npc").path("npc");
+        assertEquals(2, a.got.stream().map(m -> m.path("npc").path("map").asText()).filter(m -> !m.isEmpty()).distinct().count(), "cada cidade tem os seus passageiros");
+        int juaNpc = -1, saltoNpc = -1;
+        for (JsonNode m : a.got) {
+            if (!"taxi_npc".equals(m.path("t").asText())) continue;
+            if ("jua".equals(m.path("npc").path("map").asText())) juaNpc = m.path("npc").path("id").asInt();
+            else saltoNpc = m.path("npc").path("id").asInt();
+        }
+        assertNotNull(first);
+        final int sn = saltoNpc, jn = juaNpc;
+        assertEquals("taxi_map", assertThrows(ApiException.class, () -> taxi.accept(a.player, "N" + sn)).code());
+        taxi.accept(a.player, "N" + jn);
+        assertEquals("jua", a.last("taxi_ride").path("ride").path("map").asText());
+    }
+
+    @Test
     void passageirosSaoCriadosPeloServidorEVistosPorTodos() throws Exception {
         Client a = driver("a", 500, 300), b = new Client("b", room);
         b.at(480, 320, 0, 0);

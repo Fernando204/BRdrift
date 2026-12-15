@@ -1,4 +1,4 @@
-// Gera server/src/main/resources/taxi-spots.json: pontos de embarque/destino do táxi de Salto de Pirapora.
+// Gera server/src/main/resources/taxi-spots.json: pontos de embarque/destino do táxi de cada cidade (mapa -> pontos).
 // Uso: node tools/gerar_pontos_taxi.mjs
 // O servidor é quem sorteia e controla os passageiros; ele não carrega o mapa, então os pontos (calçadas
 // espalhadas pela cidade, frente dos postos de combustível e a calçada da boate) vêm deste catálogo.
@@ -7,12 +7,24 @@ import { RoadNetwork } from '../src/environment/maps/city/RoadNetwork.js';
 import { POSTOS } from '../src/environment/maps/city/postos.js';
 import { CLUB_LAYOUT, clubWorldPoint, clubHeading } from '../src/environment/club/ClubLayout.js';
 
-const D = JSON.parse(readFileSync('assets/maps/salto_de_pirapora/salto_de_pirapora.json', 'utf8'));
+// ---------------------------------------------------------------------------------------------------------------
+const MAPS = [   // id do mapa no jogo, pasta de assets, raio jogável (m), lado da quadra (m), seed
+  { id: 'salto', dir: 'salto_de_pirapora', limit: 3000, block: 130, centro: 450, seed: 20261204, extras: true },
+  { id: 'jua', dir: 'jua', limit: 740, block: 45, centro: 200, seed: 20261215 },
+  { id: 'tupi', dir: 'tupi', limit: 740, block: 45, centro: 200, seed: 20261216 },
+  { id: 'maraca', dir: 'maraca', limit: 740, block: 45, centro: 200, seed: 20261217 },
+  { id: 'pitanga', dir: 'pitanga', limit: 740, block: 45, centro: 200, seed: 20261218 },
+  { id: 'praia', dir: 'enseada_do_sol', limit: 0, block: 45, centro: 200, seed: 20261219 },
+];
+
+const out = {};
+for (const M of MAPS) {
+const D = JSON.parse(readFileSync(`assets/maps/${M.dir}/${M.dir}.json`, 'utf8'));
 const roads = D.ruas.map(r => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10) }));
 const net = new RoadNetwork(roads, D.larguras);
-const side = D.calcada, LIMIT = 3000;   // dentro da área jogável (floresta a partir de 3200 m)
+const side = D.calcada, LIMIT = M.limit || (D.meia - 60);   // dentro da área jogável (floresta depois)
 
-let seed = 20261204;
+let seed = M.seed;
 const rand = () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
 const name = n => D.nomes[n] || 'Rua sem nome';
@@ -28,7 +40,7 @@ for (const s of net.segments) {
   if (L < 14) continue;
   const t = 0.25 + rand() * 0.5, cx = s[0] + dx * t, cz = s[1] + dz * t;
   if (Math.hypot(cx, cz) > LIMIT) continue;
-  const key = Math.floor(cx / 130) + ',' + Math.floor(cz / 130);
+  const key = Math.floor(cx / M.block) + ',' + Math.floor(cz / M.block);
   if (cells.has(key)) continue;
   const nx = dz / L, nz = -dx / L, sign = rand() < 0.5 ? 1 : -1, hw = s[4];
   // calçada da classe da via (ruas urbanas) ou acostamento (estradas)
@@ -36,11 +48,12 @@ for (const s of net.segments) {
   const px = cx + nx * sign * (hw + side * 0.55), pz = cz + nz * sign * (hw + side * 0.55);
   if (net.isOnRoad(px, pz) || net.isOnRoad(r1(px), r1(pz))) continue;
   cells.set(key, true);
-  const centro = Math.hypot(cx, cz) < 450;
+  const centro = Math.hypot(cx, cz) < M.centro;
   add(centro ? 'centro' : 'calcada', px, pz, Math.atan2(-nx * sign, -nz * sign),
     cx + nx * sign * hw * 0.55, cz + nz * sign * hw * 0.55, name(s[5]));
 }
 
+if (M.extras) {
 // postos: dois pontos na calçada da frente de cada um
 for (const p of POSTOS) {
   const ux = Math.cos(p.a), uz = Math.sin(p.a), vx = -Math.sin(p.a), vz = Math.cos(p.a);
@@ -56,8 +69,12 @@ for (const u of [-6, 6]) {
   add('boate', a.x, a.z, clubHeading(0, 1), b.x, b.z, 'Rua Sorocaba (Astral Night Club)');
 }
 
-writeFileSync('server/src/main/resources/taxi-spots.json', JSON.stringify(spots));
-const count = k => spots.filter(s => s.kind === k).length;
-console.log(`${spots.length} pontos:`, ['centro', 'calcada', 'posto', 'boate'].map(k => k + '=' + count(k)).join(' '));
+}
+
+out[M.id] = spots;
+  const count = k => spots.filter(s => s.kind === k).length;
+console.log(M.id, `${spots.length} pontos:`, ['centro', 'calcada', 'posto', 'boate'].map(k => k + '=' + count(k)).join(' '));
 const bad = spots.filter(s => s.kind !== 'boate' && net.isOnRoad(s.x, s.z));
 console.log('pontos em cima da rua:', bad.length, bad.map(s => s.street + ' ' + s.kind).slice(0, 6));
+}
+writeFileSync('server/src/main/resources/taxi-spots.json', JSON.stringify(out));

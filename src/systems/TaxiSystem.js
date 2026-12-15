@@ -26,6 +26,9 @@ export const LEVEL_THEME = [
 export const levelTheme = level => LEVEL_THEME[Math.max(1, Math.min(LEVEL_THEME.length, level || 1)) - 1];
 export const levelStars = level => '★'.repeat(levelTheme(level).stars);
 
+/** Cidades onde o táxi trabalha (as do servidor: taxi-spots.json). */
+export const TAXI_MAPS = ['salto', 'jua', 'tupi', 'maraca', 'pitanga', 'praia'];
+
 const RENDER_RANGE = 170;        // passageiros a menos disso (m) ganham corpo 3D
 const DROP_RANGE = 250;          // e o perdem acima disso (histerese)
 const MAX_BODIES = 8;            // corpos 3D ao mesmo tempo
@@ -69,7 +72,12 @@ export class TaxiSystem {
   get me() { return this.mp.you; }
   get on() { return !!this.drivers.get(this.me)?.on; }
   get level() { return this.career?.level || this.drivers.get(this.me)?.lvl || 1; }
-  get inCity() { return this.game.world?.mapId === 'salto'; }
+  /** O táxi atende no mapa atual (as cidades; não a rodovia nem o circuito)? */
+  get inCity() { return TAXI_MAPS.includes(this.game.world?.mapId); }
+  get mapId() { return this.game.world?.mapId; }
+  /** Passageiros e pedidos que estão na cidade onde o jogador está. */
+  get hereNpcs() { return [...this.npcs.values()].filter(n => !n.map || n.map === this.mapId); }
+  get hereRequests() { return [...this.requests.values()].filter(r => !r.map || r.map === this.mapId); }
   get active() { return this.mp.inRoom; }
   /** Com corrida em andamento o táxi não pode sair do mapa (o servidor cancela a corrida ao mudar de mapa). */
   get busy() { return !!this.ride; }
@@ -329,7 +337,7 @@ export class TaxiSystem {
       this.mp.taxiToggle(false);
       g.hud.message('Modo táxi desligado', 2);
     } else {
-      if (!this.inCity) return void g.hud.message('O táxi só atende em Salto de Pirapora.', 3);
+      if (!this.inCity) return void g.hud.message('O táxi só atende dentro das cidades.', 3);
       this.mp.taxiToggle(true);
     }
   }
@@ -339,7 +347,7 @@ export class TaxiSystem {
     const g = this.game;
     if (!this.mp.inRoom) return;
     if (this.myReq) return void this.mp.taxiCancelRequest();
-    if (!this.inCity) return void g.hud.message('O táxi só atende em Salto de Pirapora.', 3);
+    if (!this.inCity) return void g.hud.message('O táxi só atende dentro das cidades.', 3);
     const dest = this.map?.gps?.destination;
     if (!dest) {
       g.hud.message('Marque o destino no mapa (M) e toque em Chamar táxi de novo.', 4);
@@ -430,6 +438,10 @@ export class TaxiSystem {
     let bodies = 0;
     for (const n of this.npcs.values()) if (n.char) bodies++;
     for (const n of this.npcs.values()) {
+      if (n.map && n.map !== this.mapId) {        // de outra cidade: sem corpo aqui
+        if (n.char) this.#dropBody(n), bodies--;
+        continue;
+      }
       if (n.st === 'in') {
         this.#updateSeated(n, scene);
         continue;
@@ -519,7 +531,7 @@ export class TaxiSystem {
     // setas sobre quem espera: só para o taxista em serviço, e só perto
     const f = this.#focusXZ(), show = this.on && !this.ride && this.inCity;
     for (const n of this.npcs.values()) {
-      const want = show && n.st === 'wait' && Math.hypot(n.x - f.x, n.z - f.z) < ARROW_RANGE;
+      const want = show && n.st === 'wait' && (!n.map || n.map === this.mapId) && Math.hypot(n.x - f.x, n.z - f.z) < ARROW_RANGE;
       if (!want) { if (n.arrow) this.#dropArrow(n); continue; }
       if (!n.arrow) {
         n.arrow = new Mesh(this.arrowGeo, this.arrowMat);
@@ -538,8 +550,8 @@ export class TaxiSystem {
     pts.length = 0;
     if (this.inCity) {
       if (this.on && !this.ride) {
-        for (const n of this.npcs.values()) if (n.st === 'wait') pts.push({ x: n.x, z: n.z, color: '#ffc928', label: '' });
-        for (const q of this.requests.values()) pts.push({ x: q.x, z: q.z, color: '#4cc3ff', big: true, label: q.name });
+        for (const n of this.hereNpcs) if (n.st === 'wait') pts.push({ x: n.x, z: n.z, color: '#ffc928', label: '' });
+        for (const q of this.hereRequests) pts.push({ x: q.x, z: q.z, color: '#4cc3ff', big: true, label: q.name });
       }
       const r = this.ride;
       if (r) {
@@ -565,12 +577,12 @@ export class TaxiSystem {
     };
     const valid = o => o && (o.kind === 'npc' ? this.npcs.get(o.id)?.st === 'wait' : this.requests.has(o.id)) && !this.dismissed.has(o.kind === 'npc' ? 'N' + o.id : o.id);
     let best = null, bestD = OFFER_RANGE;
-    for (const n of this.npcs.values()) {
+    for (const n of this.hereNpcs) {
       if (n.st !== 'wait' || this.dismissed.has('N' + n.id)) continue;
       const o = { kind: 'npc', id: n.id }, d = rank(o);
       if (d < bestD) best = o, bestD = d;
     }
-    for (const q of this.requests.values()) {
+    for (const q of this.hereRequests) {
       if (this.dismissed.has(q.id)) continue;
       const o = { kind: 'req', id: q.id }, d = rank(o);
       if (d < bestD) best = o, bestD = d;
@@ -672,7 +684,7 @@ export class TaxiSystem {
     }
     if (!title) {
       title = this.on ? 'Disponível' : '';
-      sub = this.on ? (this.npcs.size ? 'Procurando passageiro…' : 'Aguardando passageiros na cidade') : '';
+      sub = this.on ? (this.hereNpcs.length ? 'Procurando passageiro…' : 'Aguardando passageiros na cidade') : '';
     }
     const key = [title, sub, lines.map(l => l.join(':')).join('|'), accept, skip, board, cancel, cancelText, lvName, this.career?.xp].join('#');
     if (key === this.shown) return;
