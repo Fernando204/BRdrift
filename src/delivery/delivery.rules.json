@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "cycleSeconds": 180,
+  "levels": [
+    { "level": 1, "name": "Iniciante", "minXp": 0, "minRating": 0, "maxKm": 1.3, "maxSize": 2, "payMult": 1.0, "offers": 2 },
+    { "level": 2, "name": "Entregador experiente", "minXp": 400, "minRating": 3.6, "maxKm": 2.2, "maxSize": 3, "payMult": 1.08, "offers": 3 },
+    { "level": 3, "name": "Entregador profissional", "minXp": 1500, "minRating": 4.0, "maxKm": 3.4, "maxSize": 4, "payMult": 1.16, "offers": 3 },
+    { "level": 4, "name": "Entregador especialista", "minXp": 4000, "minRating": 4.3, "maxKm": 5.0, "maxSize": 5, "payMult": 1.25, "offers": 4 },
+    { "level": 5, "name": "Entregador de elite", "minXp": 9000, "minRating": 4.6, "maxKm": 8.0, "maxSize": 5, "payMult": 1.35, "offers": 4 }
+  ],
+  "pay": {
+    "flat": 18, "perKm": 30, "sizeMult": [1.0, 1.12, 1.25, 1.4, 1.6], "maxPay": 520,
+    "earlyFrac": 0.75, "earlyBonus": 0.1, "lateFloor": 0.5, "lateSpan": 1.0,
+    "ratingBonusMin": 4.7, "ratingBonus": 0.06, "streakBonus": 0.04, "streakMax": 5
+  },
+  "xp": { "flat": 12, "perKm": 28, "onTime": 1.25, "special": 1.5 },
+  "time": { "avgSpeed": 9.5, "margin": 75, "pickupWindow": 480, "expireFactor": 3, "maxSpeed": 45, "prepMin": 12, "prepMax": 45, "prepPerSize": 5 },
+  "rating": { "start": 5, "alpha": 0.12, "lateSteps": [1.0, 1.15, 1.35, 1.7], "impact": 0.5, "cancelBefore": 3, "cancelAfter": 1, "expired": 1 },
+  "specials": {
+    "expresso": { "name": "Entrega expressa", "minLevel": 2, "minRating": 4.0, "bonus": 0.3, "timeFactor": 0.7, "minSize": 1 },
+    "fragil": { "name": "Pedido frágil", "minLevel": 3, "minRating": 4.2, "bonus": 0.25, "timeFactor": 1, "minSize": 1, "impactMult": 2 },
+    "festa": { "name": "Pedido para festa", "minLevel": 4, "minRating": 4.3, "bonus": 0.35, "timeFactor": 1.1, "minSize": 4 },
+    "vip": { "name": "Cliente VIP", "minLevel": 5, "minRating": 4.6, "bonus": 0.5, "timeFactor": 0.85, "minSize": 2 }
+  },
+  "kinds": {
+    "hamburguer": "Hambúrguer", "pizza": "Pizza", "marmita": "Marmita", "mexicano": "Mexicano",
+    "japones": "Japonês", "lanches": "Lanches", "bebidas": "Bebidas"
+  },
+  "categories": {
+    "hamburgueria": { "name": "Hamburgueria", "mult": 1.0, "menu": [
+      ["hamburguer", 1, "Combo smash + fritas"], ["hamburguer", 2, "2 burgers artesanais + onion rings"],
+      ["hamburguer", 3, "Combo família: 4 burgers e 2 fritas"], ["hamburguer", 4, "8 burgers + porções para a galera"],
+      ["hamburguer", 5, "Kit festa: 16 burgers e 6 porções"], ["bebidas", 1, "2 milkshakes de doce de leite"],
+      ["bebidas", 2, "4 milkshakes + refrigerante 2 L"]] },
+    "pizzaria": { "name": "Pizzaria", "mult": 1.05, "menu": [
+      ["pizza", 1, "Pizza média de calabresa"], ["pizza", 2, "Pizza grande meia muçarela, meia portuguesa"],
+      ["pizza", 3, "2 pizzas grandes + refrigerante 2 L"], ["pizza", 4, "4 pizzas gigantes"],
+      ["pizza", 5, "Rodízio em casa: 7 pizzas e 2 doces"], ["bebidas", 1, "Refrigerante 2 L + 2 guaranás"]] },
+    "tradicional": { "name": "Restaurante tradicional", "mult": 1.0, "menu": [
+      ["marmita", 1, "Marmita de bife acebolado"], ["marmita", 2, "2 marmitas: frango assado e feijoada"],
+      ["marmita", 3, "Almoço para 4: lasanha, arroz e salada"], ["marmita", 4, "Bandejão do escritório: 8 marmitas"],
+      ["marmita", 5, "Buffet para evento: 15 marmitas"], ["bebidas", 1, "4 sucos naturais de garrafa"]] },
+    "lanchonete": { "name": "Lanchonete", "mult": 0.95, "menu": [
+      ["lanches", 1, "X-salada + suco de laranja"], ["lanches", 2, "2 X-tudo + batata frita"],
+      ["lanches", 3, "6 pastéis + caldo de cana"], ["lanches", 4, "Bandeja com 30 salgados"],
+      ["lanches", 5, "Cento de salgados + 2 bolos"], ["bebidas", 1, "Açaí 500 ml + vitamina de banana"],
+      ["bebidas", 2, "4 sucos + 2 açaís"]] },
+    "mexicano": { "name": "Mexicano", "mult": 1.08, "menu": [
+      ["mexicano", 1, "3 tacos de carne"], ["mexicano", 2, "Burrito + nachos com guacamole"],
+      ["mexicano", 3, "Combo para 4: quesadillas e tacos"], ["mexicano", 4, "Fajitas para 6 + nachos"],
+      ["mexicano", 5, "Festa mexicana: 40 tacos e 3 molhos"], ["bebidas", 1, "Jarra de limonada de hibisco"]] },
+    "japones": { "name": "Japonês", "mult": 1.15, "menu": [
+      ["japones", 1, "Combinado de 20 peças"], ["japones", 2, "Temaki + combinado de 30 peças"],
+      ["japones", 3, "Barca de 60 peças"], ["japones", 4, "Barca premium de 100 peças"],
+      ["japones", 5, "Festival: 2 barcas + yakisoba"], ["bebidas", 1, "Chá gelado + 2 refrigerantes japoneses"]] },
+    "fastfood": { "name": "Fast-food", "mult": 0.92, "menu": [
+      ["hamburguer", 1, "Combo nº 1 com refrigerante"], ["lanches", 2, "2 combos + nuggets"],
+      ["hamburguer", 3, "Balde família: 4 lanches e 2 batatas"], ["lanches", 4, "10 combos para o escritório"],
+      ["hamburguer", 5, "Festa: 20 lanches e 10 batatas"], ["bebidas", 1, "4 refrigerantes grandes + sorvete"]] },
+    "brasileira": { "name": "Comida brasileira", "mult": 1.1, "menu": [
+      ["marmita", 1, "PF de picanha com farofa"], ["marmita", 2, "Feijoada completa para 2"],
+      ["marmita", 3, "Churrasco para 4 com mandioca"], ["marmita", 4, "Moqueca para 6 + arroz e pirão"],
+      ["marmita", 5, "Churrasco em casa para 12"], ["bebidas", 1, "Jarra de suco de caju + guaraná 2 L"]] }
+  }
+}

@@ -28,6 +28,8 @@ import { DealerExterior } from '../dealer/DealerExterior.js';
 import { RaceStarts } from '../race/RaceStarts.js';
 import { ParkingStructure } from '../parking/ParkingStructure.js';
 import { RACES } from '../../systems/race/races.data.js';
+import { RestaurantDistrict } from '../../delivery/RestaurantDistrict.js';
+import { restaurantsIn } from '../../delivery/DeliveryRules.js';
 import { Curbs, ROAD_Y } from './city/Curbs.js';
 import { StreetSurfaces, Plates, plateRect, paintRect, buildBlocks } from './city/StreetSurfaces.js';
 import { BuildingKit } from './city/BuildingKit.js';
@@ -118,6 +120,7 @@ export class CityMap {
     if (config.dealer) this.features.push(this.dealer = new DealerExterior(this));               // concessionária (Rua Belarmino Cerqueira César)
     if (config.parking) this.features.push(this.parking = new ParkingStructure(this));          // edifício-garagem VERTICAL PARK (Av. Vicente Leme dos Santos)
     if (RACES.some(r => r.map === config.id)) this.features.push(this.raceStarts = new RaceStarts(this));   // largadas das corridas de rua
+    if (restaurantsIn(config.id).length) this.features.push(this.restaurants = new RestaurantDistrict(this, config.id));   // restaurantes (entregas de comida)
     lap('rede');
     const postos = D.postos || (config.id === 'salto' ? POSTOS : []);
     if (this.v2) this.#buildStreets(roads, D, postos);

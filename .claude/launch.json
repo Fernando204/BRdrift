@@ -73,6 +73,25 @@
         "set PORT=8096&& set CARGAME_MONGODB_URI=mongodb://localhost:27017/cargame_motores_test&& set CARGAME_MONGODB_DATABASE=cargame_motores_test&& cd server && mvn -o -q -B spring-boot:run"
       ],
       "port": 8096
+    },
+    {
+      "name": "jogo-entregas",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8775"
+      ],
+      "port": 8775
+    },
+    {
+      "name": "servidor-entregas",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set PORT=8095&& set CARGAME_MONGODB_URI=mongodb://localhost:27017/cargame_entregas_test&& set CARGAME_MONGODB_DATABASE=cargame_entregas_test&& cd server && mvn -o -q -B spring-boot:run"
+      ],
+      "port": 8095
     }
   ]
 }

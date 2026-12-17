@@ -1,5 +1,7 @@
 package br.com.cargame.auth;
 
+import br.com.cargame.delivery.ActiveDelivery;
+import br.com.cargame.delivery.DeliveryCareer;
 import br.com.cargame.fish.CaughtFish;
 import br.com.cargame.fish.FishBite;
 import br.com.cargame.freight.ActiveFreight;
@@ -63,6 +65,9 @@ public class UserAccount {
     private long freightDeliveries;
     private long freightTons;
     private long freightCoins;
+    /** Entregas de comida: carreira de entregador e o pedido em andamento (ver delivery/DeliveryService). */
+    private DeliveryCareer delivery;
+    private ActiveDelivery deliveryActive;
     /** Onde estava no modo online ao sair (null: nunca jogou online). */
     private SavedPosition lastPosition;
     /** Caixa térmica: peixes pescados ainda não vendidos (limite em game.fishing.box-size). */
@@ -144,6 +149,10 @@ public class UserAccount {
     public long getFreightTons() { return freightTons; }
     public long getFreightCoins() { return freightCoins; }
     public void addFreightDelivery(long tons, long coins) { freightDeliveries++; freightTons += tons; freightCoins += coins; }
+    public DeliveryCareer getDelivery() { return delivery; }
+    public void setDelivery(DeliveryCareer delivery) { this.delivery = delivery; }
+    public ActiveDelivery getDeliveryActive() { return deliveryActive; }
+    public void setDeliveryActive(ActiveDelivery deliveryActive) { this.deliveryActive = deliveryActive; }
     public List<CaughtFish> getFishBox() { return fishBox == null ? (fishBox = new ArrayList<>()) : fishBox; }
     public FishBite getFishBite() { return fishBite; }
     public void setFishBite(FishBite fishBite) { this.fishBite = fishBite; }

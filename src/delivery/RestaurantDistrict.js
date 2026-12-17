@@ -1,0 +1,201 @@
+import { Group } from 'three';
+import { ExteriorLighting } from '../environment/club/ClubLighting.js';
+import { ROAD_Y } from '../environment/maps/city/Curbs.js';
+import { PLACES, restaurantsIn } from './DeliveryRules.js';
+import {
+  siteLayout, frameOf, inLot, nearSite, siteSolids, siteCircles, lotWalls, lotOverlaps, drivewayOf, FLOOR_Y,
+} from './RestaurantSites.js';
+import { createRestaurantMaterials } from './RestaurantKit.js';
+import { buildExterior, buildInterior } from './RestaurantBuilder.js';
+import { restaurantAtlas, drawMapIcon } from './RestaurantSigns.js';
+
+const INTERIOR_IN = 85, INTERIOR_OUT = 135;   // m: o salão é montado/liberado por distância (com folga)
+const MAX_INTERIORS = 2;
+const CHECK_EVERY = 0.4;                       // s entre as checagens de distância
+const RAMP = 1.6;                              // m: rampa da entrada quando o pátio fica acima da rua
+
+/**
+ * Restaurantes de uma cidade (um "extra" do CityMap, como a oficina e os centros de frete): reserva os terrenos (as
+ * construções, árvores e o mobiliário gerados não entram), põe o piso do pátio, o rebaixo do meio-fio na entrada, as
+ * paredes e os móveis como obstáculos, os ícones no minimapa e no mapa do GPS e acende tudo à noite.
+ *
+ * Desempenho: o exterior de cada restaurante é montado uma vez (poucas malhas, uma por material) dentro da região (chunk)
+ * dele, que some com a distância de visão. O salão por dentro (mesas, balcão, cozinha) só existe perto: no máximo dois
+ * montados ao mesmo tempo, conferidos algumas vezes por segundo, nunca a cada quadro.
+ */
+export class RestaurantDistrict {
+  constructor(map, city) {
+    this.map = map;
+    this.city = city;
+    this.style = PLACES.cities[city]?.style || 'urbano';
+    this.lighting = new ExteriorLighting();
+    this.list = restaurantsIn(city).map(rest => ({
+      rest, site: { ...rest.site, cat: rest.cat }, root: null, fake: null, interior: null, seats: [], npcSpots: [], floorY: FLOOR_Y,
+    }));
+    this.byId = new Map(this.list.map(e => [e.rest.id, e]));
+    this.clock = 0;
+    this.level = 1;               // nível do entregador (ícones dos exclusivos ficam cinza abaixo do nível)
+    this.highlight = null;        // id do restaurante do pedido em andamento (anel no mapa)
+    this.onInterior = null;       // (entry, built) => void: o sistema de entregas põe/tira o atendente
+  }
+
+  entry(id) { return this.byId.get(id) || null; }
+
+  // ------------------------------------------------------------------ ganchos do CityMap
+  /**
+   * Terreno reservado. Lotes do plano urbano (com rect) saem só se o centro estiver no terreno (os lotes escolhidos
+   * cabem exatamente nele); as construções avulsas (Enseada) saem se encostarem; árvores e mobiliário com margem.
+   */
+  blocks(x, z, r = 0, rect = null) {
+    for (const e of this.list) {
+      if (!nearSite(e.site, x, z, r + 4)) continue;
+      if (rect) {
+        if (this.map.v2 ? inLot(e.site, x, z, 0.3) : lotOverlaps(e.site, rect)) return true;
+      } else if (inLot(e.site, x, z, r + 0.5)) return true;
+    }
+    return false;
+  }
+
+  surface(x, z, out) {
+    for (const e of this.list) {
+      if (!inLot(e.site, x, z)) continue;
+      let y = e.floorY;
+      if (y > ROAD_Y + 0.05) {        // pátio acima da rua: rampa na entrada do estacionamento
+        const p = frameOf(e.site).toLocal(x, z), d = siteLayout(e.site).drive;
+        if (p.v < RAMP && Math.abs(p.u - d.u) < d.half + 0.5) y = ROAD_Y + (y - ROAD_Y) * Math.max(0, p.v) / RAMP;
+      }
+      out.onRoad = true;
+      out.height = Math.max(out.height, y);
+      out.kind = 3;
+      return;
+    }
+  }
+
+  driveways() {
+    return this.map.v2 ? this.list.map(e => drivewayOf(e.site)) : [];
+  }
+
+  build() {
+    const M = this.materials = createRestaurantMaterials(this.lighting);
+    for (const e of this.list) this.#buildOne(e, M);
+    this.lighting.setNight(false);
+  }
+
+  #buildOne(e, M) {
+    const { rest, site } = e, f = frameOf(site);
+    e.floorY = this.#floorHeight(e);
+    e.atlas = restaurantAtlas(rest);
+    e.sign = this.lighting.emissive(0xffffff, { day: 0.35, night: 1.3, base: 0xffffff, map: e.atlas, roughness: 0.55, metalness: 0 });
+    const ex = buildExterior(rest, site, M, e.sign, this.style, e.floorY);
+    e.look = ex.look;
+    e.npcSpots = ex.npc;
+    const root = e.root = new Group();
+    root.name = 'Restaurante ' + rest.name;
+    root.position.set(site.x, 0, site.z);
+    root.rotation.y = -site.a;
+    const noShadow = new Set([M.glass, M.pavers, M.asphalt, M.paintLine, M.lamp, M.plant, M.fabric, e.sign]);
+    ex.exterior.build(root, mat => ({ castShadow: !noShadow.has(mat), receiveShadow: mat !== M.glass && mat !== M.lamp }));
+    e.fake = new Group();
+    ex.fake.build(e.fake, () => ({ receiveShadow: false }));
+    root.add(e.fake);
+    const glow = new Group();
+    ex.glows.build(glow, () => ({ receiveShadow: false, renderOrder: 2 }));
+    this.lighting.addNightOnly(glow);
+    root.add(glow);
+    this.map.chunks.at(site.x, site.z).group.add(root);
+    // colisão: paredes, balcão e muros (retângulos), balizadores, postes, totem, floreiras e mesas (círculos)
+    for (const r of [...siteSolids(site), ...lotWalls(site)]) this.map.addObstacle(f.rect(...r));
+    for (const [u, v, r] of siteCircles(site)) { const p = f.toWorld(u, v); this.map.addCircle([p.x, p.z, r]); }
+  }
+
+  /**
+   * Altura do piso do pátio: rente à rua, a menos que o miolo da quadra (piso das quadras na altura da calçada) cubra o
+   * terreno; aí o pátio sobe para ficar por cima dele (e a entrada ganha uma rampa).
+   */
+  #floorHeight(e) {
+    const plates = this.map.plates, f = frameOf(e.site);
+    let y = FLOOR_Y;
+    if (!plates) return y;
+    for (let u = -e.site.w / 2 + 1; u < e.site.w / 2; u += 3) for (let v = 1; v < e.site.d; v += 3) {
+      const p = f.toWorld(u, v), it = plates.at(p.x, p.z);
+      if (it) y = Math.max(y, it.h + 0.012);
+    }
+    return y;
+  }
+
+  // ------------------------------------------------------------------ salões por proximidade
+  update(t, camera) {
+    if (t - this.clock < CHECK_EVERY) return;
+    this.clock = t;
+    const cx = camera.position.x, cz = camera.position.z;
+    const near = [];
+    for (const e of this.list) {
+      const d = Math.hypot(e.site.x - cx, e.site.z - cz);
+      e.distance = d;
+      if (e.interior && d > INTERIOR_OUT) this.#dropInterior(e);
+      else if (!e.interior && d < INTERIOR_IN) near.push(e);
+    }
+    near.sort((a, b) => a.distance - b.distance);
+    for (const e of near) {
+      if (this.list.filter(x => x.interior).length >= MAX_INTERIORS) {
+        const far = this.list.filter(x => x.interior).sort((a, b) => b.distance - a.distance)[0];
+        if (far.distance <= e.distance) break;
+        this.#dropInterior(far);
+      }
+      this.#buildInterior(e);
+    }
+  }
+
+  #buildInterior(e) {
+    const { batch, seats } = buildInterior(e.rest, e.site, this.materials, e.sign, this.style, e.floorY);
+    const g = e.interior = new Group();
+    g.name = 'Salão ' + e.rest.name;
+    batch.build(g, mat => ({ castShadow: false, receiveShadow: mat !== this.materials.lamp }));
+    e.root.add(g);
+    // a cidade é estática (matrizes congeladas): calcula as do salão uma vez, já com a posição do terreno
+    g.updateMatrixWorld(true);
+    g.traverse(o => { o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; });
+    e.seats = seats;
+    e.fake.visible = false;
+    this.onInterior?.(e, true);
+  }
+
+  #dropInterior(e) {
+    this.onInterior?.(e, false);
+    e.interior.removeFromParent();
+    e.interior.traverse(o => o.geometry?.dispose());
+    e.interior = null;
+    e.seats = [];
+    e.fake.visible = true;
+  }
+
+  /** Quantos salões estão montados (teste de desempenho). */
+  get interiors() { return this.list.filter(e => e.interior).length; }
+
+  setNight(night) {
+    this.lighting.setNight(night);
+  }
+
+  // ------------------------------------------------------------------ mapas
+  drawMapTop(g, P, k) {
+    const r = Math.max(6, Math.min(13, 7 * k * 4));
+    for (const e of this.list) {
+      const c = frameOf(e.site).toWorld(0, e.site.d / 2), [x, y] = P(c.x, c.z);
+      if (this.highlight === e.rest.id) {
+        const pulse = 1.45 + 0.15 * Math.sin(performance.now() / 220);
+        g.strokeStyle = '#ff8a1f', g.lineWidth = Math.max(2, r * 0.22);
+        g.beginPath(), g.arc(x, y, r * pulse, 0, Math.PI * 2), g.stroke();
+      }
+      drawMapIcon(g, e.rest, x, y, r, e.rest.minLevel > this.level);
+    }
+  }
+
+  dispose() {
+    for (const e of this.list) {
+      if (e.interior) this.#dropInterior(e);
+      e.atlas?.dispose();
+      e.sign?.dispose();
+    }
+    for (const m of Object.values(this.materials || {})) { m.map?.dispose(); m.dispose?.(); }
+  }
+}
