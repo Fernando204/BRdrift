@@ -7,6 +7,8 @@
       "defaultColor": "#e7e7e3",
       "maxDropCm": 9,
       "tankLiters": 58,
+      "engine": "gm_16s_chevette",
+      "engineBay": 3,
       "nitro": { "tankKg": 2.3, "flowKgS": 0.092 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
@@ -37,6 +39,8 @@
       "defaultColor": "#e9e9e6",
       "maxDropCm": 17,
       "tankLiters": 55,
+      "engine": "vw_ea211_16_saveiro",
+      "engineBay": 2,
       "nitro": { "tankKg": 2.3, "flowKgS": 0.092 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
@@ -60,6 +64,8 @@
       "defaultColor": "#207bd9",
       "maxDropCm": 0,
       "tankLiters": 400,
+      "engine": null,
+      "engineBay": 6,
       "nitro": { "tankKg": 4.5, "flowKgS": 0.18 },
       "parts": [
         { "id": "Carroceria", "name": "Cabine (partes azuis de fábrica)" }
@@ -73,6 +79,8 @@
       "defaultColor": "#6e1923",
       "maxDropCm": 3,
       "tankLiters": 61,
+      "engine": "ford_289_v8",
+      "engineBay": 4,
       "nitro": { "tankKg": 4.5, "flowKgS": 0.18 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
@@ -93,6 +101,8 @@
       "defaultColor": "#e9e9e5",
       "maxDropCm": 5,
       "tankLiters": 45,
+      "engine": "honda_d16y8",
+      "engineBay": 2,
       "nitro": { "tankKg": 2.3, "flowKgS": 0.092 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
@@ -124,6 +134,8 @@
       "defaultColor": "#141416",
       "maxDropCm": 2,
       "tankLiters": 80,
+      "engine": "porsche_930_30t",
+      "engineBay": 3,
       "nitro": { "tankKg": 3.2, "flowKgS": 0.128 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
@@ -145,6 +157,8 @@
       "defaultColor": "#141517",
       "maxDropCm": 1,
       "tankLiters": 61,
+      "engine": "ford_coyote_50",
+      "engineBay": 4,
       "nitro": { "tankKg": 4.5, "flowKgS": 0.18 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
@@ -170,6 +184,8 @@
       "defaultColor": "#ecebe7",
       "maxDropCm": 4,
       "tankLiters": 50,
+      "engine": "vw_ea888_20_tsi",
+      "engineBay": 3,
       "nitro": { "tankKg": 3.2, "flowKgS": 0.128 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
@@ -193,6 +209,8 @@
       "defaultColor": "#a5161d",
       "maxDropCm": 1,
       "tankLiters": 55,
+      "engine": "vw_ea111_16_gol",
+      "engineBay": 2,
       "nitro": { "tankKg": 2.3, "flowKgS": 0.092 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
@@ -215,6 +233,8 @@
       "defaultColor": "#5c5f63",
       "maxDropCm": 10,
       "tankLiters": 52,
+      "engine": "gm_20_familia2",
+      "engineBay": 2,
       "nitro": { "tankKg": 2.3, "flowKgS": 0.092 },
       "parts": [
         { "id": "Capo", "name": "Capô" },
@@ -270,8 +290,8 @@
     "nitroKit": { "name": "Kit de nitro", "price": 1500, "description": "Solenoides, bicos e botão no painel. Instalado uma vez, fica no carro mesmo com o cilindro vazio." },
     "nitroTank": { "name": "Cilindro de nitro", "pricePerKg": 70, "description": "Cilindro cheio de óxido nitroso. Gasta só com o botão apertado; vazio, troque por outro." },
     "parts": {
-      "cars": ["chevette", "mustang", "civic", "porsche", "mustang_rtr", "astra"],
-      "stockTurbo": ["porsche"],
+      "cars": ["chevette", "saveiro", "mustang", "civic", "porsche", "mustang_rtr", "golf_gti", "gol_g5", "astra"],
+      "stockTurbo": ["porsche", "golf_gti"],
       "maxBoost": 2.2,
       "categories": [
         { "id": "intake", "prices": [250, 700] },
@@ -284,7 +304,51 @@
         { "id": "injectors", "prices": [350, 700] },
         { "id": "fuelPump", "prices": [400] },
         { "id": "ecu", "prices": [500, 1600] },
-        { "id": "intercooler", "prices": [700, 1200] }
+        { "id": "intercooler", "prices": [700, 1200] },
+        { "id": "brakeDiscs", "scope": "car", "prices": [450, 1100, 4200] },
+        { "id": "brakePads", "scope": "car", "prices": [250, 650] },
+        { "id": "brakeCalipers", "scope": "car", "prices": [800, 1600] },
+        { "id": "brakeSystem", "scope": "car", "prices": [300, 900] },
+        { "id": "handbrake", "scope": "car", "prices": [200, 700, 1300] },
+        { "id": "tires", "scope": "car", "prices": [400, 800, 1300, 450] },
+        { "id": "gearbox", "scope": "car", "prices": [1600, 3800] },
+        { "id": "finalDrive", "scope": "car", "prices": [450, 450] },
+        { "id": "clutch", "scope": "car", "prices": [600, 1500, 3200] },
+        { "id": "suspension", "scope": "car", "prices": [700, 1500, 2800] }
+      ]
+    },
+    "engines": {
+      "adaptationFactor": 0.25,
+      "list": [
+        { "id": "vw_ea111_10", "price": 700, "size": 1, "turbo": false },
+        { "id": "vw_ea111_14", "price": 900, "size": 1, "turbo": false },
+        { "id": "gm_16s_chevette", "price": 900, "size": 2, "turbo": false },
+        { "id": "vw_ea111_16_gol", "price": 1000, "size": 2, "turbo": false },
+        { "id": "vw_ea211_16_saveiro", "price": 1100, "size": 2, "turbo": false },
+        { "id": "vw_ap_18", "price": 1300, "size": 2, "turbo": false },
+        { "id": "gm_20_familia2", "price": 1300, "size": 2, "turbo": false },
+        { "id": "honda_d16y8", "price": 2000, "size": 2, "turbo": false },
+        { "id": "toyota_4age", "price": 2200, "size": 2, "turbo": false },
+        { "id": "nissan_sr20de", "price": 2000, "size": 2, "turbo": false },
+        { "id": "nissan_sr20det", "price": 4200, "size": 2, "turbo": true },
+        { "id": "vw_ea888_20_tsi", "price": 4500, "size": 2, "turbo": true },
+        { "id": "audi_25_tfsi", "price": 8000, "size": 3, "turbo": true },
+        { "id": "nissan_rb25det", "price": 6000, "size": 4, "turbo": true },
+        { "id": "bmw_m54b30", "price": 4000, "size": 4, "turbo": false },
+        { "id": "toyota_2jzgte", "price": 9000, "size": 4, "turbo": true },
+        { "id": "porsche_930_30t", "price": 9000, "size": 3, "turbo": true },
+        { "id": "gm_250s_opala", "price": 3500, "size": 4, "turbo": false },
+        { "id": "gm_38_v6", "price": 3800, "size": 3, "turbo": false },
+        { "id": "nissan_vq35de", "price": 5000, "size": 3, "turbo": false },
+        { "id": "porsche_m64_36", "price": 7000, "size": 3, "turbo": false },
+        { "id": "ford_289_v8", "price": 5000, "size": 4, "turbo": false },
+        { "id": "ford_coyote_50", "price": 8500, "size": 4, "turbo": false },
+        { "id": "gm_ls3_62", "price": 9000, "size": 4, "turbo": false },
+        { "id": "bmw_s65_40", "price": 11000, "size": 4, "turbo": false },
+        { "id": "mb_m156_63", "price": 12000, "size": 4, "turbo": false },
+        { "id": "audi_52_v10", "price": 18000, "size": 5, "turbo": false },
+        { "id": "vw_w12_60", "price": 20000, "size": 5, "turbo": false },
+        { "id": "bugatti_w16_80", "price": 60000, "size": 6, "turbo": true }
       ]
     },
     "thrusters": {

@@ -16,6 +16,8 @@
  * Porsche chamam algumas peças de outro jeito (ex.: "bicos" viram carburador/injeção).
  */
 
+import { CHASSIS_CATEGORIES, CHASSIS_PART_IDS } from '../ChassisParts.js';
+
 /** Grupos da oficina, na ordem em que aparecem. */
 export const PART_GROUPS = [
   { id: 'air', name: 'Admissão e escape' },
@@ -220,8 +222,10 @@ export const TURBO_TEXT = [
   { name: 'Turbo avançado', description: 'Turbina grande, wastegate externa e intercooler: muito mais força em cima, enche mais tarde (mais atraso). Para render tudo, precisa de alimentação, ECU e motor forjado.' },
 ];
 
-const CATEGORY = Object.fromEntries(PART_CATEGORIES.map(c => [c.id, c]));
+/** Peças de motor (as que EngineModel lê) e todas as peças guardadas no carro (motor + chassi). */
+const CATEGORY = Object.fromEntries([...PART_CATEGORIES, ...CHASSIS_CATEGORIES].map(c => [c.id, c]));
 export const PART_IDS = PART_CATEGORIES.map(c => c.id);
+export const ALL_PART_IDS = [...PART_IDS, ...CHASSIS_PART_IDS];
 
 export function partCategory(id) {
   return CATEGORY[id] || null;
@@ -233,10 +237,10 @@ export function partLevel(parts, id) {
   return c ? Math.max(0, Math.min(c.options.length - 1, v)) : 0;
 }
 
-/** Peças instaladas, só com as categorias conhecidas e opções válidas (o resto vira original). */
+/** Peças instaladas (motor e chassi), só com as categorias conhecidas e opções válidas (o resto vira original). */
 export function normalizeParts(parts) {
   const out = {};
-  for (const id of PART_IDS) {
+  for (const id of ALL_PART_IDS) {
     const v = partLevel(parts, id);
     if (v) out[id] = v;
   }
@@ -251,10 +255,25 @@ export function partName(entry, engine, turbo = false) {
   return entry?.name || '';
 }
 
-/** Chave estável de uma configuração completa (cache do modelo e das medições de desempenho). */
+/**
+ * Chave estável de uma configuração completa (cache das medições de desempenho): motor trocado, turbo, nitro,
+ * todas as peças (motor e chassi), pressão e rebaixamento (muda o centro de gravidade).
+ */
 export function setupKey(setup = {}) {
   const parts = normalizeParts(setup.parts);
-  const p = PART_IDS.map(id => parts[id] || 0).join('');
+  const p = ALL_PART_IDS.map(id => parts[id] || 0).join('');
   const boost = typeof setup.boost === 'number' ? Math.round(setup.boost * 100) : '-';
-  return `${setup.turbo | 0}|${setup.nitroKit ? 1 : 0}|${p}|${boost}`;
+  const low = Math.round((+setup.lowering || 0) * 20);
+  return `${setup.engine || '-'}|${setup.turbo | 0}|${setup.nitroKit ? 1 : 0}|${p}|${boost}|${low}`;
+}
+
+/**
+ * Chave do motor montado (cache de EngineModel): só o que muda a curva, as trocas de marcha e a inércia (motor,
+ * turbo, peças de motor, pressão, câmbio, diferencial e embreagem). Trocar freio ou pneu não remonta o motor.
+ */
+export function engineKey(setup = {}) {
+  const parts = normalizeParts(setup.parts);
+  const p = [...PART_IDS, 'gearbox', 'finalDrive', 'clutch'].map(id => parts[id] || 0).join('');
+  const boost = typeof setup.boost === 'number' ? Math.round(setup.boost * 100) : '-';
+  return `${setup.engine || '-'}|${setup.turbo | 0}|${p}|${boost}`;
 }

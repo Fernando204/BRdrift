@@ -268,6 +268,7 @@ export class Garage {
   #renderKit(car, look) {
     const kit = car.bodyKit || [], owned = look.kitOwned || [], paid = look.kit || [];
     $('garage-kit-section').hidden = !kit.length;
+    $('garage-kit-empty').hidden = !!kit.length;
     if (!kit.length) return;
     $('garage-kit').innerHTML = kit.map(k => {
       const on = this.kit.includes(k.id), changed = on !== paid.includes(k.id);

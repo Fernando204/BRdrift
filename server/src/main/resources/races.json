@@ -46,14 +46,14 @@
         ],
         "par": {
             "chevette": 211.774,
-            "saveiro": 187.98,
+            "saveiro": 201.499,
             "mustang": 187.992,
             "civic": 197.286,
             "porsche": 176.401,
             "mustang_rtr": 175.638,
-            "golf_gti": 177.453,
-            "gol_g5": 189.616,
-            "astra": 199.31,
+            "golf_gti": 181.502,
+            "gol_g5": 198.8,
+            "astra": 199.15,
             "actros": 213.053
         }
     },
@@ -119,14 +119,14 @@
         ],
         "par": {
             "chevette": 91.773,
-            "saveiro": 81.15,
+            "saveiro": 87.104,
             "mustang": 81.201,
             "civic": 85.054,
             "porsche": 75.216,
             "mustang_rtr": 73.754,
-            "golf_gti": 75.479,
-            "gol_g5": 82.018,
-            "astra": 85.74,
+            "golf_gti": 77.726,
+            "gol_g5": 85.546,
+            "astra": 85.604,
             "actros": 94.404
         }
     },
@@ -232,14 +232,14 @@
         ],
         "par": {
             "chevette": 175.345,
-            "saveiro": 152.19,
+            "saveiro": 164.808,
             "mustang": 151.766,
             "civic": 159.753,
             "porsche": 140.071,
             "mustang_rtr": 138.134,
-            "golf_gti": 140.702,
-            "gol_g5": 154.061,
-            "astra": 161.828,
+            "golf_gti": 144.849,
+            "gol_g5": 161.651,
+            "astra": 161.63,
             "actros": 181.21
         }
     },
@@ -305,14 +305,14 @@
         ],
         "par": {
             "chevette": 65.744,
-            "saveiro": 51.851,
+            "saveiro": 59.186,
             "mustang": 52.052,
             "civic": 54.856,
             "porsche": 44.198,
             "mustang_rtr": 41.843,
-            "golf_gti": 43.606,
-            "gol_g5": 53.477,
-            "astra": 56.402,
+            "golf_gti": 46.849,
+            "gol_g5": 57.066,
+            "astra": 56.287,
             "actros": 73.439
         }
     },
@@ -368,14 +368,14 @@
         ],
         "par": {
             "chevette": 156.719,
-            "saveiro": 134.914,
+            "saveiro": 147.332,
             "mustang": 134.57,
             "civic": 143.185,
             "porsche": 123.584,
             "mustang_rtr": 122.217,
-            "golf_gti": 124.422,
-            "gol_g5": 136.801,
-            "astra": 145.099,
+            "golf_gti": 128.511,
+            "gol_g5": 144.361,
+            "astra": 144.84,
             "actros": 158.778
         }
     },
@@ -426,14 +426,14 @@
         ],
         "par": {
             "chevette": 56.216,
-            "saveiro": 48.656,
+            "saveiro": 52.937,
             "mustang": 48.733,
             "civic": 51.518,
             "porsche": 44.726,
             "mustang_rtr": 43.713,
-            "golf_gti": 44.726,
-            "gol_g5": 49.227,
-            "astra": 51.862,
+            "golf_gti": 46.25,
+            "gol_g5": 51.746,
+            "astra": 51.752,
             "actros": 58.237
         }
     },
@@ -564,14 +564,14 @@
         ],
         "par": {
             "chevette": 291.076,
-            "saveiro": 280.814,
+            "saveiro": 286.851,
             "mustang": 282.642,
             "civic": 285.343,
             "porsche": 277.204,
             "mustang_rtr": 279.492,
-            "golf_gti": 279.408,
-            "gol_g5": 281.695,
-            "astra": 286.224,
+            "golf_gti": 280.426,
+            "gol_g5": 285.848,
+            "astra": 286,
             "actros": 291.077
         }
     },
@@ -707,14 +707,14 @@
         ],
         "par": {
             "chevette": 98.216,
-            "saveiro": 94.36,
+            "saveiro": 96.681,
             "mustang": 95.179,
             "civic": 96.148,
             "porsche": 93.136,
             "mustang_rtr": 93.982,
-            "golf_gti": 93.845,
-            "gol_g5": 94.583,
-            "astra": 96.364,
+            "golf_gti": 94.22,
+            "gol_g5": 96.138,
+            "astra": 96.192,
             "actros": 98.308
         }
     },
@@ -800,14 +800,14 @@
         ],
         "par": {
             "chevette": 52.165,
-            "saveiro": 48.625,
+            "saveiro": 50.734,
             "mustang": 49.374,
             "civic": 50.308,
             "porsche": 47.486,
             "mustang_rtr": 48.241,
-            "golf_gti": 48.147,
-            "gol_g5": 48.86,
-            "astra": 50.41,
+            "golf_gti": 48.513,
+            "gol_g5": 50.221,
+            "astra": 50.259,
             "actros": 52.306
         }
     },
@@ -883,14 +883,14 @@
         ],
         "par": {
             "chevette": 51.061,
-            "saveiro": 50.225,
+            "saveiro": 50.754,
             "mustang": 50.577,
             "civic": 50.762,
             "porsche": 50.109,
             "mustang_rtr": 50.239,
-            "golf_gti": 50.178,
-            "gol_g5": 50.228,
-            "astra": 50.598,
+            "golf_gti": 50.253,
+            "gol_g5": 50.469,
+            "astra": 50.49,
             "actros": 51.322
         }
     },
@@ -971,14 +971,14 @@
         ],
         "par": {
             "chevette": 53.453,
-            "saveiro": 52.512,
+            "saveiro": 53.104,
             "mustang": 52.907,
             "civic": 53.115,
             "porsche": 52.37,
             "mustang_rtr": 52.527,
-            "golf_gti": 52.467,
-            "gol_g5": 52.519,
-            "astra": 52.938,
+            "golf_gti": 52.552,
+            "gol_g5": 52.801,
+            "astra": 52.817,
             "actros": 53.739
         }
     }

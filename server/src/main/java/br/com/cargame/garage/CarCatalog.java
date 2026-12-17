@@ -27,10 +27,12 @@ public class CarCatalog {
     public record KitPart(String id, String name, int price, String paintFrom, String group) {}
     /**
      * starter: pode ser escolhido de graça no primeiro acesso (os outros só na concessionária); tankLiters: tanque do carro real;
-     * bodyKit: peças à venda para o carro (os ids são os de bodyKit em vehicles.config.js).
+     * bodyKit: peças à venda para o carro (os ids são os de bodyKit em vehicles.config.js); engine: id do motor original
+     * (null: o diesel do caminhão, sem motor modelado); engineBay: maior porte de motor que cabe no cofre sem adaptação
+     * (os mesmos de config.engineBay.size em vehicles.config.js).
      */
     public record Car(String id, String name, int price, boolean starter, String defaultColor, int maxDropCm, double tankLiters,
-                      NitroSpec nitro, List<Part> parts, List<KitPart> bodyKit) {
+                      NitroSpec nitro, List<Part> parts, List<KitPart> bodyKit, String engine, int engineBay) {
         public Car {
             bodyKit = bodyKit == null ? List.of() : List.copyOf(bodyKit);
             if (nitro == null) throw new IllegalStateException("Carro sem dados do nitro no catálogo: " + id);
@@ -67,15 +69,40 @@ public class CarCatalog {
     public record Item(String name, int price, String description) {}
     public record Tank(String name, int pricePerKg, String description) {}
     /**
-     * Peça de motor à venda (oficina): id da categoria (os de PART_CATEGORIES em src/vehicles/engine/Parts.js, onde
-     * ficam os nomes e o efeito de cada opção) e o preço de cada opção (1, 2...; a 0 é a original, de graça).
+     * Peça à venda na oficina: id da categoria (os de PART_CATEGORIES em src/vehicles/engine/Parts.js e de
+     * CHASSIS_CATEGORIES em src/vehicles/ChassisParts.js, onde ficam os nomes e o efeito de cada opção) e o preço de
+     * cada opção (1, 2...; a 0 é a original, de graça). scope "car": peça de chassi (freios, pneus, transmissão,
+     * suspensão), vale para qualquer carro; sem scope: peça de motor (precisa de um motor modelado).
      */
-    public record PartCategory(String id, List<Integer> prices) {
+    public record PartCategory(String id, List<Integer> prices, String scope) {
         public PartCategory {
             prices = prices == null ? List.of() : List.copyOf(prices);
         }
         public int options() { return prices.size(); }
         public int price(int option) { return option <= 0 ? 0 : prices.get(option - 1); }
+        public boolean anyCar() { return "car".equals(scope); }
+    }
+    /**
+     * Motor à venda na troca de motor (src/vehicles/engine/Engines.js: originais dos carros e os da biblioteca):
+     * preço do motor, porte (size, para caber no cofre) e se tem turbo de fábrica (ajuste da pressão na ECU).
+     */
+    public record EngineSpec(String id, int price, int size, boolean turbo) {}
+    /**
+     * Troca de motor: a lista à venda e o custo da adaptação, uma fração do preço do motor por porte acima do que cabe
+     * no cofre do carro (subchassi, coxins, reforços).
+     */
+    public record Engines(double adaptationFactor, List<EngineSpec> list) {
+        public Engines {
+            list = list == null ? List.of() : List.copyOf(list);
+        }
+        public Optional<EngineSpec> get(String id) {
+            return list.stream().filter(e -> e.id().equals(id)).findFirst();
+        }
+        /** Preço de instalar o motor no carro (motor + adaptação ao cofre). */
+        public long swapPrice(Car car, EngineSpec e) {
+            int over = Math.max(0, e.size() - car.engineBay());
+            return Math.round(e.price() * (1 + adaptationFactor * over) / 10.0) * 10;
+        }
     }
     /**
      * Preparação do motor: só para os carros com motor modelado no jogo (cars; config.engine em
@@ -110,10 +137,11 @@ public class CarCatalog {
         }
     }
     /** Peças de desempenho (oficina): turbo, kit de nitro, cilindros, a preparação do motor e os ultra propulsores. */
-    public record Performance(List<TurboLevel> turbo, Item nitroKit, Tank nitroTank, EngineParts parts, Thrusters thrusters) {
+    public record Performance(List<TurboLevel> turbo, Item nitroKit, Tank nitroTank, EngineParts parts, Thrusters thrusters, Engines engines) {
         public Performance {
             if (parts == null) parts = new EngineParts(List.of(), List.of(), 0, List.of());
             if (thrusters == null) thrusters = new Thrusters(List.of(), List.of());
+            if (engines == null) engines = new Engines(0, List.of());
         }
         public Optional<TurboLevel> turboLevel(int level) {
             return turbo.stream().filter(t -> t.level() == level).findFirst();

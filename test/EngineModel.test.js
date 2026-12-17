@@ -14,9 +14,10 @@ const at = (e, rpm) => lookup(e.table, e.table.full, rpm);
 const cv = (e, rpm) => at(e, rpm) * rpm / CV;
 const SUPPORT = { injectors: 2, fuelPump: 1, ecu: 2, intercooler: 2, pistons: 2, rods: 1, crank: 1, exhaust: 2, intake: 1, head: 1 };
 
-test('só Chevette, Civic, Astra, os dois Mustangs e o Porsche usam o motor modelado', () => {
-  assert.deepEqual(MODELED.sort(), ['astra', 'chevette', 'civic', 'mustang', 'mustang_rtr', 'porsche']);
-  for (const id of ['gol_g5', 'saveiro', 'golf_gti']) assert.equal(engineFor(VEHICLES[id], { turbo: 3 }), null, id);
+test('todos os carros usam o motor modelado, menos o caminhão com o diesel original (que aceita troca de motor)', () => {
+  assert.deepEqual(MODELED.sort(), ['astra', 'chevette', 'civic', 'gol_g5', 'golf_gti', 'mustang', 'mustang_rtr', 'porsche', 'saveiro']);
+  assert.equal(engineFor(VEHICLES.actros, { turbo: 3 }), null);
+  assert.ok(engineFor(VEHICLES.actros, { engine: 'gm_ls3_62' }), 'o caminhão recebe um motor trocado');
 });
 
 test('motor original: potência e torque a até 6% da ficha do carro real, nos giros certos', () => {

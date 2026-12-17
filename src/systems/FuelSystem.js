@@ -1,4 +1,4 @@
-import { fuelModel, fuelFlowLph } from '../vehicles/FuelModel.js';
+import { fuelModelFor, fuelFlowLph } from '../vehicles/FuelModel.js';
 
 export const RESERVE = 0.12;          // fração do tanque: luz da reserva
 const SYNC_EVERY = 20;                // s: grava o nível de tempos em tempos enquanto o carro roda
@@ -38,9 +38,15 @@ export class FuelSystem {
   useCar(carId, config) {
     if (this.carId && this.carId !== carId) this.flush();
     this.carId = carId;
-    this.model = fuelModel(config);
+    this.model = fuelModelFor(config, this.game.tuningSetup?.(carId) || {});
     this.trip = 0;
     this.#load();
+  }
+
+  /** Motor ou peças trocados na oficina: o consumo passa a ser o do motor instalado (o tanque é o mesmo). */
+  retune(config, setup) {
+    if (!this.carId) return;
+    this.model = fuelModelFor(config, setup);
   }
 
   /** Liga (salas online e táxi na cidade) ou desliga (treino solo, circuito, menus). */

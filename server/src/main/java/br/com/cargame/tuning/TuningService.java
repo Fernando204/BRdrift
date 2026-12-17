@@ -16,9 +16,13 @@ import org.springframework.stereotype.Service;
  * - kit de nitro: comprado uma vez por carro; fica instalado mesmo com o cilindro vazio e vem sem carga;
  * - cilindro de nitro: troca o cilindro do carro por um cheio (tamanho de cada carro no catálogo), pelo preço
  *   do cilindro inteiro. Precisa do kit; com o cilindro cheio não vende;
- * - peças de motor (só nos carros com motor modelado): cada opção de cada categoria é comprada uma vez; trocar
- *   entre as já compradas ou voltar para a original é de graça. O efeito de cada peça é calculado no jogo
- *   (src/vehicles/engine), o servidor guarda o que está instalado e cobra;
+ * - peças de motor (com motor modelado: o original dos carros de parts.cars ou um motor trocado) e peças de chassi
+ *   (scope "car": freios, freio de mão, pneus, câmbio, diferencial, embreagem e suspensão, em qualquer carro): cada
+ *   opção de cada categoria é comprada uma vez; trocar entre as já compradas ou voltar para a original é de graça. O
+ *   efeito de cada peça é calculado no jogo (src/vehicles/engine e src/vehicles/Chassis.js), o servidor guarda o que
+ *   está instalado e cobra;
+ * - troca de motor: qualquer motor da lista (performance.engines) em qualquer carro, pelo preço do motor mais a
+ *   adaptação ao cofre; cada motor é pago uma vez por carro e voltar ao original é de graça;
  * - pressão do turbo: ajustável só com a ECU programável (opção 2 do gerenciamento) e um turbo instalado; trocar
  *   de turbo ou tirar a ECU volta para a pressão da wastegate do kit;
  * - ultra propulsores (só nos veículos de performance.thrusters.cars, o caminhão): quatro níveis, com a mesma regra
@@ -117,9 +121,10 @@ public class TuningService {
         CarCatalog.EngineParts parts = catalog.performance().parts();
         UserAccount user = user(userId);
         OwnedCar owned = owned(user, carKey);
-        if (!parts.supports(owned.getCarId())) throw ApiException.badRequest("parts_unsupported", "Este carro não aceita peças de motor.");
         CarCatalog.PartCategory category = parts.category(categoryId)
                 .orElseThrow(() -> ApiException.badRequest("invalid_part", "Peça inválida."));
+        if (!category.anyCar() && !modeledEngine(owned))
+            throw ApiException.badRequest("parts_unsupported", "O motor original deste veículo não aceita peças de preparação: troque o motor.");
         if (option < 0 || option > category.options()) throw ApiException.badRequest("invalid_part", "Opção de peça inválida.");
         long cost = partCost(owned, category, option);
         charge(user, cost);
@@ -139,12 +144,11 @@ public class TuningService {
         CarCatalog.EngineParts parts = catalog.performance().parts();
         UserAccount user = user(userId);
         OwnedCar owned = owned(user, carKey);
-        String carId = owned.getCarId();
-        if (!parts.supports(carId)) throw ApiException.badRequest("parts_unsupported", "Este carro não aceita peças de motor.");
+        if (!modeledEngine(owned)) throw ApiException.badRequest("parts_unsupported", "Este carro não aceita peças de motor.");
         if (bar != null) {
             if (owned.part("ecu") != ECU_PROGRAMMABLE)
                 throw ApiException.badRequest("ecu_required", "Ajustar a pressão do turbo precisa da ECU programável.");
-            if (owned.getTurbo() <= 0 && !parts.stockTurbo().contains(carId))
+            if (owned.getTurbo() <= 0 && !stockTurbo(owned))
                 throw ApiException.badRequest("turbo_required", "Instale um turbo antes de ajustar a pressão.");
             if (bar.isNaN() || bar < MIN_BOOST || bar > parts.maxBoost())
                 throw ApiException.badRequest("invalid_boost", "Pressão do turbo inválida.");
@@ -152,6 +156,53 @@ public class TuningService {
         }
         owned.setBoost(bar);
         users.save(user);
+    }
+
+    /** O carro está com um motor modelado no jogo (o original de um carro de parts.cars ou um motor trocado). */
+    private boolean modeledEngine(OwnedCar owned) {
+        return owned.getEngine() != null || catalog.performance().parts().supports(owned.getCarId());
+    }
+
+    /** O motor instalado tem turbo de fábrica (a pressão pode ser ajustada sem um kit). */
+    private boolean stockTurbo(OwnedCar owned) {
+        if (owned.getEngine() != null)
+            return catalog.performance().engines().get(owned.getEngine()).map(CarCatalog.EngineSpec::turbo).orElse(false);
+        return catalog.performance().parts().stockTurbo().contains(owned.getCarId());
+    }
+
+    /** Preço de deixar o carro com o motor pedido (0: o original, ou um motor já comprado para ele). */
+    public long engineCost(OwnedCar owned, String engineId) {
+        CarCatalog.Car car = catalog.get(owned.getCarId());
+        if (engineId == null || engineId.equals(car.engine()) || owned.getEnginesOwned().contains(engineId)) return 0;
+        CarCatalog.Engines engines = catalog.performance().engines();
+        CarCatalog.EngineSpec e = engines.get(engineId).orElseThrow(() -> ApiException.badRequest("invalid_engine", "Motor inválido."));
+        return engines.swapPrice(car, e);
+    }
+
+    /**
+     * Troca de motor: engineId é o motor que fica no carro (null ou o id do original: volta ao original, de graça).
+     * Cada motor é pago uma vez por carro; trocar entre os já comprados é de graça. As peças de preparação já
+     * compradas continuam no carro (a oficina adapta ao motor novo); a pressão ajustada na ECU volta à da wastegate.
+     */
+    public long engine(String userId, String carKey, String engineId) {
+        UserAccount user = user(userId);
+        OwnedCar owned = owned(user, carKey);
+        CarCatalog.Car car = catalog.get(owned.getCarId());
+        String target = engineId == null || engineId.isBlank() || engineId.equals(car.engine()) ? null : engineId;
+        if (target != null && catalog.performance().engines().get(target).isEmpty())
+            throw ApiException.badRequest("invalid_engine", "Motor inválido.");
+        long cost = engineCost(owned, target);
+        charge(user, cost);
+        if (target != null && !owned.getEnginesOwned().contains(target)) owned.getEnginesOwned().add(target);
+        if (!java.util.Objects.equals(target, owned.getEngine())) owned.setBoost(null);   // outro motor, outra wastegate
+        owned.setEngine(target);
+        // o diesel original do caminhão não tem preparação nem ajuste: voltando a ele, as peças de motor saem
+        if (target == null && !catalog.performance().parts().supports(owned.getCarId())) {
+            owned.getParts().keySet().removeIf(id -> catalog.performance().parts().category(id).map(c -> !c.anyCar()).orElse(true));
+            owned.setBoost(null);
+        }
+        users.save(user);
+        return cost;
     }
 
     private UserAccount user(String userId) {

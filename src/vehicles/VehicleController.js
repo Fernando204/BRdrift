@@ -1,4 +1,5 @@
 import { engineFor } from './engine/EngineModel.js';
+import { chassisFor } from './Chassis.js';
 
 /**
  * Estado e comandos do motorista: câmbio (manual/automático), partida, faróis, setas e modo de condução.
@@ -7,7 +8,11 @@ import { engineFor } from './engine/EngineModel.js';
 export class VehicleController {
   constructor(config) {
     this.config = config;
-    this.physics = config.physics;
+    // chassi de fábrica (Chassis.js): física, freios, pneus, embreagem e suspensão sem peças. Com tunagem, o
+    // chassi efetivo vem em tuning.chassis (ver o setter de tuning); a carreta do caminhão troca physics
+    this.stockChassis = chassisFor(config, {});
+    this.chassis = this.stockChassis;
+    this.physics = this.chassis.physics;
     // motor original modelado (EngineModel) dos carros com config.engine; null = física antiga
     this.stockEngine = engineFor(config, {});
     this.state = {
@@ -41,8 +46,15 @@ export class VehicleController {
     this.onMessage = null;         // (texto, segundos) => void
     this.onBlink = null;           // (aceso) => void   (som do pisca)
     this.onEngineStart = null;
-    // tunagem (Tuning.js): null = carro original; o turbo e o nitro mexem no torque dentro da física
-    this.tuning = null;
+    // tunagem (Tuning.js): null = carro original; motor, turbo, nitro e peças mexem na física
+    this._tuning = null;
+    // freios: pressão do pedal e da alavanca (0..1, sobem com a resposta do sistema), temperatura dos discos
+    // (°C), traseira travada pelo freio de mão, embreagem patinando (giro acima das rodas)
+    this.brakePress = 0;
+    this.hbPress = 0;
+    this.brakeTemp = 40;
+    this.clutchFlare = 0;
+    this.clutchSlipping = false;
     this.nitroOn = false;          // pedido do nitro neste quadro (NitroSystem: botão + acelerador + carga)
     this.nitroLevel = 0;           // 0..1, entra aos poucos
     this.boostFrac = 0;            // 0..1 da pressão máxima do turbo
@@ -61,6 +73,15 @@ export class VehicleController {
     this.thrust = 0;               // N de empuxo neste passo
     this.thrustFrac = 0;           // 0..1 do empuxo máximo
     this.thrustFuelLph = 0;        // L/h de diesel queimados pelos propulsores
+  }
+
+  get tuning() { return this._tuning; }
+
+  /** Instala a tunagem: o chassi efetivo dela (ou o de fábrica) passa a valer na física. */
+  set tuning(t) {
+    this._tuning = t || null;
+    this.chassis = t?.chassis || this.stockChassis;
+    this.physics = this.chassis.physics;
   }
 
   /** Motor modelado em uso (com as peças instaladas) ou null nos carros com a física antiga. */
@@ -91,6 +112,9 @@ export class VehicleController {
     this.nitroLevel = this.boostFrac = this.manifold = this.vacuum = this.icHeat = 0;
     this.thrustLevel = this.thrust = this.thrustFrac = 0;
     this.torqueMul = 1;
+    this.brakePress = this.hbPress = this.clutchFlare = 0;
+    this.clutchSlipping = false;
+    s.rearLocked = false;
   }
 
   // ------------------------------------------------------------------ câmbio

@@ -8,7 +8,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Desempenho na oficina (turbo, peças de motor, pressão do turbo, kit e cilindro de nitro) e o uso do nitro fora das salas. */
+/**
+ * Desempenho na oficina (troca de motor, turbo, peças de motor e de chassi, pressão do turbo, kit e cilindro de nitro) e
+ * o uso do nitro fora das salas.
+ */
 @RestController
 @RequestMapping("/api")
 public class TuningController {
@@ -28,6 +31,14 @@ public class TuningController {
     public record PartRequest(String carId, String part, int option) {}
     public record BoostRequest(String carId, Double bar) {}
     public record ThrustersRequest(String carId, int level) {}
+    public record EngineRequest(String carId, String engine) {}
+
+    /** Troca de motor: engine é o motor que fica no carro (null ou o id do original = original). */
+    @PostMapping("/garage/engine")
+    public Result engine(@CurrentUser String userId, @RequestBody EngineRequest body) {
+        long cost = tuning.engine(userId, body.carId(), body.engine());
+        return new Result(profiles.profile(userId), cost);
+    }
 
     /** Turbo: level é o nível que fica no carro (0 = original). */
     @PostMapping("/garage/turbo")

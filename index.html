@@ -196,45 +196,55 @@
 
   <div class="loading" id="loading" hidden><div class="spinner" aria-hidden="true"></div><span id="loading-text">Carregando…</span></div>
 </div>
-<!-- Oficina física (Auto Mecânica Pirapora): personalização do carro que está no elevador -->
+<!-- Oficina física (Auto Mecânica Pirapora): preparação completa do carro que está no elevador -->
 <div id="workshop" class="ui workshop" hidden>
   <section class="panel workshop-panel" aria-labelledby="workshop-title">
     <div class="workshop-head">
       <div><small>OFICINA</small><h2 id="workshop-title">Auto Mecânica Pirapora</h2><p class="muted small" id="workshop-car"></p></div>
       <span class="coins" id="workshop-coins" title="Moedas"></span>
     </div>
-    <div class="seg ws-tabs" id="workshop-tabs" role="tablist"><button type="button" data-tab="look" class="on">Visual</button><button type="button" data-tab="perf">Desempenho</button></div>
+    <div class="seg ws-tabs" id="workshop-tabs" role="tablist"><button type="button" data-tab="look" class="on" role="tab">Estética</button><button type="button" data-tab="perf" role="tab">Desempenho</button></div>
+    <nav class="ws-sub" id="ws-sub" role="tablist" aria-label="Categorias da oficina"></nav>
     <div id="workshop-online">
-      <div class="section-title">Pintura <span class="muted small" id="paint-note"></span></div>
-      <div class="palette" id="garage-palette"></div>
-      <p class="muted small">Escolha a cor e clique nas peças. Cada peça custa <b id="part-price">0</b> moedas.</p>
-      <div class="parts" id="garage-parts"></div>
-      <label class="check"><input type="checkbox" id="full-paint"><span>Pintar o carro inteiro com esta cor <b class="discount">−10%</b></span></label>
-      <div id="garage-kit-section" hidden>
-        <div class="section-title">Body-kit</div>
-        <p class="muted small">Clique numa peça para instalar ou tirar. Cada peça é paga uma vez; depois dá para tirar e recolocar de graça. Instalada, a peça vem da cor da carroceria (o aerofólio, da cor da tampa do porta-malas) e aparece na lista de pintura acima para pintar como as outras.</p>
-        <div class="parts" id="garage-kit"></div>
-        <button class="btn-small" id="garage-kit-original" type="button">Voltar ao original</button>
+      <div data-sub="paint">
+        <div class="section-title">Pintura <span class="muted small" id="paint-note"></span></div>
+        <div class="palette" id="garage-palette"></div>
+        <p class="muted small">Escolha a cor e clique nas peças. Cada peça custa <b id="part-price">0</b> moedas.</p>
+        <div class="parts" id="garage-parts"></div>
+        <label class="check"><input type="checkbox" id="full-paint"><span>Pintar o carro inteiro com esta cor <b class="discount">−10%</b></span></label>
+        <div class="section-title">Efeitos · neon</div>
+        <label class="check"><input type="checkbox" id="garage-neon-enabled"><span>Ativar neon inferior</span></label>
+        <div class="palette garage-neon-row" id="garage-neon-palette" aria-label="Cores do neon"></div>
+        <label class="neon-custom-row">
+          <span class="muted small">Cor personalizada</span>
+          <input type="color" id="garage-neon-color" value="#2563eb" aria-label="Escolher cor personalizada do neon">
+        </label>
       </div>
-      <div id="garage-wheels-section" hidden>
-        <div class="section-title">Rodas</div>
-        <p class="muted small">As rodas dos outros carros e modelos esportivos. Cada roda é paga uma vez por carro; trocar entre as compradas e voltar à original é de graça.</p>
-        <div class="parts" id="garage-wheels"></div>
+      <div data-sub="body">
+        <div id="garage-kit-section" hidden>
+          <div class="section-title">Carroceria · body-kit</div>
+          <p class="muted small">Para-choques, aerofólios e saias laterais. Clique numa peça para instalar ou tirar. Cada peça é paga uma vez; depois dá para tirar e recolocar de graça. Instalada, a peça vem da cor da carroceria (o aerofólio, da cor da tampa do porta-malas) e aparece na Pintura para pintar como as outras.</p>
+          <div class="parts" id="garage-kit"></div>
+          <button class="btn-small" id="garage-kit-original" type="button">Voltar ao original</button>
+        </div>
+        <p class="muted small ws-empty" id="garage-kit-empty">Este carro ainda não tem peças de carroceria na oficina.</p>
       </div>
-      <div class="section-title">Neon</div>
-      <label class="check"><input type="checkbox" id="garage-neon-enabled"><span>Ativar neon inferior</span></label>
-      <div class="palette garage-neon-row" id="garage-neon-palette" aria-label="Cores do neon"></div>
-      <label class="neon-custom-row">
-        <span class="muted small">Cor personalizada</span>
-        <input type="color" id="garage-neon-color" value="#2563eb" aria-label="Escolher cor personalizada do neon">
-      </label>
-      <div class="section-title">Suspensão</div>
-      <div class="height-row">
-        <span class="muted small">Original</span>
-        <input type="range" id="garage-height" min="0" max="100" step="5" aria-label="Rebaixamento">
-        <output id="garage-height-value">Original</output>
+      <div data-sub="wheels">
+        <div id="garage-wheels-section" hidden>
+          <div class="section-title">Rodas</div>
+          <p class="muted small">As rodas dos outros carros e modelos esportivos. Cada roda é paga uma vez por carro; trocar entre as compradas e voltar à original é de graça.</p>
+          <div class="parts" id="garage-wheels"></div>
+        </div>
       </div>
-      <p class="muted small">Baixar ou erguer custa <b id="cm-price">0</b> moedas por centímetro alterado.</p>
+      <div data-sub="suspension">
+        <div class="section-title">Altura</div>
+        <div class="height-row">
+          <span class="muted small">Original</span>
+          <input type="range" id="garage-height" min="0" max="100" step="5" aria-label="Rebaixamento">
+          <output id="garage-height-value">Original</output>
+        </div>
+        <p class="muted small">Baixar ou erguer custa <b id="cm-price">0</b> moedas por centímetro alterado. Mais baixo, o centro de gravidade desce: menos transferência de peso nas freadas e curvas.</p>
+      </div>
       <div class="cart">
         <div class="cart-lines" id="cart-lines"></div>
         <div class="cart-total"><span>Total</span><b class="coins" id="garage-total">0</b></div>
@@ -243,38 +253,33 @@
       <p class="form-error" id="garage-error" role="alert"></p>
     </div>
     <div id="workshop-offline" hidden>
-      <p class="muted small">Modo offline: cor, altura e neon são gratuitos e ficam só neste navegador. Pintura por peça, body-kit e rodas são pagos com moedas e ficam na conta: entre online para usá-los.</p>
-      <div class="section-title">Cor</div>
-      <div class="palette" id="workshop-colors"></div>
-      <div class="section-title">Neon</div>
-      <label class="check"><input type="checkbox" id="workshop-neon-enabled"><span>Ativar neon inferior</span></label>
-      <div class="palette garage-neon-row" id="workshop-neon-palette" aria-label="Cores do neon"></div>
-      <label class="neon-custom-row">
-        <span class="muted small">Cor personalizada</span>
-        <input type="color" id="workshop-neon-color" value="#2563eb" aria-label="Escolher cor personalizada do neon">
-      </label>
-      <div class="section-title">Suspensão</div>
-      <div class="height-row">
-        <span class="muted small">Original</span>
-        <input type="range" id="workshop-lowering" min="0" max="100" step="5" aria-label="Rebaixamento">
-        <output id="workshop-lowering-value">Original</output>
+      <p class="muted small">Modo offline: cor, altura, neon e todo o desempenho são gratuitos e ficam só neste navegador. Pintura por peça, body-kit e rodas são pagos com moedas e ficam na conta: entre online para usá-los.</p>
+      <div data-sub="paint">
+        <div class="section-title">Cor</div>
+        <div class="palette" id="workshop-colors"></div>
+        <div class="section-title">Efeitos · neon</div>
+        <label class="check"><input type="checkbox" id="workshop-neon-enabled"><span>Ativar neon inferior</span></label>
+        <div class="palette garage-neon-row" id="workshop-neon-palette" aria-label="Cores do neon"></div>
+        <label class="neon-custom-row">
+          <span class="muted small">Cor personalizada</span>
+          <input type="color" id="workshop-neon-color" value="#2563eb" aria-label="Escolher cor personalizada do neon">
+        </label>
+      </div>
+      <div data-sub="body"><p class="muted small ws-empty">Body-kit (para-choques, aerofólios e saias) fica na conta: entre online para comprar e instalar.</p></div>
+      <div data-sub="wheels"><p class="muted small ws-empty">As rodas ficam na conta: entre online para comprar e trocar.</p></div>
+      <div data-sub="suspension">
+        <div class="section-title">Altura</div>
+        <div class="height-row">
+          <span class="muted small">Original</span>
+          <input type="range" id="workshop-lowering" min="0" max="100" step="5" aria-label="Rebaixamento">
+          <output id="workshop-lowering-value">Original</output>
+        </div>
+        <p class="muted small">Mais baixo, o centro de gravidade desce: menos transferência de peso nas freadas e curvas.</p>
       </div>
     </div>
+    <div id="ws-susp" class="ws-susp" hidden></div>
     <div id="workshop-performance" hidden>
-      <div class="section-title">Desempenho <span class="muted small perf-hint" id="perf-note"></span></div>
-      <div id="perf-stats"></div>
-      <div id="perf-dyno"></div>
-      <p class="muted small">Toque numa peça para comparar. Os números são medidos com a física do jogo (pé no fundo, pista plana).</p>
-      <div id="perf-engine"></div>
-      <div id="perf-jets-wrap" hidden>
-        <div class="section-title">Ultra propulsores <span class="muted small perf-hint">liga/desliga com <kbd id="perf-jet-key">U</kbd> · disparam acelerando</span></div>
-        <div class="perf-items" id="perf-jets"></div>
-      </div>
-      <div class="section-title">Turbo</div>
-      <div class="perf-items" id="perf-turbo"></div>
-      <div id="perf-parts"></div>
-      <div class="section-title">Nitro <span class="muted small perf-hint">segure <kbd id="perf-key">Z</kbd> acelerando</span></div>
-      <div class="perf-items" id="perf-nitro"></div>
+      <div id="perf-view"></div>
       <p class="form-error" id="perf-error" role="alert"></p>
     </div>
     <div class="workshop-foot">
@@ -282,6 +287,8 @@
       <button class="btn wide" id="workshop-exit" type="button">Sair da oficina (Esc)</button>
     </div>
   </section>
+  <!-- ficha do carro, fixa do outro lado da tela: os números ficam à vista enquanto o carro é modificado -->
+  <aside class="ws-stats" id="ws-stats" aria-live="polite" aria-label="Ficha do carro"></aside>
 </div>
 <div id="toasts" aria-live="polite"></div>
 <div id="controller-status" class="controller-status" hidden></div>

@@ -1,3 +1,4 @@
+import { coupledPhysics } from '../vehicles/Chassis.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { CollisionSystem } from './CollisionSystem.js';
 import { TrailerRig } from '../vehicles/TrailerRig.js';
@@ -85,7 +86,7 @@ export class TrailerSystem {
     this.wheels = [];
     this.legs = null;
     const ctrl = this.ctrl;
-    if (ctrl && this.cfg) ctrl.physics = VEHICLES[this.carId].physics;
+    if (ctrl && this.cfg) ctrl.physics = ctrl.chassis.physics;
     this.cfg = null;
     this.coupled = false;
   }
@@ -140,9 +141,18 @@ export class TrailerSystem {
 
   #setCoupled(on) {
     this.coupled = on;
-    const ctrl = this.ctrl, base = VEHICLES[this.carId].physics;
-    if (ctrl) ctrl.physics = on ? { ...base, ...this.cfg.coupledPhysics } : base;
+    this.refreshPhysics();
     if (this.legs) this.legs.visible = !on;
+  }
+
+  /**
+   * Física do cavalo: a do chassi efetivo (motor trocado, freios...) e, engatada, a do conjunto com a carreta.
+   * Chamado também depois de mudar a tunagem na oficina (ela troca a física do controlador).
+   */
+  refreshPhysics() {
+    const ctrl = this.ctrl;
+    if (!ctrl || !this.cfg) return;
+    ctrl.physics = this.coupled ? coupledPhysics(VEHICLES[this.carId], ctrl.chassis) : ctrl.chassis.physics;
   }
 
   /** Quinta roda do cavalo no mundo. */

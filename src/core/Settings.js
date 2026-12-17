@@ -2,6 +2,7 @@ import { storage } from '../utils/Helpers.js';
 import { STORAGE_KEYS } from '../utils/Constants.js';
 import { clamp } from '../utils/MathUtils.js';
 import { normalizeParts } from '../vehicles/engine/Parts.js';
+import { engineById } from '../vehicles/engine/Engines.js';
 import { thrusterLevel } from '../vehicles/Thrusters.js';
 import { DEFAULT_NEON_COLOR } from '../vehicles/Neon.js';
 
@@ -58,9 +59,10 @@ export class Settings {
     this.gamepadDeadzone = typeof saved.padDz === 'number' ? clamp(saved.padDz, 0, 0.5) : 0.16;
     this.gamepadInvertY = !!saved.padInvY;
     this.gamepadSteeringSensitivity = typeof saved.padSteer === 'number' ? clamp(saved.padSteer, 0.25, 2) : 1;
-    // desempenho de cada carro no jogo offline (online fica na conta): nível do turbo, kit e kg de nitro, peças de
-    // motor instaladas ({categoria: opção}), a pressão ajustada na ECU programável (bar; ausente: a do kit) e o nível
-    // dos ultra propulsores (caminhão; ausente: nenhum)
+    // desempenho de cada carro no jogo offline (online fica na conta): motor trocado (id de engine/Engines.js;
+    // ausente: o original), nível do turbo, kit e kg de nitro, peças de motor e de chassi instaladas ({categoria:
+    // opção}), a pressão ajustada na ECU programável (bar; ausente: a do kit) e o nível dos ultra propulsores
+    // (caminhão; ausente: nenhum)
     this.tuning = {};
     if (saved.tune && typeof saved.tune === 'object') {
       for (const [id, t] of Object.entries(saved.tune)) {
@@ -73,6 +75,7 @@ export class Settings {
         };
         if (typeof t.boost === 'number' && Number.isFinite(t.boost)) this.tuning[id].boost = clamp(t.boost, 0.2, 2.2);
         if (t.thrusters) this.tuning[id].thrusters = thrusterLevel(t.thrusters);
+        if (typeof t.engine === 'string' && engineById(t.engine)) this.tuning[id].engine = t.engine;
       }
     }
     this.renderDistance = typeof saved.renderDistance === 'number'

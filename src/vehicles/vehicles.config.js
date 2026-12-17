@@ -80,6 +80,19 @@ export const VEHICLES = {
     /** Pontos de contato dos pneus para marcas/fumaça: [lateral, longitudinal, 0 dianteiro | 1 traseiro]. */
     tireContacts: [[0.655, 1.385, 0], [-0.655, 1.385, 0], [0.685, -1.005, 1], [-0.685, -1.005, 1]],
 
+    /**
+     * Cofre do motor (troca de motor, vehicles/Chassis.js): z e y do centro de massa do motor em relação ao centro
+     * de gravidade do carro (m; z > 0 para a frente) e o maior porte de motor que cabe sem cortar nem reforçar
+     * (ver SIZE_NAMES em engine/Engines.js). transverse: motor atravessado (tração dianteira).
+     */
+    engineBay: { z: 0.9, y: 0.5, size: 3, transverse: false },
+    /**
+     * Freios de fábrica (vehicles/Chassis.js): força máxima somada nos quatro pneus (N, pedal no fundo, pastilha
+     * fria), fração dela no eixo dianteiro e a descrição. As peças da oficina (discos, pastilhas, pinças,
+     * sistema e freio de mão) partem daqui.
+     */
+    brakes: { force: 9500, bias: 0.68, text: 'disco sólido na frente, tambor atrás' },
+
     physics: {
       mass: 1000,            // kg
       yawInertia: 1300,      // kg·m²
@@ -140,9 +153,12 @@ export const VEHICLES = {
      *  - inertia: virabrequim + volante + embreagem (kg·m²); wheelInertia: cada roda com pneu (kg·m²);
      *  - driveline: rendimento do câmbio e diferencial; aero: área frontal × Cx (m²) e resistência à rolagem;
      *  - nitroShotCv: potência do kit de nitro (cv constante acima de nitroFromRpm);
-     *  - ref: ficha do carro real (cv, N·m, giros, 0–100 e velocidade máxima), usada na calibração e nos testes.
+     *  - ref: ficha do carro real (cv, N·m, giros, 0–100 e velocidade máxima), usada na calibração e nos testes;
+     *  - id, weight (kg do conjunto) e size (porte): o motor na troca de motor (engine/Engines.js): este motor pode
+     *    ir para outros carros e outros motores podem vir para este.
      */
     engine: {
+      id: 'gm_16s_chevette', weight: 125, size: 2,
       name: '1.6/S OHC 8V a gasolina (carburador)',
       layout: 'I4', cylinders: 4, bore: 82, stroke: 75.7, compression: 8.5,
       fuelSystem: 'carb', idle: 900, limiter: 6300,
@@ -215,6 +231,9 @@ export const VEHICLES = {
     neon: { halfWidth: 0.59, front: 1.90, rear: -1.75, y: 0.065, radius: 0.85, corner: 0.12 },
     tireContacts: [[0.715, 1.4465, 0], [-0.715, 1.4465, 0], [0.71, -1.3035, 1], [-0.71, -1.3035, 1]],
 
+    engineBay: { z: 1.22, y: 0.55, size: 2, transverse: true },
+    brakes: { force: 10500, bias: 0.7, text: 'disco ventilado na frente, tambor atrás' },
+
     physics: {
       mass: 1130,            // kg (cabine simples, vazia)
       yawInertia: 1700,      // kg·m²
@@ -245,6 +264,23 @@ export const VEHICLES = {
       maxTorqueMul: 1.8,
       nitro: { tankKg: 2.3, flowKgS: 0.092, gain: 0.45 },
       exhaust: [[-0.55, 0.36, -2.24]],
+    },
+
+    // EA211 1.6 MSI 16V (gasolina): bloco de alumínio, comando variável na admissão
+    engine: {
+      id: 'vw_ea211_16_saveiro', weight: 100, size: 2,
+      name: 'VW EA211 1.6 MSI 16V (gasolina)',
+      layout: 'I4', cylinders: 4, bore: 76.5, stroke: 86.9, compression: 11.5,
+      fuelSystem: 'mpfi', idle: 800, limiter: 6500,
+      cam: { rpm: 4560, ve: 1.048, low: 5390, high: 4550 },
+      flow: { intake: 0.05, head: 0.045, exhaust: 0.06 },
+      eff: 0.820, friction: 0.95, knockLimit: 11.9,
+      limits: { pistons: 220, rods: 210, crank: 270, valvetrainRpm: 6900, rodsRpm: 7200, crankRpm: 7500 },
+      inertia: 0.1, wheelInertia: 0.85, driveline: 0.9,
+      aero: { cda: 0.8, crr: 0.013 },
+      nitroShotCv: 45,
+      ref: { powerCv: 104, powerRpm: 5750, torque: 153, torqueRpm: 4000, zeroTo100: 11, topSpeed: 175,
+        source: 'VW Saveiro 1.6 MSI (gasolina): 104 cv a 5.750 rpm e 15,6 kgfm a 4.000 rpm' },
     },
   },
 
@@ -299,6 +335,9 @@ export const VEHICLES = {
     neon: { halfWidth: 0.61, front: 1.88, rear: -1.81, y: 0.050, radius: 0.85, corner: 0.16 },
     tireContacts: [[0.728, 1.432, 0], [-0.728, 1.432, 0], [0.73, -1.365, 1], [-0.73, -1.365, 1]],
 
+    engineBay: { z: 0.96, y: 0.52, size: 4, transverse: false },
+    brakes: { force: 10000, bias: 0.62, text: 'tambor nas quatro rodas' },
+
     physics: {
       mass: 1300,            // kg (cupê V8)
       yawInertia: 2150,      // kg·m²
@@ -335,6 +374,7 @@ export const VEHICLES = {
 
     // V8 289 4V "A-code": números líquidos (SAE net ≈ 82% dos 225 hp brutos da época)
     engine: {
+      id: 'ford_289_v8', weight: 210, size: 4,
       name: 'V8 289 (4,7 L) carburador de corpo quádruplo',
       layout: 'V8', cylinders: 8, bore: 101.6, stroke: 72.9, compression: 10,
       fuelSystem: 'carb', idle: 700, limiter: 5800,
@@ -418,6 +458,9 @@ export const VEHICLES = {
     neon: { halfWidth: 0.67, front: 1.85, rear: -1.73, y: 0.055, radius: 0.85, corner: 0.16 },
     tireContacts: [[0.787, 1.396, 0], [-0.787, 1.396, 0], [0.787, -1.282, 1], [-0.787, -1.282, 1]],
 
+    engineBay: { z: 1.145, y: 0.5, size: 2, transverse: true },
+    brakes: { force: 11000, bias: 0.7, text: 'disco ventilado na frente, tambor atrás' },
+
     physics: {
       mass: 1120,            // kg (cupê EX 1.6 VTEC)
       yawInertia: 1650,      // kg·m²
@@ -454,6 +497,7 @@ export const VEHICLES = {
 
     // D16Y8 SOHC VTEC: perfil manso até ~5.500 rpm e o de potência acima (o "VTEC entrou")
     engine: {
+      id: 'honda_d16y8', weight: 110, size: 2,
       name: 'D16Y8 1.6 SOHC VTEC 16V',
       layout: 'I4', cylinders: 4, bore: 75, stroke: 90, compression: 9.6,
       fuelSystem: 'mpfi', idle: 750, limiter: 7200,
@@ -522,6 +566,10 @@ export const VEHICLES = {
     neon: { halfWidth: 0.59, front: 1.67, rear: -1.50, y: 0.050, radius: 0.75, corner: 0.18 },
     tireContacts: [[0.714, 1.222, 0], [-0.714, 1.222, 0], [0.73, -1.052, 1], [-0.73, -1.052, 1]],
 
+    // motor atrás do eixo traseiro: um motor mais pesado deixa a traseira ainda mais "pêndulo"
+    engineBay: { z: -1.21, y: 0.45, size: 3, transverse: false },
+    brakes: { force: 13000, bias: 0.58, text: 'discos ventilados nas quatro rodas' },
+
     physics: {
       mass: 1140,            // kg (930 Turbo 3.0)
       yawInertia: 1550,      // kg·m²
@@ -558,6 +606,7 @@ export const VEHICLES = {
 
     // 930/50 3.0 boxer arrefecido a ar, turbo KKK K27 de 0,8 bar sem intercooler, injeção mecânica K-Jetronic
     engine: {
+      id: 'porsche_930_30t', weight: 210, size: 3,
       name: '3.0 boxer 6 turbo (930/50)',
       layout: 'F6', cylinders: 6, bore: 95, stroke: 70.4, compression: 6.5,
       fuelSystem: 'cis', idle: 950, limiter: 6800,
@@ -639,6 +688,9 @@ export const VEHICLES = {
     neon: { halfWidth: 0.68, front: 1.90, rear: -1.72, y: 0.050, radius: 0.85, corner: 0.16 },
     tireContacts: [[0.799, 1.452, 0], [-0.799, 1.452, 0], [0.811, -1.266, 1], [-0.811, -1.266, 1]],
 
+    engineBay: { z: 0.93, y: 0.5, size: 4, transverse: false },
+    brakes: { force: 19000, bias: 0.62, text: 'Brembo de 6 pistões na frente, discos ventilados' },
+
     physics: {
       mass: 1680,            // kg (GT 5.0 manual)
       yawInertia: 2950,      // kg·m²
@@ -675,6 +727,7 @@ export const VEHICLES = {
 
     // V8 5.0 Coyote (2ª geração, 2015): 4 válvulas por cilindro, comando variável Ti-VCT
     engine: {
+      id: 'ford_coyote_50', weight: 200, size: 4,
       name: 'V8 5.0 Coyote 32V Ti-VCT',
       layout: 'V8', cylinders: 8, bore: 92.2, stroke: 92.7, compression: 11,
       fuelSystem: 'mpfi', idle: 650, limiter: 7000, speedLimit: 250,
@@ -751,6 +804,10 @@ export const VEHICLES = {
     neon: { halfWidth: 0.65, front: 1.72, rear: -1.78, y: 0.055, radius: 0.85, corner: 0.14 },
     tireContacts: [[0.769, 1.272, 0], [-0.769, 1.272, 0], [0.759, -1.353, 1], [-0.759, -1.353, 1]],
 
+    // cofre do Golf aceita o VR6 / 5 cilindros das versões R
+    engineBay: { z: 1.12, y: 0.52, size: 3, transverse: true },
+    brakes: { force: 15000, bias: 0.7, text: 'discos ventilados na frente, sólidos atrás' },
+
     physics: {
       mass: 1350,            // kg (GTI 2.0 TSI)
       yawInertia: 1900,      // kg·m²
@@ -783,6 +840,24 @@ export const VEHICLES = {
       maxTorqueMul: 1.7,
       nitro: { tankKg: 3.2, flowKgS: 0.128, gain: 0.35 },
       exhaust: [[0.48, 0.29, -2.04], [-0.48, 0.29, -2.04]],
+    },
+
+    // EA888 Gen3 2.0 TSI: injeção direta, turbo pequeno de fábrica e torque limitado pela ECU (platô de 350 N·m)
+    engine: {
+      id: 'vw_ea888_20_tsi', weight: 145, size: 2,
+      name: 'VW EA888 2.0 TSI 16V turbo',
+      layout: 'I4', cylinders: 4, bore: 82.5, stroke: 92.8, compression: 9.6,
+      fuelSystem: 'di', idle: 750, limiter: 6500,
+      cam: { rpm: 2520, ve: 0.996, low: 5080, high: 6710 },
+      turbo: { bar: 1.2, ic: 0.7, kitScale: 1.2, kit: { level: 0, size: 'IHI IS20 de fábrica', wastegate: 'eletrônica', choke: 2.5, full: 0.34, onset: 0.42, eta: 0.73, turbine: 1.25, maxBar: 1.6, lag: 0.32, ic: 0.7 } },
+      flow: { intake: 0.04, head: 0.035, exhaust: 0.055 },
+      eff: 0.835, friction: 0.9, knockLimit: 18.3, ecuTorque: 350,
+      limits: { pistons: 520, rods: 480, crank: 620, valvetrainRpm: 7000, rodsRpm: 7300, crankRpm: 7600 },
+      inertia: 0.11, wheelInertia: 1.0, driveline: 0.92, shiftTime: 0.1,
+      aero: { cda: 0.68, crr: 0.012 },
+      nitroShotCv: 70,
+      ref: { powerCv: 220, powerRpm: 5300, torque: 350, torqueRpm: 1600, zeroTo100: 6.5, topSpeed: 246,
+        source: 'VW Golf GTI Mk7 (EA888 Gen3): 220 PS a 4.500–6.200 rpm e 350 N·m a 1.500–4.400 rpm' },
     },
   },
 
@@ -840,6 +915,9 @@ export const VEHICLES = {
     neon: { halfWidth: 0.60, front: 1.58, rear: -1.60, y: 0.055, radius: 0.85, corner: 0.14 },
     tireContacts: [[0.718, 1.127, 0], [-0.718, 1.127, 0], [0.718, -1.338, 1], [-0.718, -1.338, 1]],
 
+    engineBay: { z: 1.04, y: 0.52, size: 2, transverse: true },
+    brakes: { force: 9500, bias: 0.7, text: 'disco sólido na frente, tambor atrás' },
+
     physics: {
       mass: 975,             // kg (1.6 VHT, 5 portas)
       yawInertia: 1170,      // kg·m²
@@ -871,6 +949,23 @@ export const VEHICLES = {
       maxTorqueMul: 1.8,
       nitro: { tankKg: 2.3, flowKgS: 0.092, gain: 0.45 },
       exhaust: [[-0.45, 0.3, -1.95]],
+    },
+
+    // EA111 1.6 VHT 8V Total Flex, a gasolina: taxa alta (feita para o etanol), muito torque embaixo
+    engine: {
+      id: 'vw_ea111_16_gol', weight: 115, size: 2,
+      name: 'VW EA111 1.6 VHT 8V (gasolina)',
+      layout: 'I4', cylinders: 4, bore: 76.5, stroke: 86.9, compression: 12.1,
+      fuelSystem: 'mpfi', idle: 850, limiter: 6300,
+      cam: { rpm: 5090, ve: 1.081, low: 10830, high: 2000 },
+      flow: { intake: 0.07, head: 0.06, exhaust: 0.07 },
+      eff: 0.784, friction: 1, knockLimit: 12.5,
+      limits: { pistons: 210, rods: 200, crank: 250, valvetrainRpm: 6600, rodsRpm: 7000, crankRpm: 7300 },
+      inertia: 0.1, wheelInertia: 0.8, driveline: 0.9,
+      aero: { cda: 0.68, crr: 0.012 },
+      nitroShotCv: 45,
+      ref: { powerCv: 101, powerRpm: 5250, torque: 151, torqueRpm: 2500, zeroTo100: 10.5, topSpeed: 182,
+        source: 'VW Gol G5 1.6 VHT Total Flex (gasolina): 101 cv a 5.250 rpm e 15,4 kgfm a 2.500 rpm' },
     },
   },
 
@@ -955,6 +1050,9 @@ export const VEHICLES = {
     neon: { halfWidth: 0.60, front: 1.68, rear: -1.73, y: 0.058, radius: 0.85, corner: 0.14 },
     tireContacts: [[0.75, 1.227, 0], [-0.75, 1.227, 0], [0.726, -1.378, 1], [-0.726, -1.378, 1]],
 
+    engineBay: { z: 1.12, y: 0.5, size: 2, transverse: true },
+    brakes: { force: 11000, bias: 0.69, text: 'discos ventilados na frente, sólidos atrás' },
+
     physics: {
       mass: 1220,            // kg (sedã 2.0 8V)
       yawInertia: 1650,      // kg·m²
@@ -995,6 +1093,7 @@ export const VEHICLES = {
 
     // 2.0 8V Família II (Flexpower) a gasolina: comando manso, muito torque em giro baixo
     engine: {
+      id: 'gm_20_familia2', weight: 140, size: 2,
       name: '2.0 SOHC 8V Família II (gasolina)',
       layout: 'I4', cylinders: 4, bore: 86, stroke: 86, compression: 10,
       fuelSystem: 'mpfi', idle: 800, limiter: 6300,
@@ -1069,6 +1168,19 @@ export const VEHICLES = {
     bodyHalfSize: [1.3, 3.4],
     neon: { halfWidth: 0.95, front: 3.7, rear: -2.8, y: 0.12, radius: 0.85, corner: 0.2 },
     tireContacts: [[0.98, 2.43, 0], [-0.98, 2.43, 0], [0.8, -1.99, 1], [-0.8, -1.99, 1]],
+
+    // motor sob a cabine, logo atrás do eixo dianteiro: cabe qualquer motor
+    engineBay: { z: 1.83, y: 1.0, size: 6, transverse: false },
+    brakes: { force: 55e3, bias: 0.45, handbrake: 0.5, text: 'freio a ar, tambor nas seis rodas (freio de estacionamento por mola)' },
+    /**
+     * Chassi para o modelo de motor (só usado com um motor trocado: o diesel original segue com a física antiga):
+     * arrasto (½·ρ·Cx·A = 0,6·cda = aeroDrag), rolagem (crr·m·g = rollingResistance), rodas, transmissão; e o motor
+     * original (peso e porte) para a troca.
+     */
+    chassis: {
+      aero: { cda: 11.67, crr: 0.00995 }, wheelInertia: 12, driveline: 0.9, shiftTime: 0.4,
+      engine: { name: 'Mercedes-Benz OM 471 12,8 L 6 cil. turbodiesel', weight: 1100, size: 6, liters: 12.8, eta: 0.44 },
+    },
 
     /** Câmera de fora mais afastada e alta (mais ainda com a carreta) e tamanho no box da garagem (miniatura). */
     camera: { chaseDistance: 11, chaseDistanceCoupled: 19, lookY: 2.6 },

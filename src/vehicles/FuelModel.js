@@ -1,6 +1,8 @@
 import { PhysicsSystem } from '../systems/PhysicsSystem.js';
 import { VehicleController } from './VehicleController.js';
 import { GAME } from '../utils/Constants.js';
+import { tuningFor } from './Tuning.js';
+import { setupKey } from './engine/Parts.js';
 
 /**
  * Consumo de combustível de cada carro.
@@ -17,6 +19,10 @@ import { GAME } from '../utils/Constants.js';
  * Nos carros com motor modelado (config.engine), que têm freio-motor, inércia e trocas de marcha de verdade,
  * ele dosa o acelerador como nos testes de consumo do carro real (os km/l de ficha são de direção suave):
  * quem dirige no jogo "pé no fundo e freio" gasta mais, como no carro de verdade.
+ *
+ * Com outro motor (troca de motor) ou peças, a e b são os do carro de fábrica escalados pelo motor instalado
+ * (Chassis.js, fuelScale: atrito × cilindrada ÷ rendimento e 1 ÷ rendimento); a potência pedida já sai da física
+ * com o peso e o torque novos. fuelModelFor monta isso.
  */
 const FLAT = {
   surfaceUnder(_state, out) { out.onRoad = true; out.distance = 0; out.height = 0; return out; },
@@ -42,9 +48,12 @@ export const fuelCut = ctrl => ctrl.throttle === 0 && ctrl.gear !== 0 && ctrl.rp
 /**
  * Percurso simulado a partir do carro parado, como o jogador dirige (acelerador liga/desliga).
  * Devolve ∫giro (milhares de rpm × h), ∫potência (kWh) e a distância (km), só nas fases medidas.
+ * setup (opcional): com a tunagem (motor trocado, peças) na física.
  */
-export function simulateDrive(config, phases) {
-  const ctrl = new VehicleController(config), dt = GAME.physicsStep, idle = idleRpm(config);
+export function simulateDrive(config, phases, setup = null) {
+  const ctrl = new VehicleController(config), dt = GAME.physicsStep;
+  if (setup) ctrl.tuning = tuningFor(config, setup);
+  const idle = ctrl.engine?.idle ?? idleRpm(config);
   ctrl.engineOn = true;
   const input = { accel: false, brake: false, handbrake: false, steer: 0 };
   let krpmH = 0, kWh = 0, meters = 0;
@@ -52,7 +61,7 @@ export function simulateDrive(config, phases) {
     for (let t = 0; t < seconds; t += dt) {
       const v = ctrl.state.vf * 3.6;
       // motor modelado: acelerador dosado perto da velocidade alvo; física antiga: liga/desliga
-      input.accel = target > 0 && v < target && (config.engine ? Math.min(1, (target - v) / 6 + 0.15) : true);
+      input.accel = target > 0 && v < target && (ctrl.engine ? Math.min(1, (target - v) / 6 + 0.15) : true);
       input.brake = target === 0 && v > 5;          // solta o freio no fim (senão o câmbio automático engata a ré)
       PhysicsSystem.step(ctrl, input, FLAT, dt);
       if (!measure) continue;
@@ -88,6 +97,29 @@ export function fuelModel(config) {
   const model = { a, b, tank: F.tankLiters };
   cache.set(config, model);
   return model;
+}
+
+/** Modelo de consumo com o que está instalado: o do carro de fábrica escalado pelo motor (Chassis.fuelScale). */
+export function fuelModelFor(config, setup = {}) {
+  const base = fuelModel(config), t = tuningFor(config, setup), k = t?.chassis.fuelScale;
+  if (!k || (k.a === 1 && k.b === 1)) return base;
+  return { a: base.a * k.a, b: base.b * k.b, tank: base.tank };
+}
+
+const kmlCache = new Map();
+/**
+ * km/l estimados na cidade e na estrada com a configuração (mesmos ciclos da calibração), para a oficina:
+ * peso, motor, relações e consumo de verdade.
+ */
+export function estimateConsumption(config, setup = {}) {
+  const key = config.name + '|' + setupKey(setup);
+  if (kmlCache.has(key)) return kmlCache.get(key);
+  const m = fuelModelFor(config, setup);
+  const kml = r => r.km / Math.max(1e-6, m.a * r.krpmH + m.b * r.kWh);
+  const out = { city: kml(simulateDrive(config, cityCycle(config), setup)), highway: kml(simulateDrive(config, HIGHWAY, setup)) };
+  if (kmlCache.size > 200) kmlCache.clear();
+  kmlCache.set(key, out);
+  return out;
 }
 
 /** Litros por hora do motor ligado agora (giro, potência e corte em desaceleração). */

@@ -9,14 +9,16 @@ import { estimatePerformance } from '../src/vehicles/PerformanceEstimate.js';
 import { NitroSystem } from '../src/systems/NitroSystem.js';
 import { speedFxIntensity } from '../src/core/SpeedEffects.js';
 import { GAME } from '../src/utils/Constants.js';
-import { PART_IDS, partCategory, TURBO_KITS } from '../src/vehicles/engine/Parts.js';
+import { PART_IDS, ALL_PART_IDS, partCategory, TURBO_KITS } from '../src/vehicles/engine/Parts.js';
+import { CHASSIS_PART_IDS } from '../src/vehicles/ChassisParts.js';
+import { ENGINE_IDS, engineById } from '../src/vehicles/engine/Engines.js';
 
 // Turbo e nitro entram na física de verdade (torque do motor → câmbio → tração → pneus). Estes testes
 // garantem que cada peça melhora todos os carros, que o motor respeita o limite de cada um e que o
 // nitro só gasta (e só funciona) com carga.
 
 const CARS = Object.keys(VEHICLES);
-// carros com motor modelado (config.engine) e os que seguem com a física antiga
+// carros com motor modelado (config.engine) e os que seguem com a física antiga (só o caminhão, com o diesel original)
 const MODELED = CARS.filter(id => VEHICLES[id].engine);
 const LEGACY = CARS.filter(id => !VEHICLES[id].engine);
 // preparação que dá suporte ao turbo (alimentação, ECU, intercooler, motor forjado)
@@ -54,17 +56,37 @@ test('o cilindro de nitro de cada carro é o mesmo no jogo e no catálogo do ser
   assert.ok(prices[0] < prices[1] && prices[1] < prices[2], 'turbo maior custa mais');
 });
 
-test('as peças de motor do catálogo do servidor são as do jogo, só nos carros com motor modelado', () => {
+test('as peças do catálogo do servidor são as do jogo: de motor nos carros com motor modelado, de chassi em todos', () => {
   const catalog = JSON.parse(readFileSync(new URL('../server/src/main/resources/catalog.json', import.meta.url), 'utf8'));
   const parts = catalog.performance.parts;
   assert.deepEqual([...parts.cars].sort(), Object.keys(VEHICLES).filter(id => VEHICLES[id].engine).sort());
   assert.deepEqual([...parts.stockTurbo].sort(), parts.cars.filter(id => VEHICLES[id].engine.turbo).sort());
-  assert.deepEqual(parts.categories.map(c => c.id), PART_IDS);
+  assert.deepEqual(parts.categories.map(c => c.id), ALL_PART_IDS);
   for (const c of parts.categories) {
     assert.equal(c.prices.length, partCategory(c.id).options.length - 1, c.id);
     assert.ok(c.prices.every(p => Number.isInteger(p) && p > 0), c.id);
+    assert.equal(c.scope === 'car', CHASSIS_PART_IDS.includes(c.id), `${c.id}: peça de chassi vale para qualquer carro`);
   }
   assert.equal(parts.maxBoost, Math.max(...TURBO_KITS.filter(Boolean).map(k => k.maxBar)));
+});
+
+test('troca de motor: o catálogo do servidor tem todos os motores do jogo com o mesmo porte, e cada carro o seu original e o cofre', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../server/src/main/resources/catalog.json', import.meta.url), 'utf8'));
+  const list = catalog.performance.engines.list;
+  assert.deepEqual(list.map(e => e.id).sort(), [...ENGINE_IDS].sort());
+  for (const e of list) {
+    const spec = engineById(e.id);
+    assert.equal(e.size, spec.size, e.id);
+    assert.equal(e.turbo, !!spec.turbo, e.id);
+    assert.ok(Number.isInteger(e.price) && e.price > 0, e.id);
+  }
+  for (const car of catalog.cars) {
+    assert.equal(car.engine, VEHICLES[car.id].engine?.id ?? null, car.id);
+    assert.equal(car.engineBay, VEHICLES[car.id].engineBay.size, car.id);
+  }
+  // mais potência custa mais (na média por faixa)
+  const price = id => list.find(e => e.id === id).price;
+  assert.ok(price('vw_ea111_10') < price('gm_ls3_62') && price('gm_ls3_62') < price('bugatti_w16_80'));
 });
 
 test('sem peças, a física é exatamente a original (multiplicador 1)', () => {
@@ -125,7 +147,7 @@ function rig(id, setup) {
 }
 
 test('o nitro entra aos poucos e corta rápido ao soltar', () => {
-  const ctrl = rig('gol_g5', { nitroKit: true }), dt = 1 / 120;
+  const ctrl = rig('actros', { nitroKit: true }), dt = 1 / 120;
   ctrl.nitroOn = true;
   let t = 0;
   for (; t < 0.1; t += dt) powerMultiplier(ctrl, 1, 5000, true, dt);
@@ -136,7 +158,7 @@ test('o nitro entra aos poucos e corta rápido ao soltar', () => {
   for (let s = 0; s < 0.3; s += dt) powerMultiplier(ctrl, 1, 5000, true, dt);
   assert.ok(ctrl.nitroLevel < 0.06, `0,3 s depois de soltar: ${ctrl.nitroLevel}`);
   // sem o kit o botão não faz nada
-  const noKit = rig('gol_g5', { nitroKit: false });
+  const noKit = rig('actros', { nitroKit: false });
   noKit.nitroOn = true;
   for (let s = 0; s < 1; s += dt) powerMultiplier(noKit, 1, 5000, true, dt);
   assert.equal(noKit.nitroLevel, 0);
@@ -145,16 +167,16 @@ test('o nitro entra aos poucos e corta rápido ao soltar', () => {
 
 test('o turbo tem atraso, enche só acima do giro de trabalho e o maior demora mais', () => {
   const dt = 1 / 120, fill = level => {
-    const ctrl = rig('saveiro', { turbo: level });
+    const ctrl = rig('actros', { turbo: level });
     for (let t = 0; t < 0.2; t += dt) powerMultiplier(ctrl, 1, 6000, true, dt);
     return ctrl.boostFrac;
   };
   assert.ok(fill(1) > fill(3), 'turbo avançado enche mais devagar');
   assert.ok(fill(3) < 0.5, 'nada de pressão instantânea');
-  const low = rig('saveiro', { turbo: 2 });
+  const low = rig('actros', { turbo: 2 });
   for (let t = 0; t < 3; t += dt) powerMultiplier(low, 1, 1500, true, dt);
   assert.ok(low.boostFrac < 0.01, 'em giro baixo não enche');
-  const full = rig('saveiro', { turbo: 2 });
+  const full = rig('actros', { turbo: 2 });
   for (let t = 0; t < 3; t += dt) powerMultiplier(full, 1, 6500, true, dt);
   assert.ok(full.boostFrac > 0.97);
   assert.ok(Math.abs(full.manifold - full.tuning.maxBar) < 0.05, `manômetro ${full.manifold}`);
@@ -164,13 +186,13 @@ test('o turbo tem atraso, enche só acima do giro de trabalho e o maior demora m
 });
 
 test('tirar o pé com o turbo cheio abre a válvula de alívio (uma vez); sem pressão, não', () => {
-  const dt = 1 / 120, ctrl = rig('gol_g5', { turbo: 3 });
+  const dt = 1 / 120, ctrl = rig('actros', { turbo: 3 });
   for (let t = 0; t < 2; t += dt) powerMultiplier(ctrl, 1, 6000, true, dt);
   powerMultiplier(ctrl, 0, 6000, true, dt);
   powerMultiplier(ctrl, 0, 6000, true, dt);
   assert.equal(ctrl.blowOffs, 1);
   assert.ok(ctrl.blowOffBar > BLOW_OFF_MIN);
-  const idle = rig('gol_g5', { turbo: 3 });
+  const idle = rig('actros', { turbo: 3 });
   for (let t = 0; t < 2; t += dt) powerMultiplier(idle, 1, 1200, true, dt);
   powerMultiplier(idle, 0, 1200, true, dt);
   assert.equal(idle.blowOffs, 0);

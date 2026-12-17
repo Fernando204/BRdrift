@@ -78,6 +78,12 @@ public class OwnedCar {
     /** Maior nível de ultra propulsores já comprado (voltar ou recolocar é de graça). */
     private int thrustersOwned;
 
+    /** Motor instalado na troca de motor (id de src/vehicles/engine/Engines.js); null: o original do carro. */
+    private String engine;
+
+    /** Motores já comprados para este carro (trocar entre eles ou voltar ao original é de graça). */
+    private List<String> enginesOwned = new ArrayList<>();
+
     protected OwnedCar() {}
 
     public OwnedCar(String id, String carId, String garage) {
@@ -131,6 +137,9 @@ public class OwnedCar {
     public void setThrusters(int thrusters) { this.thrusters = thrusters; }
     public int getThrustersOwned() { return thrustersOwned; }
     public void setThrustersOwned(int thrustersOwned) { this.thrustersOwned = thrustersOwned; }
+    public String getEngine() { return engine; }
+    public void setEngine(String engine) { this.engine = engine; }
+    public List<String> getEnginesOwned() { return enginesOwned == null ? (enginesOwned = new ArrayList<>()) : enginesOwned; }
     /** Opção instalada da categoria (0 = original). */
     public int part(String category) { return getParts().getOrDefault(category, 0); }
     /** Já comprou essa opção da categoria (a original é de todos). */

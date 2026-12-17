@@ -207,13 +207,92 @@ class TuningApiTest {
     }
 
     @Test
-    void carroSemMotorModeladoNaoAceitaPecasDeMotor() throws Exception {
+    void dieselOriginalDoCaminhaoSoAceitaPecasDeMotorDepoisDaTrocaDeMotor() throws Exception {
         Cookie c = playerWithChevette("Preparador3", 50000);
-        var u = users.findByUsernameKey("preparador3").orElseThrow();
-        u.getCars().add(new br.com.cargame.garage.OwnedCar(br.com.cargame.garage.ProfileService.newCarId(u), "gol_g5", "salto-1"));
-        users.save(u);
-        postJson(c, "/api/garage/part", "{\"carId\":\"gol_g5\",\"part\":\"intake\",\"option\":1}")
+        giveTruck("Preparador3");
+        // o diesel original não é modelado: sem preparação de motor nem ajuste de pressão
+        postJson(c, "/api/garage/part", "{\"carId\":\"caminhao-1\",\"part\":\"intake\",\"option\":1}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("parts_unsupported"));
+        // peças de chassi valem para qualquer veículo
+        postJson(c, "/api/garage/part", "{\"carId\":\"caminhao-1\",\"part\":\"brakePads\",\"option\":1}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(250));
+        // com um motor trocado, a preparação passa a valer
+        postJson(c, "/api/garage/engine", "{\"carId\":\"caminhao-1\",\"engine\":\"gm_ls3_62\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(9000));   // cofre do caminhão: cabe tudo
+        postJson(c, "/api/garage/part", "{\"carId\":\"caminhao-1\",\"part\":\"intake\",\"option\":1}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(250));
+        // voltando ao diesel, as peças de motor saem (as de chassi ficam)
+        postJson(c, "/api/garage/engine", "{\"carId\":\"caminhao-1\",\"engine\":null}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0))
+                .andExpect(jsonPath("$.profile.cars[1].parts.intake").doesNotExist())
+                .andExpect(jsonPath("$.profile.cars[1].parts.brakePads").value(1));
+    }
+
+    @Test
+    void trocaDeMotorPagaUmaVezComAdaptacaoAoCofreEVoltarAoOriginalEDeGraca() throws Exception {
+        Cookie c = playerWithChevette("Swap1", 30000);
+        // LS3 (porte 4) no Chevette (cofre 3): motor + 25% de adaptação = 11.250
+        postJson(c, "/api/garage/engine", "{\"carId\":\"chevette\",\"engine\":\"gm_ls3_62\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(11250))
+                .andExpect(jsonPath("$.profile.coins").value(18750))
+                .andExpect(jsonPath("$.profile.cars[0].engine").value("gm_ls3_62"))
+                .andExpect(jsonPath("$.profile.cars[0].enginesOwned[0]").value("gm_ls3_62"));
+        // motor que cabe no cofre: só o preço do motor
+        postJson(c, "/api/garage/engine", "{\"carId\":\"chevette\",\"engine\":\"vw_ea111_10\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(700));
+        // voltar ao original (null ou o id dele) e recolocar um motor já comprado: de graça
+        postJson(c, "/api/garage/engine", "{\"carId\":\"chevette\",\"engine\":\"gm_16s_chevette\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0))
+                .andExpect(jsonPath("$.profile.cars[0].engine").doesNotExist());
+        postJson(c, "/api/garage/engine", "{\"carId\":\"chevette\",\"engine\":\"gm_ls3_62\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0))
+                .andExpect(jsonPath("$.profile.coins").value(18050));
+        // fica salvo na conta (sair e entrar de novo)
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.cars[0].engine").value("gm_ls3_62"))
+                .andExpect(jsonPath("$.cars[0].enginesOwned.length()").value(2));
+        // motor desconhecido e sem moedas
+        postJson(c, "/api/garage/engine", "{\"carId\":\"chevette\",\"engine\":\"motor_x\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_engine"));
+        postJson(c, "/api/garage/engine", "{\"carId\":\"chevette\",\"engine\":\"bugatti_w16_80\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("insufficient_coins"));
+    }
+
+    @Test
+    void trocaDeMotorZeraAPressaoAjustadaEOTurboDeFabricaDoMotorNovoAceitaAjuste() throws Exception {
+        Cookie c = playerWithChevette("Swap2", 60000);
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"ecu\",\"option\":2}").andExpect(status().isOk());
+        // Chevette aspirado: sem turbo não ajusta
+        postJson(c, "/api/garage/boost", "{\"carId\":\"chevette\",\"bar\":1.0}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("turbo_required"));
+        // 2JZ-GTE tem turbo de fábrica: a ECU programável ajusta a pressão sem kit
+        postJson(c, "/api/garage/engine", "{\"carId\":\"chevette\",\"engine\":\"toyota_2jzgte\"}").andExpect(status().isOk());
+        postJson(c, "/api/garage/boost", "{\"carId\":\"chevette\",\"bar\":1.1}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.profile.cars[0].boost").value(1.1));
+        // outro motor, outra wastegate
+        postJson(c, "/api/garage/engine", "{\"carId\":\"chevette\",\"engine\":null}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.profile.cars[0].boost").doesNotExist());
+    }
+
+    @Test
+    void pecasDeChassiFreiosPneusTransmissaoESuspensaoCompradasUmaVez() throws Exception {
+        Cookie c = playerWithChevette("Chassi1", 10000);
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"handbrake\",\"option\":2}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(700))
+                .andExpect(jsonPath("$.profile.cars[0].parts.handbrake").value(2));
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"tires\",\"option\":3}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(1300));
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"clutch\",\"option\":1}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(600));
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"suspension\",\"option\":2}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(1500));
+        // voltar ao original e recolocar: de graça
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"tires\",\"option\":0}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.profile.cars[0].parts.tires").doesNotExist());
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"tires\",\"option\":3}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0))
+                .andExpect(jsonPath("$.profile.coins").value(10000 - 700 - 1300 - 600 - 1500));
+        postJson(c, "/api/garage/part", "{\"carId\":\"chevette\",\"part\":\"tires\",\"option\":5}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_part"));
     }
 
     @Test

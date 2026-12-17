@@ -499,7 +499,8 @@ export class RemotePlayers {
     if (p.throttle && !throttle && tuning && Math.abs(s.vf) > 8) {
       const level = Math.max(0, Math.min(3, p.look?.turbo | 0)), config = VEHICLES[p.carId];
       // motor modelado: a pressão que o turbo dele mantém (kit, peças e o ajuste da ECU, como no carro dele)
-      const bar = config.engine ? engineFor(config, { turbo: level, parts: p.look?.parts, boost: p.look?.boost }).boostTarget
+      const e = engineFor(config, { engine: p.look?.engine, turbo: level, parts: p.look?.parts, boost: p.look?.boost });
+      const bar = e ? e.boostTarget
         : (level ? tuning.turbo.bar[level - 1] : 0) + (tuning.turbo.stockBar || 0);
       if (bar > 0) this.onBlowOff?.(p, bar * 0.8);
     }

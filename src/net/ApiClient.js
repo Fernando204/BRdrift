@@ -61,7 +61,9 @@ export class ApiClient {
   bodyKit(carId, installed) { return this.request('POST', '/garage/bodykit', { carId, installed }); }
   wheels(carId, wheels) { return this.request('POST', '/garage/wheels', { carId, wheels }); }
   turbo(carId, level) { return this.request('POST', '/garage/turbo', { carId, level }); }
-  /** Peça de motor: option é a opção que fica no carro (0 = original). */
+  /** Troca de motor: engine é o motor que fica no carro (null = o original). */
+  engine(carId, engine) { return this.request('POST', '/garage/engine', { carId, engine }); }
+  /** Peça de motor ou de chassi: option é a opção que fica no carro (0 = original). */
   part(carId, part, option) { return this.request('POST', '/garage/part', { carId, part, option }); }
   /** Pressão do turbo na ECU programável (bar; null volta para a da wastegate). */
   boost(carId, bar) { return this.request('POST', '/garage/boost', { carId, bar }); }

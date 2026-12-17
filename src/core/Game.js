@@ -445,9 +445,14 @@ export class Game {
     this.applyTuning();
   }
 
-  /** Desempenho do que está instalado no carro em uso (conta online ou navegador): turbo e nitro na física. */
+  /**
+   * Desempenho do que está instalado no carro em uso (conta online ou navegador): motor trocado, turbo, nitro,
+   * peças de motor e de chassi, e o rebaixamento (muda o centro de gravidade).
+   */
   tuningSetup(key = this.carKey) {
-    return (this.session?.loggedIn ? this.session.look(key) : this.settings.tuning[key]) || {};
+    if (this.session?.loggedIn) return this.session.look(key) || {};
+    const t = this.settings.tuning[key] || {};
+    return { ...t, lowering: this.settings.lowering?.[key] ?? 0 };
   }
 
   applyTuning() {
@@ -455,6 +460,8 @@ export class Game {
     if (!ctrl || !this.vehicleId || !this.nitro) return;
     const setup = this.tuningSetup();
     ctrl.tuning = tuningFor(this.vehicles.config, setup);
+    this.trailer?.refreshPhysics();                  // caminhão engatado: a física do conjunto com o chassi novo
+    this.fuel?.retune?.(this.vehicles.config, setup); // consumo do motor instalado
     this.vehicle?.setThrusters(setup.thrusters);     // turbinas dos ultra propulsores (caminhão)
     if (this.nitro.carId !== this.carKey) this.nitro.useCar(this.carKey, this.vehicles.config);
     else if (!this.nitro.active) this.nitro.reload();
@@ -1164,6 +1171,7 @@ export class Game {
     const max = VEHICLES[this.vehicleId].suspension?.maxDrop ?? 0;
     this.vehicle?.setRideHeight(this.settings.lowering[this.vehicleId] * max);
     this.menu?.refreshLowering?.();
+    if (!this.session?.loggedIn) this.applyTuning();   // offline: o rebaixamento baixa o centro de gravidade
   }
 
   /** Rebaixamento atual em centímetros (para o menu). */
@@ -1567,7 +1575,7 @@ export class Game {
       this.thrusters.hud(ctrl, this.player.inVehicle);
       this.hud.setDrift(this.drift);
       const a = this.audioContext, cam = this.cameraController.camera.position;
-      a.engineLevel = ctrl.engineSound, a.throttle = ctrl.throttle, a.engineOn = ctrl.engineOn, a.skid = this.skidMarks.intensity, a.sound = this.vehicles.config.sound;
+      a.engineLevel = ctrl.engineSound, a.throttle = ctrl.throttle, a.engineOn = ctrl.engineOn, a.skid = this.skidMarks.intensity, a.sound = ctrl.chassis?.sound || this.vehicles.config.sound;
       a.boost = ctrl.boostFrac, a.nitro = ctrl.nitroLevel, a.remoteNitro = this.remote.count ? this.remote.nitroLoudness(cam.x, cam.z) : 0;
       a.jet = this.thrusters.loudness;
       this.audio.update(a);

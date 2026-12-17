@@ -1,4 +1,6 @@
-import { PART_IDS, partLevel, partCategory, normalizeParts, setupKey, TURBO_KITS } from './Parts.js';
+import { PART_IDS, partLevel, partCategory, normalizeParts, engineKey, TURBO_KITS } from './Parts.js';
+import { engineSpecFor, swapId } from './Engines.js';
+import { gearRatiosFor, chassisFx } from '../ChassisParts.js';
 
 /**
  * Modelo de motor: o único lugar onde potência e torque são calculados (dinamômetro da oficina, física,
@@ -34,6 +36,11 @@ import { PART_IDS, partLevel, partCategory, normalizeParts, setupKey, TURBO_KITS
  *  8. Limites mecânicos: pistões, bielas e virabrequim aguentam um torque máximo; a ECU/acerto não deixa
  *     passar dele (o "limitado por" aparece na oficina, e o esforço fica guardado para um futuro desgaste).
  *     O corte de giro é o da ECU, nunca acima do limite das molas de válvula, bielas e virabrequim.
+ *  9. ECU original dos turbo modernos (spec.ecuTorque): entrega um "platô" de torque controlado (a pressão é
+ *     reduzida para não passar dele). O remapeamento sobe o limite em 18%; a ECU programável tira.
+ *
+ * O motor pode ser o original do carro ou outro da biblioteca (engine/Engines.js, troca de motor): a conta é a
+ * mesma, com os dados de chassi (arrasto, rodas, transmissão) do carro.
  *
  * Unidades: N·m, rpm, bar absoluto, K, kg/s. Potência: cv = N·m × rpm / 7023 (hp = / 7127).
  */
@@ -129,7 +136,9 @@ export function buildEngine(spec, setup = {}, kitBars = [0.35, 0.6, 0.9]) {
   // kits para um motor que já tem turbo de fábrica vazam mais que o original (kitScale no compressor); a turbina
   // moderna enche com a vazão do kit (o turbo de fábrica antigo, maior e mais lento, tem o próprio full)
   const scale = level && stock ? stock.kitScale || 1 : 1;
-  const kit = kitDef && { ...kitDef, choke: kitDef.choke * ref.naFlow * scale, full: kitDef.full * ref.naFlow };
+  // num motor com turbo de fábrica o kit é um turbo maior que o original: o compressor nunca é menor que o dele
+  const choke = kitDef && Math.max(kitDef.choke * scale, level && stock ? stock.kit.choke * (1 + 0.12 * level) : 0);
+  const kit = kitDef && { ...kitDef, choke: choke * ref.naFlow, full: kitDef.full * ref.naFlow, eta: Math.max(kitDef.eta, level && stock ? stock.kit.eta : 0) };
   const wastegate = level ? kitBars[level - 1] + (stock?.bar || 0) : stock?.bar || 0;
   let boostTarget = wastegate;
   if (kit && ecu === 2 && typeof setup.boost === 'number') boostTarget = clamp(setup.boost, 0.2, kit.maxBar);
@@ -156,11 +165,13 @@ export function buildEngine(spec, setup = {}, kitBars = [0.35, 0.6, 0.9]) {
   const mechRpm = Math.min(rpmMech.valvetrain, rpmMech.rods, rpmMech.crank);
   const ecuLimiter = ecu === 2 ? mechRpm - 100 : ecu === 1 ? spec.limiter + 300 : spec.limiter;
   const limiter = Math.round(Math.min(ecuLimiter, mechRpm - 50) / 50) * 50;
-  const torqueCap = Math.min(mech.pistons, mech.rods, mech.crank);
+  const mechCap = Math.min(mech.pistons, mech.rods, mech.crank);
+  const ecuCap = spec.ecuTorque ? spec.ecuTorque * [1, 1.18, Infinity][ecu] : Infinity;
+  const torqueCap = Math.min(mechCap, ecuCap);
 
   const b = {
     spec, setup, parts, fx, issues, level, kit, ecu, efi, carb, cis, vd, liters, compression,
-    boostTarget, wastegate, icEff, icMass, limiter, torqueCap, mech, rpmMech, mechRpm,
+    boostTarget, wastegate, icEff, icMass, limiter, torqueCap, mechCap, ecuCap, mech, rpmMech, mechRpm,
     tIntake: T_AMB + T_UNDERHOOD - fx.coldAir,
     sparkEff: [spec.ecuStock ?? 0.97, 0.99, 1][ecu],
     knockEcu: [1.15, 1, 0.85][ecu],
@@ -186,7 +197,7 @@ export function buildEngine(spec, setup = {}, kitBars = [0.35, 0.6, 0.9]) {
   const n = Math.floor(top / RPM_STEP) + 1;
   const na = new Float32Array(n), full = new Float32Array(n), boost = new Float32Array(n), brake = new Float32Array(n);
   const info = [];
-  let stress = { pistons: 0, rods: 0, crank: 0 }, fuelLimited = 0, knockMax = 0, iatMax = 0, chokeAt = 0;
+  let stress = { pistons: 0, rods: 0, crank: 0 }, fuelLimited = 0, knockMax = 0, iatMax = 0, chokeAt = 0, ecuLimited = 0;
   for (let i = 0; i < n; i++) {
     const rpm = i * RPM_STEP;
     const p = rpm < 400 ? null : point(b, rpm, true);
@@ -202,6 +213,7 @@ export function buildEngine(spec, setup = {}, kitBars = [0.35, 0.6, 0.9]) {
       knockMax = Math.max(knockMax, p.knockLoss);
       iatMax = Math.max(iatMax, p.tCharge);
       if (p.choked && !chokeAt) chokeAt = rpm;
+      if (p.demand > ecuCap + 0.5 && ecuCap < mechCap) ecuLimited = ecuLimited || rpm;
     }
     info.push(p);
   }
@@ -213,6 +225,7 @@ export function buildEngine(spec, setup = {}, kitBars = [0.35, 0.6, 0.9]) {
   b.iatMax = iatMax;
   b.chokeFrom = chokeAt;
   b.limitedBy = Object.entries(stress).filter(([, s]) => s > 1).sort((a, c) => c[1] - a[1]).map(([k]) => k);
+  b.ecuLimitedFrom = ecuLimited;       // giro a partir do qual a ECU original segura o torque (0: não segura)
   // pressão máxima mostrada no manômetro
   b.maxBar = kit ? Math.max(0.05, ...Array.from(boost.subarray(0, Math.floor(limiter / RPM_STEP) + 1))) : 0;
   b.gauge = !!kit;
@@ -385,15 +398,26 @@ export function lookup(table, arr, rpm) {
 }
 
 const cache = new Map();
-/** Motor montado (com cache) para um carro com config.engine; null para carros com a física antiga. */
+/**
+ * Motor montado (com cache) para o carro: o original (config.engine) ou o da troca (setup.engine, um id de
+ * engine/Engines.js), com as peças, o turbo e a pressão do setup. Câmbio e diferencial mudam as trocas de
+ * marcha do automático; o câmbio sequencial, o tempo de troca; a embreagem multidisco, a inércia.
+ * null: carro com a física antiga e o motor original (o caminhão).
+ */
 export function engineFor(config, setup = {}) {
-  if (!config?.engine) return null;
-  const key = config.name + '|' + setupKey(setup);
+  const spec = config ? engineSpecFor(config, setup.engine) : null;
+  if (!spec) return null;
+  const key = config.name + '|' + engineKey({ ...setup, engine: swapId(config, setup.engine) });
   let e = cache.get(key);
   if (!e) {
-    e = buildEngine(config.engine, setup, config.tuning?.turbo?.bar);
-    e.shift = shiftPoints(e, config.physics.gearRatios);
+    e = buildEngine(spec, setup, spec.kitBars || config.tuning?.turbo?.bar);
+    const parts = normalizeParts(setup.parts), box = chassisFx(parts, 'gearbox'), clutch = chassisFx(parts, 'clutch');
+    e.ratios = gearRatiosFor(config.physics, parts);
+    e.shift = shiftPoints(e, e.ratios);
     e.fwd = config.tuning?.drivetrain === 'FWD';
+    e.swapped = !!swapId(config, setup.engine);
+    if (box.shiftTime) e.shiftTime = box.shiftTime;
+    if (clutch.inertia) e.inertia *= clutch.inertia;
     if (cache.size > 300) cache.clear();
     cache.set(key, e);
   }
