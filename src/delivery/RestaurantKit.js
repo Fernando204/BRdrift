@@ -270,9 +270,9 @@ export function createRestaurantMaterials(lighting) {
     wood: std({ map: wood, roughness: 0.75 }),
     stone: std({ map: stone, roughness: 0.95 }),
     tile: std({ map: tiles, roughness: 0.8, side: DoubleSide }),
-    pavers: std({ map: pavers, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    asphalt: std({ map: asphalt, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    paintLine: std({ roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
+    pavers: std({ map: pavers, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+    asphalt: std({ map: asphalt, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+    paintLine: std({ roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 }),
     tiled: std({ map: tilesWall, roughness: 0.35 }),
     metal: std({ roughness: 0.4, metalness: 0.55 }),
     corrugated: std({ map: corrugated, roughness: 0.5, metalness: 0.45, side: DoubleSide }),
@@ -284,12 +284,15 @@ export function createRestaurantMaterials(lighting) {
     lamp: tintedEmissive(lighting, 0.12, 1.7),
     // "luz" de dentro: materiais do salão com um pouco de emissão (o salão parece aceso sem luzes novas na cena)
     inPaint: std({ map: plaster }), inWood: std({ map: wood, roughness: 0.7 }), inTiled: std({ map: tilesWall, roughness: 0.3 }),
+    // piso do salão e da cozinha: acima de qualquer chão da cidade que sobre embaixo do terreno (prioridade de desenho maior)
+    floorWood: std({ map: wood, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+    floorTiled: std({ map: tilesWall, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     inMetal: std({ roughness: 0.3, metalness: 0.6 }), inFabric: std({ roughness: 0.9 }),
     // janela acesa à noite quando o salão não está montado (de longe)
     window: tintedEmissive(lighting, 0.0, 0.9, { transparent: true, opacity: 0.85, depthWrite: false }),
     glow: lighting.glow(0xffd39a, glowTex, 0.55),
   };
-  for (const k of ['inPaint', 'inWood', 'inTiled', 'inMetal', 'inFabric']) litInside(m[k], lighting);
+  for (const k of ['inPaint', 'inWood', 'inTiled', 'inMetal', 'inFabric', 'floorWood', 'floorTiled']) litInside(m[k], lighting);
   return m;
 }
 

@@ -1,0 +1,97 @@
+/* Entregas de comida: painel do restaurante, oferta, painel do pedido e resultado (ver src/ui/DeliveryPanel.js) */
+.ent-card{--marca:#ff8a1f;width:min(620px,94vw);max-height:86vh;padding:0 0 14px;border-top:5px solid var(--marca)}
+.ent-head{display:flex;align-items:center;gap:14px;padding:16px 18px 10px;background:linear-gradient(180deg,color-mix(in srgb,var(--marca) 22%,transparent),transparent)}
+.ent-head canvas{width:56px;height:56px;flex:none;filter:drop-shadow(0 3px 8px rgba(0,0,0,.4))}
+.ent-titulo{display:flex;flex-direction:column;flex:1;min-width:0}
+.ent-titulo small{font-size:11px;font-weight:800;letter-spacing:.18em;color:var(--marca);filter:brightness(1.35)}
+.ent-titulo b{font-size:22px;line-height:1.15}
+.ent-titulo span{font-size:12.5px;color:var(--ui-muted)}
+.ent-carreira{--lv:#9aa3ad;margin:0 18px;padding:10px 12px;border-radius:12px;background:var(--ui-panel-2);border:1px solid var(--ui-line);border-left:4px solid var(--lv)}
+.ent-nivel{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.ent-nivel b{color:var(--lv);font-size:13px;letter-spacing:.04em}
+.ent-stars{font-size:15px;letter-spacing:1px;background:linear-gradient(90deg,#ffc928 var(--p),rgba(255,255,255,.22) var(--p));-webkit-background-clip:text;background-clip:text;color:transparent}
+.ent-estrelas{font-size:13px;color:var(--ui-text);white-space:nowrap}
+.ent-xp{height:7px;margin:7px 0 4px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden}
+.ent-xp i{display:block;height:100%;background:linear-gradient(90deg,var(--lv,#ffc928),#fff6);transition:width .9s ease}
+.ent-carreira small{font-size:11.5px;color:var(--ui-muted)}
+.ent-trabalho{margin:10px 18px 0;display:flex;align-items:center;gap:12px}
+.ent-trabalho p{margin:0;flex:1;font-size:13px;color:#cfd8e6}
+.ent-trabalho .btn{width:auto;margin:0;padding:10px 14px;font-size:14px;white-space:nowrap}
+.ent-trabalho .btn.pri{background:var(--marca)}
+.ent-parar{background:rgba(255,255,255,.12)}
+.ent-trava{color:#ffd28a!important}
+.ent-abas{display:flex;gap:6px;margin:12px 18px 8px;border-bottom:1px solid var(--ui-line)}
+.ent-abas button{background:none;border:0;color:var(--ui-muted);font:600 13.5px inherit;padding:8px 10px;cursor:pointer;border-bottom:2px solid transparent}
+.ent-abas button.on{color:var(--ui-text);border-bottom-color:var(--marca)}
+.ent-lista,.ent-sobre{padding:0 18px;display:flex;flex-direction:column;gap:8px}
+.ent-pedido{--marca:#ff8a1f;display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--ui-line);border-left:4px solid var(--marca)}
+.ent-pedido.especial{box-shadow:inset 0 0 0 1px rgba(255,201,40,.35)}
+.ent-comida{font-size:28px;flex:none;width:36px;text-align:center}
+.ent-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ent-info b{font-size:14.5px}
+.ent-info span{font-size:12px;color:var(--ui-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ent-especial{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#ffc928;color:#1d1400;font-size:10.5px;font-weight:800;letter-spacing:.04em;vertical-align:2px}
+.ent-valor{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
+.ent-valor b{font-size:18px;color:var(--ui-gold)}
+.ent-valor small{font-size:11px;color:var(--ui-muted)}
+.ent-valor .btn{width:auto;margin:4px 0 0;padding:7px 16px;font-size:14px;background:var(--ui-ok);color:#06210f}
+.ent-valor .btn:disabled{opacity:.4;cursor:default}
+.ent-aviso{margin:0;padding:8px 10px;border-radius:10px;background:rgba(255,201,40,.1);border:1px solid rgba(255,201,40,.3);color:#ffe2a0;font-size:12.5px}
+.ent-rodape{margin:4px 0 0;font-size:12px;color:var(--ui-muted)}
+.ent-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ent-stats div{padding:9px 10px;border-radius:10px;background:var(--ui-panel-2);border:1px solid var(--ui-line)}
+.ent-stats b{display:block;font-size:17px}
+.ent-stats span{font-size:11.5px;color:var(--ui-muted)}
+.ent-sobre h4{margin:10px 0 0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--ui-muted)}
+.ent-sobre ul{margin:0;padding-left:18px;font-size:12.8px;color:#cfd8e6;display:flex;flex-direction:column;gap:4px}
+.ent-niveis{width:100%;border-collapse:collapse;font-size:12px}
+.ent-niveis td{padding:6px;border-bottom:1px solid var(--ui-line);vertical-align:top;color:#cfd8e6}
+.ent-niveis td:first-child{color:#ffc928;white-space:nowrap}
+.ent-niveis td small{display:block;color:var(--ui-muted)}
+.ent-niveis tr.atual td{background:rgba(255,201,40,.08)}
+/* oferta e painel do pedido: no canto direito, debaixo do minimapa (não atrapalham a direção) */
+.ent-oferta,.ent-hud{--marca:#ff8a1f;position:fixed;right:12px;top:calc(166px + env(safe-area-inset-top,0px));width:280px;box-sizing:border-box;padding:10px 13px;border-left:4px solid var(--marca);pointer-events:auto;z-index:6}
+.ent-tag{font-size:10px;font-weight:800;letter-spacing:.24em;color:var(--marca);filter:brightness(1.4)}
+.ent-of-rest{display:flex;gap:10px;align-items:center;margin:6px 0}
+.ent-of-rest b{display:block;font-size:15px}
+.ent-of-rest small{font-size:12px;color:#d6deea}
+.ent-linhas{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12.5px;margin-top:6px}
+.ent-linhas span{opacity:.65}
+.ent-linhas b{font-weight:600;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ent-linhas b.coins{color:var(--ui-gold,#ffc24a)}
+.ent-botoes{display:flex;gap:8px;margin-top:10px}
+.ent-botoes .btn{margin:0;padding:9px 10px;font-size:14px}
+.ent-botoes .btn.pri{background:var(--ui-ok,#3ddc84);color:#06210f}
+.ent-botoes kbd{margin-left:4px}
+.ent-tempo{height:4px;margin-top:9px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
+.ent-tempo i{display:block;height:100%;background:var(--marca);transition:width .25s linear}
+.ent-hud-titulo{display:block;font-size:15px;margin-top:3px}
+.ent-hud-sub{display:block;font-size:12.5px;opacity:.85;margin-top:1px}
+.ent-hud.atrasado{border-left-color:#ff4d3a}
+.ent-hud.atrasado .ent-tempo-txt{color:#ff6b5a}
+.ent-cancelar{margin:9px 0 0!important;padding:6px 10px!important;font-size:12.5px!important;background:rgba(255,255,255,.08)!important}
+/* resultado */
+.ent-res{--lv:#ffc928;width:min(440px,92vw);text-align:center;border-top:4px solid var(--lv);padding:20px 22px}
+.ent-res h3{margin:6px 0 2px;font-size:21px}
+.ent-res-estrelas .ent-stars{font-size:30px;letter-spacing:3px}
+.ent-res-icone{font-size:40px}
+.ent-res-total{margin:10px 0 6px}
+.ent-res-total b{display:block;font-size:34px;color:var(--ui-gold)}
+.ent-res-total small{color:var(--ui-muted);font-size:12.5px}
+.ent-res-partes{display:flex;flex-direction:column;gap:3px;margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--ui-panel-2);border:1px solid var(--ui-line);font-size:13px;text-align:left}
+.ent-res-partes div{display:flex;justify-content:space-between;gap:10px}
+.ent-res-partes span{color:#cfd8e6}
+.ent-res-partes b{color:#7ee2a8}
+.ent-res-partes .neg b{color:#ff8a7a}
+.ent-res-grade{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
+.ent-res-grade div{padding:7px 4px;border-radius:10px;background:var(--ui-panel-2);border:1px solid var(--ui-line)}
+.ent-res-grade b{display:block;font-size:14px}
+.ent-res-grade span{font-size:10.5px;color:var(--ui-muted)}
+.ent-res-nivel{margin:8px 0;padding:9px;border-radius:10px;background:linear-gradient(90deg,rgba(255,201,40,.22),rgba(255,201,40,.05));color:#ffe08a;font-weight:800;letter-spacing:.04em}
+.ent-res-nivel small{display:block;font-weight:500;color:#f3e2b8;font-size:11.5px;margin-top:3px;letter-spacing:0}
+.ent-res-prog small{font-size:11.5px;color:var(--ui-muted)}
+.ent-res .ent-botoes .btn{flex:1}
+body.touch .ent-oferta,body.touch .ent-hud{width:min(250px,42vw);padding:8px 11px;font-size:12px;top:calc(var(--mini,120px) + 16px + var(--sat,0px))}
+body.touch .ent-linhas{font-size:11.5px}
+body.touch .ent-hud-titulo{font-size:13.5px}
+@media (max-width:640px){.ent-stats{grid-template-columns:repeat(2,1fr)}.ent-pedido{flex-wrap:wrap}.ent-res-grade{grid-template-columns:repeat(2,1fr)}}

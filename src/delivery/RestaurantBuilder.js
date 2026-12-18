@@ -73,7 +73,7 @@ export function mix(a, b, t) {
  * aberta, telhado, placa iluminada), varanda, totem, postes e a decoração. Devolve os lotes de peças (exterior, "salão aceso"
  * visto de longe e manchas de luz noturnas) e os lugares dos NPCs. M: materiais da cidade; sign: material do atlas; Y: piso.
  */
-export function buildExterior(rest, site, M, sign, style, Y) {
+export function buildExterior(rest, site, M, sign, style, Y, decal = sign, walkY = null) {
   const L = siteLayout(site), B = L.building, D = L.door, look = lookOf(rest, style), S = look.style;
   const b = new PartBatch(), fake = new PartBatch(), glows = new PartBatch();
   const H = B.h, side = L.side, front = B.v0;
@@ -81,9 +81,19 @@ export function buildExterior(rest, site, M, sign, style, Y) {
   const npc = [];
 
   // ---------------------------------------------------------------- terreno
-  b.floor(M.pavers, S.bright ? '#efe8dc' : '#dcd8d0', L.lot.u0, 0, L.lot.u1, site.d, Y + 0.004, 1.2);
   const P = L.parking;
+  // chão do terreno em peças lado a lado, sem nenhuma sobreposição: duas superfícies coplanares (ou quase) piscam com a
+  // distância (a precisão da profundidade não separa 1 cm a 30 m), então cada pedaço do lote tem um piso só
+  const pav = S.bright ? '#efe8dc' : '#dcd8d0';
+  for (const [u0, v0, u1, v1] of lotPieces(L, site)) b.floor(M.pavers, pav, u0, v0, u1, v1, Y + 0.01, 1.2);
   b.floor(M.asphalt, '#ffffff', P.u0, P.v0, P.u1, P.v1, Y + 0.012, 4);
+  buildingFloor(b, M, look, L, Y);
+  // calçada mais alta que o pátio: degrau de acabamento na frente do lote (sem fresta entre a calçada e o piso),
+  // menos na entrada dos carros, onde o rebaixo deixa a calçada rente
+  if (walkY !== null && walkY - Y > 0.03) {
+    const d0 = L.drive.u - L.drive.half - 0.4, d1 = L.drive.u + L.drive.half + 0.4;
+    for (const [u0, u1] of [[L.lot.u0, d0], [d1, L.lot.u1]]) if (u1 - u0 > 0.05) b.box(M.paint, '#bdb8ae', u0, Y, -0.1, u1, walkY - 0.006, 0.02);
+  }
   const bayV0 = L.bays[0].v - BAY_D / 2, bayV1 = L.bays[0].v + BAY_D / 2;
   for (const bay of L.bays) {
     for (const du of [-BAY_W / 2, BAY_W / 2]) b.box(M.paintLine, '#f4f4f0', bay.u + du - 0.06, Y + 0.012, bayV0, bay.u + du + 0.06, Y + 0.02, bayV1);
@@ -94,7 +104,7 @@ export function buildExterior(rest, site, M, sign, style, Y) {
   for (const [a0, a1, c0, c1] of [[-1.2, 1.2, bayV0 + 0.05, bayV0 + 0.2], [-1.2, 1.2, bayV1 - 0.2, bayV1 - 0.05], [-1.2, -1.05, bayV0 + 0.05, bayV1 - 0.05], [1.05, 1.2, bayV0 + 0.05, bayV1 - 0.05]]) {
     b.box(M.paintLine, '#ff8a1f', pk.u + a0, Y + 0.013, c0, pk.u + a1, Y + 0.021, c1);
   }
-  b.put(sign, '#ffffff', atlasPlane(2.0, 1.0, ATLAS.DELIVERY), pk.u, Y + 0.024, pk.v - 0.7, -Math.PI / 2, 0, Math.PI);
+  b.put(decal, '#ffffff', atlasPlane(2.0, 1.0, ATLAS.DELIVERY), pk.u, Y + 0.03, pk.v - 0.7, -Math.PI / 2, 0, Math.PI);
   b.boxAt(M.metal, '#3a3d42', pk.u + 0.9, Y, site.d - 0.4, 0.08, 1.55, 0.08);
   b.plane(M.metal, '#3a3d42', 0.94, 0.49, pk.u + 0.9, Y + 1.75, site.d - 0.37, 0);
   b.plane(sign, '#ffffff', 0.9, 0.45, pk.u + 0.9, Y + 1.75, site.d - 0.4, Math.PI, atlasUV(ATLAS.DELIVERY));
@@ -116,8 +126,8 @@ export function buildExterior(rest, site, M, sign, style, Y) {
 
   // ---------------------------------------------------------------- varanda (diante do prédio)
   const T = { u0: B.u0, u1: B.u1, v0: 0.35, v1: front - 0.6 };
-  if (S.deck || look.terrace === 'veranda') b.box(M.wood, '#b98a5c', B.u0 - 0.2, Y, 0.3, B.u1 + 0.2, Y + 0.08, front, 1.2);
-  else b.floor(M.pavers, '#cfc6b8', B.u0, 0.3, B.u1, front, Y + 0.01, 0.6);
+  if (S.deck || look.terrace === 'veranda') b.box(M.wood, '#b98a5c', B.u0, Y, 0, B.u1, Y + 0.08, front, 1.2);
+  else b.floor(M.pavers, '#cfc6b8', B.u0, 0, B.u1, front, Y + 0.012, 0.6);
   for (const u of [B.u0 + 0.5, B.u1 - 0.5]) {
     b.boxAt(S.nautical ? M.wood : M.paint, S.nautical ? '#6b4a2f' : '#5d5a55', u, Y, front - 0.55, 0.8, 0.55, 0.8);
     b.bush(M.plant, S.flowers ? '#d94f7a' : '#3f7d3a', u, Y + 0.5, front - 0.55, 0.42);
@@ -146,6 +156,34 @@ export function buildExterior(rest, site, M, sign, style, Y) {
   totem(b, M, sign, look, L, Y, glows);
   details(b, M, look, L, site, Y, S, glows);
   return { exterior: b, fake, glows, npc, look };
+}
+
+/**
+ * Pedaços do piso do pátio (lajotas): o terreno menos o estacionamento, o prédio e a varanda, que têm piso próprio.
+ * Retângulos [u0, v0, u1, v1] lado a lado (sem sobreposição).
+ */
+export function lotPieces(L, site) {
+  const B = L.building, P = L.parking, lot = L.lot, out = [];
+  const add = (u0, v0, u1, v1) => { if (u1 - u0 > 0.01 && v1 - v0 > 0.01) out.push([u0, v0, u1, v1]); };
+  // faixas verticais (de v = 0 ao fundo): tudo que não é estacionamento nem a coluna do prédio
+  const cols = [[lot.u0, lot.u1]];
+  const cut = (a, b) => { for (let i = cols.length - 1; i >= 0; i--) { const [c0, c1] = cols[i]; if (b <= c0 || a >= c1) continue; cols.splice(i, 1, ...[[c0, a], [b, c1]].filter(([x0, x1]) => x1 - x0 > 0.01)); } };
+  cut(P.u0, P.u1);
+  cut(B.u0, B.u1);
+  for (const [u0, u1] of cols) add(u0, 0, u1, site.d);
+  add(P.u0, P.v1, P.u1, site.d);              // atrás das vagas
+  add(B.u0, B.v1, B.u1, site.d);              // quintal atrás do prédio
+  return out;
+}
+
+/** Piso do salão e da cozinha (no exterior: aparece pela vitrine mesmo com o salão desmontado) e a soleira da porta. */
+function buildingFloor(b, M, look, L, Y) {
+  const B = L.building, D = L.door, C = L.counter;
+  const i0 = B.u0, i1 = B.u1, kv = L.kitchenV + 1.65;
+  const [mat, col] = look.floor;
+  b.floor(mat === 'inWood' ? M.floorWood : M.floorTiled, col, i0, B.v0, i1, kv, Y + 0.015, mat === 'inTiled' ? 0.6 : 1.2);
+  b.floor(M.floorTiled, '#d7d4cf', i0, kv, i1, B.v1, Y + 0.015, 0.4);
+  void D, void C;
 }
 
 /** Plano com UV de um retângulo do atlas (deitado depois por quem usa). */
@@ -190,7 +228,7 @@ function openings(b, fake, M, look, holes, L, Y, sign) {
     b.box(M.metal, trim, h.a0 - 0.1, Y, front - 0.04, h.a0, Y + 2.65, front + WALL + 0.02);
     b.box(M.metal, trim, h.a1, Y, front - 0.04, h.a1 + 0.1, Y + 2.65, front + WALL + 0.02);
     b.box(M.metal, trim, h.a0 - 0.1, Y + 2.55, front - 0.04, h.a1 + 0.1, Y + 2.68, front + WALL + 0.02);
-    b.plane(sign, '#ffffff', 0.64, 0.32, h.a1 + 0.55, Y + 1.55, front - 0.012, Math.PI, atlasUV(ATLAS.OPEN));
+    b.plane(sign, '#ffffff', 0.64, 0.32, h.a1 + 0.55, Y + 1.55, front - 0.025, Math.PI, atlasUV(ATLAS.OPEN));
   }
   const face = L.side > 0 ? B.u0 : B.u1, out = L.side > 0 ? -1 : 1;
   for (const h of holes.side) pane(b, fake, M, look, 'v', h, face, out, Y);
@@ -350,7 +388,7 @@ function facadeSign(b, M, sign, look, L, Y, H, rest, glows) {
   if (look.roof === 'stepped') y0 = Y + H - 0.05, h = 1.1;
   const w = h * 4, dv = look.roof === 'fascia' ? -0.12 : -0.2;
   b.box(M.metal, look.dark, cu - w / 2 - 0.08, y0 - 0.08, front + dv - 0.12, cu + w / 2 + 0.08, y0 + h + 0.08, front + dv + 0.12);
-  b.plane(sign, '#ffffff', w, h, cu, y0 + h / 2, front + dv - 0.125, Math.PI, atlasUV(ATLAS.SIGN));
+  b.plane(sign, '#ffffff', w, h, cu, y0 + h / 2, front + dv - 0.145, Math.PI, atlasUV(ATLAS.SIGN));
   // luminárias pescoço de ganso sobre a placa
   if (['hamburgueria', 'pizzaria', 'tradicional', 'brasileira'].includes(rest.cat) && look.roof !== 'fascia' && look.roof !== 'stepped') {
     for (const du of [-w * 0.35, 0, w * 0.35]) {
@@ -539,8 +577,6 @@ export function buildInterior(rest, site, M, sign, style, Y) {
   const L = siteLayout(site), B = L.building, C = L.counter, look = lookOf(rest, style);
   const b = new PartBatch(), seats = [];
   const i0 = B.u0 + WALL + 0.01, i1 = B.u1 - WALL - 0.01, j0 = B.v0 + WALL + 0.01, j1 = B.v1 - WALL - 0.01, ceil = Y + 3.35;
-  const [floorMat, floorCol] = look.floor;
-  b.floor(M[floorMat], floorCol, i0, j0, i1, j1, Y + 0.015, floorMat === 'inTiled' ? 0.6 : 1.2);
   b.put(M.inPaint, '#f4f1ea', new PlaneGeometry(i1 - i0, j1 - j0), (i0 + i1) / 2, ceil, (j0 + j1) / 2, Math.PI / 2, 0, 0);   // forro
   const wallCol = rest.cat === 'japones' ? '#efe6d4' : rest.cat === 'hamburgueria' ? '#3a3b40' : mix(look.accent, '#ffffff', 0.78);
   b.plane(M.inPaint, wallCol, i1 - i0, 3.3, (i0 + i1) / 2, Y + 1.66, j1 - 0.005, Math.PI);
@@ -563,15 +599,14 @@ export function buildInterior(rest, site, M, sign, style, Y) {
   b.box(M.inPaint, wallCol, C.u0, Y, kv, C.u1, Y + 3.35, kv + 0.25);
   b.box(M.inMetal, '#c7ccd2', C.u0 + 0.6, Y + 1.0, kv - 0.02, C.u0 + 2.4, Y + 1.04, kv + 0.27);
   const mw = Math.min(2.4, C.u1 - C.u0 - 3.4), mu = C.u1 - 0.3 - mw / 2;
-  b.plane(sign, '#ffffff', mw, mw, mu, Y + 1.3 + mw / 2, kv - 0.012, Math.PI, atlasUV(ATLAS.MENU));
-  b.plane(sign, '#ffffff', 1.6, 0.4, C.u0 + 1.5, Y + 2.6, kv - 0.012, Math.PI, atlasUV(ATLAS.SIGN));
+  b.plane(sign, '#ffffff', mw, mw, mu, Y + 1.3 + mw / 2, kv - 0.025, Math.PI, atlasUV(ATLAS.MENU));
+  b.plane(sign, '#ffffff', 1.6, 0.4, C.u0 + 1.5, Y + 2.6, kv - 0.025, Math.PI, atlasUV(ATLAS.SIGN));
   // prateleira das bolsas térmicas do delivery, na ponta do balcão
   const su = C.u1 + 0.75;
   b.boxAt(M.inMetal, '#4a4d52', su, Y, C.v0 + 0.3, 0.9, 1.6, 0.45);
   for (let k = 0; k < 3; k++) b.boxAt(M.inFabric, '#ff8a1f', su, Y + 0.25 + k * 0.5, C.v0 + 0.3, 0.6, 0.34, 0.38);
   // cozinha
   const kj0 = kv + 0.25, kj1 = j1, ku = (i0 + i1) / 2;
-  b.floor(M.inTiled, '#d7d4cf', i0, kj0, i1, kj1, Y + 0.02, 0.4);
   b.box(M.inMetal, '#c7ccd2', i0 + 0.3, Y, kj1 - 0.8, i1 - 0.3, Y + 0.92, kj1 - 0.1);
   b.box(M.inMetal, '#b9bec4', ku - 1.6, Y + 2.1, kj1 - 1.0, ku + 1.6, Y + 2.6, kj1 - 0.05);
   b.boxAt(M.inMetal, '#2b2d31', ku, Y + 0.92, kj1 - 0.45, 1.4, 0.06, 0.6);

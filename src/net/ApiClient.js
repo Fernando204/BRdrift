@@ -89,6 +89,12 @@ export class ApiClient {
   freightAccept(contract) { return this.request('POST', '/freight/accept', contract); }
   freightDeliver(id, stop) { return this.request('POST', '/freight/deliver', { id, stop }); }
   freightAbandon(id) { return this.request('POST', '/freight/abandon', { id }); }
+  // entregas de comida (pedido, retirada, entrega e cancelamento conferidos e pagos pelo servidor)
+  deliveryState() { return this.request('GET', '/delivery/career'); }
+  deliveryAccept(order) { return this.request('POST', '/delivery/accept', order); }
+  deliveryPickup(id) { return this.request('POST', '/delivery/pickup', { id }); }
+  deliveryDeliver(id, impacts) { return this.request('POST', '/delivery/deliver', { id, impacts }); }
+  deliveryCancel(id) { return this.request('POST', '/delivery/cancel', { id }); }
   bankDrift(points, durationMs) { return this.request('POST', '/score/drift', { points, durationMs }); }
   leaderboard() { return this.request('GET', '/leaderboard'); }
   raceRecords() { return this.request('GET', '/races/records'); }

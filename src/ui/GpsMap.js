@@ -15,7 +15,10 @@ export class GpsMap {
     this.dragged = false;
     this.canvas = $('gpscv');
     this.ctx = this.canvas.getContext('2d');
-    this.info = $('gpsinfo').innerHTML;   // instruções do GPS (a cidade)
+    // instruções do GPS (a cidade): os lugares do mapa (restaurantes, postos, garagens...) também viram destino
+    this.info = 'Clique num lugar ou numa rua para marcar o destino · passe o mouse sobre os ícones para ver o nome · arraste para mover · '
+      + 'roda do mouse ou pinça para zoom · botão direito limpa · <b>M</b> ou <b>Esc</b> fecha';
+    this.hover = null;                    // lugar sob o ponteiro (cartão com o nome)
     this.#bind();
   }
 
@@ -44,6 +47,7 @@ export class GpsMap {
 
   hide() {
     this.open = false;
+    this.hover = null;
     $('gps').hidden = true;
     this.pointers.clear();
     this.game.loop.resetClock();
@@ -63,6 +67,49 @@ export class GpsMap {
     g.fillStyle = this.game.world.map.fullMapBackground || '#1d2a1f';
     g.fillRect(0, 0, W, H);
     this.game.world.map.drawFullMap(g, (x, z, out) => (out[0] = W / 2 + (x - v.x) * v.s, out[1] = H / 2 + (z - v.z) * v.s, out), v.s, this.game.focus, this.game.remote);
+    if (this.hover) this.#card(g, this.hover, W, H);
+  }
+
+  /** Ponto do mundo na tela do mapa (px CSS). */
+  #screen(x, z) {
+    const v = this.view;
+    return [innerWidth / 2 + (x - v.x) * v.s, innerHeight / 2 + (z - v.z) * v.s];
+  }
+
+  /** Lugar (ícone) sob o ponto da tela, ou null (mapas sem lugares: null). */
+  #placeAt(px, py) {
+    const map = this.game.world.map;
+    return this.gps && map?.placeAt ? map.placeAt(px, py, (x, z) => this.#screen(x, z), this.view.s) : null;
+  }
+
+  #setHover(place) {
+    if (place === this.hover) return;
+    this.hover = place;
+    this.canvas.style.cursor = place ? 'pointer' : '';
+    this.draw();
+  }
+
+  /** Cartão do lugar sob o ponteiro: nome, descrição e a dica (ou "destino marcado"), com um anel em volta do ícone. */
+  #card(g, p, W, H) {
+    const [x, y] = this.#screen(p.x, p.z), r = Math.max(10, p.size(this.view.s));
+    const chosen = !!this.gps?.destination && this.gps.placeName === p.name;
+    g.save();
+    g.lineWidth = 3, g.strokeStyle = '#ffffff';
+    g.beginPath(), g.arc(x, y, r + 5, 0, Math.PI * 2), g.stroke();
+    const hint = chosen ? '✓ Destino marcado' : 'Clique para definir como destino';
+    const font = { name: '700 15px "Segoe UI", system-ui, sans-serif', sub: '500 12.5px "Segoe UI", system-ui, sans-serif', hint: '600 12px "Segoe UI", system-ui, sans-serif' };
+    const width = k => (g.font = font[k], g.measureText(k === 'name' ? p.name : k === 'sub' ? p.sub || '' : hint).width);
+    const w = Math.min(W - 16, Math.max(width('name'), width('sub'), width('hint')) + 26), h = p.sub ? 70 : 52;
+    const bx = Math.max(8, Math.min(W - w - 8, x - w / 2));
+    let by = y - r - 14 - h;
+    if (by < 74) by = y + r + 14;                           // sem espaço em cima (instruções): embaixo do ícone
+    g.fillStyle = 'rgba(12,16,24,.93)', g.strokeStyle = chosen ? '#38d96b' : 'rgba(255,255,255,.22)', g.lineWidth = 1.5;
+    g.beginPath(), g.roundRect(bx, by, w, h, 10), g.fill(), g.stroke();
+    g.textAlign = 'left', g.textBaseline = 'top';
+    g.fillStyle = '#ffffff', g.font = font.name, g.fillText(p.name, bx + 13, by + 9);
+    if (p.sub) g.fillStyle = 'rgba(232,236,242,.78)', g.font = font.sub, g.fillText(p.sub, bx + 13, by + 30);
+    g.fillStyle = chosen ? '#38d96b' : '#ffcf6a', g.font = font.hint, g.fillText(hint, bx + 13, by + h - 20);
+    g.restore();
   }
 
   #zoom(f, mx, my) {
@@ -86,7 +133,10 @@ export class GpsMap {
     });
     c.addEventListener('pointermove', e => {
       const p = this.pointers.get(e.pointerId);
-      if (!p) return;
+      if (!p) {                           // mouse passando por cima: nome do lugar sob o ponteiro
+        if (e.pointerType === 'mouse') this.#setHover(this.#placeAt(e.clientX, e.clientY));
+        return;
+      }
       if (this.pointers.size === 2) {     // pinça
         const [a, b] = [...this.pointers.values()], d0 = Math.hypot(a.x - b.x, a.y - b.y);
         p.x = e.clientX, p.y = e.clientY;
@@ -114,10 +164,22 @@ export class GpsMap {
         this.draw();
         return;
       }
+      // clique (ou toque) num lugar do mapa: o lugar vira o destino
+      const place = this.#placeAt(e.clientX, e.clientY);
+      if (place) {
+        if (this.game.world.map.setPlaceDestination(place)) {
+          this.gps.update(this.game.focus, 1);
+          $('gpsinfo').innerHTML = `Destino: <b>${escapeHtml(place.name)}</b> · clique em outro lugar ou numa rua para trocar · <b>M</b> ou <b>Esc</b> fecha`;
+        } else $('gpsinfo').textContent = `Não há rua até ${place.name}.`;
+        this.hover = place;
+        this.draw();
+        return;
+      }
       const x = this.view.x + (e.clientX - innerWidth / 2) / this.view.s, z = this.view.z + (e.clientY - innerHeight / 2) / this.view.s;
       if (this.gps.setDestination(x, z)) this.gps.update(this.game.focus, 1), this.draw();
       else $('gpsinfo').textContent = 'Clique mais perto de uma rua para marcar o destino.';
     };
+    c.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !this.pointers.size) this.#setHover(null); });
     c.addEventListener('pointerup', release);
     c.addEventListener('pointercancel', release);
     c.addEventListener('wheel', e => { e.preventDefault(); this.#zoom(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
@@ -127,4 +189,8 @@ export class GpsMap {
     $('gpsmenos').onclick = () => this.#zoom(1 / 1.4, innerWidth / 2, innerHeight / 2);
     addEventListener('resize', () => this.open && this.#resize());
   }
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 }

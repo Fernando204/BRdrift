@@ -30,6 +30,7 @@ import { ParkingStructure } from '../parking/ParkingStructure.js';
 import { RACES } from '../../systems/race/races.data.js';
 import { RestaurantDistrict } from '../../delivery/RestaurantDistrict.js';
 import { restaurantsIn } from '../../delivery/DeliveryRules.js';
+import { collectPlaces, placeAtScreen } from './city/MapPlaces.js';
 import { Curbs, ROAD_Y } from './city/Curbs.js';
 import { StreetSurfaces, Plates, plateRect, paintRect, buildBlocks } from './city/StreetSurfaces.js';
 import { BuildingKit } from './city/BuildingKit.js';
@@ -699,6 +700,27 @@ export class CityMap {
     g.restore();
     g.fillStyle = '#ff4d3a';
     g.beginPath(), g.moveTo(W / 2, W / 2 - 8), g.lineTo(W / 2 + 5.5, W / 2 + 6), g.lineTo(W / 2 - 5.5, W / 2 + 6), g.closePath(), g.fill();
+  }
+
+  /** Pontos de interesse do mapa do GPS (restaurantes, postos, garagens...): montados uma vez. */
+  get places() {
+    return this.placeList || (this.placeList = collectPlaces(this));
+  }
+
+  /** Lugar cujo ícone está sob o ponto (px, py) da tela do mapa do GPS, ou null. */
+  placeAt(px, py, project, scale) {
+    return placeAtScreen(this.places, px, py, project, scale);
+  }
+
+  /**
+   * Marca um lugar como destino do GPS: a rua diante dele (a frente do lugar ou, sem ela, a rua mais perto do ícone),
+   * com o nome do lugar no lugar do nome da rua.
+   */
+  setPlaceDestination(place) {
+    const at = place.dest || place;
+    if (this.gps.setDestination(at.x, at.z, place.name)) return true;
+    const p = this.network.nearestDrivable(at.x, at.z);
+    return !!p && this.gps.setDestination(p.x, p.z, place.name);
   }
 
   /** Mapa em tela cheia (vetorial), usado pelo GPS. */

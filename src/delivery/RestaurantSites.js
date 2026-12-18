@@ -169,7 +169,8 @@ export function siteSolids(site) {
 export function diningTables(site) {
   const L = siteLayout(site), B = L.building, C = L.counter, D = L.door;
   const i0 = B.u0 + WALL + 0.01, i1 = B.u1 - WALL - 0.01, j0 = B.v0 + WALL + 0.01, dj0 = j0 + 0.9, dj1 = C.v0 - 1.5, out = [];
-  for (let v = dj0 + 0.8; v <= dj1 - 0.5; v += 2.4) for (let u = i0 + 1.2; u <= i1 - 1.0; u += 2.6) {
+  // a primeira fileira fica a 2,4 m da fachada: sobra um corredor de entrada entre a porta e as mesas
+  for (let v = dj0 + 1.5; v <= dj1 - 0.5; v += 2.4) for (let u = i0 + 1.2; u <= i1 - 1.0; u += 2.6) {
     if (Math.abs(u - D.u) < 1.7 && v < j0 + 3.4) continue;
     out.push([u, v]);
   }

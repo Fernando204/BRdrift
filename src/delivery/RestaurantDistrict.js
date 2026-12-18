@@ -36,6 +36,7 @@ export class RestaurantDistrict {
     this.clock = 0;
     this.level = 1;               // nível do entregador (ícones dos exclusivos ficam cinza abaixo do nível)
     this.highlight = null;        // id do restaurante do pedido em andamento (anel no mapa)
+    this.customer = null;         // { x, z, name }: casa do cliente da entrega em andamento
     this.onInterior = null;       // (entry, built) => void: o sistema de entregas põe/tira o atendente
   }
 
@@ -86,14 +87,23 @@ export class RestaurantDistrict {
     e.floorY = this.#floorHeight(e);
     e.atlas = restaurantAtlas(rest);
     e.sign = this.lighting.emissive(0xffffff, { day: 0.35, night: 1.3, base: 0xffffff, map: e.atlas, roughness: 0.55, metalness: 0 });
-    const ex = buildExterior(rest, site, M, e.sign, this.style, e.floorY);
+    // adesivo DELIVERY no asfalto da vaga: o mesmo atlas, com prioridade de desenho sobre o asfalto
+    e.decal = this.lighting.emissive(0xffffff, { day: 0.35, night: 1.3, base: 0xffffff, map: e.atlas, roughness: 0.6, metalness: 0,
+      polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
+    // altura da calçada diante do lote (o meio dela, fora da entrada dos carros)
+    let walkY = null;
+    if (this.map.surfaceHeight) for (const u of [-site.w / 2 + 1.5, site.w / 2 - 1.5]) {
+      const p = f.toWorld(u, -0.35), h = this.map.surfaceHeight(p.x, p.z);
+      walkY = walkY === null ? h : Math.min(walkY, h);
+    }
+    const ex = buildExterior(rest, site, M, e.sign, this.style, e.floorY, e.decal, walkY);
     e.look = ex.look;
     e.npcSpots = ex.npc;
     const root = e.root = new Group();
     root.name = 'Restaurante ' + rest.name;
     root.position.set(site.x, 0, site.z);
     root.rotation.y = -site.a;
-    const noShadow = new Set([M.glass, M.pavers, M.asphalt, M.paintLine, M.lamp, M.plant, M.fabric, e.sign]);
+    const noShadow = new Set([M.glass, M.pavers, M.asphalt, M.paintLine, M.lamp, M.plant, M.fabric, M.floorWood, M.floorTiled, e.sign, e.decal]);
     ex.exterior.build(root, mat => ({ castShadow: !noShadow.has(mat), receiveShadow: mat !== M.glass && mat !== M.lamp }));
     e.fake = new Group();
     ex.fake.build(e.fake, () => ({ receiveShadow: false }));
@@ -183,8 +193,9 @@ export class RestaurantDistrict {
    * canvas pequeno e só copiado a cada quadro. rot: giro do minimapa (o ícone fica sempre de pé).
    */
   drawIcons(g, P, size, { labels = false, rot = 0 } = {}) {
+    if (this.customer) this.#drawCustomer(g, P, size, labels, rot);
     for (const e of this.list) {
-      const c = e.mapPoint || (e.mapPoint = frameOf(e.site).toWorld((siteLayout(e.site).building.u0 + siteLayout(e.site).building.u1) / 2, e.site.d / 2));
+      const c = this.mapPointOf(e);
       const p = P(c.x, c.z), x = p[0], y = p[1];
       if (this.highlight === e.rest.id) {
         const pulse = 0.75 + 0.1 * Math.sin(performance.now() / 220);
@@ -211,6 +222,34 @@ export class RestaurantDistrict {
     }
   }
 
+  /** Casa do cliente da entrega em andamento: alfinete verde com uma casinha (e o nome no mapa do GPS). */
+  #drawCustomer(g, P, size, labels, rot) {
+    const c = this.customer, p = P(c.x, c.z), x = p[0], y = p[1], r = size * 0.55;
+    g.save();
+    g.translate(x, y);
+    if (rot) g.rotate(-rot);
+    const pulse = 1.1 + 0.15 * Math.sin(performance.now() / 200);
+    g.strokeStyle = 'rgba(56,217,107,.85)', g.lineWidth = 2.5;
+    g.beginPath(), g.arc(0, 0, r * 1.5 * pulse, 0, Math.PI * 2), g.stroke();
+    g.fillStyle = '#1f9d55', g.strokeStyle = '#ffffff', g.lineWidth = Math.max(1.5, r * 0.18);
+    g.beginPath(), g.arc(0, 0, r, 0, Math.PI * 2), g.fill(), g.stroke();
+    g.fillStyle = '#ffffff';
+    g.beginPath(), g.moveTo(-r * 0.55, -r * 0.05), g.lineTo(0, -r * 0.55), g.lineTo(r * 0.55, -r * 0.05), g.closePath(), g.fill();
+    g.fillRect(-r * 0.38, -r * 0.08, r * 0.76, r * 0.55);
+    if (labels) {
+      g.font = '700 12px "Segoe UI", system-ui, sans-serif', g.textAlign = 'center', g.textBaseline = 'top';
+      g.lineWidth = 3, g.strokeStyle = 'rgba(0,0,0,.7)', g.fillStyle = '#7dffb0';
+      g.strokeText('Cliente: ' + c.name, 0, r + 4), g.fillText('Cliente: ' + c.name, 0, r + 4);
+    }
+    g.restore();
+  }
+
+  /** Onde fica o ícone do restaurante (no meio do prédio). */
+  mapPointOf(e) {
+    if (!e.mapPoint) { const B = siteLayout(e.site).building; e.mapPoint = frameOf(e.site).toWorld((B.u0 + B.u1) / 2, e.site.d / 2); }
+    return e.mapPoint;
+  }
+
   #icon(e, locked) {
     const key = locked ? 'iconLocked' : 'icon';
     if (e[key]) return e[key];
@@ -225,6 +264,7 @@ export class RestaurantDistrict {
       if (e.interior) this.#dropInterior(e);
       e.atlas?.dispose();
       e.sign?.dispose();
+      e.decal?.dispose();
     }
     for (const m of Object.values(this.materials || {})) { m.map?.dispose(); m.dispose?.(); }
   }

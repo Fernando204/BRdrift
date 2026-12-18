@@ -58,11 +58,12 @@ export class GpsRoute {
     return !!this.destination;
   }
 
-  /** Marca o destino na rua mais próxima do ponto clicado (até 60 m). */
-  setDestination(x, z) {
+  /** Marca o destino na rua mais próxima do ponto clicado (até 60 m). place: nome do lugar (no lugar do nome da rua). */
+  setDestination(x, z, place = null) {
     const p = this.network.project(x, z);
     if (!p || p.d > 60) return false;
     this.destination = p;
+    this.placeName = place;
     this.marker.position.set(p.x, 0, p.z);
     this.marker.visible = true;
     this.timer = 0;
@@ -70,7 +71,7 @@ export class GpsRoute {
   }
 
   clear() {
-    this.destination = this.route = null;
+    this.destination = this.route = this.placeName = null;
     this.line.visible = this.marker.visible = false;
     this.label = '';
   }
@@ -92,7 +93,7 @@ export class GpsRoute {
     this.route = r;
     this.routeFound = true;
     this.#buildLine(r.pts);
-    const name = this.names[this.network.edges[this.destination.e].n] || 'Destino';
+    const name = this.placeName || this.names[this.network.edges[this.destination.e].n] || 'Destino';
     this.label = name + ' \xB7 ' + formatDistance(r.L + origin.d);
     if (this.autoClear && r.L < 14 && origin.d < 12) {
       this.clear();
