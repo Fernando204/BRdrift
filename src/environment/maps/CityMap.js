@@ -675,7 +675,8 @@ export class CityMap {
     g.save();
     g.beginPath(), g.arc(W / 2, W / 2, W / 2 - 2, 0, 7), g.clip();
     g.translate(W / 2, W / 2);
-    g.rotate(-Math.PI / 2 - Math.atan2(Math.cos(focus.h), Math.sin(focus.h)));
+    const rot = -Math.PI / 2 - Math.atan2(Math.cos(focus.h), Math.sin(focus.h));
+    g.rotate(rot);
     g.drawImage(this.miniCanvas, -(focus.x + M + 100) * k * f, -(focus.z + M + 100) * k * f, MINIMAP_SIZE * f, MINIMAP_SIZE * f);
     // projeção reaproveitada entre quadros (sem closure/array novos a cada desenho)
     const mp = this.miniProjector || (this.miniProjector = { out: [0, 0], x: 0, z: 0, s: 1, fn: null });
@@ -683,6 +684,7 @@ export class CityMap {
     mp.fn ||= (x, z) => (mp.out[0] = (x - mp.x) * mp.s, mp.out[1] = (z - mp.z) * mp.s, mp.out);
     this.gps.drawOn(g, mp.fn, 4);
     this.stations.drawIcons(g, mp.fn, 11);
+    this.restaurants?.drawIcons(g, mp.fn, 17, { rot });   // restaurantes (entregas de comida)
     const dest = this.gps.destination;
     if (dest) {     // destino preso na borda quando está longe
       let dx = (dest.x - focus.x) * s, dz = (dest.z - focus.z) * s;
@@ -717,6 +719,7 @@ export class CityMap {
     for (const f of this.features) f.drawMapTop?.(g, (x, z) => { const p = project(x, z, out); return [p[0], p[1]]; }, scale);
     this.gps.drawOn(g, P, Math.max(4, 3 * scale));
     this.stations.drawIcons(g, P, 16);
+    this.restaurants?.drawIcons(g, P, 28, { labels: scale > 0.2 });
     const dest = this.gps.destination;
     if (dest) {
       const [x, y] = P(dest.x, dest.z);

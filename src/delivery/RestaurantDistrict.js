@@ -177,17 +177,47 @@ export class RestaurantDistrict {
   }
 
   // ------------------------------------------------------------------ mapas
-  drawMapTop(g, P, k) {
-    const r = Math.max(6, Math.min(13, 7 * k * 4));
+  /**
+   * Ícones dos restaurantes no minimapa e no mapa do GPS: círculo na cor da marca com o logotipo (cinza: exclusivo de um
+   * nível acima do seu), sempre do mesmo tamanho na tela, e o nome embaixo (labels). Cada ícone é desenhado uma vez num
+   * canvas pequeno e só copiado a cada quadro. rot: giro do minimapa (o ícone fica sempre de pé).
+   */
+  drawIcons(g, P, size, { labels = false, rot = 0 } = {}) {
     for (const e of this.list) {
-      const c = frameOf(e.site).toWorld(0, e.site.d / 2), [x, y] = P(c.x, c.z);
+      const c = e.mapPoint || (e.mapPoint = frameOf(e.site).toWorld((siteLayout(e.site).building.u0 + siteLayout(e.site).building.u1) / 2, e.site.d / 2));
+      const p = P(c.x, c.z), x = p[0], y = p[1];
       if (this.highlight === e.rest.id) {
-        const pulse = 1.45 + 0.15 * Math.sin(performance.now() / 220);
-        g.strokeStyle = '#ff8a1f', g.lineWidth = Math.max(2, r * 0.22);
-        g.beginPath(), g.arc(x, y, r * pulse, 0, Math.PI * 2), g.stroke();
+        const pulse = 0.75 + 0.1 * Math.sin(performance.now() / 220);
+        g.strokeStyle = '#ff8a1f', g.lineWidth = Math.max(2, size * 0.14);
+        g.beginPath(), g.arc(x, y, size * pulse, 0, Math.PI * 2), g.stroke();
       }
-      drawMapIcon(g, e.rest, x, y, r, e.rest.minLevel > this.level);
+      const locked = e.rest.minLevel > this.level, icon = this.#icon(e, locked);
+      g.save();
+      g.translate(x, y);
+      if (rot) g.rotate(-rot);
+      g.drawImage(icon, -size / 2, -size / 2, size, size);
+      if (labels) {
+        g.font = '700 12px "Segoe UI", system-ui, sans-serif';
+        g.textAlign = 'center', g.textBaseline = 'top';
+        g.lineWidth = 3, g.strokeStyle = 'rgba(0,0,0,.7)', g.fillStyle = '#ffffff';
+        g.strokeText(e.rest.name, 0, size / 2 + 2), g.fillText(e.rest.name, 0, size / 2 + 2);
+        if (locked) {
+          const t = `exclusivo · nível ${e.rest.minLevel}`;
+          g.font = '600 10px "Segoe UI", system-ui, sans-serif', g.fillStyle = '#ffcf6a';
+          g.strokeText(t, 0, size / 2 + 16), g.fillText(t, 0, size / 2 + 16);
+        }
+      }
+      g.restore();
     }
+  }
+
+  #icon(e, locked) {
+    const key = locked ? 'iconLocked' : 'icon';
+    if (e[key]) return e[key];
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    drawMapIcon(c.getContext('2d'), e.rest, 32, 32, 27, locked);
+    return e[key] = c;
   }
 
   dispose() {
