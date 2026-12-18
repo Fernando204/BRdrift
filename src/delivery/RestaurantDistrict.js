@@ -1,4 +1,5 @@
 import { Group } from 'three';
+import { RENDER_LAYERS } from '../utils/Constants.js';
 import { ExteriorLighting } from '../environment/club/ClubLighting.js';
 import { ROAD_Y } from '../environment/maps/city/Curbs.js';
 import { PLACES, restaurantsIn } from './DeliveryRules.js';
@@ -104,7 +105,9 @@ export class RestaurantDistrict {
     root.position.set(site.x, 0, site.z);
     root.rotation.y = -site.a;
     const noShadow = new Set([M.glass, M.pavers, M.asphalt, M.paintLine, M.lamp, M.plant, M.fabric, M.floorWood, M.floorTiled, e.sign, e.decal]);
-    ex.exterior.build(root, mat => ({ castShadow: !noShadow.has(mat), receiveShadow: mat !== M.glass && mat !== M.lamp }));
+    // o piso do salão vai na passada iluminada (recebe a luz de teto junto com os móveis e as pessoas)
+    const litFloor = new Set([M.floorWood, M.floorTiled]);
+    ex.exterior.build(root, mat => ({ castShadow: !noShadow.has(mat), receiveShadow: mat !== M.glass && mat !== M.lamp, layer: litFloor.has(mat) ? RENDER_LAYERS.VEHICLE : undefined }));
     e.fake = new Group();
     ex.fake.build(e.fake, () => ({ receiveShadow: false }));
     root.add(e.fake);
@@ -160,7 +163,8 @@ export class RestaurantDistrict {
     const { batch, seats } = buildInterior(e.rest, e.site, this.materials, e.sign, this.style, e.floorY);
     const g = e.interior = new Group();
     g.name = 'Salão ' + e.rest.name;
-    batch.build(g, mat => ({ castShadow: false, receiveShadow: mat !== this.materials.lamp }));
+    // na passada do carro: recebe a luz de teto do salão (RestaurantLife), como os personagens lá dentro
+    batch.build(g, mat => ({ castShadow: false, receiveShadow: mat !== this.materials.lamp, layer: RENDER_LAYERS.VEHICLE }));
     e.root.add(g);
     // a cidade é estática (matrizes congeladas): calcula as do salão uma vez, já com a posição do terreno
     g.updateMatrixWorld(true);

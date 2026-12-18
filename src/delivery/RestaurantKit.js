@@ -306,15 +306,15 @@ function tintedEmissive(lighting, day, night, extra = {}) {
   return mat;
 }
 
-/** Salão iluminado por dentro: emissão = 22% da própria cor (de dia) e 42% à noite. */
+/** Salão iluminado por dentro: um pouco de emissão (12% da própria cor de dia, 20% à noite), além das luzes de teto. */
 function litInside(mat, lighting) {
   mat.emissive = new Color(0xffffff);
-  mat.emissiveIntensity = 0.22;
+  mat.emissiveIntensity = 0.12;
   mat.onBeforeCompile = sh => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb;');
   };
   mat.customProgramCacheKey = () => 'litInside';
-  lighting.entries.push([mat, 0.22, 0.42]);
+  lighting.entries.push([mat, 0.12, 0.2]);   // a luz de verdade vem do teto (RestaurantLife); isto é só o "rebote" das paredes
 }
 
 export function glowMaterialBasic(color) {

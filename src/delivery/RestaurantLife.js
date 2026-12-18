@@ -1,7 +1,8 @@
-import { Mesh, BoxGeometry, MeshStandardMaterial } from 'three';
+import { Mesh, BoxGeometry, MeshStandardMaterial, PointLight } from 'three';
+import { RENDER_LAYERS } from '../utils/Constants.js';
 import { Character } from '../characters/Character.js';
 import { Appearance } from '../characters/Appearance.js';
-import { siteLayout, frameOf, diningTables, WALL } from './RestaurantSites.js';
+import { siteLayout, frameOf, diningTables, inLot, WALL } from './RestaurantSites.js';
 
 /**
  * Movimento dos restaurantes: atendente no balcão, cozinheiro na chapa e clientes que chegam pela calçada, entram pela porta,
@@ -17,6 +18,8 @@ import { siteLayout, frameOf, diningTables, WALL } from './RestaurantSites.js';
 const WALK = 1.25;                  // m/s (cada cliente varia um pouco)
 const MAX_PER_PLACE = 8, MAX_TOTAL = 13;
 const BUSY = { fastfood: 4, hamburgueria: 4, lanchonete: 4, pizzaria: 3, brasileira: 3, mexicano: 3, japones: 3, tradicional: 3 };
+const LIGHTS_PER_PLACE = 2, RIGS = 2;   // luzes de teto por salão e salões iluminados ao mesmo tempo (os montados)
+const LIGHT_DAY = 16, LIGHT_NIGHT = 30, LIGHT_RANGE = 15;
 const BAG_GEO = new BoxGeometry(0.28, 0.32, 0.18);
 const BAG_MAT = new MeshStandardMaterial({ color: 0xff8a1f, roughness: 0.7 });
 let seedCounter = 1;
@@ -27,6 +30,20 @@ export class RestaurantLife {
     this.places = new Map();       // entry do RestaurantDistrict -> movimento dele
     this.customer = null;          // cliente da entrega (na porta da casa)
     this.leaving = [];             // clientes da entrega que já receberam a sacola e voltam para casa
+    this.layerClock = 0;
+    this.playerLit = false;
+    // Luz dos salões: o sol não entra (telhado) e a cidade não tem luz ambiente, então quem está lá dentro ficaria escuro.
+    // Luzes quentes de teto, só na passada do carro (RENDER_LAYERS.VEHICLE): o salão, a equipe, os clientes e o jogador a
+    // pé lá dentro são desenhados nessa passada; o resto da cidade não muda. As luzes ficam sempre na cena (apagadas e
+    // longe quando não há salão perto), então o número de luzes nunca muda e nenhum shader é recompilado no caminho.
+    this.lights = [];
+    for (let i = 0; i < LIGHTS_PER_PLACE * RIGS; i++) {
+      const l = new PointLight(0xffdcae, 0, LIGHT_RANGE, 1.6);
+      l.layers.set(RENDER_LAYERS.VEHICLE);
+      l.position.set(0, -500, 0);
+      game.scene.add(l);
+      this.lights.push(l);
+    }
   }
 
   get scene() { return this.game.scene; }
@@ -118,6 +135,7 @@ export class RestaurantLife {
     const map = this.map;
     if (!map) return;
     for (const place of this.places.values()) this.#step(place, dt);
+    if ((this.layerClock -= dt) <= 0) this.layerClock = 0.2, this.#light();
     this.#stepCustomer(dt);
     for (let i = this.leaving.length - 1; i >= 0; i--) {
       const l = this.leaving[i];
@@ -125,6 +143,44 @@ export class RestaurantLife {
       if ((l.wait -= dt) > 0) continue;
       l.x += Math.sin(l.h) * WALK * dt, l.z += Math.cos(l.h) * WALK * dt;
       l.char.moveTo(l.x, l.z, l.h, WALK, this.#y(l.x, l.z));
+    }
+  }
+
+  /**
+   * Acende o teto dos salões montados (os dois mais perto) e põe na passada iluminada quem está no terreno deles: equipe,
+   * clientes e o jogador a pé. Quem está na calçada volta para a passada normal da cidade.
+   */
+  #light() {
+    const g = this.game, focus = g.focus, sun = g.lighting?.sun;
+    const day = sun ? Math.max(0, Math.min(1, (sun.intensity - 0.15) / 2.45)) : 1;
+    const power = LIGHT_NIGHT + (LIGHT_DAY - LIGHT_NIGHT) * day;
+    const lit = [...this.places.values()].sort((a, b) => dist(a, focus) - dist(b, focus)).slice(0, RIGS);
+    this.lights.forEach((l, i) => {
+      const place = lit[Math.floor(i / LIGHTS_PER_PLACE)];
+      if (!place) { l.intensity = 0, l.position.y = -500; return; }
+      const L = place.L, B = L.building, C = L.counter, k = i % LIGHTS_PER_PLACE;
+      // uma sobre o meio do salão, outra sobre o balcão (ilumina também a cozinha pelo passa-pratos)
+      const v = k === 0 ? (B.v0 + C.v0) / 2 : C.v1 + 0.6, p = place.f.toWorld((B.u0 + B.u1) / 2, v);
+      l.position.set(p.x, place.entry.floorY + 2.55, p.z);   // abaixo do forro (sem mancha estourada no teto)
+      l.intensity = power * (k === 0 ? 1 : 0.75);
+      l.updateMatrixWorld();
+    });
+    for (const place of this.places.values()) {
+      const on = lit.includes(place);
+      for (const c of place.staff) setLayer(c, on);
+      for (const p of place.people) {
+        const pos = p.char.root.position;
+        setLayer(p.char, on && inLot(place.site, pos.x, pos.z, 0.3));
+      }
+    }
+    // o jogador a pé dentro de um terreno iluminado
+    const pl = g.player, me = pl?.character;
+    if (!me) return;
+    if (pl.inVehicle || pl.inPassengerSeat) { this.playerLit = false; return; }
+    const b = pl.body, inside = !!b && lit.some(place => inLot(place.site, b.x, b.z, 0.3));
+    if (inside !== this.playerLit || (inside && me.layer !== RENDER_LAYERS.VEHICLE)) {
+      setLayer(me, inside);
+      this.playerLit = inside;
     }
   }
 
@@ -300,6 +356,9 @@ export class RestaurantLife {
     if (p.table && !place.people.some(q => q !== p && q.table === p.table && !q.leaving)) p.table.busy = false;
   }
 
+  /** Para os testes: quantas luzes de salão estão acesas. */
+  get litLights() { return this.lights.filter(l => l.intensity > 0).length; }
+
   #char(seed) {
     return new Character(Appearance.fromSeed('restaurante-' + seed));
   }
@@ -307,4 +366,14 @@ export class RestaurantLife {
   #y(x, z) {
     return this.map?.surfaceHeight?.(x, z) ?? 0;
   }
+}
+
+function dist(place, focus) {
+  return focus ? Math.hypot(place.site.x - focus.x, place.site.z - focus.z) : 0;
+}
+
+/** Passada iluminada (luz do salão) ou a normal da cidade. */
+function setLayer(char, lit) {
+  const layer = lit ? RENDER_LAYERS.VEHICLE : RENDER_LAYERS.WORLD;
+  if (char.layer !== layer) char.setLayer(layer);
 }
