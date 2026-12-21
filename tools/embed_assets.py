@@ -6,7 +6,7 @@ só injeta esse script quando o asset é pedido (carregamento sob demanda) e apa
 Em http(s) os arquivos originais são baixados normalmente e estas cópias não são usadas.
 
 Uso:  python tools/embed_assets.py
-Rode de novo sempre que mudar um modelo (.glb) ou o mapa (.json).
+Rode de novo sempre que mudar um modelo (.glb), o mapa (.json) ou o relevo (.terrain.bin).
 """
 import base64
 import json
@@ -34,6 +34,6 @@ def embutir(arquivo: Path) -> Path:
 
 
 if __name__ == "__main__":
-    for arquivo in sorted(list(ASSETS.rglob("*.glb")) + list(ASSETS.rglob("*.json"))):
+    for arquivo in sorted(list(ASSETS.rglob("*.glb")) + list(ASSETS.rglob("*.json")) + list(ASSETS.rglob("*.bin"))):
         saida = embutir(arquivo)
         print(f"{saida.relative_to(RAIZ).as_posix()}: {saida.stat().st_size / 1e6:.2f} MB")

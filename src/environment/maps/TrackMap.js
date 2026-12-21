@@ -7,6 +7,7 @@ import { createCanvasTexture } from '../textures.js';
 import { disposeObject3D, storage, freezeStatic } from '../../utils/Helpers.js';
 import { formatLapTime } from '../../utils/MathUtils.js';
 import { STORAGE_KEYS } from '../../utils/Constants.js';
+import { TerrainField } from './terrain/TerrainField.js';
 
 const CONTROL_POINTS = [
   [0, -170], [95, -175], [175, -115], [185, -25], [120, 35], [135, 115], [65, 180],
@@ -26,6 +27,7 @@ export class TrackMap {
 
   constructor() {
     this.id = 'circuito';
+    this.terrain = TerrainField.FLAT;            // mapa plano (ver CityMap.terrain)
     this.returnHint = 'volte para a pista';   // aviso de fim do mapa (Boundary)
     this.fogFar = 700;
     this.groundScale = 1;

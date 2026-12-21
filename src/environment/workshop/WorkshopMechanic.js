@@ -44,6 +44,7 @@ export class WorkshopMechanic {
 
   /** Cria/remove conforme a distância do jogador e anima o trabalho. */
   update(dt, focus, site) {
+    this.siteY = site?.root?.position.y || 0;   // relevo: cota do terreno da oficina (no mapa plano, 0)
     const p = workshopWorldPoint(0, -20), d = Math.hypot(focus.x - p.x, focus.z - p.z);
     if (!site || d > DESPAWN) return void this.dispose();
     if (!this.char && d < SPAWN && characterLibrary.ready) this.#spawn();
@@ -86,8 +87,9 @@ export class WorkshopMechanic {
     const p = workshopWorldPoint(this.u, this.v);
     const h = face ? workshopHeading(face[0], face[1]) : this.heading ?? 0;
     this.heading = h;
-    if (!this.char.root.parent) this.char.standIn(this.scene, p.x, p.z, h, WORKSHOP_FLOOR_Y);
-    else this.char.moveTo(p.x, p.z, h, speed, WORKSHOP_FLOOR_Y);
+    const y = (this.siteY || 0) + WORKSHOP_FLOOR_Y;
+    if (!this.char.root.parent) this.char.standIn(this.scene, p.x, p.z, h, y);
+    else this.char.moveTo(p.x, p.z, h, speed, y);
   }
 
   #next() {

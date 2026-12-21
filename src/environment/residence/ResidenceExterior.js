@@ -5,6 +5,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshBatcher, canvasTexture, radialGlowTexture, noise } from '../club/ClubGeometry.js';
 import { ExteriorLighting } from '../club/ClubLighting.js';
+import { siteRect } from '../maps/terrain/sites.js';
 import { mulberry32 } from '../club/ClubLayout.js';
 import {
   RESIDENCE_LAYOUT as L, RES_LOT_Y as Y0, GATES, GATE_LINE, GARAGE_BAYS, GARAGE_COVER, CAMERA_CEILING,
@@ -67,6 +68,11 @@ export class ResidenceExterior {
   }
 
   /** Rebaixo do meio-fio em frente ao portão da garagem (a rampa do lote começa rente ao asfalto). */
+  /** Relevo: o terreno fica plano na cota da calçada em frente à entrada (TerrainField.addSite). */
+  terrainSites() {
+    return [siteRect('residência', residenceWorldPoint, { ...L.footprint, v1: 0 }, this.driveways()[0])];
+  }
+
   driveways() {
     const p = residenceWorldPoint(-2.35, 2.6);   // meio-fio: frente do lote (v = 0) + calçada (2,6 m)
     return [[p.x, p.z, 3.0, 0, 100]];
@@ -81,6 +87,7 @@ export class ResidenceExterior {
 
   build() {
     const chunk = this.map.chunks.at(L.x, L.z);
+    this.root.position.y = this.map.siteY?.(L.x, L.z) ?? 0;   // relevo: na cota do sítio
     chunk.group.add(this.root);
     this.m = this.#materials();
     this.#ground();

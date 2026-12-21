@@ -2,6 +2,7 @@ import { Group } from 'three';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { ExteriorLighting } from '../environment/club/ClubLighting.js';
 import { ROAD_Y } from '../environment/maps/city/Curbs.js';
+import { siteRect } from '../environment/maps/terrain/sites.js';
 import { PLACES, restaurantsIn } from './DeliveryRules.js';
 import {
   siteLayout, frameOf, inLot, nearSite, siteSolids, siteCircles, lotWalls, lotOverlaps, drivewayOf, FLOOR_Y,
@@ -77,6 +78,12 @@ export class RestaurantDistrict {
     return this.map.v2 ? this.list.map(e => drivewayOf(e.site)) : [];
   }
 
+  /** Relevo: cada terreno fica plano na cota do meio-fio da entrada dos carros (TerrainField.addSite). */
+  terrainSites() {
+    return this.list.map(e => siteRect('restaurante ' + e.rest.id, (u, v) => frameOf(e.site).toWorld(u, v),
+      { u0: -e.site.w / 2, u1: e.site.w / 2, v0: 0, v1: e.site.d }, drivewayOf(e.site)));
+  }
+
   build() {
     const M = this.materials = createRestaurantMaterials(this.lighting);
     for (const e of this.list) this.#buildOne(e, M);
@@ -85,6 +92,8 @@ export class RestaurantDistrict {
 
   #buildOne(e, M) {
     const { rest, site } = e, f = frameOf(site);
+    // relevo: o restaurante fica na cota do sítio; tudo o que vem a seguir é relativo a ela (no mapa plano, 0)
+    e.siteY = this.map.siteY?.(site.x, site.z) ?? 0;
     e.floorY = this.#floorHeight(e);
     e.atlas = restaurantAtlas(rest);
     e.sign = this.lighting.emissive(0xffffff, { day: 0.35, night: 1.3, base: 0xffffff, map: e.atlas, roughness: 0.55, metalness: 0 });
@@ -94,7 +103,7 @@ export class RestaurantDistrict {
     // altura da calçada diante do lote (o meio dela, fora da entrada dos carros)
     let walkY = null;
     if (this.map.surfaceHeight) for (const u of [-site.w / 2 + 1.5, site.w / 2 - 1.5]) {
-      const p = f.toWorld(u, -0.35), h = this.map.surfaceHeight(p.x, p.z);
+      const p = f.toWorld(u, -0.35), h = this.map.surfaceHeight(p.x, p.z) - e.siteY;
       walkY = walkY === null ? h : Math.min(walkY, h);
     }
     const ex = buildExterior(rest, site, M, e.sign, this.style, e.floorY, e.decal, walkY);
@@ -102,7 +111,7 @@ export class RestaurantDistrict {
     e.npcSpots = ex.npc;
     const root = e.root = new Group();
     root.name = 'Restaurante ' + rest.name;
-    root.position.set(site.x, 0, site.z);
+    root.position.set(site.x, e.siteY, site.z);
     root.rotation.y = -site.a;
     const noShadow = new Set([M.glass, M.pavers, M.asphalt, M.paintLine, M.lamp, M.plant, M.fabric, M.floorWood, M.floorTiled, e.sign, e.decal]);
     // o piso do salão vai na passada iluminada (recebe a luz de teto junto com os móveis e as pessoas)
@@ -131,7 +140,7 @@ export class RestaurantDistrict {
     if (!plates) return y;
     for (let u = -e.site.w / 2 + 1; u < e.site.w / 2; u += 3) for (let v = 1; v < e.site.d; v += 3) {
       const p = f.toWorld(u, v), it = plates.at(p.x, p.z);
-      if (it) y = Math.max(y, it.h + 0.012);
+      if (it && !it.abs) y = Math.max(y, it.h + 0.012);   // (os pisos dos lotes no relevo têm altura absoluta)
     }
     return y;
   }

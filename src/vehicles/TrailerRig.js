@@ -46,9 +46,11 @@ export class TrailerRig {
     for (const o of root.children) if (o.userData.own) o.castShadow = false;
   }
 
-  place(x, y, z, h) {
+  /** Pino-rei em (x, y, z), rumo h; pitch e roll (relevo): a carreta deitada na rampa (sem relevo, 0). */
+  place(x, y, z, h, pitch = 0, roll = 0) {
     this.root.position.set(x, y, z);
-    this.root.rotation.y = h;
+    if (pitch || roll) this.root.rotation.set(pitch, h, roll, 'YXZ');
+    else this.root.rotation.set(0, h, 0);
     this.root.updateMatrixWorld(true);
   }
 

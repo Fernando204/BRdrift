@@ -20,6 +20,7 @@ export const TRAFFIC = {
 
 export const POOL_KEEP_MS = 60000;   // sem cidade por este tempo: o pool de carros do trânsito é liberado
 const BRAKING = 4.2;
+const _grad = { gx: 0, gz: 0 };
 const LATERAL_ACCELERATION = 2.4;
 const IMPACT_SPRING = 6;
 const JUNCTION_STOP_OFFSET = 5;
@@ -422,6 +423,7 @@ export class TrafficSystem {
       car.cruiseSpeed = TRAFFIC.TRAFFIC_MIN_SPEED
         + Math.random() * (TRAFFIC.TRAFFIC_MAX_SPEED - TRAFFIC.TRAFFIC_MIN_SPEED);
       car.acceleration = 1.2 + Math.random() * 0.8;
+      car.accel = car.acceleration, car.brake = BRAKING, car.grade = 0;   // na rampa (relevo) mudam em #think
       car.safeDistance = TRAFFIC.TRAFFIC_SAFE_DISTANCE + Math.random() * 3;
       car.reaction = 0.7 + Math.random() * 0.35;
       car.aiTimer = 0;
@@ -479,6 +481,16 @@ export class TrafficSystem {
     const look = this.#sampleAhead(car, lookDistance);
     const curvature = Math.abs(WRAP(look.h - car.state.h)) / lookDistance;
     let target = car.cruiseSpeed;
+    // relevo: a rampa na direção do carro (+ = subida). Subindo, cruzeiro e aceleração menores; descendo, um pouco
+    // mais devagar e freando menos (a gravidade empurra). Mapa plano: tudo como sempre
+    const T = this.map.terrain;
+    if (T?.active) {
+      const g = T.gradientAt(car.state.x, car.state.z, _grad), grade = g.gx * Math.sin(car.state.h) + g.gz * Math.cos(car.state.h);
+      car.grade = grade;
+      car.accel = clamp(car.acceleration - 9.81 * grade * 0.6, 0.25, 3);
+      car.brake = Math.max(2, BRAKING - 9.81 * Math.max(0, -grade));
+      target *= grade > 0 ? clamp(1 - 1.5 * grade, 0.55, 1) : clamp(1 + 0.6 * grade, 0.8, 1);
+    }
     if (curvature > 0.01) target = Math.min(target, Math.sqrt(LATERAL_ACCELERATION / curvature));
     if (car.nextConnector && remaining < JUNCTION_APPROACH_DISTANCE) target = Math.min(target, car.nextConnector.speedLimit);
 
@@ -489,7 +501,7 @@ export class TrafficSystem {
     if (approaching && !car.stopAtNode && !this.#requestJunction(car, node)) car.stopAtNode = true;
     if (approaching && car.stopAtNode) {
       const stopDistance = Math.max(0, remaining - JUNCTION_STOP_OFFSET);
-      target = Math.min(target, Math.sqrt(2 * BRAKING * stopDistance));
+      target = Math.min(target, Math.sqrt(2 * (car.brake || BRAKING) * stopDistance));
     }
     if (car.junctionPause > 0) target = 0;
     target = Math.min(target, this.#leadSpeed(car));
@@ -604,9 +616,9 @@ export class TrafficSystem {
       const phase = signalPhaseAt(this.map.furniture.time.value, signal.group);
       if (phase === 'green') return null;
       const stopDistance = Math.max(0, remaining - JUNCTION_STOP_OFFSET);
-      const canStop = car.speed * car.speed / (2 * BRAKING) <= stopDistance;
+      const canStop = car.speed * car.speed / (2 * (car.brake || BRAKING)) <= stopDistance;
       if (phase === 'yellow' && !canStop) return { mustStop: false };
-      return { mustStop: true, speed: Math.sqrt(2 * BRAKING * stopDistance) };
+      return { mustStop: true, speed: Math.sqrt(2 * (car.brake || BRAKING) * stopDistance) };
     }
     return null;
   }
@@ -647,11 +659,11 @@ export class TrafficSystem {
       const samePath = (other.edge === car.edge && other.direction === car.direction)
         || (car.nextEdge === other.edge && car.nextDirection === other.direction)
         || (other.nextEdge === car.edge && other.nextDirection === car.direction);
-      if (!samePath || ahead <= 0 || ahead > car.safeDistance + car.speed * car.reaction + car.speed * car.speed / (2 * BRAKING) + other.halfSize[1] || lateral > 2.2) continue;
+      if (!samePath || ahead <= 0 || ahead > car.safeDistance + car.speed * car.reaction + car.speed * car.speed / (2 * (car.brake || BRAKING)) + other.halfSize[1] || lateral > 2.2) continue;
       if (Math.cos(other.state.h - h) < 0.65) continue;
       const gap = ahead - car.halfSize[1] - other.halfSize[1];
       const available = Math.max(0, gap - car.safeDistance);
-      const brakingTarget = Math.sqrt(other.speed * other.speed + 2 * BRAKING * available);
+      const brakingTarget = Math.sqrt(other.speed * other.speed + 2 * (car.brake || BRAKING) * available);
       const reactionTarget = Math.max(0, other.speed + (gap - car.safeDistance - car.speed * car.reaction) * 0.75);
       target = Math.min(target, brakingTarget, reactionTarget);
     }
@@ -660,10 +672,10 @@ export class TrafficSystem {
     const p = this.player;
     if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) {
       const dx = p.x - x, dz = p.z - z, ahead = dx * fx + dz * fz, lateral = Math.abs(dx * fz - dz * fx);
-      const reach = car.safeDistance + car.speed * car.reaction + car.speed * car.speed / (2 * BRAKING) + 2.5;
+      const reach = car.safeDistance + car.speed * car.reaction + car.speed * car.speed / (2 * (car.brake || BRAKING)) + 2.5;
       if (ahead > 0 && ahead < reach + car.halfSize[1] && lateral < 2.4) {
         const gap = ahead - car.halfSize[1] - 2.2;   // até 2,2 m de meio comprimento do carro do jogador
-        target = Math.min(target, Math.sqrt(2 * BRAKING * Math.max(0, gap - 1.5)));
+        target = Math.min(target, Math.sqrt(2 * (car.brake || BRAKING) * Math.max(0, gap - 1.5)));
       }
     }
     return target;
@@ -672,7 +684,7 @@ export class TrafficSystem {
   #move(car, dt) {
     if (car.junctionPause > 0) car.junctionPause = Math.max(0, car.junctionPause - dt);
     const braking = car.targetSpeed < car.speed;
-    const rate = braking ? BRAKING : car.acceleration;
+    const rate = braking ? car.brake || BRAKING : car.accel || car.acceleration;
     car.speed += clamp(car.targetSpeed - car.speed, -rate * dt, rate * dt);
 
     let distance = car.speed * dt;
@@ -815,5 +827,15 @@ export class TrafficSystem {
     state.h = point.h + impact.heading;
     car.root.position.set(state.x, this.map.surfaceHeight?.(state.x, state.z) ?? 0, state.z);
     car.root.rotation.y = state.h;
+    const T = this.map.terrain;
+    if (T?.active) {
+      // relevo: inclinado pela rampa sob as rodas (frente-trás e de um lado ao outro)
+      const fx = Math.sin(state.h), fz = Math.cos(state.h), L = car.halfSize[1] * 0.75, W = car.halfSize[0] * 0.9;
+      const hf = T.heightAt(state.x + fx * L, state.z + fz * L), hr = T.heightAt(state.x - fx * L, state.z - fz * L);
+      const hl = T.heightAt(state.x + fz * W, state.z - fx * W), hd = T.heightAt(state.x - fz * W, state.z + fx * W);
+      car.root.rotation.order = 'YXZ';
+      car.root.rotation.x = -Math.atan2(hf - hr, 2 * L);
+      car.root.rotation.z = Math.atan2(hl - hd, 2 * W);
+    }
   }
 }

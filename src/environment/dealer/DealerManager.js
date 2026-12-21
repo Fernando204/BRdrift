@@ -116,7 +116,7 @@ export class DealerManager {
       this.shownKey = key;
       this.display.set(offers.slice(0, ALL_DEALER_SPOTS.length).map((o, i) => {
         const spot = ALL_DEALER_SPOTS[i], p = dealerWorldPoint(spot.u, spot.v);
-        return { key: key + ':' + i, carId: o.carId, look: o.look, x: p.x, z: p.z, h: spotHeading(spot) + (spot.inside ? spin : 0), y: spot.inside ? TURNTABLE_Y : DEALER_FLOOR_Y };
+        return { key: key + ':' + i, carId: o.carId, look: o.look, x: p.x, z: p.z, h: spotHeading(spot) + (spot.inside ? spin : 0), y: this.#siteY() + (spot.inside ? TURNTABLE_Y : DEALER_FLOOR_Y) };
       }));
     }
     // carros do salão giram com as plataformas
@@ -124,8 +124,13 @@ export class DealerManager {
       const spot = ALL_DEALER_SPOTS[i];
       if (!spot.inside) return;
       const p = dealerWorldPoint(spot.u, spot.v);
-      this.display.pose(key + ':' + i, p.x, p.z, spotHeading(spot) + spin, TURNTABLE_Y);
+      this.display.pose(key + ':' + i, p.x, p.z, spotHeading(spot) + spin, this.#siteY() + TURNTABLE_Y);
     });
+  }
+
+  /** Relevo: cota do terreno da concessionária (no mapa plano, 0). */
+  #siteY() {
+    return this.exterior?.root?.position.y || 0;
   }
 
   // ------------------------------------------------------------------ vendedor
@@ -140,7 +145,7 @@ export class DealerManager {
     let diff = face - s.heading;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     s.heading += diff * Math.min(1, dt * 4);
-    s.char.moveTo(s.x, s.z, s.heading, 0, DEALER_FLOOR_Y);
+    s.char.moveTo(s.x, s.z, s.heading, 0, this.#siteY() + DEALER_FLOOR_Y);
     s.char.setIdleClip(near || this.open ? 'talk' : 'idle');
   }
 
@@ -150,7 +155,7 @@ export class DealerManager {
     const tie = new Mesh(new BoxGeometry(0.07, 0.36, 0.015), new MeshStandardMaterial({ color: 0xc4161c, roughness: 0.5 }));
     char.attach('spine_01', tie, new Vector3(0, 1.28, 0.13));
     const p = dealerWorldPoint(L.seller.u, L.seller.v), rest = dealerHeading(0, 1);
-    char.standIn(this.game.scene, p.x, p.z, rest, DEALER_FLOOR_Y);
+    char.standIn(this.game.scene, p.x, p.z, rest, this.#siteY() + DEALER_FLOOR_Y);
     this.seller = { char, x: p.x, z: p.z, heading: rest, rest, owned: [tie.geometry, tie.material] };
   }
 

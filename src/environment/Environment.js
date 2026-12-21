@@ -2,7 +2,7 @@ import {
   Scene, Fog, Color, Mesh, SphereGeometry, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
   Float32BufferAttribute, BackSide, PMREMGenerator, Vector3,
 } from 'three';
-import { createCanvasTexture } from './textures.js';
+import { createGrassTexture } from './textures.js';
 import { SUN_DIRECTION } from '../utils/Constants.js';
 import { NIGHT_BELOW } from './DayCycle.js';
 import { Sky } from './Sky.js';
@@ -39,13 +39,7 @@ export class Environment {
     pmrem.dispose();
     envSky.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
 
-    this.groundTexture = createCanvasTexture(256, 256, (g, w, h) => {
-      g.fillStyle = '#4f7d3a', g.fillRect(0, 0, w, h);
-      for (let n = 0; n < 2500; n++) {
-        g.fillStyle = `hsl(${85 + Math.random() * 30},${35 + Math.random() * 20}%,${25 + Math.random() * 18}%)`;
-        g.fillRect(Math.random() * w, Math.random() * h, 2, 2 + Math.random() * 3);
-      }
-    }, 400, 400);
+    this.groundTexture = createGrassTexture(400, 400);
     this.ground = new Mesh(new PlaneGeometry(2e3, 2e3), new MeshStandardMaterial({ map: this.groundTexture, roughness: 1 }));
     // recorte do mar: na praia o gramado não existe depois da linha d'água (senão aparece nos vales das ondas)
     this.seaClip = { on: { value: 0 }, x0: { value: 0 }, dx: { value: 1 }, shore: { value: new Float32Array(SEA_CLIP_SAMPLES) } };
@@ -82,6 +76,11 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
   setGroundScale(scale) {
     this.ground.scale.setScalar(scale);
     this.groundTexture.repeat.set(400 * scale, 400 * scale);
+  }
+
+  /** Mapa com relevo: a malha do terreno (TerrainMesh) faz o papel do chão plano, que some. */
+  setGroundVisible(visible) {
+    this.ground.visible = visible;
   }
 
   /** Mapa com mar: { x0, dx, values } (z da linha d'água a cada dx metros a partir de x0); null desliga. */

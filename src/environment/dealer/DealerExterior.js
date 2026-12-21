@@ -1,6 +1,7 @@
 import { Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, CylinderGeometry, TorusGeometry, Color, DoubleSide } from 'three';
 import { MeshBatcher, canvasTexture, radialGlowTexture, noise } from '../club/ClubGeometry.js';
 import { ExteriorLighting } from '../club/ClubLighting.js';
+import { siteRect } from '../maps/terrain/sites.js';
 import {
   DEALER_LAYOUT as L, DEALER_FLOOR_Y, TURNTABLE_Y, DEALER_SPOTS, DEALER_FIXED_SPOTS, SPOT_RADIUS, dealerWorldPoint, dealerRect, dealerBlocks,
   dealerFloorAt, dealerSolids, spotRect,
@@ -43,6 +44,11 @@ export class DealerExterior {
     out.height = Math.max(out.height, y);
   }
 
+  /** Relevo: o terreno fica plano na cota da calçada em frente à entrada (TerrainField.addSite). */
+  terrainSites() {
+    return [siteRect('concessionária', dealerWorldPoint, { ...L.footprint, v1: 0 }, this.driveways()[0])];
+  }
+
   driveways() {
     const p = dealerWorldPoint(0, L.sidewalk);
     return [[p.x, p.z, 9, 0, 100]];
@@ -50,6 +56,7 @@ export class DealerExterior {
 
   build() {
     const chunk = this.map.chunks.at(L.x, L.z);
+    this.root.position.y = this.map.siteY?.(L.x, L.z) ?? 0;   // relevo: na cota do sítio
     chunk.group.add(this.root);
     this.#ground();
     this.#shell();

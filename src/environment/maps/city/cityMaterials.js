@@ -364,6 +364,25 @@ export function createMarkingMaterials() {
 }
 
 /** Poças de luz dos postes à noite (desenho aditivo no chão, sem luzes de verdade). */
+/**
+ * Decalque sobre um chão drapeado (mapa com relevo): a pintura e o asfalto embaixo dela são postos sobre o terreno
+ * separadamente, com até ~3 cm de diferença entre si, e a pintura (8 mm acima) às vezes ficaria por baixo. Aqui
+ * cada vértice é puxado `meters` em direção à câmera só na hora de desenhar: a posição, as sombras e a física
+ * não mudam. Mapas planos não usam isto (a imagem fica idêntica).
+ */
+export function pullTowardCamera(material, meters) {
+  const previous = material.onBeforeCompile;
+  material.onBeforeCompile = (sh, renderer) => {
+    previous?.call(material, sh, renderer);
+    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      mvPosition.xyz *= 1.0 - ${meters.toFixed(3)} / max(length(mvPosition.xyz), ${(meters * 4).toFixed(3)});
+      gl_Position = projectionMatrix * mvPosition;`);
+  };
+  material.customProgramCacheKey = () => 'decal' + meters;
+  material.needsUpdate = true;
+  return material;
+}
+
 export function createLightPoolMaterial() {
   const t = createCanvasTexture(128, 128, (g, w, h) => {
     const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);

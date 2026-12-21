@@ -44,6 +44,7 @@ const tireDrift = (load, shape, slip) => -load * Math.sin(shape * Math.atan(11 *
 const surface = { onRoad: true, distance: 0, height: 0 };   // reaproveitado a cada passo (sem alocação)
 const _n = { nx: 0, nz: 0 };
 const _body = { x: 0, z: 0, vx: 0, vz: 0, r: 0, groundY: 0 };   // ponto de colisão auxiliar (collisionPoints)
+const _grad = { gx: 0, gz: 0 };   // gradiente do terreno sob o carro (relevo)
 // esterço direto (volante): o filtro do teclado (taxa 6/s) atrasaria o contra-esterço; aqui só suaviza a quantização
 const STEER_DIRECT_RATE = 50;
 /**
@@ -86,10 +87,31 @@ export class PhysicsSystem {
     const sinH = Math.sin(K.h), cosH = Math.cos(K.h);
     let vLong = K.vx * sinH + K.vz * cosH, vLat = K.vx * cosH - K.vz * sinH, yaw = K.r;
     const speed = Math.hypot(vLong, vLat);
+    // relevo (map.terrain): a gravidade ao longo da rampa e a carga normal (cos) entram só onde há terreno; num
+    // mapa plano nenhum destes termos é calculado e a física fica bit a bit a mesma (test/SlopePhysics.test.js)
+    const terrain = map.terrain?.active ? map.terrain : null;
+    let gLong = 0, gLat = 0, cosSlope = 1;
+    if (terrain) {
+      // aceleração da gravidade no plano (x, z) em que o modelo integra: -g * grad / (1 + |grad|^2)
+      terrain.gradientAt(K.x, K.z, _grad);
+      const p2 = _grad.gx * _grad.gx + _grad.gz * _grad.gz, k = -GRAVITY / (1 + p2), ax = k * _grad.gx, az = k * _grad.gz;
+      gLong = ax * sinH + az * cosH;
+      gLat = ax * cosH - az * sinH;
+      cosSlope = 1 / Math.sqrt(1 + p2);
+    }
     surface.height = 0;
+    surface.base = 0;
     map.surfaceUnder(K, surface);
-    // altura do piso sob o carro (o asfalto é desenhado um pouco acima do chão): sem isso os pneus afundam
-    K.groundY = K.groundY === undefined ? surface.height : K.groundY + (surface.height - K.groundY) * Math.min(1, dt * 15);
+    // altura do piso sob o carro (o asfalto é desenhado um pouco acima do chão): sem isso os pneus afundam. O terreno
+    // (base) entra sem atraso; só o piso local (meio-fio, rampas e andares dos extras) passa pelo filtro. Se alguém de
+    // fora pôs o carro noutra altura (vaga de largada num prédio, elevador), o filtro continua dali
+    const base = surface.base || 0;
+    if (K.groundY === undefined) K.groundLocal = surface.height - base;
+    else {
+      if (K.groundY !== K.groundSet) K.groundLocal = K.groundY - base;
+      K.groundLocal += (surface.height - base - K.groundLocal) * Math.min(1, dt * 15);
+    }
+    K.groundY = K.groundSet = base + K.groundLocal;
     // aderência do piso × composto do pneu (slick é ótimo no asfalto e ruim na terra)
     const grip = surface.onRoad ? 1.15 * T.mu : 0.7 * T.mu * T.offroad;
     const dir = vLong >= 0 ? 1 : -1, absLong = Math.abs(vLong);
@@ -159,9 +181,11 @@ export class PhysicsSystem {
     K.steer = -steer;
 
     // cargas por eixo (a transferência depende da altura do centro de gravidade e da suspensão), motor e forças
+    // a transferência vem da força específica (aceleração - gravidade): parado na ladeira, os freios seguram o peso e a
+    // carga vai para o eixo de baixo; descendo solto, não há transferência
     const tMax = P.transferMax ?? 2e3;
-    const transfer = clamp(mass * K.ax * (P.transferHeight ?? 0.35) / wb, -tMax, tMax);
-    const loadF = staticFront - transfer, loadR = staticRear + transfer;
+    const transfer = clamp(mass * (terrain ? K.ax - gLong : K.ax) * (P.transferHeight ?? 0.35) / wb, -tMax, tMax);
+    const loadF = (terrain ? staticFront * cosSlope : staticFront) - transfer, loadR = (terrain ? staticRear * cosSlope : staticRear) + transfer;
     const wheelRpm = rpmAt(ctrl.gear, vLong);
     const idle = E ? E.idle : 900, cut = E ? E.limiter : 7200, eff = E ? E.driveline : 0.9;
     const jets = ctrl.tuning?.thrusters;
@@ -271,8 +295,22 @@ export class PhysicsSystem {
     const cs = Math.cos(steer), sn = Math.sin(steer);
     // massa equivalente: o motor (engrenado) e as rodas também precisam ser acelerados
     const massLong = E ? mass + ((engaged ? E.inertia * ratio * ratio : 0) + 4 * E.wheelInertia) / (R * R) : mass;
-    const accLong = (longF * cs - latF * sn + longR + resistance + engineBrake + thrust) / massLong;
-    const accLat = (latF * cs + longF * sn + latR) / mass;
+    let forceLong = longF * cs - latF * sn + longR + resistance + engineBrake + thrust;
+    let accLat = (latF * cs + longF * sn + latR) / mass;
+    let held = false, heldBrakes = false;
+    if (terrain) {
+      // parado na ladeira sem acelerar: os freios (de pé ou de mão, até o limite dos pneus) e a resistência ao
+      // rolamento seguram o peso; numa rampa mais forte que isso, ou acelerando, a gravidade age e o carro desce
+      const brakes = (pedal > 0.15 ? footF + footR : 0) + (hbOn ? Math.min(hbF, capR) : 0);
+      const roll0 = (E ? E.crr * mass * GRAVITY : P.rollingResistance ?? 150) * T.crr + (surface.onRoad ? 0 : 900);
+      heldBrakes = brakes > 0;
+      held = !throttle && absLong < (heldBrakes ? (K.held ? 1 : 0.5) : 0.3) && Math.abs(mass * gLong) <= brakes + roll0;
+      K.held = held;
+      if (!held) forceLong += mass * gLong;
+      // de lado: parado, os pneus seguram o carro (a força lateral do modelo de deriva some em baixa velocidade)
+      accLat += gLat * latFade;
+    }
+    const accLong = forceLong / massLong;
     const nl = vLong + accLong * dt, nt = vLat + accLat * dt, rc = Math.cos(yaw * dt), rs = Math.sin(yaw * dt);
     yaw += (cgF * (latF * cs + longF * sn) - cgR * latR) / P.yawInertia * dt;
     vLong = nl * rc + nt * rs;
@@ -298,12 +336,16 @@ export class PhysicsSystem {
       }
     }
 
+    if (held) vLong *= Math.exp(-(heldBrakes ? 30 : 4) * dt);   // freios ou rolamento segurando o carro na rampa
     // parada suave em baixa velocidade
     yaw *= Math.exp(-0.3 * dt);
     const stop = hbOn && throttle ? 0 : Math.max(0, 1 - speed / 2.5);
     vLat *= Math.exp(-8 * stop * dt);
     yaw *= Math.exp(-6 * stop * dt);
-    if (!throttle && !braking && speed < 0.3) vLong *= Math.exp(-4 * dt), vLat *= Math.exp(-4 * dt);
+    if (!throttle && !braking && speed < 0.3) {
+      if (!terrain || held) vLong *= Math.exp(-4 * dt);   // no relevo, solto numa rampa forte, ele não para: desce
+      vLat *= Math.exp(-4 * dt);
+    }
     yaw = clamp(yaw, -7, 7);
     K.r = yaw;
     K.h += yaw * dt;
@@ -322,9 +364,11 @@ export class PhysicsSystem {
     K.ax = accLong;
     K.ay = accLat;
     K.vf = vLong;
-    // inclinação da carroceria (menor com molas firmes)
-    K.pitch += (clamp(-accLong * 0.004 * S.roll, -0.05, 0.05) - K.pitch) * Math.min(1, dt * 6);
-    K.roll += (clamp(accLat * 0.0025 * S.roll, -0.07, 0.07) - K.roll) * Math.min(1, dt * 6);
+    K.loadF = loadF, K.loadR = loadR;
+    // inclinação da carroceria pela força específica (menor com molas firmes); a da rampa vem da suspensão
+    const specLong = terrain ? accLong - gLong : accLong, specLat = terrain ? accLat - gLat : accLat;
+    K.pitch += (clamp(-specLong * 0.004 * S.roll, -0.05, 0.05) - K.pitch) * Math.min(1, dt * 6);
+    K.roll += (clamp(specLat * 0.0025 * S.roll, -0.07, 0.07) - K.roll) * Math.min(1, dt * 6);
     ctrl.throttle = throttle;
     K.brake = !!brake;
     K.reverse = vLong < -0.5;
@@ -372,7 +416,10 @@ export class PhysicsSystem {
     const K = ctrl.state, P = ctrl.physics, m = P.mass, harsh = ctrl.chassis?.suspension.harsh ?? 1;
     if (ctrl.groundMap !== map) {                   // funções presas ao mapa atual (sem alocar a cada passo)
       ctrl.groundMap = map;
-      ctrl.groundAt = (x, z) => map.surfaceHeight(x, z, K.groundY);   // andares: o piso perto da altura do carro
+      // andares: o piso perto da altura do carro. Com relevo, só o piso LOCAL (sem o terreno): a rampa do terreno já
+      // entra como gravidade em step(); aqui ficam os degraus (meio-fio, rampas e andares dos extras)
+      const T = map.terrain?.active ? map.terrain : null;
+      ctrl.groundAt = T ? (x, z) => map.surfaceHeight(x, z, K.groundY) - T.heightAt(x, z) : (x, z) => map.surfaceHeight(x, z, K.groundY);
       ctrl.normalAt = map.curbNormal ? (x, z, o) => map.curbNormal(x, z, o) : null;
       ctrl.wheelX = undefined;
     }

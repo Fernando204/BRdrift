@@ -1,5 +1,6 @@
 import { BoxGeometry, BufferGeometry, Float32BufferAttribute, CylinderGeometry, ConeGeometry, IcosahedronGeometry, InstancedMesh, InstancedBufferAttribute, MeshStandardMaterial } from 'three';
 import { Grow } from './MeshBuckets.js';
+import { Plates } from './StreetSurfaces.js';
 import { rng } from './cityMaterials.js';
 
 // tipos desenhados juntos (mesma caixa, mesmo material): paredes, muros/portões/grades e lajes/marquises (estilo LISO)
@@ -21,8 +22,18 @@ const PAL_BASE = {
   telha: ['#a4442c', '#b0503a', '#93402c', '#7a3b2b', '#8a5040', '#9c4a34', '#6e3a2c'].map(C),
   galpao: ['#9aa3a8', '#b8bfc2', '#6d8aa0', '#c8c2b0', '#8a9a8a'].map(C),
   toldo: ['#c62828', '#1565c0', '#2e7d32', '#ef6c00', '#6a1b9a', '#00838f'].map(C),
+  arrimo: ['#b9b4aa', '#a8a398', '#c3bdb1', '#9e9a90', '#b0a89a'].map(C),   // muros de arrimo (concreto, relevo)
 };
 let PAL = PAL_BASE;   // a paleta da cidade (map.palette: cores em '#rrggbb' por tipo) vale sobre a padrão
+
+// relevo: bordas do lote no referencial dele (cantos em meias medidas e a normal para fora): frente (junto à calçada),
+// lado +u, fundo e lado -u. Um degrau acima de RETAIN_MIN vira muro de arrimo, em pedaços de até RETAIN_PIECE m
+const LOT_EDGES = [[-1, -1, 1, -1, 0, -1], [1, -1, 1, 1, 1, 0], [1, 1, -1, 1, 0, 1], [-1, 1, -1, -1, -1, 0]];
+const RETAIN_MIN = 0.6, RETAIN_PIECE = 4;
+// sítios: o chão de fora (calçada, terreno) mais de CUT_MIN acima do piso ganha muro de arrimo segurando ele
+const CUT_MIN = 0.25;
+// sítios: degrau da frente (o piso acima da calçada) que o carro não sobe
+const PLINTH_STEP = 0.3;
 
 /**
  * Biblioteca modular de construções: cada lote do plano urbano (tools/urbanismo.py) vira um conjunto de
@@ -63,6 +74,13 @@ export class BuildingKit {
     this.lotPlates = [];             // [x, z, a, hu, hv, piso, pavimentado] (estacionamentos, terrenos)
     this.paintRects = [];            // vagas pintadas: [x, z, ux, uz, hu, hv]
     this.count = 0;
+    // relevo (Salto): cada lote no próprio platô (cota de tools/gerar_terreno.py, que deixa o terreno
+    // em volta abaixo dele), com piso, saia de grama e muro de arrimo nas bordas acima do terreno. Sem relevo, tudo
+    // fica como sempre (base 0, sem pisos nem saias)
+    this.terrain = map.terrain?.active ? map.terrain : null;
+    this.lotFloors = [];             // [x, z, a, hu, hv, y]: piso de cada lote (y absoluto)
+    this.lotSkirts = [];             // [x0, z0, x1, z1, y do topo, y de baixo, nx, nz]: saia na borda do piso
+    this.retaining = 0;              // pedaços de muro de arrimo
   }
 
   // ---------------------------------------------------------------- instâncias
@@ -96,9 +114,10 @@ export class BuildingKit {
    * @param D        dados do mapa (lotes)
    * @param skip     (x, z, raio, retângulo) => true se o lote é de um posto ou de um extra
    * @param frontY   (x, z) => altura da calçada junto à frente do lote
+   * @param groundAt (x, z) => (relevo) altura absoluta do chão fora dos lotes: calçada, rua, praça ou terreno
    */
-  buildLots(D, skip, frontY) {
-    const T = D.lotes || [];
+  buildLots(D, skip, frontY, groundAt = null) {
+    const T = D.lotes || [], placed = [];
     for (let k = 0; k < T.length; k += 11) {
       const x = T[k] / 10, z = T[k + 1] / 10, a = T[k + 2] / 10 * Math.PI / 180, w = T[k + 3] / 10, d = T[k + 4] / 10;
       const tipo = T[k + 5], floors = T[k + 6], recuo = T[k + 7] / 10, seed = T[k + 8], renda = T[k + 9] / 100;
@@ -106,7 +125,12 @@ export class BuildingKit {
       const rect = [x, z, Math.cos(a), Math.sin(a), w / 2, d / 2];
       if (skip(x, z, Math.hypot(w, d) / 2, rect)) continue;
       const lot = new Lot(this, x, z, a, w, d, seed, renda);
-      lot.sidewalk = frontY(x - Math.cos(a + Math.PI / 2) * (d / 2 + 0.6), z - Math.sin(a + Math.PI / 2) * (d / 2 + 0.6));
+      const fx = x - Math.cos(a + Math.PI / 2) * (d / 2 + 0.6), fz = z - Math.sin(a + Math.PI / 2) * (d / 2 + 0.6);
+      lot.sidewalk = frontY(fx, fz);
+      if (this.terrain) {
+        const h = this.terrain.lotHeight(k / 11);   // NaN se os lotes não conferem com o relevo: o chão da frente
+        lot.base = Number.isFinite(h) ? h : this.terrain.heightAt(fx, fz);
+      }
       switch (tipo) {
         case CASA: case SOBRADO: lot.house(tipo === SOBRADO ? 2 : 1, recuo, gu); break;
         case CASA_SIMPLES: lot.simpleHouse(floors || 1, recuo, gu); break;
@@ -118,7 +142,117 @@ export class BuildingKit {
         case VAGO: lot.vacant(); break;
         case ESTACIONAMENTO: lot.parking(); break;
       }
+      if (this.terrain) placed.push(lot);
     }
+    if (!this.terrain) return;
+    const t0 = performance.now();
+    // pisos de todos os lotes antes das bordas: o degrau de uma borda vai até o piso do vizinho, se houver um
+    const floors = this.floors = new Plates();
+    for (const lot of placed) floors.addRect(lot.x, lot.z, lot.a, lot.w / 2, lot.d / 2, lot.base + lot.sidewalk, false);
+    // chão visível do lado de fora de uma borda: o piso do lote vizinho (encostado ou a até ~1 m) ou o terreno
+    this.outside = (x, z, ox, oz) => {
+      const h = floors.heightAt(x, z) ?? floors.heightAt(x + ox * 0.9, z + oz * 0.9);
+      return h ?? (groundAt ? groundAt(x, z) : this.terrain.heightAt(x, z));
+    };
+    for (const lot of placed) this.#lotGround(lot);
+    this.groundMs = performance.now() - t0;   // tempo das bordas (relevo), para o buildTimes do mapa
+  }
+
+  /**
+   * Relevo: piso do lote na cota do platô (no nível da calçada, como o miolo das quadras no mapa plano) e, em cada
+   * borda, o degrau até o chão 0,3 m fora (piso do vizinho, calçada ou terreno): saia de grama até RETAIN_MIN (na frente,
+   * embasamento de concreto), muro de arrimo acima disso (do terreno até 12 cm acima do piso, por dentro da borda,
+   * com obstáculo para o carro).
+   */
+  #lotGround(lot) {
+    const top = lot.base + lot.sidewalk, floor = top - 0.008;
+    this.lotFloors.push([lot.x, lot.z, lot.a, lot.w / 2, lot.d / 2, floor]);
+    const frame = { world: (u, v) => lot.world(u, v), c: lot.c, s: lot.s, a: lot.a, hu: lot.w / 2, hv: lot.d / 2, front: 0 };
+    this.#edgeGround(frame, top, floor, lot.pick(PAL.arrimo), lot.seed, { plinth: 0.12 });
+  }
+
+  /**
+   * Relevo: bordas dos sítios dos extras, postos e túneis (depois dos lotes: o degrau vai até o piso do lote vizinho).
+   * O sítio fica plano na cota da entrada; onde o chão de fora (calçada ou terreno, não o piso de um lote, que tem
+   * o próprio muro) passa dele, um muro de arrimo segura o lado de cima. Devolve os pisos [x, z, a, hu, hv, y].
+   * @param sites [{ x, z, c, s, hu, hv, y, entrance: {x, z} }] (TerrainField.addSite)
+   */
+  siteGround(sites) {
+    const out = [];
+    for (const [k, st] of sites.entries()) {
+      const a = Math.atan2(st.s, st.c), world = (u, v) => [st.x + st.c * u - st.s * v, st.z + st.s * u + st.c * v];
+      // a borda da frente é a que olha para a entrada
+      const dx = st.entrance.x - st.x, dz = st.entrance.z - st.z, eu = (dx * st.c + dz * st.s) / st.hu, ev = (-dx * st.s + dz * st.c) / st.hv;
+      const front = Math.abs(eu) > Math.abs(ev) ? (eu > 0 ? 1 : 3) : (ev > 0 ? 2 : 0);
+      const frame = { world, c: st.c, s: st.s, a, hu: st.hu, hv: st.hv, front };
+      out.push([st.x, st.z, a, st.hu, st.hv, st.y]);
+      // túnel: o morro e a boca cobrem as bordas
+      if (!st.noEdges) this.#edgeGround(frame, st.y, st.y, PAL.arrimo[k % PAL.arrimo.length], k, { plinth: 0.03, cut: true });
+    }
+    return out;
+  }
+
+  /**
+   * Bordas de um piso (lote ou sítio) no referencial frame (u, v; LOT_EDGES; `front`: a borda junto à rua) com o
+   * nível `top`: o degrau até o chão de fora, em pedaços de até RETAIN_PIECE m (os seguidos do mesmo tipo viram uma
+   * peça só). Abaixo do piso: saia de grama (no y `floor`), embasamento na frente (até `plinth` acima do piso) ou
+   * muro de arrimo acima de RETAIN_MIN. Com `cut`, o chão de fora mais alto que o piso (que não seja piso de lote)
+   * ganha muro de arrimo do lado de dentro até 12 cm acima dele. O pé das peças desce até o mais baixo entre o chão
+   * de fora e o terreno (num vão entre dois lotes o terreno fica abaixo dos dois pisos: o muro não fica no ar).
+   */
+  #edgeGround(frame, top, floor, color, seed, { plinth, cut = false }) {
+    const T = this.terrain, { hu, hv } = frame, outside = this.outside;
+    LOT_EDGES.forEach(([u0, v0, u1, v1, ou, ov], e) => {
+      const along = v0 === v1, len = along ? 2 * hu : 2 * hv, n = Math.max(1, Math.ceil(len / RETAIN_PIECE));
+      const at = (t, off) => frame.world((u0 + (u1 - u0) * t) * hu + ou * off, (v0 + (v1 - v0) * t) * hv + ov * off);
+      const nx = frame.c * ou - frame.s * ov, nz = frame.s * ou + frame.c * ov, front = e === frame.front;
+      const ang = along ? frame.a : frame.a + Math.PI / 2;
+      let run = null;                          // { kind, t0, low, high, foot }
+      const flush = t1 => {
+        if (!run) return;
+        const [x, z] = at((run.t0 + t1) / 2, -0.15), L = (t1 - run.t0) * len;
+        if (run.kind === 'skirt') {
+          const [x0, z0] = at(run.t0, 0), [x1, z1] = at(t1, 0);
+          this.lotSkirts.push([x0, z0, x1, z1, floor, run.foot - 0.2, nx, nz]);
+        } else if (run.kind === 'cut') {
+          // o chão de fora mais alto: muro por dentro da borda, do piso (-0,3) até 12 cm acima do chão de fora
+          const yb = top - 0.3;
+          this.put('wallSmall', x, yb, z, ang, L + 0.02, run.high + 0.12 - yb, 0.3, color, FAC.MURO, 3, 0, seed);
+          if (run.high - top > 0.5) this.obstacles.push([x, z, Math.cos(ang), Math.sin(ang), L / 2, 0.15]), this.retaining++;
+        } else {
+          // muro de arrimo (ou embasamento na frente): 0,3 m de espessura por dentro da borda, do pé (-0,3) até acima
+          // do piso; o carro só esbarra nos degraus altos
+          const yb = run.foot - 0.3;
+          this.put('wallSmall', x, yb, z, ang, L + 0.02, top + (run.kind === 'plinth' ? plinth : 0.12) - yb, 0.3, color, FAC.MURO, 3, 0, seed);
+          if (run.kind === 'wall') this.obstacles.push([x, z, Math.cos(ang), Math.sin(ang), L / 2, 0.15]), this.retaining++;
+          // sítio (cut): o embasamento da frente acima de PLINTH_STEP também barra o carro (só se entra pela entrada)
+          else if (cut && top - run.low > PLINTH_STEP) this.obstacles.push([x, z, Math.cos(ang), Math.sin(ang), L / 2, 0.15]);
+        }
+        run = null;
+      };
+      const sample = t => {
+        const [x, z] = at(t, 0.3), g = outside(x, z, nx, nz);
+        return [g, Math.min(g, T.heightAt(x, z)), cut && this.floors.heightAt(x, z) !== null];
+      };
+      let prev = sample(0);                    // a ponta de um pedaço é o começo do seguinte: 2 amostras por pedaço
+      for (let i = 0; i < n; i++) {
+        const t0 = i / n, t1 = (i + 1) / n, mid = sample((t0 + t1) / 2), end = sample(t1);
+        const low = Math.min(prev[0], mid[0], end[0]), high = Math.max(prev[0], mid[0], end[0]), foot = Math.min(prev[1], mid[1], end[1]);
+        const onLot = prev[2] || mid[2] || end[2];
+        prev = end;
+        const drop = top - low;
+        let kind = null;
+        if (cut && high - top > CUT_MIN && !onLot) kind = 'cut';
+        else if (drop > RETAIN_MIN) kind = 'wall';
+        else if (drop > 0.005) kind = front ? 'plinth' : 'skirt';
+        if (!kind) { flush(t0); continue; }
+        // o muro que segura o chão de fora (mais alto) acompanha a calçada em degraus: um pedaço por peça
+        if (run && (run.kind !== kind || kind === 'cut')) flush(t0);
+        if (run) run.low = Math.min(run.low, low), run.high = Math.max(run.high, high), run.foot = Math.min(run.foot, foot);
+        else run = { kind, t0, low, high, foot };
+      }
+      flush(1);
+    });
   }
 
   // ---------------------------------------------------------------- malhas
@@ -189,6 +323,7 @@ class Lot {
     this.seed = seed % 97;
     this.front = -d / 2;
     this.sidewalk = 0.19;
+    this.base = 0;            // cota do platô (só com relevo): soma-se a todas as alturas do lote
   }
 
   pick(list) { return list[(this.r() * list.length) | 0]; }
@@ -196,8 +331,8 @@ class Lot {
   /** Peça centrada em (u, v) do lote, base em y, medidas su (ao longo de u) x sy x sv; rot: gira 90°. */
   box(kind, u, v, y, su, sy, sv, color, f0 = 0, f1 = 0, f2 = 0, f3 = 0, rot = false) {
     const x = this.x + this.c * u - this.s * v, z = this.z + this.s * u + this.c * v;
-    if (rot) this.kit.put(kind, x, y, z, this.a + Math.PI / 2, sv, sy, su, color, f0, f1, f2, f3);
-    else this.kit.put(kind, x, y, z, this.a, su, sy, sv, color, f0, f1, f2, f3);
+    if (rot) this.kit.put(kind, x, y + this.base, z, this.a + Math.PI / 2, sv, sy, su, color, f0, f1, f2, f3);
+    else this.kit.put(kind, x, y + this.base, z, this.a, su, sy, sv, color, f0, f1, f2, f3);
   }
 
   /** Obstáculo retangular no referencial do lote. */
@@ -243,7 +378,7 @@ class Lot {
       const u = u0 + (u1 - u0) * this.r(), v = v0 + (v1 - v0) * this.r(), s = 0.5 + this.r() * 0.6;
       const [x, z] = this.world(u, v);
       const green = [0x4c7a32, 0x3f6b2a, 0x5a8a3c, 0x6b8f3a, 0x48703a][(this.r() * 5) | 0];
-      this.kit.put('bush', x, this.sidewalk - 0.1, z, this.r() * 6, s, s * (0.8 + this.r() * 0.6), s, green);
+      this.kit.put('bush', x, this.base + this.sidewalk - 0.1, z, this.r() * 6, s, s * (0.8 + this.r() * 0.6), s, green);
     }
   }
 
@@ -410,7 +545,7 @@ class Lot {
 
   vacant() {
     const r = this.r;
-    this.kit.lotPlates.push([this.x, this.z, this.a, this.w / 2 - 0.1, this.d / 2 - 0.1, 'terreno', false, this.sidewalk]);
+    this.kit.lotPlates.push([this.x, this.z, this.a, this.w / 2 - 0.1, this.d / 2 - 0.1, 'terreno', false, this.base + this.sidewalk]);
     this.garden(-this.w / 2 + 1, this.w / 2 - 1, this.front + 1, this.d / 2 - 1, 3 + ((r() * 4) | 0));
     if (r() < 0.35) {   // placa de "vende-se" em dois pontaletes
       this.box('sign', 0, this.front + 0.6, 1.1, 2.0, 1.0, 0.06, 0xffffff, SIGN_SALE);
@@ -440,12 +575,12 @@ class Lot {
   parkingArea(v0, v1) {
     if (v1 - v0 < 5) return;
     const vm = (v0 + v1) / 2, [x, z] = this.world(0, vm);
-    this.kit.lotPlates.push([x, z, this.a, this.w / 2 - 0.15, (v1 - v0) / 2, 'estacionamento', true, this.sidewalk]);
+    this.kit.lotPlates.push([x, z, this.a, this.w / 2 - 0.15, (v1 - v0) / 2, 'estacionamento', true, this.base + this.sidewalk]);
     // vagas de 2,5 m no fundo da área, de frente para a rua
     const n = Math.floor((this.w - 1) / 2.5), depth = Math.min(5, (v1 - v0) * 0.45);
     for (let i = 0; i <= n; i++) {
       const u = -n * 1.25 + i * 2.5, [px, pz] = this.world(u, v1 - depth / 2);
-      this.kit.paintRects.push([px, pz, -this.s, this.c, depth / 2, 0.06, this.sidewalk]);
+      this.kit.paintRects.push([px, pz, -this.s, this.c, depth / 2, 0.06, this.base + this.sidewalk]);
     }
   }
 }

@@ -11,8 +11,9 @@ const RECALC_INTERVAL = 0.6;   // s
  * continuamente, faixa com setas no asfalto e feixe de luz no destino.
  */
 export class GpsRoute {
-  constructor(network, streetNames, parent) {
+  constructor(network, streetNames, parent, terrain = null) {
     this.network = network;
+    this.terrain = terrain?.active ? terrain : null;   // relevo: a faixa e o marcador acompanham o terreno
     this.names = streetNames;
     this.destination = null;
     this.route = null;
@@ -64,7 +65,7 @@ export class GpsRoute {
     if (!p || p.d > 60) return false;
     this.destination = p;
     this.placeName = place;
-    this.marker.position.set(p.x, 0, p.z);
+    this.marker.position.set(p.x, this.terrain ? this.terrain.heightAt(p.x, p.z) : 0, p.z);
     this.marker.visible = true;
     this.timer = 0;
     return true;
@@ -103,7 +104,9 @@ export class GpsRoute {
 
   /** Faixa larga sobre o asfalto, com UV ao longo do caminho (as setas "andam" para o destino). */
   #buildLine(pts) {
-    const pos = [], uv = [], idx = [], hw = 0.75;
+    // relevo: pontos a cada 4 m no máximo, cada um na altura do terreno (no plano, a faixa fica como sempre)
+    if (this.terrain) pts = densify(pts, 4);
+    const pos = [], uv = [], idx = [], hw = 0.75, T = this.terrain;
     let dist = 0;
     for (let k = 0; k < pts.length / 2; k++) {
       const a = Math.max(0, k - 1), b = Math.min(pts.length / 2 - 1, k + 1);
@@ -111,7 +114,8 @@ export class GpsRoute {
       const tl = Math.hypot(tx, tz) || 1;
       tx /= tl, tz /= tl;
       if (k) dist += Math.hypot(pts[k * 2] - pts[k * 2 - 2], pts[k * 2 + 1] - pts[k * 2 - 1]);
-      pos.push(pts[k * 2] - tz * hw, 0.08, pts[k * 2 + 1] + tx * hw, pts[k * 2] + tz * hw, 0.08, pts[k * 2 + 1] - tx * hw);
+      const y = T ? T.heightAt(pts[k * 2], pts[k * 2 + 1]) + 0.08 : 0.08;
+      pos.push(pts[k * 2] - tz * hw, y, pts[k * 2 + 1] + tx * hw, pts[k * 2] + tz * hw, y, pts[k * 2 + 1] - tx * hw);
       uv.push(0, dist / 2.6, 1, dist / 2.6);
       if (k) idx.push(k * 2 - 2, k * 2 - 1, k * 2, k * 2 - 1, k * 2 + 1, k * 2);
     }
@@ -144,4 +148,14 @@ export class GpsRoute {
     this.arrowTexture.dispose();
     this.marker.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
   }
+}
+
+/** Polilinha [x, z, ...] com pontos a cada `step` m no máximo (os originais continuam). */
+function densify(pts, step) {
+  const out = [pts[0], pts[1]];
+  for (let k = 2; k < pts.length; k += 2) {
+    const x0 = pts[k - 2], z0 = pts[k - 1], x1 = pts[k], z1 = pts[k + 1], n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / step);
+    for (let i = 1; i <= n; i++) out.push(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n);
+  }
+  return out;
 }

@@ -161,7 +161,7 @@ export class RestaurantLife {
       const L = place.L, B = L.building, C = L.counter, k = i % LIGHTS_PER_PLACE;
       // uma sobre o meio do salão, outra sobre o balcão (ilumina também a cozinha pelo passa-pratos)
       const v = k === 0 ? (B.v0 + C.v0) / 2 : C.v1 + 0.6, p = place.f.toWorld((B.u0 + B.u1) / 2, v);
-      l.position.set(p.x, place.entry.floorY + 2.55, p.z);   // abaixo do forro (sem mancha estourada no teto)
+      l.position.set(p.x, (place.entry.siteY || 0) + place.entry.floorY + 2.55, p.z);   // abaixo do forro (sem mancha estourada no teto)
       l.intensity = power * (k === 0 ? 1 : 0.75);
       l.updateMatrixWorld();
     });
@@ -327,7 +327,7 @@ export class RestaurantLife {
 
   #sit(place, p, seconds) {
     const s = p.seat, f = place.f, w = f.toWorld(s.u, s.v);
-    p.char.sitAt(this.scene, w.x, s.y, w.z, f.heading(s.face[0], s.face[1]), p.talk && Math.random() < 0.7 ? 'sitTalk' : 'sit', { rate: 0.85 + Math.random() * 0.3 });
+    p.char.sitAt(this.scene, w.x, s.y + (place.entry.siteY || 0), w.z, f.heading(s.face[0], s.face[1]), p.talk && Math.random() < 0.7 ? 'sitTalk' : 'sit', { rate: 0.85 + Math.random() * 0.3 });
     p.state = 'stay';
     p.timer = seconds;
     p.seated = true;

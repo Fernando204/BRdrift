@@ -25,25 +25,53 @@ export class Grow {
  * Cada vértice tem posição, normal (8 bits), UV e, se o balde foi criado com cor, cor (8 bits).
  * Assim as calçadas, meios-fios e marcações de uma cidade inteira (centenas de milhares de vértices)
  * cabem em poucas dezenas de MB e cada região vira poucas chamadas de desenho.
+ *
+ * Mapa com relevo (terrain ativo): os vértices são gravados na altura LOCAL (asfalto a ROAD_Y, calçada acima dele,
+ * como no mapa plano) e, em build(), cada balde é "drapeado" sobre o terreno: os triângulos são divididos onde o
+ * terreno se afasta mais de DRAPE_TOL de uma reta entre dois vértices (pontos médios compartilhados entre vizinhos:
+ * sem frestas), cada vértice sobe a altura do terreno ali e as normais para cima viram a normal do terreno.
+ * Baldes "absolutos" (at(..., abs = true): pisos dos lotes, que ficam numa cota própria) não são drapeados; na hora de
+ * criar as malhas eles se juntam aos do mesmo material (mesma chamada de desenho).
  */
+// tolerância abaixo da folga do asfalto sobre o terreno (ROAD_Y = 4 cm); no máximo 3x os vértices originais por balde
+const DRAPE_TOL = 0.03, DRAPE_MIN = 2, DRAPE_STEP = 2, DRAPE_GROWTH = 3;
+const ABS = '|abs';   // sufixo da chave interna dos baldes absolutos
+
+const DRAPE_SLICE = 128;          // triângulos entre uma parada e outra (~0,1 ms)
+
+/** Leva um gerador até o fim e devolve o resultado dele. */
+function finish(steps) {
+  let s;
+  do s = steps.next(); while (!s.done);
+  return s.value;
+}
+
 export class MeshBuckets {
-  constructor(chunks) {
+  /**
+   * @param chunks   ChunkGrid do mapa
+   * @param terrain  TerrainField (opcional): com relevo, os pisos acompanham o terreno
+   */
+  constructor(chunks, terrain = null) {
     this.chunks = chunks;
+    this.terrain = terrain && terrain.active ? terrain : null;
     this.buckets = new Map();     // chunk -> Map(chave -> balde)
+    this.pending = [];            // regiões montadas depois (build com `now`, buildPending)
+    this.current = null;          // região que está sendo montada aos poucos: { chunk, steps }
   }
 
-  /** Balde do material `key` na região do ponto (x, z). */
-  at(x, z, key, colored = false) {
-    return this.of(this.chunks.at(x, z), key, colored);
+  /** Balde do material `key` na região do ponto (x, z); abs: alturas absolutas (não drapeia sobre o terreno). */
+  at(x, z, key, colored = false, abs = false) {
+    return this.of(this.chunks.at(x, z), key, colored, abs);
   }
 
-  of(chunk, key, colored = false) {
+  of(chunk, key, colored = false, abs = false) {
     let m = this.buckets.get(chunk);
     if (!m) this.buckets.set(chunk, m = new Map());
-    let b = m.get(key);
+    const id = abs ? key + ABS : key;
+    let b = m.get(id);
     if (!b) {
-      b = { chunk, key, p: new Grow(Float32Array), nrm: new Grow(Int8Array), uv: new Grow(Float32Array), c: colored ? new Grow(Uint8Array) : null, i: new Grow(Uint32Array), count: 0, cap: 0 };
-      m.set(key, b);
+      b = { chunk, key, abs, p: new Grow(Float32Array), nrm: new Grow(Int8Array), uv: new Grow(Float32Array), c: colored ? new Grow(Uint8Array) : null, i: new Grow(Uint32Array), count: 0, cap: 0 };
+      m.set(id, b);
     }
     return b;
   }
@@ -88,43 +116,186 @@ export class MeshBuckets {
    * Cria as malhas. `materials[chave]` é o material; `options[chave]`: { detail: some no LOD distante,
    * shadow: recebe sombra (padrão true), order: renderOrder }.
    */
-  build(materials, options = {}, groups = {}) {
-    const meshes = [];
+  build(materials, options = {}, groups = {}, now = null) {
     const groupOf = {};
     for (const [name, { layerOf }] of Object.entries(groups)) for (const k in layerOf) groupOf[k] = name;
+    this.args = { materials, options, groups, groupOf };
+    const meshes = [];
+    // now(chunk) false: a região fica para depois (buildPending) — com relevo, drapear a cidade inteira é caro
     for (const [chunk, m] of this.buckets) {
-      // chaves de um grupo (mesmo material em camadas) viram uma malha só
-      const merged = {};
-      for (const [key, b] of m) if (b.i.n && groupOf[key]) (merged[groupOf[key]] ||= []).push([key, b]);
-      for (const [name, parts] of Object.entries(merged)) {
-        const mesh = new Mesh(MeshBuckets.#merge(parts, groups[name].layerOf), groups[name].material);
-        mesh.name = 'chao_' + name;
-        mesh.receiveShadow = true;
-        chunk.group.add(mesh);
-        meshes.push(mesh);
+      if (now && !now(chunk)) { this.pending.push(chunk); continue; }
+      meshes.push(...this.#buildChunk(chunk, m));
+      this.buckets.delete(chunk);
+    }
+    return meshes;
+  }
+
+  /**
+   * Monta as regiões que ficaram para depois: todas as que estão a até `nearDistance` m de (x, z) agora mesmo (o
+   * chão em volta do jogador nunca falta), e mais as mais próximas enquanto couberem em `budgetMs`: uma região densa
+   * leva até ~35 ms, então ela é montada em fatias, continuando no quadro seguinte. Devolve quantas ainda faltam.
+   */
+  buildPending(x, z, budgetMs = 4, nearDistance = 450) {
+    if (!this.pending.length && !this.current) return 0;
+    const dist = c => Math.hypot(Math.max(c.minX - x, 0, x - c.maxX), Math.max(c.minZ - z, 0, z - c.maxZ));
+    this.pending.sort((a, b) => dist(a) - dist(b));
+    const t0 = performance.now();
+    const spent = () => performance.now() - t0 >= budgetMs;
+    while (this.current || this.pending.length) {
+      const urgent = !!this.pending.length && dist(this.pending[0]) <= nearDistance;
+      if (!urgent && spent()) break;
+      if (!this.current) {
+        const chunk = this.pending.shift();
+        this.current = { chunk, steps: this.#chunkSteps(chunk, this.buckets.get(chunk)) };
+        this.buckets.delete(chunk);
       }
-      for (const [key, b] of m) {
-        if (!b.i.n || groupOf[key]) continue;
-        const g = new BufferGeometry();
-        g.setAttribute('position', new BufferAttribute(b.p.done(), 3));
-        g.setAttribute('normal', new BufferAttribute(b.nrm.done(), 3, true));
-        g.setAttribute('uv', new BufferAttribute(b.uv.done(), 2));
-        if (b.c) g.setAttribute('color', new BufferAttribute(b.c.done(), 3, true));
-        const idx = b.i.done();
-        g.setIndex(new BufferAttribute(b.count > 65535 ? idx : Uint16Array.from(idx), 1));
-        g.computeBoundingSphere();
-        const mesh = new Mesh(g, materials[key]);
-        mesh.name = 'chao_' + key;
-        const o = options[key] || {};
-        mesh.receiveShadow = o.shadow !== false;
-        if (o.order !== undefined) mesh.renderOrder = o.order;
-        chunk.group.add(mesh);
-        if (o.detail) chunk.detail.push(mesh);
-        meshes.push(mesh);
+      const { chunk, steps } = this.current, whole = urgent || dist(chunk) <= nearDistance;
+      let step = steps.next();
+      while (!step.done && (whole || !spent())) step = steps.next();
+      if (!step.done) break;            // acabou o tempo deste quadro: continua desta fatia no próximo
+      this.current = null;
+      for (const mesh of step.value) {
+        // o cenário estático já foi congelado (freezeStatic): a malha nova calcula a matriz uma vez e fica parada
+        mesh.updateMatrixWorld(true);
+        mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
+        if (chunk.near === false && chunk.detail.includes(mesh)) mesh.visible = false;   // LOD distante
       }
     }
-    this.buckets.clear();
+    return this.pending.length + (this.current ? 1 : 0);
+  }
+
+  /** Malhas de uma região, de uma vez. */
+  #buildChunk(chunk, m) {
+    return finish(this.#chunkSteps(chunk, m));
+  }
+
+  /**
+   * Malhas de uma região: drapeia os baldes (relevo) e cria uma malha por grupo de materiais e por chave. É um
+   * gerador: cada yield é um ponto em que a montagem pode parar e continuar no quadro seguinte. As malhas só entram
+   * na cena no fim, todas juntas (a região não aparece pela metade).
+   */
+  *#chunkSteps(chunk, m) {
+    const { materials, options, groups, groupOf } = this.args, meshes = [];
+    if (this.terrain) for (const b of m.values()) if (b.i.n && !b.abs) yield* MeshBuckets.drapeSteps(b, this.terrain);
+    // chaves de um grupo (mesmo material em camadas) viram uma malha só; os baldes absolutos entram com os outros
+    const merged = {};
+    for (const b of m.values()) if (b.i.n && groupOf[b.key]) (merged[groupOf[b.key]] ||= []).push([b.key, b]);
+    // fora dos grupos, o balde absoluto de uma chave se junta ao normal dela
+    const plain = new Map();
+    for (const b of m.values()) if (b.i.n && !groupOf[b.key]) plain.has(b.key) ? plain.get(b.key).push(b) : plain.set(b.key, [b]);
+    for (const [name, parts] of Object.entries(merged)) {
+      const mesh = new Mesh(MeshBuckets.#merge(parts, groups[name].layerOf), groups[name].material);
+      mesh.name = 'chao_' + name;
+      mesh.receiveShadow = true;
+      meshes.push(mesh);
+      yield;
+    }
+    for (const [key, list] of plain) {
+      const b = list.length === 1 ? list[0] : MeshBuckets.#concat(list);
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(b.p.done(), 3));
+      g.setAttribute('normal', new BufferAttribute(b.nrm.done(), 3, true));
+      g.setAttribute('uv', new BufferAttribute(b.uv.done(), 2));
+      if (b.c) g.setAttribute('color', new BufferAttribute(b.c.done(), 3, true));
+      const idx = b.i.done();
+      g.setIndex(new BufferAttribute(b.count > 65535 ? idx : Uint16Array.from(idx), 1));
+      g.computeBoundingSphere();
+      const mesh = new Mesh(g, materials[key]);
+      mesh.name = 'chao_' + key;
+      const o = options[key] || {};
+      mesh.receiveShadow = o.shadow !== false;
+      if (o.order !== undefined) mesh.renderOrder = o.order;
+      if (o.detail) chunk.detail.push(mesh);
+      meshes.push(mesh);
+      yield;
+    }
+    for (const mesh of meshes) chunk.group.add(mesh);
     return meshes;
+  }
+
+  /**
+   * Põe o balde sobre o terreno (ver o comentário da classe): divide os triângulos pela aresta mais longa que se
+   * afasta do terreno, soma a altura do terreno a cada vértice e inclina as normais que apontam para cima.
+   */
+  static drape(b, terrain) {
+    finish(MeshBuckets.drapeSteps(b, terrain));
+  }
+
+  /** O mesmo, em fatias (gerador): para a cada DRAPE_SLICE triângulos. */
+  static *drapeSteps(b, terrain) {
+    let base = new Float64Array(Math.max(1024, b.count * 2));
+    for (let v = 0, p = b.p.a; v < b.count; v++) base[v] = terrain.heightAt(p[v * 3], p[v * 3 + 2]);
+    const len = (a, c) => { const p = b.p.a; return Math.hypot(p[c * 3] - p[a * 3], p[c * 3 + 2] - p[a * 3 + 2]); };
+    // a aresta se afasta do terreno? (a cada DRAPE_STEP, mais que DRAPE_TOL da reta entre as alturas das pontas;
+    // só depende das pontas: os dois triângulos que a dividem decidem igual)
+    const fails = (a, c, L) => {
+      if (L < DRAPE_MIN) return false;
+      const p = b.p.a, ax = p[a * 3], az = p[a * 3 + 2], dx = p[c * 3] - ax, dz = p[c * 3 + 2] - az;
+      const n = Math.ceil(L / DRAPE_STEP), ha = base[a], dh = base[c] - ha;
+      for (let k = 1; k < n; k++) {
+        const t = k / n;
+        if (Math.abs(terrain.heightAt(ax + dx * t, az + dz * t) - ha - dh * t) > DRAPE_TOL) return true;
+      }
+      return false;
+    };
+    // ponto médio compartilhado; numa aresta que se afasta do terreno ele vai ao terreno, numa que não se afasta fica
+    // na reta entre as pontas (o vizinho que não a dividiu continua encostado nela: sem fresta)
+    const mids = new Map();
+    const mid = (a, c, onTerrain) => {
+      const key = a < c ? a * 67108864 + c : c * 67108864 + a;
+      let m = mids.get(key);
+      if (m !== undefined) return m;
+      const p = b.p.a, n = b.nrm.a, t = b.uv.a, col = b.c?.a;
+      const avg = (arr, w, s) => (arr[a * w + s] + arr[c * w + s]) / 2;
+      m = MeshBuckets.vertex(b, avg(p, 3, 0), avg(p, 3, 1), avg(p, 3, 2), avg(n, 3, 0) / 127, avg(n, 3, 1) / 127, avg(n, 3, 2) / 127,
+        avg(t, 2, 0), avg(t, 2, 1), col ? avg(col, 3, 0) : 255, col ? avg(col, 3, 1) : 255, col ? avg(col, 3, 2) : 255);
+      if (m >= base.length) { const nb = new Float64Array(base.length * 2); nb.set(base); base = nb; }
+      base[m] = onTerrain ? terrain.heightAt(b.p.a[m * 3], b.p.a[m * 3 + 2]) : (base[a] + base[c]) / 2;
+      mids.set(key, m);
+      return m;
+    };
+    const limit = b.count * DRAPE_GROWTH + 4096;
+    const src = b.i.a.slice(0, b.i.n), stack = [];
+    for (let t = src.length - 3; t >= 0; t -= 3) stack.push(src[t], src[t + 1], src[t + 2]);
+    b.i = new Grow(Uint32Array, src.length + 1024);
+    // bissecção pela aresta mais longa (Rivara) enquanto alguma aresta se afasta do terreno: triângulos bem formados
+    let slice = 0;
+    while (stack.length) {
+      if (++slice === DRAPE_SLICE) { slice = 0; yield; }
+      const c2 = stack.pop(), c1 = stack.pop(), a = stack.pop();
+      const l0 = len(a, c1), l1 = len(c1, c2), l2 = len(c2, a);
+      const f0 = fails(a, c1, l0), f1 = fails(c1, c2, l1), f2 = fails(c2, a, l2);
+      if ((!f0 && !f1 && !f2) || b.count > limit) { MeshBuckets.tri(b, a, c1, c2); continue; }
+      if (l0 >= l1 && l0 >= l2) { const m = mid(a, c1, f0); stack.push(a, m, c2, m, c1, c2); }
+      else if (l1 >= l2) { const m = mid(c1, c2, f1); stack.push(a, c1, m, a, m, c2); }
+      else { const m = mid(c2, a, f2); stack.push(a, c1, m, m, c1, c2); }
+    }
+    if (b.count > limit) console.warn(`relevo: o piso ${b.key} parou de ser dividido (${b.count} vértices)`);
+    yield;
+    const p = b.p.a, n = b.nrm.a, out = { x: 0, y: 1, z: 0, gx: 0, gz: 0 };
+    for (let v = 0; v < b.count; v++) {
+      p[v * 3 + 1] += base[v];
+      if (n[v * 3 + 1] > 114) {           // face para cima (piso, pintura): normal do terreno
+        terrain.normalAt(p[v * 3], p[v * 3 + 2], out);
+        n[v * 3] = Math.round(out.x * 127), n[v * 3 + 1] = Math.round(out.y * 127), n[v * 3 + 2] = Math.round(out.z * 127);
+      }
+    }
+  }
+
+  /** Junta baldes da mesma chave (o normal e o absoluto) num só. */
+  static #concat(list) {
+    const out = { key: list[0].key, p: new Grow(Float32Array), nrm: new Grow(Int8Array), uv: new Grow(Float32Array), c: list[0].c ? new Grow(Uint8Array) : null, i: new Grow(Uint32Array), count: 0 };
+    for (const b of list) {
+      const v0 = out.count;
+      for (const [k, w] of [['p', 3], ['nrm', 3], ['uv', 2], ['c', 3]]) {
+        if (!out[k]) continue;
+        out[k].reserve(b.count * w), out[k].a.set(b[k] ? b[k].a.subarray(0, b.count * w) : new Uint8Array(b.count * w).fill(255), out[k].n), out[k].n += b.count * w;
+      }
+      out.i.reserve(b.i.n);
+      for (let k = 0; k < b.i.n; k++) out.i.a[out.i.n++] = b.i.a[k] + v0;
+      out.count += b.count;
+    }
+    return out;
   }
 
   /** Concatena baldes de chaves diferentes; cada vértice leva a camada da sua chave (aLayer) e cor (branca se não tinha). */

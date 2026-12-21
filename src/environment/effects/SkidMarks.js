@@ -4,6 +4,9 @@ import { BufferGeometry, BufferAttribute, Mesh, MeshBasicMaterial, DoubleSide, D
  * Marcas de pneu: buffers circulares de tamanho fixo (sem alocar memória durante o jogo).
  * Uma trilha escura para o asfalto e outra marrom para a terra/grama.
  */
+/** Relevo: as marcas são puxadas uPull m em direção à câmera ao desenhar (como as pinturas do chão drapeado). */
+const PULL = { value: 0 };
+
 class MarkBuffer {
   constructor(scene, capacity, color) {
     this.capacity = capacity;
@@ -21,6 +24,12 @@ class MarkBuffer {
       vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     }));
+    this.mesh.material.onBeforeCompile = sh => {
+      sh.uniforms.uPull = PULL;
+      sh.vertexShader = 'uniform float uPull;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        mvPosition.xyz *= 1.0 - uPull / max(length(mvPosition.xyz), 0.24);
+        gl_Position = projectionMatrix * mvPosition;`);
+    };
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
     scene.add(this.mesh);
@@ -70,13 +79,17 @@ export class SkidMarks {
   /** Chamado a cada quadro com o estado do carro (slipFront/slipRear = quanto cada eixo está escorregando). */
   update(state, map) {
     const sinH = Math.sin(state.h), cosH = Math.cos(state.h), rx = cosH, rz = -sinH;
+    // relevo: cada roda na altura do terreno embaixo dela (numa rampa a dianteira e a traseira têm alturas
+    // diferentes) e a marca puxada para a frente do asfalto drapeado; mapa plano: como sempre
+    const T = map.terrain?.active ? map.terrain : null, base = T ? T.heightAt(state.x, state.z) : 0;
+    PULL.value = T ? 0.06 : 0;
     let maxSlip = 0;
     for (let i = 0; i < this.wheelPoints.length; i++) {
       const wp = this.wheelPoints[i], trail = this.trails[i];
       const slip = wp[2] ? state.slipRear : state.slipFront;
       const x = state.x + sinH * wp[1] + rx * wp[0], z = state.z + cosH * wp[1] + rz * wp[0];
       // na altura do piso do carro (andares do estacionamento); pavimento conforme o piso daquela altura
-      const gy = state.groundY ?? 0, y = Math.max(0.04, gy + 0.008);
+      const gy = state.groundY ?? 0, y = T ? gy + T.heightAt(x, z) - base + 0.008 : Math.max(0.04, gy + 0.008);
       const onRoad = map.pavedAt ? map.pavedAt(x, z, gy) : map.isOnRoad(x, z);
       const buffer = onRoad ? this.asphalt : this.dirt;
       const half = onRoad ? 0.1 : 0.14, alpha = slip * (onRoad ? 0.85 : 0.6);

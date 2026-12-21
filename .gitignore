@@ -4,3 +4,4 @@ node_modules/
 bench-*.html
 server/target/
 server/data/
+data/dem/

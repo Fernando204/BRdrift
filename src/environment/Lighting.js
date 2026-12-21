@@ -43,10 +43,11 @@ export class Lighting {
     this.#disposeShadowMap();
   }
 
-  follow(x, z) {
+  /** A área de sombra acompanha o jogador; y = altura do chão ali (relevo), para ele não sair da caixa de ±35 m. */
+  follow(x, z, y = 0) {
     const d = this.sunDirection;
-    this.sun.position.set(x + d.x * 120, d.y * 120, z + d.z * 120);
-    this.sun.target.position.set(x, 0, z);
+    this.sun.position.set(x + d.x * 120, y + d.y * 120, z + d.z * 120);
+    this.sun.target.position.set(x, y, z);
   }
 
   #disposeShadowMap() {

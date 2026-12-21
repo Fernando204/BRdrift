@@ -4,6 +4,7 @@ import {
 } from './ClubGeometry.js';
 import { ExteriorLighting } from './ClubLighting.js';
 import { ClubParking } from './ClubParking.js';
+import { siteRect } from '../maps/terrain/sites.js';
 import {
   CLUB_LAYOUT as L, CLUB_LOT_Y, CLUB_WALK_Y, BAY, clubWorldPoint, clubRect, clubBlocks, clubFloorAt,
 } from './ClubLayout.js';
@@ -43,6 +44,11 @@ export class ClubExterior {
 
   // ------------------------------------------------------------------ ganchos do CityMap
   /** Rebaixo do meio-fio na frente inteira do estacionamento: a calçada fica rente ao asfalto e ao pátio. */
+  /** Relevo: o terreno fica plano na cota da calçada em frente à entrada (TerrainField.addSite). */
+  terrainSites() {
+    return [siteRect('boate', clubWorldPoint, { ...L.footprint, v1: 0 }, this.driveways()[0])];
+  }
+
   driveways() {
     const p = clubWorldPoint(0, 0.5 + 3.0);   // meio-fio: fim do lote + calçada (3 m na Rua Sorocaba)
     return [[p.x, p.z, 16.5, 0, 100]];
@@ -63,6 +69,7 @@ export class ClubExterior {
 
   build() {
     const chunk = this.map.chunks.at(L.x, L.z);
+    this.root.position.y = this.map.siteY?.(L.x, L.z) ?? 0;   // relevo: na cota do sítio
     chunk.group.add(this.root);
     this.#buildGround();
     this.#buildBuilding();

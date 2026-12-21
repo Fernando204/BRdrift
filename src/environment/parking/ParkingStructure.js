@@ -5,6 +5,7 @@ import {
 import { MeshBatcher, canvasTexture, neonTextTexture, radialGlowTexture } from '../club/ClubGeometry.js';
 import { buildStaticCar } from '../club/ClubParking.js';
 import { VEHICLES } from '../../vehicles/vehicles.config.js';
+import { siteRect } from '../maps/terrain/sites.js';
 import {
   PARKING_SITE, LEVELS, TOP, BASE_Y, STOREY, SLAB, PARAPET, levelY, DECK, BLOCK, STRIP, MEDIAN, HELIX, LINK, ENTRANCE,
   LOT, COLUMNS_U, AISLE, AISLE_N, AISLE_S, LANE_A, LANE_B, rampHeight, rampStrip, stripOpen, floorsAt, pickFloor,
@@ -53,6 +54,12 @@ export class ParkingStructure {
   }
 
   /** Rebaixo do meio-fio na frente do portão. */
+  /** Relevo: o terreno fica plano na cota da calçada em frente à entrada (TerrainField.addSite). */
+  terrainSites() {
+    // do pátio da frente (v = LOT.v0, junto à calçada) ao fundo, com a espiral do lado
+    return [siteRect('edifício-garagem', (u, v) => toWorld(u, v), { u0: LOT.u0, u1: HELIX.cu + HELIX.r1 + 1, v0: LOT.v0, v1: DECK.v1 + 1 }, this.driveways()[0])];
+  }
+
   driveways() {
     const p = toWorld((ENTRANCE.u0 + ENTRANCE.u1) / 2, LOT.v0 - 1.3);
     return [[p.x, p.z, 7.5, 0, 100]];
@@ -84,8 +91,8 @@ export class ParkingStructure {
   collide(body) {
     const p = toLocal(body.x, body.z, this.local);
     if (p.u < LOT.u0 - 6 || p.u > HELIX.cu + HELIX.r1 + 6 || p.v < LOT.v0 - 6 || p.v > DECK.v1 + 6) return;
-    const car = body.groundY !== undefined && body.h !== undefined;
-    const y = car ? body.groundY : body.y ?? BASE_Y;
+    const car = body.groundY !== undefined && body.h !== undefined, S = this.root?.position.y || 0;   // relevo: cota do sítio
+    const y = car ? body.groundY - S : body.y !== undefined ? body.y - S : BASE_Y;
     if (car) {
       const fu = Math.sin(body.h), fz = Math.cos(body.h);
       // pontas do carro (frente e traseira) em coordenadas locais
@@ -156,7 +163,7 @@ export class ParkingStructure {
     const m = this.#materials();
     const root = this.root = new Group();
     root.name = 'Vertical Park';
-    root.position.set(PARKING_SITE.x, 0, PARKING_SITE.z);
+    root.position.set(PARKING_SITE.x, this.map.siteY?.(PARKING_SITE.x, PARKING_SITE.z) ?? 0, PARKING_SITE.z);   // relevo: cota do sítio
     root.rotation.y = PARKING_SITE.rotation;
     const B = {
       main: new MeshBatcher(),     // concreto, lajes, rampas, espiral, pilares

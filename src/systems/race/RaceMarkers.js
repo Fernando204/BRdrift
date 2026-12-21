@@ -14,6 +14,7 @@ const GATE_H = 5;
  */
 export class RaceMarkers {
   constructor(scene) {
+    this.ground = () => 0;   // relevo: altura do terreno em (x, z) (o RaceSystem liga no mapa; plano: 0)
     this.scene = scene;
     this.root = new Group();
     this.root.name = 'Marcadores da corrida';
@@ -71,7 +72,7 @@ export class RaceMarkers {
     let k = 0;
     for (let s = track.closed ? 0 : -8; s <= end + 0.01; s += step, k++) {
       track.sample(Math.min(s, end), p);
-      const nx = Math.cos(p.h), nz = -Math.sin(p.h), y = track.hasY ? p.y + 0.05 : ROUTE_Y;   // no prédio: no piso do andar
+      const nx = Math.cos(p.h), nz = -Math.sin(p.h), y = track.hasY ? p.y + 0.05 : this.ground(p.x, p.z) + ROUTE_Y;   // no prédio: no piso do andar
       pos.push(p.x - nx * hw, y, p.z - nz * hw, p.x + nx * hw, y, p.z + nz * hw);
       uv.push(0, s / 2.6, 1, s / 2.6);
       if (k) idx.push(k * 2 - 2, k * 2 - 1, k * 2, k * 2 - 1, k * 2 + 1, k * 2);
@@ -96,7 +97,7 @@ export class RaceMarkers {
       g.group.visible = !!c;
       if (!c) return;
       const half = indoor ? c.w - 0.2 : c.w + 0.6, k = indoor ? 3.1 / GATE_H : 1, board = Math.min(half * 2, indoor ? 4.5 : 7);
-      g.group.position.set(c.x, indoor ? c.y : 0, c.z);
+      g.group.position.set(c.x, indoor ? c.y : this.ground(c.x, c.z), c.z);
       g.group.rotation.y = c.h;
       g.left.position.x = half, g.right.position.x = -half;
       g.left.scale.y = g.right.scale.y = g.curtain.scale.y = k;

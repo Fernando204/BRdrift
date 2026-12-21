@@ -44,9 +44,18 @@ export class RaceStarts {
   build() {
     const m = this.#materials();
     for (const s of this.list) {
+      // relevo: dentro do prédio (edifício-garagem), as alturas dos andares somam a cota do sítio dele; na rua, a
+      // largada fica no terreno
+      const S = s.indoor ? this.map.siteY?.(s.x, s.z) ?? 0 : 0;
+      if (S && s.track.y) {
+        for (let i = 0; i < s.track.y.length; i++) s.track.y[i] += S;
+        s.y += S;
+      }
+      // relevo: na rua, o perfil de velocidade (NPCs, medalhas) conta com as rampas do percurso
+      if (!s.indoor && this.map.terrain?.active) s.track.setGrade((x, z) => this.map.terrain.heightAt(x, z));
       const root = new Group();
       root.name = 'Largada ' + s.def.id;
-      root.position.set(s.x, s.indoor ? s.y - ROAD_Y : 0, s.z);
+      root.position.set(s.x, s.indoor ? s.y - ROAD_Y : this.map.terrain?.heightAt(s.x, s.z) ?? 0, s.z);
       root.rotation.y = s.h;
       // dentro do prédio: pórtico baixo (cabe embaixo da laje), pilares na borda da pista e sem colisão
       const H = s.indoor ? 3.4 : ARCH_H;

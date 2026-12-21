@@ -1,6 +1,7 @@
 import { Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, PlaneGeometry, CylinderGeometry, Shape, ShapeGeometry, Color, DoubleSide } from 'three';
 import { MeshBatcher, canvasTexture, radialGlowTexture, noise } from '../club/ClubGeometry.js';
 import { ExteriorLighting } from '../club/ClubLighting.js';
+import { siteRect } from '../maps/terrain/sites.js';
 import {
   GARAGE, GARAGE_FLOOR_Y, CAR_ZONE, garageSites, siteFrame, garageBlocks, garageFloorAt, garageSolids,
 } from './GarageLayout.js';
@@ -43,6 +44,12 @@ export class GarageExterior {
   }
 
   /** Rebaixo do meio-fio na frente de cada pátio (o carro entra rente ao asfalto). */
+  /** Relevo: o terreno fica plano na cota da calçada em frente à entrada (TerrainField.addSite). */
+  terrainSites() {
+    const drives = this.driveways();
+    return this.sites.map((s, i) => siteRect('garagem ' + s.site.number, (u, v) => s.frame.toWorld(u, v), { ...GARAGE.footprint, v1: 0 }, drives[i]));
+  }
+
   driveways() {
     return this.sites.map(s => {
       const p = s.frame.toWorld(0, s.site.sidewalk);
@@ -56,7 +63,7 @@ export class GarageExterior {
       const chunk = this.map.chunks.at(s.site.x, s.site.z);
       s.root = new Group();
       s.root.name = 'Garagem ' + s.site.id;
-      s.root.position.set(s.site.x, 0, s.site.z);
+      s.root.position.set(s.site.x, this.map.siteY?.(s.site.x, s.site.z) ?? 0, s.site.z);   // relevo: na cota do sítio
       s.root.rotation.y = s.site.rotation;
       chunk.group.add(s.root);
       const detail = [];

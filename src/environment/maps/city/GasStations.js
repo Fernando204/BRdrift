@@ -185,7 +185,8 @@ export class GasStations {
     const parts = Object.fromEntries(Object.keys(this.materials).map(k => [k, []]));
     const m = new Matrix4(), q = new Quaternion(), e = new Euler(), pos = new Vector3(), one = new Vector3(1, 1, 1);
     for (const st of this.list) {
-      const world = new Matrix4().compose(new Vector3(st.x, 0, st.z), new Quaternion().setFromEuler(new Euler(0, -st.a, 0)), one);
+      // relevo: o posto inteiro na cota do terreno dele (y, ver CityMap.#placeSites); sem relevo, 0
+      const world = new Matrix4().compose(new Vector3(st.x, st.y || 0, st.z), new Quaternion().setFromEuler(new Euler(0, -st.a, 0)), one);
       const add = (kind, geo, u, y, v, rx = 0, ry = 0) => {
         m.compose(pos.set(u, y, v), q.setFromEuler(e.set(rx, ry, 0)), one);
         parts[kind].push(geo.clone().applyMatrix4(m).applyMatrix4(world));

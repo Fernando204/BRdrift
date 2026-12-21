@@ -135,9 +135,17 @@ export class RaceRivals {
       st.roll = Math.max(-0.05, Math.min(0.05, -r.vf * r.vf * p.k * 0.004));
       st.pitch = Math.max(-0.03, Math.min(0.03, -accel * 0.003));
       st.brake = t <= 0 || accel < -2.5;
-      // percurso com andares: a altura vem dele; na rua, do piso
-      const gy = track.hasY ? p.y : this.game.world.map?.surfaceHeight?.(st.x, st.z, st.groundY) ?? 0;
-      st.groundY = st.groundY === undefined || track.hasY ? gy : st.groundY + (gy - st.groundY) * Math.min(1, dt * 15);
+      // percurso com andares: a altura vem dele; na rua, do piso. Com relevo, o terreno entra sem atraso e só o piso
+      // local (meio-fio, rampas) passa pelo filtro, como no carro do jogador (senão o carro afunda nas ladeiras)
+      const map = this.game.world.map, T = map?.terrain;
+      if (!track.hasY && T?.active) {
+        const base = T.heightAt(st.x, st.z), local = map.surfaceHeight(st.x, st.z, st.groundY) - base;
+        st.groundLocal = st.groundLocal === undefined ? local : st.groundLocal + (local - st.groundLocal) * Math.min(1, dt * 15);
+        st.groundY = base + st.groundLocal;
+      } else {
+        const gy = track.hasY ? p.y : map?.surfaceHeight?.(st.x, st.z, st.groundY) ?? 0;
+        st.groundY = st.groundY === undefined || track.hasY ? gy : st.groundY + (gy - st.groundY) * Math.min(1, dt * 15);
+      }
       r.proxy.lightsMode = night ? 1 : 0;
       r.vehicle?.update(dt, r.proxy);
     }

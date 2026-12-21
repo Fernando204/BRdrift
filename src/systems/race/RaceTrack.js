@@ -121,6 +121,20 @@ export class RaceTrack {
     }
   }
 
+  /**
+   * Relevo: rampa (+ = subida) em cada amostra da corrida, pela altura do terreno 3 m antes e depois. O perfil de
+   * velocidade (tempo dos NPCs e das medalhas) passa a contar com ela. Sem chamar, tudo como no plano.
+   */
+  setGrade(heightAt) {
+    const d = this.d, N = this.raceN, G = this.grade = new Float32Array(N), p = {}, q = {};
+    for (let j = 0; j < N; j++) {
+      const s = this.raceStart + j * d;
+      this.sample(s - 3, p), this.sample(s + 3, q);
+      const L = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+      G[j] = (heightAt(q.x, q.z) - heightAt(p.x, p.z)) / L;
+    }
+  }
+
   // ------------------------------------------------------------------ checkpoints e grid
   /**
    * Checkpoints de uma volta (o último é a chegada da volta: no circuito, a linha de largada). Raio de
@@ -183,12 +197,15 @@ export class RaceTrack {
    */
   profile(curve, from = 0) {
     const d = this.d, N = this.raceN, j0 = Math.max(0, Math.min(N - 2, Math.round((from - this.raceStart) / d)));
-    const n = N - j0, v = new Float64Array(n), vmax = this.vmax, A = curve.accel, top = curve.top;
+    const n = N - j0, v = new Float64Array(n), vmax = this.vmax, A = curve.accel, top = curve.top, G = this.grade;
     for (let i = 1; i < n; i++) {
       const u = v[i - 1], a = u >= top - 0.05 ? 0 : A[Math.min(A.length - 1, Math.floor(u))];
-      v[i] = Math.min(vmax[j0 + i], top, Math.sqrt(u * u + 2 * a * d));
+      // relevo (grade: + = subida): a gravidade tira ou soma aceleração (na velocidade máxima, a subida freia)
+      v[i] = G ? Math.min(vmax[j0 + i], top, Math.sqrt(Math.max(0.25, u * u + 2 * (a - 9.81 * G[j0 + i]) * d)))
+        : Math.min(vmax[j0 + i], top, Math.sqrt(u * u + 2 * a * d));
     }
-    for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * TRACK.BRAKE * d));
+    if (G) for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * Math.max(2, TRACK.BRAKE + 9.81 * G[j0 + i]) * d));
+    else for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * TRACK.BRAKE * d));
     const t = new Float64Array(n);
     for (let i = 1; i < n; i++) t[i] = t[i - 1] + 2 * d / Math.max(0.5, v[i - 1] + v[i]);
     return { j0, t, v };

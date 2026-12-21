@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { MeshBatcher, canvasTexture, signTexture, radialGlowTexture, noise } from '../club/ClubGeometry.js';
 import { ExteriorLighting } from '../club/ClubLighting.js';
+import { siteRect } from '../maps/terrain/sites.js';
 import {
   WORKSHOP_LAYOUT as L, WORKSHOP_FLOOR_Y, WORKSHOP_BAYS, ENTRY_ZONE, workshopWorldPoint, workshopRect, workshopBlocks,
   workshopFloorAt, workshopSolids,
@@ -51,8 +52,14 @@ export class WorkshopExterior {
     out.height = Math.max(out.height, y);
   }
 
+  /** Relevo: o terreno fica plano na cota da calçada em frente à entrada (TerrainField.addSite). */
+  terrainSites() {
+    return [siteRect('oficina', workshopWorldPoint, { ...L.footprint, v1: 0 }, workshopWorldPoint(0, 1.5))];
+  }
+
   build() {
     const chunk = this.map.chunks.at(L.x, L.z);
+    this.root.position.y = this.map.siteY?.(L.x, L.z) ?? 0;   // relevo: na cota do sítio
     chunk.group.add(this.root);
     this.#ground();
     this.#shell();

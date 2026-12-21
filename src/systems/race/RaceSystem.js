@@ -78,6 +78,7 @@ export class RaceSystem {
     this.events = new Map();
     this.my = null;               // minha participação: { id, raceId, track, cps, slot, cp, s, placed, finish, out }
     this.markers = new RaceMarkers(game.scene);
+    this.markers.ground = (x, z) => game.world?.map?.terrain?.heightAt(x, z) ?? 0;   // relevo
     this.rivals = new RaceRivals(game);
     this.panel = new RacePanel(game, this);
     this.records = null;
@@ -365,8 +366,16 @@ export class RaceSystem {
     return rows;
   }
 
+  /**
+   * Chave do recorde local (navegador). Com relevo, as corridas do mapa são outras (subidas e descidas): o recorde fica
+   * numa chave própria (@relevo) e não se mistura com o do mapa plano.
+   */
+  #recordKey(raceId) {
+    return 'corrida-recorde-' + raceId + (this.game.world?.map?.terrain?.active ? '@relevo' : '');
+  }
+
   #localBest(raceId, value, higher = false) {
-    const key = 'corrida-recorde-' + raceId;
+    const key = this.#recordKey(raceId);
     let best = +localStorage.getItem(key) || 0;
     if (!best || (higher ? value > best : value < best)) localStorage.setItem(key, String(value)), best = value;
     return best;
@@ -496,7 +505,7 @@ export class RaceSystem {
     const rows = defs.map(def => {
       const best = top[def.id]?.[0], drift = raceMode(def) === 'drift';
       if (best) return { name: def.name, holder: best.name, value: drift ? Math.round(best.score).toLocaleString('pt-BR') + ' pts' : formatLapTime(best.ms) };
-      const mine = +localStorage.getItem('corrida-recorde-' + def.id) || 0;
+      const mine = +localStorage.getItem(this.#recordKey(def.id)) || 0;
       return { name: def.name, holder: mine ? 'você (treino)' : '—', value: mine ? (drift ? mine.toLocaleString('pt-BR') + ' pts' : formatLapTime(mine)) : '—' };
     });
     parking.setRecords(rows);

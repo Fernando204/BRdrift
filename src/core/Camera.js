@@ -10,6 +10,23 @@ const _tiltX = new Quaternion();
 const FLIP = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
 const AXIS_X = new Vector3(1, 0, 0), AXIS_Y = new Vector3(0, 1, 0);
 const MIN_CAMERA_FAR = 1000; // O céu tem raio 900 e precisa ficar dentro do frustum.
+const TERRAIN_MARGIN = 0.6;   // m: o quanto a câmera de fora e a linha até o alvo ficam acima do terreno
+
+/**
+ * Relevo: sobe a câmera (posição `cam`, olhando para o alvo t) o necessário para ela e a linha até o alvo ficarem
+ * TERRAIN_MARGIN acima do terreno (`groundAt`, amostrado em 40%, 70% e 100% do caminho do alvo até a câmera):
+ * num vale estreito ou no pé de uma ladeira, a câmera de perseguição não entra no morro. Devolve quanto subiu.
+ */
+export function clearTerrain(cam, tx, ty, tz, groundAt, margin = TERRAIN_MARGIN) {
+  let y = cam.y;
+  for (const t of [0.4, 0.7, 1]) {
+    const g = groundAt(tx + (cam.x - tx) * t, tz + (cam.z - tz) * t) + margin;
+    if (ty + (y - ty) * t < g) y = ty + (g - ty) / t;
+  }
+  const lift = y - cam.y;
+  cam.y = y;
+  return lift;
+}
 
 /**
  * Câmera do jogo: perseguição (com arrasto para olhar em volta e zoom), primeira pessoa no banco
@@ -102,8 +119,9 @@ export class CameraController {
 
     if (ctx.menuOpen) {
       this.menuAngle += dt * 0.25;
-      cam.position.set(K.x + Math.sin(this.menuAngle) * 7.5, 2.3, K.z + Math.cos(this.menuAngle) * 7.5);
-      cam.lookAt(K.x, 0.8, K.z);
+      const base = ctx.terrainAt ? ctx.terrainAt(K.x, K.z) : 0;   // relevo: a órbita acompanha o chão do carro
+      cam.position.set(K.x + Math.sin(this.menuAngle) * 7.5, base + 2.3, K.z + Math.cos(this.menuAngle) * 7.5);
+      cam.lookAt(K.x, base + 0.8, K.z);
       cam.fov = 45;
     } else if (ctx.onFoot) {
       const b = ctx.playerBody;
@@ -127,6 +145,7 @@ export class CameraController {
         const dist = 4.3 * this.zoom, yaw = aim - this.lookYaw, by = b.y || 0;
         const pitch = clamp(0.3 - (ctx.fpsPitch || 0) * 0.85 + this.lookPitch, 0.05, 1.3), c = Math.cos(pitch);
         cam.position.set(b.x - Math.sin(yaw) * c * dist, by + 1.25 + Math.sin(pitch) * dist, b.z - Math.cos(yaw) * c * dist);
+        if (ctx.terrainAt) clearTerrain(cam.position, b.x, by + 1.4, b.z, ctx.terrainAt);
         this.#underCeiling(ctx, by + 1.5);
         cam.lookAt(b.x, by + 1.4, b.z);
         cam.fov = 60;
@@ -138,6 +157,7 @@ export class CameraController {
       const pitch = clamp(0.2 + this.lookPitch + speed * 0.0015, 0.02, 1.3), c = Math.cos(pitch);
       const ahead = Math.max(0, 1 - Math.abs(this.lookYaw) * 1.5) * 3, gy = ctx.forceChase ? 0 : K.groundY || 0;   // andar do carro
       cam.position.set(K.x - Math.sin(yaw) * c * dist, gy + lookY + Math.sin(pitch) * dist, K.z - Math.cos(yaw) * c * dist);
+      if (ctx.terrainAt && !ctx.forceChase) clearTerrain(cam.position, K.x, gy + lookY, K.z, ctx.terrainAt);
       this.#underCeiling(ctx, gy + 1.3);
       cam.lookAt(K.x + Math.sin(this.heading) * ahead, gy + lookY, K.z + Math.cos(this.heading) * ahead);
       cam.fov = 62 + Math.min(speed, 50) * 0.4 + (ctx.fovKick || 0);

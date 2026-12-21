@@ -391,7 +391,7 @@ export class FreightSystem {
     if (hop.kind === 'hub') {
       const hub = m.hubs.descarga, c = hub.center(), e = hub.toWorld(HUB.driveways[0], -2);
       gps.setDestination(e.x, e.z);
-      gps.marker.position.set(c.x, 0, c.z);
+      gps.marker.position.set(c.x, gps.terrain ? gps.terrain.heightAt(c.x, c.z) : 0, c.z);
       this.#tint(gps, 0xff9a2e);
       this.#markTargets(hub);
     } else if (hop.kind === 'tunnel') {
@@ -399,7 +399,7 @@ export class FreightSystem {
       if (t) {
         const p = t.world(0, -14);
         if (!gps.setDestination(p.x, p.z)) gps.setDestination(t.x, t.z);
-        gps.marker.position.set(t.x, 0, t.z);
+        gps.marker.position.set(t.x, gps.terrain ? gps.terrain.heightAt(t.x, t.z) : 0, t.z);
       }
       this.#tint(gps, 0x4fc3ff);
     }

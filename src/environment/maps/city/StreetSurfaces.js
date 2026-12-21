@@ -179,13 +179,28 @@ export function buildBlocks(curbs, buckets, plates, reject) {
   return made;
 }
 
-/** Piso retangular (terreno, estacionamento) e faixas pintadas soltas (vagas). */
-export function plateRect(buckets, x, z, a, hu, hv, y, key) {
-  rect(buckets.at(x, z, key), x, z, Math.cos(a), Math.sin(a), hu, hv, y, null);
+/** Piso retangular (terreno, estacionamento) e faixas pintadas soltas (vagas); abs: y absoluto (lote com relevo). */
+export function plateRect(buckets, x, z, a, hu, hv, y, key, abs = false) {
+  rect(buckets.at(x, z, key, false, abs), x, z, Math.cos(a), Math.sin(a), hu, hv, y, null);
 }
 
-export function paintRect(buckets, x, z, ux, uz, hu, hv, y) {
-  rect(buckets.at(x, z, 'paint', true), x, z, ux, uz, hu, hv, y, WHITE);
+export function paintRect(buckets, x, z, ux, uz, hu, hv, y, abs = false) {
+  rect(buckets.at(x, z, 'paint', true, abs), x, z, ux, uz, hu, hv, y, WHITE);
+}
+
+/**
+ * Saia vertical (alturas absolutas) de (x0, z0) a (x1, z1), de yTop a yBottom, com a face para o lado (nx, nz):
+ * a borda de um piso de lote acima do terreno. UV em metros (ao longo, altura).
+ */
+export function skirtQuad(buckets, x0, z0, x1, z1, yTop, yBottom, nx, nz, key) {
+  const b = buckets.at((x0 + x1) / 2, (z0 + z1) / 2, key, false, true), L = Math.hypot(x1 - x0, z1 - z0), i0 = b.count;
+  vtx(b, x0, yTop, z0, nx, 0, nz, 0, yTop);
+  vtx(b, x1, yTop, z1, nx, 0, nz, L, yTop);
+  vtx(b, x1, yBottom, z1, nx, 0, nz, L, yBottom);
+  vtx(b, x0, yBottom, z0, nx, 0, nz, 0, yBottom);
+  // de frente para (nx, nz): o triângulo 0-1-2 tem a normal (dz, 0, -dx); se ela aponta para o outro lado, 0-3-2-1
+  if ((z1 - z0) * nx - (x1 - x0) * nz > 0) quad(b, i0, i0 + 1, i0 + 2, i0 + 3);
+  else quad(b, i0, i0 + 3, i0 + 2, i0 + 1);
 }
 
 // ---------------------------------------------------------------------- áreas planas (consulta de altura)
@@ -213,10 +228,10 @@ export class Plates {
     this.#index({ poly: Float32Array.from(pts), h, paved, x0, z0, x1, z1 }, x0, z0, x1, z1);
   }
 
-  /** Retângulo girado (centro, ângulo do eixo u, meias medidas) na altura h. */
-  addRect(x, z, a, hu, hv, h, paved) {
+  /** Retângulo girado (centro, ângulo do eixo u, meias medidas) na altura h; abs: h absoluto (piso de lote com relevo). */
+  addRect(x, z, a, hu, hv, h, paved, abs = false) {
     const r = Math.hypot(hu, hv);
-    this.#index({ x, z, c: Math.cos(a), s: Math.sin(a), hu, hv, h, paved }, x - r, z - r, x + r, z + r);
+    this.#index({ x, z, c: Math.cos(a), s: Math.sin(a), hu, hv, h, paved, abs }, x - r, z - r, x + r, z + r);
   }
 
   /** Item sob o ponto (ou null). */

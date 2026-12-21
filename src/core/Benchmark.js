@@ -9,25 +9,30 @@
  *   &quadros=600                      quantidade de quadros medidos (padrão 600, mais 60 de aquecimento)
  *   index.html?bench=salto&corrida=salto-centro   inicia essa corrida (com os NPCs) e mede desde o 1º quadro,
  *                                     para pegar a travada da largada (veja hitches, frameP99Ms e frameMaxMs)
+ *   index.html?bench=salto&trajeto=subida   subida de 464 m para o centro (27 m de desnível; ?terreno=0 mede
+ *                                     o mapa plano): 1.800 quadros, o trecho inteiro
  *
  * O resultado aparece no console, em window.__benchResult e na tela.
  */
 const SPEED = 15;
 const WARMUP = 60;
 const CITY_TARGET = [1400, 900];   // destino fixo do trajeto na cidade (m, a partir do centro)
+const HILL = [[232.7, -288.8], [342.7, 159.1]];   // trajeto=subida: de baixo para o centro (Salto, 5,9% em média)
 
 export class Benchmark {
   static fromUrl() {
     const p = new URLSearchParams(location.search);
     const mapId = p.get('bench');
     if (!mapId) return null;
-    const raceId = p.get('corrida') || null;
-    return new Benchmark({ mapId, night: p.get('noite') === '1', frames: Math.max(60, +p.get('quadros') || (raceId ? 900 : 600)), raceId });
+    const raceId = p.get('corrida') || null, route = p.get('trajeto') || null;
+    const frames = Math.max(60, +p.get('quadros') || (raceId ? 900 : route === 'subida' ? 1800 : 600));
+    return new Benchmark({ mapId, night: p.get('noite') === '1', frames, raceId, route });
   }
 
-  constructor({ mapId, night, frames, raceId = null }) {
+  constructor({ mapId, night, frames, raceId = null, route = null }) {
     this.mapId = mapId;
     this.raceId = raceId;
+    this.route = route;
     this.warmup = raceId ? 1 : WARMUP;   // corrida: a largada é justamente o que se quer medir
     this.night = night;
     this.frames = frames;
@@ -40,6 +45,7 @@ export class Benchmark {
 
   async start(game) {
     await game.selectMap(this.mapId);
+    game.world.map.finishGround?.();          // relevo: o chão inteiro já montado (mede o jogo, não a montagem)
     game.setNight(this.night);
     game.start();
     game.enterVehicle();
@@ -47,7 +53,7 @@ export class Benchmark {
     const ctrl = game.controller;
     ctrl.engineOn = true;
     if (this.night) ctrl.lightsMode = 1;
-    this.path = (this.raceId && racePath(game, this.raceId)) || buildPath(game.world.map);
+    this.path = (this.raceId && racePath(game, this.raceId)) || buildPath(game.world.map, this.route === 'subida' ? HILL : null);
     if (game.world.map.gps && !this.raceId) {
       const n = this.path.length;
       game.world.map.gps.setDestination(this.path[n - 2], this.path[n - 1]);
@@ -96,7 +102,8 @@ export class Benchmark {
     if (this.frame === this.warmup) monitor.startRecording();
     if (this.frame === this.warmup + this.frames) {
       this.running = false;
-      const result = { cenario: this.mapId + (this.raceId ? ' · corrida ' + this.raceId : '') + (this.night ? ' (noite)' : ''), ...monitor.stopRecording() };
+      const relief = this.game.world.map?.terrain?.active ? ' · relevo' : '';
+      const result = { cenario: this.mapId + (this.raceId ? ' · corrida ' + this.raceId : '') + (this.route ? ' · ' + this.route : '') + relief + (this.night ? ' (noite)' : ''), ...monitor.stopRecording() };
       window.__benchResult = result;
       console.log('[benchmark]', JSON.stringify(result));
       console.table(result);
@@ -117,10 +124,11 @@ function racePath(game, raceId) {
   return pts.length >= 4 ? pts : null;
 }
 
-/** Trajeto: na cidade, a rota do GPS entre o ponto de largada e um destino fixo; no circuito, uma volta. */
-function buildPath(map) {
+/** Trajeto: na cidade, a rota do GPS entre o ponto de largada e um destino fixo (ou os pontos `ends`); no circuito, uma volta. */
+function buildPath(map, ends = null) {
   if (map.network) {
-    const net = map.network, o = net.project(map.start[0], map.start[1]), d = net.project(CITY_TARGET[0], CITY_TARGET[1]);
+    const [a, b] = ends || [map.start, CITY_TARGET];
+    const net = map.network, o = net.project(a[0], a[1]), d = net.project(b[0], b[1]);
     const route = o && d && net.route(o, d);
     if (route && route.pts.length >= 4) return Array.from(route.pts);
   }

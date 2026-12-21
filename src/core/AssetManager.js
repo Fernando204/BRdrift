@@ -41,6 +41,11 @@ export class AssetManager {
     });
   }
 
+  /** Arquivo binário cru (por exemplo, o relevo de um mapa: *.terrain.bin). */
+  loadArrayBuffer(url) {
+    return this.#cached(url, () => this.#loadBinary(url));
+  }
+
   /** Descarta um asset do cache; se for um modelo, libera também a memória de GPU. */
   async release(url) {
     const pending = this.cache.get(url);

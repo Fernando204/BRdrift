@@ -283,8 +283,16 @@ export class TrailerSystem {
   #syncVisual(dt) {
     const rig = this.rig;
     if (!rig) return;
-    const st = this.state, ctrl = this.ctrl;
-    rig.place(st.x, st.groundY, st.z, st.h);
+    const st = this.state, ctrl = this.ctrl, T = this.game.world?.map?.terrain;
+    let pitch = 0, roll = 0;
+    if (T?.active) {
+      // relevo: do pino-rei (na altura do cavalo) ao eixo de trás, no terreno; de lado, o terreno sob o eixo
+      const L = this.cfg.axleDistance, sh = Math.sin(st.h), ch = Math.cos(st.h), ax = st.x - sh * L, az = st.z - ch * L;
+      const rear = this.game.world.map.surfaceHeight(ax, az, st.groundY), W = 1.1;
+      pitch = Math.asin(Math.max(-0.5, Math.min(0.5, (rear - st.groundY) / L)));
+      roll = Math.atan2(T.heightAt(ax + ch * W, az - sh * W) - T.heightAt(ax - ch * W, az + sh * W), 2 * W);
+    }
+    rig.place(st.x, st.groundY, st.z, st.h, pitch, roll);
     const tractor = this.game.vehicle;
     if (tractor?.config.trailer) rig.syncWheels(tractor.wheelsMounted);   // a carreta usa as rodas do caminhão
     if (this.coupled && dt) rig.roll(st.speed * dt);

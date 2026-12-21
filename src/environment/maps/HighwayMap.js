@@ -6,6 +6,7 @@ import {
 import { createCanvasTexture, noiseFill } from '../textures.js';
 import { disposeObject3D, freezeStatic } from '../../utils/Helpers.js';
 import { seededRandom } from '../../utils/MathUtils.js';
+import { TerrainField } from './terrain/TerrainField.js';
 import { drawPlayers } from '../../ui/PlayerMarkers.js';
 import { Tunnel } from './city/Tunnel.js';
 import { SeaWater, SEA_Y } from './city/SeaWater.js';
@@ -161,6 +162,7 @@ export class HighwayMap {
 
   constructor(config) {
     this.id = config.id;
+    this.terrain = TerrainField.FLAT;            // sem relevo de DEM: os viadutos e morros das ilhas são geometria própria
     this.title = config.title || config.name;
     this.credit = config.attribution || '';
     this.welcome = 'Rodovia do Mar: 25 km de ponte, com saídas para Jua, Tupi, Maracá e Pitanga. O retorno fica no fim';

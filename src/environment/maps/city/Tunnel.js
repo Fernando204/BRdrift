@@ -2,6 +2,7 @@ import {
   Group, Mesh, Shape, ExtrudeGeometry, BoxGeometry, CylinderGeometry, PlaneGeometry, BufferGeometry,
   Float32BufferAttribute, MeshStandardMaterial, MeshBasicMaterial, DoubleSide, Color,
 } from 'three';
+import { siteRect } from '../terrain/sites.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCanvasTexture, noiseFill } from '../../textures.js';
 import { seededRandom } from '../../../utils/MathUtils.js';
@@ -65,6 +66,16 @@ export class Tunnel {
     return { x: p.x, z: p.z, h: this.h + Math.PI };
   }
 
+  /**
+   * Relevo: o tubo é um sítio plano na cota da estrada na boca (o terreno sai de dentro dele; TerrainField.addSite).
+   * As bordas ficam com o morro e a boca (noEdges).
+   */
+  terrainSites() {
+    const st = siteRect('túnel ' + this.name, (u, v) => this.world(u, v), { u0: -this.W / 2 - 0.6, u1: this.W / 2 + 0.6, v0: 0.3, v1: LENGTH + 3 }, { x: this.x, z: this.z });
+    st.noEdges = true;
+    return [st];
+  }
+
   /** Área do morro (sem construções nem árvores geradas). */
   blocks(x, z, r) {
     const p = this.local(x, z);
@@ -73,7 +84,9 @@ export class Tunnel {
 
   build() {
     const group = new Group();
-    group.position.set(this.x, 0, this.z);
+    // relevo: na cota da estrada na boca (a do sítio do tubo); sem relevo, 0
+    const inside = this.world(0, 5), S = this.map.siteY?.(inside.x, inside.z) ?? 0;
+    group.position.set(this.x, S, this.z);
     group.rotation.y = this.h;
     const concreteTex = createCanvasTexture(256, 256, (g, w, h) => {
       noiseFill(g, w, h, '#9c9a94', 5e3, 0.12);
@@ -125,10 +138,31 @@ export class Tunnel {
     sign.rotation.y = Math.PI, sign.position.set(0, WALL_H + ARCH + 2.4, -0.62);
 
     // morro
-    const hill = new Mesh(hillGeometry(FACE_W, this.extra), new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+    const hillGeo = hillGeometry(FACE_W, this.extra);
+    const T = this.map.terrain;
+    if (T?.active) {
+      // relevo: as partes baixas do morro (a frente plana e as bordas) ficam logo abaixo do terreno em volta; as
+      // altas continuam na cota da boca + o relevo do morro (onde o terreno é mais alto, ele as cobre)
+      const P = hillGeo.attributes.position;
+      for (let i = 0; i < P.count; i++) {
+        const y = P.getY(i);
+        if (y >= 1) continue;
+        const w = this.world(P.getX(i), P.getZ(i));
+        P.setY(i, Math.min(y, T.rawHeightAt(w.x, w.z) - 0.1 - S));
+      }
+      hillGeo.computeVertexNormals();
+    }
+    const hill = new Mesh(hillGeo, new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
     hill.receiveShadow = true;
 
     group.add(face, tube, lampMesh, end, sign, hill);
+    if (T?.active) {
+      // a parede da boca desce até abaixo do terreno (dos lados da estrada ele pode ser mais baixo que a boca)
+      const footing = new Mesh(new BoxGeometry(FACE_W, 8, 1.6), concrete);
+      footing.position.set(0, -4, 0.2);
+      footing.receiveShadow = true;
+      group.add(footing);
+    }
     group.traverse(o => { if (o.isMesh && o !== hill) o.receiveShadow = true; });
     this.map.group.add(group);
 

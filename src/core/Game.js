@@ -143,6 +143,7 @@ export class Game {
     this.remote = new RemotePlayers(this.scene, this.vehicles, this.cameraController.camera, $('tags'));
     // altura do piso (asfalto acima do chão; nos prédios com andares, o piso perto de y)
     this.remote.groundAt = (x, z, y) => this.world.map?.surfaceHeight?.(x, z, y) ?? 0;
+    this.remote.terrainAt = (x, z) => { const T = this.world.map?.terrain; return T?.active ? T.heightAt(x, z) : null; };   // relevo (null nos mapas planos)
     Vehicle.groundAt = (x, z, y) => this.world.map?.surfaceHeight?.(x, z, y) ?? 0;    // suspensão por roda (meio-fio, rampas)
     Vehicle.stepNormal = (x, z, out) => !!this.world.map?.curbNormal?.(x, z, out);
     this.remote.flames = this.flames;
@@ -1645,6 +1646,7 @@ export class Game {
     c.playerBody = this.player.body;
     c.ceilingRef = c.onFoot ? this.player.body.y : c.vehicleState.groundY;
     c.ceilingAt ||= (x, z) => this.world.map?.ceilingAt?.(x, z, c.ceilingRef) ?? Infinity;
+    c.terrainAt ||= (x, z) => this.world.map?.terrain?.heightAt(x, z) ?? 0;   // relevo (0 nos mapas planos)
     c.fpsYaw = this.player.firstPerson.yaw;
     c.fpsPitch = this.player.firstPerson.pitch;
     c.fpsEye = this.player.firstPerson.getCameraPosition(this.player.body);
@@ -1663,7 +1665,7 @@ export class Game {
     const focus = this.focus;
     this.environment.followCamera(this.cameraController.camera, dt);
     if (!indoors) map.updateView?.(this.cameraController.camera, focus);   // na boate e no prédio a cidade não é desenhada
-    this.lighting.follow(focus.x, focus.z);
+    this.lighting.follow(focus.x, focus.z, map?.terrain?.heightAt(focus.x, focus.z) ?? 0);
     this.remote.updateLabels(this.playing && !this.gpsMap.open && !indoors);
     if (this.playing && !this.gpsMap.open && !this.panelOpen) monitor.end('world');
     monitor.begin('render');

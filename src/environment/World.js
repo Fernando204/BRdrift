@@ -32,6 +32,7 @@ export class World {
     this.map = next;
     this.environment.scene.add(next.group);
     this.environment.setGroundScale(next.groundScale);
+    this.environment.setGroundVisible(!next.terrain?.active);
     this.environment.setMapFogFar(next.fogFar);
     this.environment.setSeaClip(next.seaClip || null);
     next.setNight(this.environment.night);

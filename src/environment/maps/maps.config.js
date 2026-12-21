@@ -18,6 +18,14 @@ export const MAPS = {
     title: 'Salto de Pirapora · SP',
     data: 'assets/maps/salto_de_pirapora/salto_de_pirapora.json',
     attribution: 'Ruas © colaboradores do OpenStreetMap',
+    // relevo real (tools/gerar_terreno.py, docs/terreno/). default: ligado sem parâmetro na URL
+    // (?terreno=0 mostra o mapa plano). Ativado em 21/12/2026 (docs/terreno/08-etapa-7-otimizacao-e-ativacao.md)
+    terrain: {
+      meta: 'assets/maps/salto_de_pirapora/salto_de_pirapora.terrain.json',
+      heights: 'assets/maps/salto_de_pirapora/salto_de_pirapora.terrain.bin',
+      verticalScale: 1,
+      default: true,
+    },
     // anel de mata em volta da cidade (raios em m a partir do Calçadão); o carro roda dentro de `limit`
     forest: { inner: 3080, outer: 3330, limit: 3200 },
     // túneis: na saída leste (Rodovia João Guimarães) para a cidade da praia e na saída noroeste

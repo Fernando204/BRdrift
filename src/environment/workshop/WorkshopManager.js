@@ -85,7 +85,7 @@ export class WorkshopManager {
     const s = g.controller.state, p = workshopWorldPoint(GATE_POINT.u, GATE_POINT.v);
     g.vehicle.doorTarget = 0;
     g.vehicle.suspensionOff = true;                  // no elevador a suspensão do mapa não vale
-    Object.assign(s, { x: p.x, z: p.z, h: HEADING_INTO_SHOP, vx: 0, vz: 0, vf: 0, r: 0, steer: 0, pitch: 0, roll: 0, groundY: WORKSHOP_FLOOR_Y, brake: false, reverse: false });
+    Object.assign(s, { x: p.x, z: p.z, h: HEADING_INTO_SHOP, vx: 0, vz: 0, vf: 0, r: 0, steer: 0, pitch: 0, roll: 0, groundY: this.#siteY() + WORKSHOP_FLOOR_Y, brake: false, reverse: false });
     this.#addLights();
     this.#placeCamera(true);
     g.vehicle.update(0, g.controller);
@@ -157,6 +157,11 @@ export class WorkshopManager {
   }
 
   // ------------------------------------------------------------------ carro e elevador
+  /** Relevo: cota do terreno da oficina (o grupo dela fica lá; no mapa plano, 0). */
+  #siteY() {
+    return this.site?.root?.position.y || 0;
+  }
+
   #moveCar(from, to, k, speed) {
     const s = this.game.controller.state, a = workshopWorldPoint(from.u, from.v), b = workshopWorldPoint(to.u, to.v);
     s.x = a.x + (b.x - a.x) * k;
@@ -164,12 +169,12 @@ export class WorkshopManager {
     s.h = HEADING_INTO_SHOP;
     s.vf = speed * Math.hypot(b.x - a.x, b.z - a.z);   // só para as rodas girarem (vx/vz zerados: nada de drift)
     s.vx = s.vz = 0;
-    s.groundY = WORKSHOP_FLOOR_Y + (this.site?.liftHeight || 0);
+    s.groundY = this.#siteY() + WORKSHOP_FLOOR_Y + (this.site?.liftHeight || 0);
   }
 
   #setLift(h) {
     this.site?.setLift(h);
-    this.game.controller.state.groundY = WORKSHOP_FLOOR_Y + h;
+    this.game.controller.state.groundY = this.#siteY() + WORKSHOP_FLOOR_Y + h;
   }
 
   /** Terminou a saída: carro parado no pátio, controle de volta ao jogador. */
@@ -179,7 +184,7 @@ export class WorkshopManager {
     this.#removeLights();
     s.reverse = false;
     g.controller.resetMotion();
-    s.groundY = WORKSHOP_FLOOR_Y;
+    s.groundY = this.#siteY() + WORKSHOP_FLOOR_Y;
     if (!normal) {   // interrompido: põe o carro no pátio
       const p = workshopWorldPoint(EXIT_POINT.u, EXIT_POINT.v);
       s.x = p.x, s.z = p.z, s.h = HEADING_INTO_SHOP;
@@ -201,10 +206,10 @@ export class WorkshopManager {
     let pos;
     if (this.phase === 'in' || this.phase === 'fade') {
       const p = workshopWorldPoint(-6.4, -15.2);
-      pos = _pos.set(p.x, 2.3, p.z);
+      pos = _pos.set(p.x, this.#siteY() + 2.3, p.z);
     } else if (this.phase === 'down' || this.phase === 'out') {
       const p = workshopWorldPoint(4.2, -4.2);
-      pos = _pos.set(p.x, 2.2, p.z);
+      pos = _pos.set(p.x, this.#siteY() + 2.2, p.z);
     } else {
       // órbita: gira devagar sozinha; arrastar (lookYaw/lookPitch da câmera do jogo) e a roda do mouse ajustam
       this.angle += dt * ORBIT_SPEED * (cc.dragging ? 0 : 1);
@@ -212,7 +217,7 @@ export class WorkshopManager {
       const pitch = Math.min(Math.max(0.28 + cc.lookPitch, 0.05), 0.9);
       const c = workshopWorldPoint(LIFT_POINT.u, LIFT_POINT.v);
       pos = _pos.set(c.x + Math.sin(yaw) * Math.cos(pitch) * r, car.y + 0.4 + Math.sin(pitch) * r, c.z + Math.cos(yaw) * Math.cos(pitch) * r);
-      pos.y = Math.min(pos.y, L.building.height - 0.6);
+      pos.y = Math.min(pos.y, this.#siteY() + L.building.height - 0.6);
     }
     const k = snap ? 1 : 1 - Math.exp(-dt * 3);
     this.camPos.lerp(pos, k);
@@ -225,7 +230,7 @@ export class WorkshopManager {
     if (this.lights) return;
     const scene = this.game.scene, at = (u, v, y, light) => {
       const p = workshopWorldPoint(u, v);
-      light.position.set(p.x, y, p.z);
+      light.position.set(p.x, this.#siteY() + y, p.z);
       light.layers.set(RENDER_LAYERS.VEHICLE);
       scene.add(light);
       return light;

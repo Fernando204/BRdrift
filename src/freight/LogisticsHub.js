@@ -7,6 +7,7 @@ import { createCanvasTexture, noiseFill } from '../environment/textures.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { HUB, CITY_NAMES, FREIGHT_SITES, siteFrame } from './FreightSites.js';
 import { CargoMeshes } from './CargoModels.js';
+import { siteRect } from '../environment/maps/terrain/sites.js';
 
 const LOT_Y = 0.04;
 const GREEN = '#1f9d55', ORANGE = '#e8821f';
@@ -71,7 +72,15 @@ export class LogisticsHub {
     return HUB.driveways.map(u => { const p = this.toWorld(u, -1.4); return [p.x, p.z, 9, 0, 100]; });
   }
 
+  /** Relevo: o pátio fica plano na cota do meio-fio em frente (meio da frente; TerrainField.addSite). */
+  terrainSites() {
+    return [siteRect(this.kind === 'carga' ? 'centro de carga' : 'centro de descarga', (u, v) => this.toWorld(u, v), HUB.lot, this.toWorld(0, -1.4))];
+  }
+
   build() {
+    // relevo: as peças do pátio vão para a cota do sítio (no mapa plano, 0); as que o #build põe direto no mapa
+    // entram num grupo nessa altura
+    this.siteY = this.map.siteY?.(this.x, this.z) ?? 0;
     this.#build();
     const rect = (u, v, hu, hv) => this.map.addObstacle(this.f.rect(u, v, hu, hv));
     const circle = (u, v, r) => { const p = this.toWorld(u, v); this.map.addCircle([p.x, p.z, r]); };
@@ -84,6 +93,12 @@ export class LogisticsHub {
     for (const u of [-HUB.crane.u1, HUB.crane.u1]) for (const v of [HUB.crane.v - 6, HUB.crane.v + 6]) circle(u, v, 0.45);   // pés do pórtico
     for (const pile of this.#pileSpots()) rect(pile.u, pile.v, 1.4, 5.2);
     for (const u of [-18, 18]) circle(u, 2.2, 0.2);                                               // postes de luz na frente
+  }
+
+  /** Peça do pátio posta direto no mapa: sobe para a cota do sítio (relevo). */
+  #lift(o) {
+    o.position.y += this.siteY || 0;
+    return o;
   }
 
   /** Pilhas de mercadoria à vista (lado do galpão): fixas, só decoração. */
@@ -234,7 +249,7 @@ export class LogisticsHub {
       mesh.castShadow = !['slab', 'paint', 'lamp', 'fence'].includes(kind);
       mesh.receiveShadow = kind !== 'paint' && kind !== 'fence';
       mesh.renderOrder = kind === 'paint' ? 2 : 0;
-      this.map.group.add(mesh);
+      this.map.group.add(this.#lift(mesh));
     }
     this.#buildPiles();
     this.#buildCrane();
@@ -250,7 +265,7 @@ export class LogisticsHub {
       cargo.group.position.set(wp.x, LOT_Y, wp.z);
       cargo.group.rotation.y = -this.a;
       cargo.group.traverse(o => { o.layers.set(RENDER_LAYERS.WORLD); });
-      this.map.group.add(cargo.group);
+      this.map.group.add(this.#lift(cargo.group));
       this.piles.push(cargo);
     });
   }
@@ -277,7 +292,7 @@ export class LogisticsHub {
     bridge.add(trolley, cable, hook);
     root.add(bridge);
     for (const o of [bridge, trolley, hook, cable, block, hookBar, tb]) o.castShadow = true;
-    this.map.group.add(root);
+    this.map.group.add(this.#lift(root));
     this.crane = { root, bridge, trolley, hook, cable, u: C.u1 - 2, v: C.v, hookY: C.h - 1.5, rest: C.u1 - 2 };
     this.#poseCrane();
   }

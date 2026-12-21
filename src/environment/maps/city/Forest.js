@@ -56,10 +56,17 @@ export class ForestRing {
         g.fillRect(x - r, top + r, r * 2, h);
       }
     }, Math.round(2 * Math.PI * R / 70), 1);
-    const wall = new Mesh(new CylinderGeometry(R, R, H, 256, 1, true), new MeshStandardMaterial({
+    const T = this.map.terrain, geo = new CylinderGeometry(R, R, H, 256, 1, true);
+    if (T?.active) {
+      // relevo: cada coluna do paredão começa 1,5 m abaixo do terreno ali (a mata acompanha os morros em volta)
+      const P = geo.attributes.position;
+      for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + H / 2 - 0.5 + T.heightAt(P.getX(i), P.getZ(i)) - 1);
+      geo.computeBoundingSphere();
+    }
+    const wall = new Mesh(geo, new MeshStandardMaterial({
       map: tex, alphaTest: 0.5, side: BackSide, roughness: 1, color: 0x9ab08a,
     }));
-    wall.position.y = H / 2 - 0.5;
+    if (!T?.active) wall.position.y = H / 2 - 0.5;
     group.add(wall);
 
     // cancelas onde as ruas saem do círculo (as dos túneis continuam)
@@ -70,7 +77,8 @@ export class ForestRing {
       const len = Math.hypot(e.dx, e.dz) || 1, dx = e.dx / len, dz = e.dz / len;
       const hw = widths[e.c] + 0.6, cx = e.x - dx * 1.5, cz = e.z - dz * 1.5, ang = Math.atan2(dx, dz);
       q.setFromAxisAngle(up, ang);
-      const at = (l, y) => new Vector3(cx - dz * l, y, cz + dx * l);
+      const y0 = this.map.terrain?.heightAt(cx, cz) ?? 0;   // relevo: na cota da rua ali
+      const at = (l, y) => new Vector3(cx - dz * l, y + y0, cz + dx * l);
       for (const l of [-hw, hw]) parts.post.push(new BoxGeometry(0.16, 1.15, 0.16).applyMatrix4(m.compose(at(l, 0.58), q, one)));
       parts.bar.push(new BoxGeometry(hw * 2 + 0.3, 0.24, 0.08).applyMatrix4(m.compose(at(0, 1.0), q, one)));
       this.map.addObstacle([cx, cz, -dz, dx, hw + 0.2, 0.3]);

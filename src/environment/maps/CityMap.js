@@ -10,7 +10,7 @@ import { disposeObject3D, freezeStatic } from '../../utils/Helpers.js';
 import { seededRandom } from '../../utils/MathUtils.js';
 import { ChunkGrid } from './city/ChunkGrid.js';
 import { ShadowCasters } from './city/ShadowCasters.js';
-import { GasStations, LOT_Y } from './city/GasStations.js';
+import { GasStations, LOT_Y, LOT as STATION_LOT } from './city/GasStations.js';
 import { POSTOS } from './city/postos.js';
 import { FishMarket } from './city/FishMarket.js';
 import { LogisticsHub } from '../../freight/LogisticsHub.js';
@@ -32,11 +32,14 @@ import { RestaurantDistrict } from '../../delivery/RestaurantDistrict.js';
 import { restaurantsIn } from '../../delivery/DeliveryRules.js';
 import { collectPlaces, placeAtScreen } from './city/MapPlaces.js';
 import { Curbs, ROAD_Y } from './city/Curbs.js';
-import { StreetSurfaces, Plates, plateRect, paintRect, buildBlocks } from './city/StreetSurfaces.js';
+import { StreetSurfaces, Plates, plateRect, paintRect, skirtQuad, buildBlocks } from './city/StreetSurfaces.js';
 import { BuildingKit } from './city/BuildingKit.js';
 import { StreetFurniture } from './city/StreetFurniture.js';
 import { MeshBuckets } from './city/MeshBuckets.js';
-import { createGroundMaterials, createMarkingMaterials, createGroundArrayMaterial } from './city/cityMaterials.js';
+import { createGroundMaterials, createMarkingMaterials, createGroundArrayMaterial, pullTowardCamera } from './city/cityMaterials.js';
+import { TerrainField, terrainRequested } from './terrain/TerrainField.js';
+import { TerrainMesh } from './terrain/TerrainMesh.js';
+import { siteRect } from './terrain/sites.js';
 
 const WALLS = [
   ['#efe4cf', '#f3d9b8', '#e6ecef', '#f2e6a8', '#d9e8cf', '#f0d0c8', '#e2d4ef', '#fafafa'],   // casas
@@ -45,6 +48,7 @@ const WALLS = [
 ];
 const ROOF_TILES = ['#9c3d2b', '#a84a32', '#8a3426', '#7a4a3a', '#6b6b6b', '#9a5a3a', '#b05a3a', '#5e4a42'];
 const CHUNK = 400;           // lado de cada região (m): culling por distância/frustum e LOD por região
+const GROUND_NOW = 600;   // m: regiões cujo chão (relevo) é montado no carregamento, em volta da largada
 const SHADOW_RADIUS = 100;   // m: cobre a área de sombra (±35 m) mais a sombra dos prédios mais altos
 const OBSTACLE_CELL = 32;
 const MINIMAP_SIZE = 2048;
@@ -66,17 +70,32 @@ export class CityMap {
     const data = await assets.loadJSON(config.data);
     // mapa com mar: a lancha vem junto (se falhar, entra o barquinho feito de caixas)
     const boat = data.litoral ? await assets.loadGLTF(BOAT_MODEL).catch(err => (console.warn(err), null)) : null;
-    const map = new CityMap(data, config, boat);
+    // relevo real (só os mapas que têm `terrain` na configuração; ?terreno=0 desliga). Se não carregar, o mapa fica plano
+    const t0 = performance.now();
+    const terrain = config.terrain && terrainRequested(undefined, config.terrain.default)
+      ? await TerrainField.load(assets, config.terrain).catch(err => (console.warn('relevo não carregado:', err), TerrainField.FLAT))
+      : TerrainField.FLAT;
+    const loadMs = Math.round(performance.now() - t0);
+    const map = new CityMap(data, config, boat, terrain);
     if (boat) map.assetUrls.push(BOAT_MODEL);
+    if (terrain.active) {
+      map.assetUrls.push(config.terrain.meta, config.terrain.heights);
+      map.buildTimes.terreno = loadMs;
+    }
     return map;
   }
 
-  constructor(D, config, boatModel = null) {
+  constructor(D, config, boatModel = null, terrain = TerrainField.FLAT) {
     // tempo (ms) de cada etapa da montagem (?debug: window.__game.world.map.buildTimes)
     const times = this.buildTimes = {};
     let last = performance.now();
     const lap = k => { const n = performance.now(); times[k] = Math.round(n - last); last = n; };
     this.assetUrls = [];                    // modelos carregados com o mapa (liberados junto com ele)
+    // relevo (TerrainField.FLAT nos mapas planos): altura, gradiente e normal do terreno em qualquer (x, z).
+    // As cotas dos lotes só valem se foram geradas para estes mesmos lotes.
+    this.terrain = terrain;
+    if (terrain.active && D.lotes && !terrain.checkLots(D.lotes))
+      console.warn('relevo: as cotas dos lotes não conferem com o mapa (rode python tools/gerar_terreno.py)');
     this.id = config.id;
     this.dataUrl = config.data;
     this.title = config.title || config.name;
@@ -123,7 +142,13 @@ export class CityMap {
     if (RACES.some(r => r.map === config.id)) this.features.push(this.raceStarts = new RaceStarts(this));   // largadas das corridas de rua
     if (restaurantsIn(config.id).length) this.features.push(this.restaurants = new RestaurantDistrict(this, config.id));   // restaurantes (entregas de comida)
     lap('rede');
-    const postos = D.postos || (config.id === 'salto' ? POSTOS : []);
+    let postos = D.postos || (config.id === 'salto' ? POSTOS : []);
+    // relevo: os terrenos dos extras, dos postos e dos túneis ficam planos na cota da entrada; depois disso, a malha
+    // do terreno no lugar do chão plano (recortada nesses terrenos; o Environment esconde o gramado plano)
+    if (terrain.active) {
+      postos = this.#placeSites(postos);
+      this.terrainMesh = new TerrainMesh(terrain, this.chunks), lap('relevo');
+    }
     if (this.v2) this.#buildStreets(roads, D, postos);
     else this.#buildRoads(roads, D);
     lap('ruas');
@@ -138,13 +163,39 @@ export class CityMap {
     for (const f of this.features) f.build?.();
     lap('extras');
     this.#buildMinimap(roads, D.larguras);
-    this.gps = new GpsRoute(this.network, this.names, this.group);
+    this.gps = new GpsRoute(this.network, this.names, this.group, this.terrain);
     this.streetLabel = '';
     this.streetTimer = 0;
     freezeStatic(this.group);   // ruas, prédios e árvores não se movem (a rota e o marcador do GPS são atualizados à parte)
     this.gps.unfreeze();
     for (const f of this.features) f.unfreeze?.();   // barco, farol...
     lap('fim');
+  }
+
+  /**
+   * Relevo: junta os sítios (terrainSites() dos extras e dos túneis, e os postos), dá a cada um a cota do relevo na
+   * entrada (a calçada ou o meio-fio em frente) e registra no TerrainField: lá dentro o chão fica plano nessa cota e
+   * os pisos, rampas e andares do extra funcionam como no mapa plano. Devolve os postos com a cota (y).
+   */
+  #placeSites(postos) {
+    const T = this.terrain, list = [];
+    for (const f of this.features) for (const st of f.terrainSites?.() || []) list.push(st);
+    const stations = postos.map(p => {
+      const c = Math.cos(p.a), s = Math.sin(p.a), w = (u, v) => ({ x: p.x + c * u - s * v, z: p.z + s * u + c * v });
+      const st = siteRect('posto ' + p.id, w, STATION_LOT, w(0, -1.2));
+      list.push(st);
+      return st;
+    });
+    for (const st of list) st.y = T.rawHeightAt(st.entrance.x, st.entrance.z);
+    for (const st of list) T.addSite(st);
+    this.sites = list;
+    return postos.map((p, i) => ({ ...p, y: stations[i].y }));
+  }
+
+  /** Cota do sítio em (x, z) (os extras e os postos ficam planos; ver #placeSites); fora deles, o terreno; sem relevo, 0. */
+  siteY(x, z) {
+    const T = this.terrain;
+    return T.active ? T.siteAt(x, z, 1.5)?.y ?? T.heightAt(x, z) : 0;
   }
 
   // ------------------------------------------------------------------ ruas e calçadas
@@ -204,8 +255,11 @@ export class CityMap {
     this.driveways = extra;            // nada de poste, árvore ou lixeira na frente dessas entradas
     this.plates = new Plates();
     const materials = Object.assign(createGroundMaterials(), createMarkingMaterials());
+    // relevo: pinturas e textos do chão por cima do asfalto mesmo onde o drapeamento os deixou rentes
+    if (this.terrain.active) for (const m of [materials.paint, materials.text]) pullTowardCamera(m, 0.06);
     materials.words = materials.text;
-    const buckets = new MeshBuckets(this.chunks), streets = new StreetSurfaces(this, D, roads, this.curbs);
+    // com relevo, os baldes põem asfalto, calçadas, pinturas e pisos sobre o terreno ao montar as malhas
+    const buckets = new MeshBuckets(this.chunks, this.terrain), streets = new StreetSurfaces(this, D, roads, this.curbs);
     let t1 = performance.now();
     streets.buildRoads(buckets);
     T.pistas = Math.round(performance.now() - t1);
@@ -237,26 +291,51 @@ export class CityMap {
 
   /** Construções dos lotes (biblioteca modular), pisos dos estacionamentos e terrenos, vagas pintadas. */
   #buildLots(D) {
+    // tempos das partes (?debug: buildTimes.lotes_*): construções, pisos e bordas, malhas do chão (com o drapeamento)
+    let tl = performance.now();
+    const part = k => { const n = performance.now(); this.buildTimes['lotes_' + k] = Math.round(n - tl); tl = n; };
     const kit = new BuildingKit(this);
     const skip = (x, z, r, rect) => this.stations.overlapsLot(x, z, rect[4] * 2, rect[5] * 2, Math.atan2(rect[3], rect[2]))
       || this.features.some(f => f.blocks?.(x, z, r, rect));
-    const q = {};
+    const q = {}, T = this.terrain;
+    // relevo: o chão absoluto fora dos lotes (calçada, rua, praça ou terreno), para o degrau nas bordas dos lotes
+    const groundAt = (x, z) => {
+      this.curbs.query(x, z, q);
+      const it = q.zone ? null : this.plates.at(x, z);
+      return T.heightAt(x, z) + (q.zone === 2 ? q.height : q.zone === 1 ? ROAD_Y : it ? (it.abs ? it.h - T.heightAt(x, z) : it.h) : 0);
+    };
     kit.buildLots(D, skip, (x, z) => {
       this.curbs.query(x, z, q);
       return q.zone >= 2 ? q.top : ROAD_Y + 0.15;
-    });
+    }, T.active ? groundAt : null);
+    part('kit');
+    if (kit.groundMs) this.buildTimes.lotes_bordas = Math.round(kit.groundMs);   // (dentro de lotes_kit)
     for (const o of kit.obstacles) this.addObstacle(o);
     const buckets = this.groundBuckets;
     // miolo das quadras no nível da calçada (antes dos terrenos e estacionamentos, que ficam por cima)
     this.groundMaterials.quadra ||= this.groundMaterials.grama;
-    this.blockCount = buildBlocks(this.curbs, buckets, this.plates,
+    // com relevo não há miolo de quadra elevado: o chão entre os lotes é a própria malha do terreno (os platôs)
+    this.blockCount = this.terrain.active ? 0 : buildBlocks(this.curbs, buckets, this.plates,
       (x, z) => !!this.stations.lotAt(x, z, 4) || this.features.some(f => f.blocks?.(x, z, 4)));
+    // relevo: o piso de cada lote na cota do platô (alturas absolutas, sem drapear) e as saias de grama nas bordas;
+    // os terrenos e estacionamentos vêm por cima, também em cota absoluta
+    const abs = this.terrain.active;
+    if (abs) {
+      for (const [x, z, a, hu, hv, y] of kit.lotFloors) {
+        this.plates.addRect(x, z, a, hu, hv, y, false, true);
+        plateRect(buckets, x, z, a, hu, hv, y, 'quadra', true);
+      }
+      // sítios dos extras, postos e túneis: piso na cota de cada um (debaixo dos pisos deles) e as bordas
+      for (const [x, z, a, hu, hv, y] of kit.siteGround(this.sites)) plateRect(buckets, x, z, a, hu, hv, y + 0.002, 'quadra', true);
+      for (const [x0, z0, x1, z1, yt, yb, nx, nz] of kit.lotSkirts) skirtQuad(buckets, x0, z0, x1, z1, yt, yb, nx, nz, 'quadra');
+      this.lotFloorCount = kit.lotFloors.length, this.retainingCount = kit.retaining;
+    }
     for (const [x, z, a, hu, hv, kind, paved, h] of kit.lotPlates) {
       const y = kind === 'estacionamento' ? h : (h ?? 0.016) - 0.004;
-      this.plates.addRect(x, z, a, hu, hv, y, paved);
-      plateRect(buckets, x, z, a, hu, hv, y, kind === 'estacionamento' ? 'pav1' : 'pav3');
+      this.plates.addRect(x, z, a, hu, hv, y, paved, abs);
+      plateRect(buckets, x, z, a, hu, hv, y, kind === 'estacionamento' ? 'pav1' : 'pav3', abs);
     }
-    for (const [x, z, ux, uz, hu, hv, y] of kit.paintRects) paintRect(buckets, x, z, ux, uz, hu, hv, y + 0.004);
+    for (const [x, z, ux, uz, hu, hv, y] of kit.paintRects) paintRect(buckets, x, z, ux, uz, hu, hv, y + 0.004, abs);
     // materiais de mesma prioridade (polygonOffset) numa malha só por região: grama/acostamento,
     // calçadas/terra e paralelepípedo/piso de praça
     const M = this.groundMaterials, groups = {
@@ -264,7 +343,14 @@ export class CityMap {
       calcada: createGroundArrayMaterial(M, ['piso0', 'piso1', 'piso2', 'pav3', 'pracaTerra']),
       pedra: createGroundArrayMaterial(M, ['pav2', 'pracaPiso']),
     };
-    buckets.build(M, { paint: { detail: true }, words: { detail: true } }, groups);
+    part('pisos');
+    // relevo: drapear o chão da cidade inteira levaria segundos no carregamento; agora só as regiões perto da largada,
+    // e as outras durante o jogo (updateView), das mais perto para as mais longe
+    const [sx, sz] = this.start || [0, 0];
+    const near = c => Math.hypot(Math.max(c.minX - sx, 0, sx - c.maxX), Math.max(c.minZ - sz, 0, sz - c.maxZ)) <= GROUND_NOW;
+    buckets.build(M, { paint: { detail: true }, words: { detail: true } }, groups, this.terrain.active ? near : null);
+    if (buckets.pending.length) this.groundPending = buckets;
+    part('malhas');
     this.groundBuckets = null;
     this.kitShadows = kit.createMeshes();
     this.kitCount = kit.count;
@@ -273,7 +359,7 @@ export class CityMap {
   /** Árvores das calçadas e praças e o mobiliário urbano (postes, semáforos, placas, pontos de ônibus...). */
   #buildFurniture(D) {
     const tmp = { onRoad: false, height: 0, kind: 0 };
-    const ground = (x, z) => (this.#ground(x, z, tmp), tmp.height);
+    const ground = (x, z) => (this.#ground(x, z, tmp), tmp.height + this.terrain.heightAt(x, z));
     const inDrive = (x, z, r) => this.driveways.some(d => Math.hypot(x - d[0], z - d[1]) < d[2] + 1.2 + r);
     const skip = (x, z, r) => !!this.stations.lotAt(x, z, r) || inDrive(x, z, r) || this.features.some(f => f.blocks?.(x, z, r));
     const f = this.furniture = new StreetFurniture(this, ground, skip);
@@ -378,10 +464,13 @@ export class CityMap {
     for (const o of this.stations.rects) addRect(o);   // ilhas de bombas e lojas dos postos
 
     // árvores: [x, z, escala*100] dos dados e as dos extras (floresta: [x, z, escala, copa redonda])
+    // relevo: o pé do tronco no terreno; numa encosta de mais de 25%, 0,3 m enterrado (o lado de baixo não fica no ar)
+    const T = this.terrain;
     const plant = (x, z, s, round) => {
       scale.set(s, s, s);
-      const trunk = m.compose(pos.set(x, 1.5 * s, z), noRotation, scale).clone();
-      const crown = m.compose(pos.set(x, (round ? 5.2 : 5.5) * s, z), noRotation, scale).clone();
+      const g = T.active ? T.heightAt(x, z) - (T.slopeAt(x, z) > 0.25 ? 0.3 : 0) : 0;
+      const trunk = m.compose(pos.set(x, g + 1.5 * s, z), noRotation, scale).clone();
+      const crown = m.compose(pos.set(x, g + (round ? 5.2 : 5.5) * s, z), noRotation, scale).clone();
       const tint = round ? color.setHSL(0.24 + this.rand() * 0.1, 0.42, 0.14 + this.rand() * 0.1) : color.setHSL(0.27 + this.rand() * 0.08, 0.45, 0.18 + this.rand() * 0.12);
       listFor(x, z).trees.push([trunk, crown, tint.getHex(), round]);
       this.addCircle([x, z, 0.4 * s]);
@@ -453,11 +542,20 @@ export class CityMap {
    * projetam sombra (pela posição do jogador, que é o centro da área de sombra do sol).
    */
   updateView(camera, focus) {
+    // relevo: o chão das regiões que ficaram para depois (as perto de quem joga na hora; as outras, ~4 ms por quadro)
+    if (this.groundPending && !this.groundPending.buildPending(focus.x, focus.z)) this.groundPending = null;
     this.chunks.update(camera.position.x, camera.position.z);
+    this.terrainMesh?.update(camera.position.x, camera.position.z);
     this.shadowCasters.update(focus.x, focus.z);
     const now = performance.now(), t = now / 1000;
     this.furniture?.update(now);
     for (const f of this.features) f.update?.(t, camera);
+  }
+
+  /** Monta já todo o chão que ficou para depois (benchmark: medir sem a montagem aos poucos). */
+  finishGround() {
+    while (this.groundPending?.buildPending(0, 0, Infinity));
+    this.groundPending = null;
   }
 
   /** Túnel em que o carro entrou (para viajar ao outro mapa), ou null. */
@@ -511,8 +609,14 @@ export class CityMap {
    */
   surfaceUnder(state, out) {
     out.distance = 0;
+    // o piso é montado na altura LOCAL (como no mapa plano) e o relevo entra por último; os extras escolhem o
+    // andar pela altura de quem pergunta também no referencial local (refY - terreno)
+    const base = this.terrain.heightAt(state.x, state.z);
     this.#ground(state.x, state.z, out);
-    for (const f of this.features) f.surface?.(state.x, state.z, out, state.groundY);
+    const ref = state.groundY === undefined ? undefined : state.groundY - base;
+    for (const f of this.features) f.surface?.(state.x, state.z, out, ref);
+    out.height += base;
+    out.base = base;
     return out;
   }
 
@@ -528,30 +632,33 @@ export class CityMap {
 
   /** Altura do piso em (x, z); refY: altura de quem pergunta (prédios com andares escolhem o piso por ela). */
   surfaceHeight(x, z, refY) {
-    const out = this.#surface;
+    const out = this.#surface, base = this.terrain.heightAt(x, z);
     this.#ground(x, z, out);
-    for (const f of this.features) f.surface?.(x, z, out, refY);
-    return out.height;
+    const ref = refY === undefined ? undefined : refY - base;
+    for (const f of this.features) f.surface?.(x, z, out, ref);
+    return out.height + base;
   }
 
   /** Piso em (x, z) pavimentado? (marcas de pneu escuras ou de terra) */
   pavedAt(x, z, refY) {
     const out = this.#surface;
     this.#ground(x, z, out);
-    for (const f of this.features) f.surface?.(x, z, out, refY);
+    const ref = refY === undefined ? undefined : refY - this.terrain.heightAt(x, z);
+    for (const f of this.features) f.surface?.(x, z, out, ref);
     return !!out.onRoad;
   }
 
   /** Altura do teto acima de quem está em (x, z, refY) (laje do andar de cima); Infinity: céu aberto. */
   ceilingAt(x, z, refY) {
+    const base = this.terrain.heightAt(x, z), ref = refY === undefined ? undefined : refY - base;
     let c = Infinity;
-    for (const f of this.features) if (f.ceiling) c = Math.min(c, f.ceiling(x, z, refY));
-    return c;
+    for (const f of this.features) if (f.ceiling) c = Math.min(c, f.ceiling(x, z, ref));
+    return c + base;
   }
 
   /**
-   * Piso sem os extras. out.kind: 0 asfalto, 1 calçada, 2 gramado/terreno, 3 praça/estacionamento.
-   * Calçadas e praças são pavimentadas (onRoad: aderência de asfalto).
+   * Piso sem os extras, na altura LOCAL (sem o relevo: quem chama soma terrain.heightAt). out.kind: 0 asfalto,
+   * 1 calçada, 2 gramado/terreno, 3 praça/estacionamento. Calçadas e praças são pavimentadas (onRoad: aderência de asfalto).
    */
   #ground(x, z, out) {
     if (this.curbs) {
@@ -559,7 +666,8 @@ export class CityMap {
       if (q.zone === 2) { out.onRoad = true, out.height = q.height, out.kind = 1; return; }
       if (q.zone === 1) { out.onRoad = true, out.height = ROAD_Y, out.kind = 0; return; }
       const it = this.plates.at(x, z);
-      if (it) { out.onRoad = it.paved || false, out.height = it.h, out.kind = 3; return; }
+      // piso de lote com relevo: cota absoluta (devolve a altura local, como todo o resto daqui)
+      if (it) { out.onRoad = it.paved || false, out.height = it.abs ? it.h - this.terrain.heightAt(x, z) : it.h, out.kind = 3; return; }
     }
     const p = this.network.nearest(x, z), edge = p ? p[0] - p[2][4] : Infinity;
     out.onRoad = edge < 0.4;                      // mesmo critério de RoadNetwork.isOnRoad
