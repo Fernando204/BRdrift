@@ -240,6 +240,7 @@ export class PerformanceShop {
         turbo: look.turbo | 0, turboOwned: look.turboOwned | 0, nitroKit: !!look.nitroKit, nitro: look.nitro || 0,
         parts: normalizeParts(look.parts), partsOwned: look.partsOwned || {}, boost: typeof look.boost === 'number' ? look.boost : undefined,
         thrusters: thrusterLevel(look.thrusters), thrustersOwned: thrusterLevel(look.thrustersOwned), lowering: look.lowering || 0,
+        rimFront: look.rimFront ?? null, rimRear: look.rimRear ?? null,
       };
     }
     const t = g.settings.tuning[id] || {};

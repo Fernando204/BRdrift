@@ -257,14 +257,15 @@ export function partName(entry, engine, turbo = false) {
 
 /**
  * Chave estável de uma configuração completa (cache das medições de desempenho): motor trocado, turbo, nitro,
- * todas as peças (motor e chassi), pressão e rebaixamento (muda o centro de gravidade).
+ * todas as peças (motor e chassi), pressão e rebaixamento (muda o centro de gravidade) e aro de
+ * cada eixo (muda o raio dos pneus).
  */
 export function setupKey(setup = {}) {
   const parts = normalizeParts(setup.parts);
   const p = ALL_PART_IDS.map(id => parts[id] || 0).join('');
   const boost = typeof setup.boost === 'number' ? Math.round(setup.boost * 100) : '-';
   const low = Math.round((+setup.lowering || 0) * 20);
-  return `${setup.engine || '-'}|${setup.turbo | 0}|${setup.nitroKit ? 1 : 0}|${p}|${boost}|${low}`;
+  return `${setup.engine || '-'}|${setup.turbo | 0}|${setup.nitroKit ? 1 : 0}|${p}|${boost}|${low}|${setup.rimFront || 0}/${setup.rimRear || 0}`;
 }
 
 /**

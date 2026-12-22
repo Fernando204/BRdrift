@@ -3,6 +3,7 @@ import {
   RGBAFormat, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderTarget,
 } from 'three';
 import { LAMP, LAMPS_PER_CELL, LAMP_CELL } from '../environment/LampField.js';
+import { bindCabinLight, CABIN_LIGHT, CABIN_PARS } from './CabinLight.js';
 
 /**
  * Luz do lugar nos carros: as lâmpadas da rua (LampField do mapa) e o que a pintura reflete (céu, horizonte, prédios).
@@ -99,9 +100,10 @@ if (uLampsOn > 0.5) {
 /** onBeforeCompile dos materiais dos carros (CarBake.js e PaintMask.js o chamam de dentro dos deles). */
 export function cityLight(shader) {
   Object.assign(shader.uniforms, uniforms);
+  bindCabinLight(shader);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <envmap_physical_pars_fragment>', PARS + ENV_CHUNK)
-    .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + LAMPS);
+    .replace('#include <envmap_physical_pars_fragment>', PARS + CABIN_PARS + ENV_CHUNK)
+    .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + LAMPS + CABIN_LIGHT);
 }
 
 /** O material não tem shader próprio (além desta luz)? */

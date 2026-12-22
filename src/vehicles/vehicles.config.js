@@ -51,6 +51,8 @@ export const VEHICLES = {
     },
 
     /** Objetos do modelo que se movem separadamente do resto (não entram na fusão de malhas). */
+    // medidas de roda da oficina (WheelSize.js): aro de fábrica, raio da aba do aro no modelo (m) e o pneu de cada aro
+    wheelSize: { stock: 13, flange: 0.181, tires: { 13: '175/70', 14: '185/60', 15: '195/50', 16: '205/45', 17: '205/40' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
       fr: 'Roda_Dianteira_Direita',
@@ -211,6 +213,7 @@ export const VEHICLES = {
       { objectName: 'Retrovisor_Direito_Carcaca', name: 'Retrovisor direito', materialName: 'Pintura_Branca', originalColor: '#e9e9e6', categories: ['paint'] },
     ],
 
+    wheelSize: { stock: 14, flange: 0.226, tires: { 14: '175/70', 15: '195/55', 16: '195/50', 17: '205/45', 18: '215/35' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
       fr: 'Roda_Dianteira_Direita',
@@ -322,6 +325,7 @@ export const VEHICLES = {
       { objectName: 'Tampa_Porta_Malas', name: 'Tampa do porta-malas', materialName: 'Pintura_Mustang', originalColor: '#6e1923', categories: ['paint'] },
     ],
 
+    wheelSize: { stock: 14, flange: 0.186, tires: { 14: '195/70', 15: '205/60', 16: '215/55', 17: '225/45', 18: '235/40' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
       fr: 'Roda_Dianteira_Direita',
@@ -448,6 +452,7 @@ export const VEHICLES = {
       saias: { objects: ['Kit_Saia_Lateral_Esquerda', 'Kit_Saia_Lateral_Direita'], paintFrom: 'Carroceria' },
     },
 
+    wheelSize: { stock: 14, flange: 0.211, tires: { 13: '175/70', 14: '185/65', 15: '195/55', 16: '205/45', 17: '215/40' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
       fr: 'Roda_Dianteira_Direita',
@@ -559,6 +564,7 @@ export const VEHICLES = {
       { objectName: 'Retrovisor_Direito_Carcaca', name: 'Retrovisor direito', materialName: 'Pintura_Porsche', originalColor: '#141416', categories: ['paint'] },
     ],
 
+    wheelSize: { stock: 15, flange: 0.236, tires: { 15: '185/70', 16: '205/55', 17: '225/45', 18: '235/40' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
       fr: 'Roda_Dianteira_Direita',
@@ -683,6 +689,7 @@ export const VEHICLES = {
       { objectName: 'Retrovisor_Direito_Carcaca', name: 'Retrovisor direito', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
     ],
 
+    wheelSize: { stock: 19, flange: 0.283, tires: { 17: '255/50', 18: '265/45', 19: '275/40', 20: '275/35' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
       fr: 'Roda_Dianteira_Direita',
@@ -805,6 +812,7 @@ export const VEHICLES = {
       { objectName: 'Retrovisor_Direito_Carcaca', name: 'Retrovisor direito', materialName: 'Pintura_Golf_GTI', originalColor: '#ecebe7', categories: ['paint'] },
     ],
 
+    wheelSize: { stock: 18, flange: 0.26, tires: { 16: '205/55', 17: '225/45', 18: '225/40', 19: '235/35' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
       fr: 'Roda_Dianteira_Direita',
@@ -934,6 +942,7 @@ export const VEHICLES = {
       { objectName: 'Para_Choque_Traseiro', name: 'Para-choque traseiro', materialName: 'Pintura_Gol', originalColor: '#a5161d', categories: ['paint'] },
     ],
 
+    wheelSize: { stock: 14, flange: 0.221, tires: { 14: '175/70', 15: '195/55', 16: '195/50', 17: '205/40', 18: '215/35' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
       fr: 'Roda_Dianteira_Direita',
@@ -1075,6 +1084,7 @@ export const VEHICLES = {
       saias: { objects: ['Kit_Saia_Lateral_Esquerda', 'Kit_Saia_Lateral_Direita'], paintFrom: 'Carroceria' },
     },
 
+    wheelSize: { stock: 15, flange: 0.231, tires: { 14: '185/70', 15: '195/60', 16: '205/50', 17: '215/45', 18: '225/35' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
       fr: 'Roda_Dianteira_Direita',

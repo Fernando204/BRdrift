@@ -37,7 +37,9 @@ public class ProfileService {
      * id: o carro na conta (o jogador pode ter vários do mesmo modelo); carId: o modelo; garage e bay: garagem e box
      * onde está guardado;
      * kit: peças do body-kit instaladas; kitOwned: as já compradas (instaladas ou guardadas);
-     * wheels: rodas instaladas (null: originais); wheelsOwned: rodas já compradas para o carro;
+     * wheels: rodas instaladas (null: originais); wheelsOwned: rodas já compradas para o carro; wheelsRear: as traseiras,
+     * quando são outras ("original": as do carro); rimFront e rimRear: aro de cada eixo (null: o de fábrica); rimsOwned: aros comprados;
+     * wheelColor e wheelColorRear: cor do aro de cada eixo (null: a do modelo; atrás, null: igual à dianteira e "original": a do modelo);
      * turbo: nível instalado (0..3; os outros ouvem o turbo e o alívio); turboOwned: maior nível comprado;
      * nitroKit: kit de nitro instalado; nitro: kg no cilindro; parts: peças de motor instaladas ({categoria: opção});
      * partsOwned: opções já compradas (bits por categoria); boost: pressão ajustada na ECU programável (null: a do kit);
@@ -50,7 +52,8 @@ public class ProfileService {
     public record Look(String id, String carId, String garage, Integer bay, Map<String, String> colors, double lowering, List<String> kit,
                        List<String> kitOwned, String wheels, List<String> wheelsOwned, int turbo, int turboOwned, boolean nitroKit,
                        double nitro, Map<String, Integer> parts, Map<String, Integer> partsOwned, Double boost,
-                       boolean neonEnabled, String neonColor, int thrusters, int thrustersOwned, String engine, List<String> enginesOwned) {}
+                       boolean neonEnabled, String neonColor, int thrusters, int thrustersOwned, String engine, List<String> enginesOwned,
+                       String wheelsRear, Integer rimFront, Integer rimRear, List<Integer> rimsOwned, String wheelColor, String wheelColorRear) {}
 
     /**
      * selectedCar: id do carro em uso; garages: garagens do jogador; fuel e odometer: litros no tanque e km rodados
@@ -70,7 +73,7 @@ public class ProfileService {
     }
 
     private static Look emptyLook(String carId) {
-        return new Look(null, carId, null, null, Map.of(), 0, List.of(), List.of(), null, List.of(), 0, 0, false, 0, Map.of(), Map.of(), null, false, "#2563eb", 0, 0, null, List.of());
+        return new Look(null, carId, null, null, Map.of(), 0, List.of(), List.of(), null, List.of(), 0, 0, false, 0, Map.of(), Map.of(), null, false, "#2563eb", 0, 0, null, List.of(), null, null, null, List.of(), null, null);
     }
 
     /** Aparência do carro em uso (usada nas salas multiplayer). */
@@ -90,7 +93,8 @@ public class ProfileService {
                 car.getTurbo(), car.getTurboOwned(), car.isNitroKit(), Math.round(car.nitroCharge() * 1000) / 1000.0,
                 new LinkedHashMap<>(car.getParts()), new LinkedHashMap<>(car.getPartsOwned()), car.getBoost(),
                 car.isNeonEnabled(), car.getNeonColor(), car.getThrusters(), car.getThrustersOwned(),
-                car.getEngine(), List.copyOf(car.getEnginesOwned()));
+                car.getEngine(), List.copyOf(car.getEnginesOwned()), car.getWheelsRear(), car.getRimFront(), car.getRimRear(),
+                List.copyOf(car.getRimsOwned()), car.getWheelColor(), car.getWheelColorRear());
     }
 
     /** Documento do jogador, já no formato das garagens (contas antigas são convertidas e gravadas aqui). */

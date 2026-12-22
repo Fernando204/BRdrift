@@ -44,6 +44,7 @@ export class VehicleController {
     this.driftMode = false;
     this.lightsMode = 0;           // chave dos faróis: 0 apagados, 1 baixo, 2 alto (acesos de fato: activeLights)
     this.indicators = 0;           // 1 esquerda, 2 direita, 3 alerta
+    this.cabinLight = false;       // luz interna (CabinLight.js); direto na bateria
     this.blinkTime = 0;
     this.blinkOn = false;
     this.onMessage = null;         // (texto, segundos) => void

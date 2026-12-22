@@ -41,8 +41,20 @@ public class OwnedCar {
     /** Peças do body-kit já compradas (tirar e recolocar não cobra de novo). */
     private List<String> kitOwned = new ArrayList<>();
 
-    /** Rodas instaladas (id do catálogo; null: as originais do carro). */
+    /** Rodas instaladas (id do catálogo; null: as originais do carro): as dianteiras, ou as quatro sem wheelsRear. */
     private String wheels;
+
+    /** Rodas traseiras, quando são outras: id do catálogo ou "original" (null: iguais às dianteiras). */
+    private String wheelsRear;
+
+    /** Aro de cada eixo, em polegadas (null: o de fábrica), e os já comprados para este carro. */
+    private Integer rimFront;
+    private Integer rimRear;
+    private List<Integer> rimsOwned = new ArrayList<>();
+
+    /** Cor do aro das rodas dianteiras (null: a do modelo) e das traseiras (null: igual à dianteira; "original": a do modelo). */
+    private String wheelColor;
+    private String wheelColorRear;
 
     /** Rodas já compradas para este carro (trocar entre elas não cobra de novo). */
     private List<String> wheelsOwned = new ArrayList<>();
@@ -116,6 +128,16 @@ public class OwnedCar {
     public List<String> getKitOwned() { return kitOwned == null ? (kitOwned = new ArrayList<>()) : kitOwned; }
     public String getWheels() { return wheels; }
     public void setWheels(String wheels) { this.wheels = wheels; }
+    public String getWheelsRear() { return wheelsRear; }
+    public void setWheelsRear(String wheelsRear) { this.wheelsRear = wheelsRear; }
+    public Integer getRimFront() { return rimFront; }
+    public void setRimFront(Integer rimFront) { this.rimFront = rimFront; }
+    public Integer getRimRear() { return rimRear; }
+    public void setRimRear(Integer rimRear) { this.rimRear = rimRear; }
+    public String getWheelColor() { return wheelColor; }
+    public String getWheelColorRear() { return wheelColorRear; }
+    public void setWheelColors(String front, String rear) { this.wheelColor = front; this.wheelColorRear = rear; }
+    public List<Integer> getRimsOwned() { return rimsOwned == null ? (rimsOwned = new ArrayList<>()) : rimsOwned; }
     public List<String> getWheelsOwned() { return wheelsOwned == null ? (wheelsOwned = new ArrayList<>()) : wheelsOwned; }
     public boolean isNeonEnabled() { return neonEnabled; }
     public void setNeonEnabled(boolean neonEnabled) { this.neonEnabled = neonEnabled; }

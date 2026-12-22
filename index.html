@@ -28,6 +28,7 @@
     <symbol id="ti-sigl" viewBox="0 0 24 24"><path d="M10 6.5 4.5 12l5.5 5.5M5 12h14.5"/></symbol>
     <symbol id="ti-sigr" viewBox="0 0 24 24"><path d="M14 6.5 19.5 12 14 17.5M19 12H4.5"/></symbol>
     <symbol id="ti-hazard" viewBox="0 0 24 24"><path d="M12 3.8 21 19.5H3z"/><path d="m12 9.6 4 7H8z"/></symbol>
+    <symbol id="ti-cabin" viewBox="0 0 24 24"><path d="M4 5.5h16M8 5.5c0 2.4 1.8 4 4 4s4-1.6 4-4M12 12.5v5M7.6 11.6l-2.8 4M16.4 11.6l2.8 4"/></symbol>
     <symbol id="ti-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 1 1 9.4 4.5a6.2 6.2 0 0 0 10.1 10.1z"/></symbol>
     <symbol id="ti-paint" viewBox="0 0 24 24"><path d="M12 3.5s-6 6.4-6 10.3a6 6 0 0 0 12 0c0-3.9-6-10.3-6-10.3z"/><path d="M9.3 14.3a2.8 2.8 0 0 0 2.4 2.6"/></symbol>
     <symbol id="ti-up" viewBox="0 0 24 24"><path d="M12 18.5v-13M6.5 11 12 5.5l5.5 5.5"/></symbol>
@@ -230,7 +231,21 @@
       <div data-sub="wheels">
         <div id="garage-wheels-section" hidden>
           <div class="section-title">Rodas</div>
-          <p class="muted small">As rodas dos outros carros e modelos esportivos. Cada roda é paga uma vez por carro; trocar entre as compradas e voltar à original é de graça.</p>
+          <p class="muted small">Cada eixo pode ter o seu modelo e o seu aro. Modelo e aro são pagos uma vez por carro e valem para os dois eixos; trocar entre os comprados e voltar ao original é de graça.</p>
+          <div class="axles" id="garage-axles" role="group" aria-label="Eixo">
+            <button type="button" data-axle="both">Os dois eixos</button>
+            <button type="button" data-axle="front">Dianteiras<small></small></button>
+            <button type="button" data-axle="rear">Traseiras<small></small></button>
+          </div>
+          <div id="garage-rims-section">
+            <div class="section-title">Aro e pneu</div>
+            <p class="muted small">Aro maior leva pneu de perfil mais baixo. O raio do pneu muda a altura do carro e a relação entre giro e velocidade: pneu maior alonga as marchas, menor encurta. Só aparecem os aros que cabem neste carro.</p>
+            <div class="parts" id="garage-rims"></div>
+          </div>
+          <div class="section-title">Cor do aro</div>
+          <div class="palette" id="garage-wheel-palette" role="group" aria-label="Cor do aro"></div>
+          <p class="muted small">Pintar custa <b id="wheel-paint-price">0</b> moedas por eixo; voltar à cor do modelo é de graça. Lábio polido, parafusos e pneu não são pintados.</p>
+          <div class="section-title">Modelo</div>
           <div class="parts" id="garage-wheels"></div>
         </div>
       </div>
@@ -473,6 +488,7 @@
       <button class="tb sm" data-s="3" type="button" aria-label="Pisca-alerta"><svg><use href="#ti-hazard"/></svg></button>
       <button class="tb sm" data-s="2" type="button" aria-label="Seta direita"><svg><use href="#ti-sigr"/></svg></button>
       <button class="tb sm gm" data-g="mode" id="gm" type="button" aria-label="Câmbio automático ou manual">A</button>
+      <button class="tb sm" data-a="cabine" type="button" aria-label="Luz interna"><svg><use href="#ti-cabin"/></svg></button>
       <button class="tb sm" data-f="N" type="button" aria-label="Dia / noite"><svg><use href="#ti-moon"/></svg></button>
       <button class="tb sm" data-a="paint" type="button" aria-label="Trocar pintura"><svg><use href="#ti-paint"/></svg></button>
     </div>

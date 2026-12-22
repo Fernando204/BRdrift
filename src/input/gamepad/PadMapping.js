@@ -238,6 +238,7 @@ export function wheelPages(s = {}) {
     key('modo', s.drift ? '💨' : '🚗', 'Direção: ' + (s.drift ? 'drift' : 'normal')),
     ...(s.driving ? [key('partida', '🔑', s.engineOn ? 'Desligar o motor' : 'Dar partida')] : [key('paint', '🎨', 'Trocar pintura')]),
     key('sigL', '◀', 'Seta esquerda'),
+    ...(s.cockpit ? [key('cabine', '🔆', 'Luz interna: ' + (s.cabinLight ? 'ligada' : 'desligada'))] : []),
     ...(s.truck ? [key('carreta', '🔗', 'Engatar / desengatar carreta')] : []),
     ...(s.thrusters ? [key('jato', '🚀', 'Ultra propulsores')] : []),
   ];

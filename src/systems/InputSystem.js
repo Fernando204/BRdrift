@@ -17,6 +17,7 @@ export const ACTIONS = [
   ['sigR', 'Seta direita', ['KeyE', '']],
   ['hazard', 'Pisca-alerta', ['KeyH', '']],
   ['lights', 'Far\xF3is', ['KeyL', '']],
+  ['cabine', 'Luz interna (1ª pessoa)', ['KeyK', '']],
   ['night', 'Dia / noite', ['KeyN', '']],
   ['cam', 'Trocar c\xE2mera', ['KeyC', '']],
   ['reset', 'Voltar \xE0 pista', ['KeyR', '']],

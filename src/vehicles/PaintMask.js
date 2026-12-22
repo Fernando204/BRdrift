@@ -1,4 +1,4 @@
-import { DataTexture, RGBAFormat, UnsignedByteType, LinearFilter, LinearMipmapLinearFilter, Color } from 'three';
+import { Vector2, DataTexture, RGBAFormat, UnsignedByteType, LinearFilter, LinearMipmapLinearFilter, Color } from 'three';
 import { cityLight } from './CityLight.js';
 
 /**
@@ -51,20 +51,24 @@ export function applyPaintMask(material, mask, uniforms) {
     cityLight(shader);
     shader.uniforms.uPaint = uniforms.color;
     shader.uniforms.uPaintOn = uniforms.on;
+    shader.uniforms.uPaintFinish = uniforms.finish;
     shader.uniforms.uPaintMask = { value: mask.texture };
     shader.uniforms.uPaintRef = { value: mask.ref };
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uPaint;\nuniform float uPaintOn;\nuniform sampler2D uPaintMask;\nuniform float uPaintRef;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uPaint;\nuniform float uPaintOn;\nuniform vec2 uPaintFinish;\nfloat paintedPart = 0.0;\nuniform sampler2D uPaintMask;\nuniform float uPaintRef;')
       .replace('#include <map_fragment>', `#include <map_fragment>
 #ifdef USE_MAP
   {
     float pm = texture2D(uPaintMask, vMapUv).r * uPaintOn;
+    paintedPart = pm;
     if (pm > 0.002) {
       float lum = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b) / uPaintRef;
       diffuseColor.rgb = mix(diffuseColor.rgb, uPaint * lum, pm);
     }
   }
-#endif`);
+#endif`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+  if (uPaintFinish.x > 0.0) metalnessFactor = mix(metalnessFactor, uPaintFinish.x, paintedPart), roughnessFactor = mix(roughnessFactor, uPaintFinish.y, paintedPart);`);
   };
   material.customProgramCacheKey = () => 'paintMask';
   material.needsUpdate = true;
@@ -75,8 +79,11 @@ export class MaskPaintColor extends Color {
   constructor(original) {
     super(original);
     this.original = new Color(original).getHexString();
-    this.uniforms = { color: { value: this }, on: { value: 0 } };
+    this.uniforms = { color: { value: this }, on: { value: 0 }, finish: { value: new Vector2() } };
   }
+
+  /** Acabamento metálico (Finishes.js), ou null. */
+  setFinish(finish) { this.uniforms.finish.value.set(finish?.metalness ?? 0, finish?.roughness ?? 0); }
 
   set(...args) {
     super.set(...args);

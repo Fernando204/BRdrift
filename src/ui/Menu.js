@@ -1,3 +1,4 @@
+import { colorName, swatchOf } from '../vehicles/Finishes.js';
 import { $ } from '../utils/Helpers.js';
 import { ACTIONS } from '../systems/InputSystem.js';
 import { WheelSettings } from './WheelSettings.js';
@@ -155,7 +156,8 @@ export class Menu {
       swatches.dataset.vehicle = this.game.vehicleId;
       colors.forEach((c, i) => {
         const b = document.createElement('button');
-        b.style.background = c;
+        b.style.background = swatchOf(c);
+        b.title = colorName(c);
         b.onclick = () => this.actions.setColor(i);
         swatches.appendChild(b);
       });

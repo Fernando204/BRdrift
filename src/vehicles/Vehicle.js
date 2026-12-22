@@ -2,7 +2,8 @@ import { Group, Mesh, MeshStandardMaterial, TorusGeometry, CylinderGeometry, Vec
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { wheelLibrary } from './WheelLibrary.js';
-import { wrapWheel, measureWheel, swapWheel } from './WheelSwap.js';
+import { wrapWheel, measureWheel, paintWheel, swapWheel } from './WheelSwap.js';
+import { axleRadii, dropLimit, wheelSetup } from './WheelSize.js';
 import { paintMaskFor, applyPaintMask, MaskPaintColor } from './PaintMask.js';
 import { Suspension } from './Suspension.js';
 import { buildLamps } from './Lamps.js';
@@ -15,6 +16,7 @@ import { Openings } from './Openings.js';
 import { EngineBay } from './engine/EngineBay.js';
 import { electricalState } from './VehicleElectrics.js';
 import { lightCar, polishPaint } from './CityLight.js';
+import { paintMaterial } from './Finishes.js';
 import { lodsOf, mapLods, mergeLods, setLods } from './GeometryLods.js';
 
 const KEEP_ATTRIBUTES = ['position', 'normal', 'uv'];
@@ -23,6 +25,15 @@ const _q = new Quaternion();
 const _center = new Vector3();
 const _size = new Vector3();
 const KIT_CLEARANCE = 0.015;    // m: folga mínima do chão das peças do kit que encurtam (setRideHeight)
+
+const NO_LIFT = Object.freeze({ front: 0, rear: 0, pitch: 0, body: 0 });   // pneus com o raio de fábrica
+
+/** Altura e inclinação da carroceria em repouso (rebaixamento e pneus de cada eixo), mais `extra` m da suspensão. */
+function poseBody(car, extra) {
+  const lift = car.axleLift || NO_LIFT;
+  car.model.position.y = lift.body - (car.rideDrop || 0) + extra;
+  car.model.rotation.x = lift.pitch;
+}
 
 /**
  * Parte visual de um veículo: monta o modelo glTF (rodas, volante e porta móveis; o resto é
@@ -65,7 +76,10 @@ export class Vehicle {
     for (const light of this.headlights) light.layers.enable(RENDER_LAYERS.WORLD);
 
     this.lod = new CarLod(this.root, config.bodyHalfSize || [0.9, 2.2], remote ? 1 : 0, () => this.#lodFrames(), () => this.openings.anyOpen);
-    this.wheelSpin = 0;
+    this.wheelSpin = this.frontSpin = 0;
+    this.axleMounted = { front: '|', rear: '|' };           // 'roda|aro' montados em cada eixo
+    this.axleRadius = { front: config.physics.wheelRadius, rear: config.physics.wheelRadius };
+    this.axleLift = NO_LIFT;
     this.steeringAngle = 0;          // ângulo animado do volante (com mola)
     this.steeringVelocity = 0;
     this.electrics = {};             // o que está aceso neste quadro (VehicleElectrics.js)
@@ -548,15 +562,17 @@ export class Vehicle {
    */
   setRideHeight(drop) {
     const suspension = this.config.suspension || {}, max = suspension.maxDrop ?? 0;
-    this.rideDrop = Math.min(Math.max(drop, 0), max);
-    this.model.position.y = -this.rideDrop;      // só a carroceria desce; as rodas (na raiz) ficam no chão
+    // aros por eixo: o eixo sobe o que o raio do pneu cresceu, e a carroceria vai junto (inclinada, se um eixo cresceu mais)
+    const lift = this.axleLift || NO_LIFT;
+    this.rideDrop = Math.min(Math.max(drop, 0), dropLimit(this.config, Math.max(lift.front, lift.rear)));
+    poseBody(this, 0);      // só a carroceria desce; as rodas (na raiz) ficam no chão
     const k = max > 0 ? this.rideDrop / max : 0;
     const camber = (suspension.camber ?? 0) * Math.PI / 180 * k, tuck = (suspension.tuck ?? 0) * k;
     for (const w of Object.values(this.wheels)) {
-      const side = Math.sign(w.pivot.userData.baseX) || 1, r = w.fit.radius;
+      const side = Math.sign(w.pivot.userData.baseX) || 1, r = w.radius ?? w.fit.radius;
       w.pivot.rotation.z = side * camber;       // topo para dentro (o esterço, em y, é aplicado depois da cambagem)
       w.pivot.position.x = w.pivot.userData.baseX - side * (r * Math.sin(camber) + tuck);
-      w.pivot.position.y = w.restY = w.pivot.userData.baseY - r * (1 - Math.cos(camber));
+      w.pivot.position.y = w.restY = w.pivot.userData.baseY + r - w.fit.radius - r * (1 - Math.cos(camber));
     }
     // peças do kit com `span` [base, topo]: encurtam a partir do topo para ficar a KIT_CLEARANCE do chão
     for (const { span, objects, rest } of this.bodyKit || []) {
@@ -574,7 +590,7 @@ export class Vehicle {
   /** Suspensão em repouso (carro posto no estúdio, teletransportado, na oficina). */
   settle() {
     this.suspension?.reset();
-    this.model.position.y = -(this.rideDrop || 0);
+    poseBody(this, 0);
     for (const w of Object.values(this.wheels)) w.pivot.position.y = w.restY;
     this.root.updateMatrixWorld(true);
   }
@@ -590,7 +606,7 @@ export class Vehicle {
     if (Math.abs(e) > 0.35) return sus.reset(), null;     // fora do piso do mapa (elevador, teletransporte)
     if (dt > 0) sus.update(Math.min(dt, 0.05), s, groundAt, center, Vehicle.stepNormal);
     // a raiz fica na altura suavizada da física; a diferença até o piso real no centro entra aqui
-    this.model.position.y = -(this.rideDrop || 0) + e + sus.h;
+    poseBody(this, e + sus.h);
     for (let i = 0; i < this.wheelList.length; i++) this.wheelList[i].pivot.position.y = this.wheelList[i].restY + e + sus.offset[i];
     return sus;
   }
@@ -621,7 +637,7 @@ export class Vehicle {
   }
 
   setColor(hex) {
-    for (const material of this.paintMaterials) material.color.set(hex);
+    for (const material of this.paintMaterials) paintMaterial(material, hex);
   }
 
   /** Liga/desliga o neon inferior e escolhe a cor ("#rrggbb"; cor inválida volta para a padrão). */
@@ -661,11 +677,11 @@ export class Vehicle {
     const colors = look?.colors || {};
     for (const part of this.customizableParts) {
       const hex = colors[part.objectName] || part.originalColor;
-      for (const m of part.paintMaterials) m.color.set(hex);
+      for (const m of part.paintMaterials) paintMaterial(m, hex);
     }
     this.setBodyKit(look?.kit, colors);
-    this.setWheels(look?.wheels);
-    this.setRideHeight((look?.lowering || 0) * (this.config.suspension?.maxDrop ?? 0));
+    this.setWheels(look);
+    this.setRideHeight(this.rideWanted = (look?.lowering || 0) * (this.config.suspension?.maxDrop ?? 0));
     this.setNeon(!!look?.neonEnabled, look?.neonColor || DEFAULT_NEON_COLOR);
     this.setThrusters(look?.thrusters);
     this.setEngine(look);
@@ -694,27 +710,46 @@ export class Vehicle {
   }
 
   /**
-   * Rodas: id de um modelo da biblioteca (rodas.glb) ou null para as originais. A biblioteca é baixada
-   * na primeira vez que alguém usa uma roda trocada; até lá o carro fica com as originais.
+   * Rodas de cada eixo: modelo da biblioteca (rodas.glb) ou o original, e o aro (WheelSize.js). A biblioteca é baixada na
+   * primeira vez que alguém usa uma roda trocada; até lá o carro fica com as originais, já no tamanho escolhido.
+   * @param look { wheels, wheelsRear, rimFront, rimRear, wheelColor, wheelColorRear }
    */
-  setWheels(id) {
-    this.wheelsWanted = id || null;
-    if (!id) return this.#mountWheels(null, null);
-    const design = wheelLibrary.design(id);
-    if (design) return this.#mountWheels(id, design);
+  setWheels(look) {
+    const want = this.wheelsWanted = wheelSetup(this.config, look), { front, rear } = want;
+    const ready = id => !id || wheelLibrary.design(id);
+    this.#mountWheels(want);
+    if (ready(front.id) && ready(rear.id)) return;
     wheelLibrary.load().then(() => {
-      if (!this.disposed && this.wheelsWanted === id) this.#mountWheels(id, wheelLibrary.design(id));
+      if (!this.disposed && this.wheelsWanted === want) this.#mountWheels(want), this.setRideHeight(this.rideWanted || 0);
     }).catch(err => console.warn('Rodas: não foi possível carregar a biblioteca', err));
   }
 
   /**
-   * Troca as rodas (as 4 e os eixos extras do caminhão): a roda do modelo é redimensionada para o raio e a largura do pneu original,
-   * centralizada no mesmo lugar e espelhada no lado direito (x negativo). Gira e esterça como a original.
+   * Troca as rodas de cada eixo (e dos eixos extras do caminhão, que seguem a traseira): a roda é redimensionada para o pneu do
+   * carro, centralizada no mesmo cubo e espelhada no lado direito (x negativo). Gira e esterça como a original.
    */
-  #mountWheels(id, design) {
-    if (this.wheelsMounted === (design ? id : null)) return;
-    this.wheelsMounted = design ? id : null;
-    for (const w of [...Object.values(this.wheels), ...this.extraWheels]) swapWheel(w, design);
+  #mountWheels({ front, rear }) {
+    const axle = (key, { id, rim, color }, wheels) => {
+      mount(key, id, rim, wheels);
+      for (const w of wheels) paintWheel(w, color);
+    };
+    const mount = (key, id, rim, wheels) => {
+      const design = id ? wheelLibrary.design(id) : null, mounted = `${design ? id : ''}|${rim || ''}`;
+      if (this.axleMounted[key] === mounted) return;
+      this.axleMounted[key] = mounted;
+      for (const w of wheels) swapWheel(w, design, rim, this.config);
+    };
+    const all = Object.values(this.wheels);
+    axle('front', front, all.filter(w => w.front));
+    axle('rear', rear, [...all.filter(w => !w.front), ...this.extraWheels]);
+    this.wheelsMounted = this.axleMounted.rear.split('|')[0] || null;     // a carreta usa as mesmas da traseira do caminhão
+    this.wheelColor = rear.color;
+    // raio de cada eixo na física, e quanto a carroceria sobe e inclina com ele
+    const R = this.axleRadius = axleRadii(this.config, { rimFront: front.rim, rimRear: rear.rim }), R0 = this.config.physics.wheelRadius;
+    const z = f => { const at = all.filter(w => w.front === f); return at.reduce((n, w) => n + w.pivot.position.z, 0) / at.length; };
+    const f = R.front - R0, r = R.rear - R0, zf = z(true), zr = z(false);
+    this.axleLift = { front: f, rear: r, pitch: Math.atan2(r - f, zf - zr), body: r + (f - r) * -zr / (zf - zr) };
+    this.suspension.setRadii(this.wheelList.map(w => (w.front ? R.front : R.rear)));
     this.root.updateMatrixWorld(true);
   }
 
@@ -734,7 +769,7 @@ export class Vehicle {
       if (visible) piece.replaces.forEach(o => hidden.add(o));
       const host = this.customizableParts.find(p => p.objectName === piece.paintFrom);
       const hex = colors[piece.id] || colors[piece.paintFrom] || host?.originalColor;   // cor própria ou a da peça de origem
-      if (hex) for (const m of piece.paintMaterials) m.color.set(hex);
+      if (hex) for (const m of piece.paintMaterials) paintMaterial(m, hex);
     }
     for (const piece of this.bodyKit) for (const object of piece.replaces) object.visible = !hidden.has(object);
   }
@@ -757,10 +792,11 @@ export class Vehicle {
     if (!sus && this.suspended) this.settle();
     this.suspended = !!sus;
     if (this.neonEnabled && this.neon.visible) this.#drapeNeon(s, !!sus);
-    this.model.rotation.set(s.pitch + (sus ? sus.p : 0), 0, s.roll + (sus ? sus.r : 0));
-    this.wheelSpin += s.vf * dt / this.config.physics.wheelRadius;
+    this.model.rotation.set(s.pitch + (sus ? sus.p : 0) + this.axleLift.pitch, 0, s.roll + (sus ? sus.r : 0));
+    this.wheelSpin += s.vf * dt / this.axleRadius.rear;          // cada eixo gira conforme o raio do pneu dele
+    this.frontSpin += s.vf * dt / this.axleRadius.front;
     for (const w of Object.values(this.wheels)) {
-      w.wheel.rotation.x = this.wheelSpin;
+      w.wheel.rotation.x = w.front ? this.frontSpin : this.wheelSpin;
       if (w.front) w.pivot.rotation.y = -s.steer * 1.2;
     }
     for (const w of this.extraWheels) w.wheel.rotation.x = this.wheelSpin;

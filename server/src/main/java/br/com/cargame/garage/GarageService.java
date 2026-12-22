@@ -4,10 +4,13 @@ import br.com.cargame.auth.UserAccount;
 import br.com.cargame.auth.UserAccountRepository;
 import br.com.cargame.common.ApiException;
 import br.com.cargame.config.GameProperties;
+import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
@@ -177,24 +180,62 @@ public class GarageService {
         return cost;
     }
 
+    /** Na traseira: a roda original do carro (null quer dizer "igual à dianteira"). */
+    static final String ORIGINAL_WHEEL = "original";
+
     /**
-     * Rodas: wheelId é a roda que fica no carro (null ou a original do próprio carro: volta às originais, grátis).
-     * Cada roda é cobrada uma vez por carro; trocar entre rodas já compradas é de graça.
+     * Rodas de cada eixo: o modelo (front null: o original; rear null: igual à dianteira) e o aro em polegadas (null: o de
+     * fábrica). Cada modelo e cada aro são cobrados uma vez por carro e valem para os dois eixos; trocar entre os comprados e
+     * voltar ao original é de graça. A cor do aro custa uma peça de pintura por eixo que muda; voltar à do modelo é de graça.
      */
-    public long wheels(String userId, String carKey, String wheelId) {
+    public long wheels(String userId, String carKey, String front, String rear, Integer rimFront, Integer rimRear, String color, String colorRear) {
         UserAccount user = profiles.user(userId);
         OwnedCar owned = owned(user, carKey);
-        String carId = owned.getCarId();
-        String id = wheelId == null || wheelId.isBlank() ? null : wheelId;
-        CarCatalog.Wheel wheel = id == null ? null
-                : catalog.wheel(id).orElseThrow(() -> ApiException.badRequest("unknown_wheel", "Roda desconhecida: " + wheelId));
-        if (wheel != null && carId.equals(wheel.fromCar())) wheel = null;   // a original do próprio carro
-        long cost = wheel == null || owned.getWheelsOwned().contains(wheel.id()) ? 0 : wheel.price();
+        CarCatalog.Car car = catalog.get(owned.getCarId());
+        CarCatalog.Wheel f = wheelFor(car, front), r = rear == null || rear.isBlank() ? f : wheelFor(car, rear);
+        long cost = 0;
+        List<String> newWheels = new ArrayList<>();
+        for (CarCatalog.Wheel w : Arrays.asList(f, r)) {
+            if (w == null || owned.getWheelsOwned().contains(w.id()) || newWheels.contains(w.id())) continue;
+            newWheels.add(w.id());
+            cost += w.price();
+        }
+        List<Integer> newRims = new ArrayList<>();
+        for (Integer rim : Arrays.asList(rimFront, rimRear)) {
+            if (rim == null) continue;
+            if (!car.rims().contains(rim)) throw ApiException.badRequest("unknown_rim", "O aro " + rim + " não cabe neste carro.");
+            if (owned.getRimsOwned().contains(rim) || newRims.contains(rim)) continue;
+            newRims.add(rim);
+            cost += catalog.rimPrice();
+        }
+        String cf = wheelColor(color), cr = colorRear == null || colorRear.isBlank() ? cf : wheelColor(colorRear);
+        String paidFront = owned.getWheelColor(), paidRear = owned.getWheelColorRear() == null ? paidFront : wheelColor(owned.getWheelColorRear());
+        if (cf != null && !cf.equals(paidFront)) cost += economy.paintPartPrice();
+        if (cr != null && !cr.equals(paidRear)) cost += economy.paintPartPrice();
         charge(user, cost);
-        if (wheel != null && !owned.getWheelsOwned().contains(wheel.id())) owned.getWheelsOwned().add(wheel.id());
-        owned.setWheels(wheel == null ? null : wheel.id());
+        owned.getWheelsOwned().addAll(newWheels);
+        owned.getRimsOwned().addAll(newRims);
+        owned.setWheels(f == null ? null : f.id());
+        owned.setWheelsRear(r == f ? null : r == null ? ORIGINAL_WHEEL : r.id());
+        owned.setRimFront(rimFront);
+        owned.setRimRear(rimRear);
+        owned.setWheelColors(cf, Objects.equals(cf, cr) ? null : cr == null ? ORIGINAL_WHEEL : cr);
         users.save(user);
         return cost;
+    }
+
+    /** Cor do aro em minúsculas, ou null para a do modelo. */
+    private static String wheelColor(String color) {
+        if (color == null || color.isBlank() || color.equals(ORIGINAL_WHEEL)) return null;
+        if (!HEX.matcher(color).matches()) throw ApiException.badRequest("invalid_color", "Cor inválida.");
+        return color.toLowerCase();
+    }
+
+    /** Roda do catálogo, ou null para a original do carro. */
+    private CarCatalog.Wheel wheelFor(CarCatalog.Car car, String id) {
+        if (id == null || id.isBlank() || id.equals(ORIGINAL_WHEEL)) return null;
+        CarCatalog.Wheel wheel = catalog.wheel(id).orElseThrow(() -> ApiException.badRequest("unknown_wheel", "Roda desconhecida: " + id));
+        return car.id().equals(wheel.fromCar()) ? null : wheel;
     }
 
     /** Custo de mudar a altura: por centímetro alterado (baixar ou erguer). */

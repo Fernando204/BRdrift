@@ -179,7 +179,7 @@ test('controle comum marcado como volante e sem calibração continua funcionand
 
 // ------------------------------------------------------------------ mapa de comandos
 /** Estado com tudo disponível, para as páginas da roda. */
-const EVERYTHING = { driving: true, truck: true, thrusters: true, canEdit: true, city: true };
+const EVERYTHING = { cockpit: true, driving: true, truck: true, thrusters: true, canEdit: true, city: true };
 const wheelKeys = s => wheelPages(s).flatMap(p => p.items).map(i => i.run);
 
 test('toda ação do teclado tem um caminho pelo controle', () => {

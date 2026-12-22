@@ -458,7 +458,7 @@ export class RemotePlayers {
     rig.root.visible = p.vehicle.root.visible;
     rig.place(x, s.groundY || 0, z, h);
     rig.setCoupled(rb.coupled);
-    rig.syncWheels(p.vehicle?.wheelsMounted);
+    rig.syncWheels(p.vehicle?.wheelsMounted, p.vehicle?.wheelColor);
     if (rb.coupled && view.spinX !== undefined) rig.roll((x - view.spinX) * Math.sin(h) + (z - view.spinZ) * Math.cos(h));
     view.spinX = x;
     view.spinZ = z;

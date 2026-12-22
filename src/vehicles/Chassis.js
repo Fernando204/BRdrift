@@ -2,6 +2,7 @@ import { engineFor, fmep } from './engine/EngineModel.js';
 import { engineById, swapId, originalEngineInfo } from './engine/Engines.js';
 import { chassisFx, gearRatiosFor } from './ChassisParts.js';
 import { normalizeParts, setupKey } from './engine/Parts.js';
+import { axleRadii, dropLimit } from './WheelSize.js';
 import { GRAVITY } from '../utils/Constants.js';
 
 /**
@@ -78,8 +79,12 @@ function build(config, setup) {
   const mass = Math.max(P0.mass * 0.5, P0.mass + dm);
   const dz = dm * bay.z / mass;
   const cgToFront = P0.cgToFront - dz, cgToRear = P0.cgToRear + dz;
-  const drop = (+setup.lowering || 0) * (config.suspension?.maxDrop || 0);
-  const cgHeight = (P0.cgHeight * P0.mass + bay.y * dm) / mass - drop * SPRUNG;
+  // pneus de cada eixo (aro escolhido na oficina): o do eixo de tração vale para o câmbio, a força no chão e o rpm
+  const tyre = axleRadii(config, setup), fwd = config.tuning?.drivetrain === 'FWD';
+  const grown = { front: tyre.front - P0.wheelRadius, rear: tyre.rear - P0.wheelRadius };
+  const lift = (grown.front * P0.cgToRear + grown.rear * P0.cgToFront) / P0.wheelbase;      // quanto o centro de gravidade sobe
+  const drop = Math.min((+setup.lowering || 0) * (config.suspension?.maxDrop || 0), dropLimit(config, Math.max(grown.front, grown.rear)));
+  const cgHeight = (P0.cgHeight * P0.mass + bay.y * dm) / mass - drop * SPRUNG + lift;
   const len = e => LENGTH[e?.layout] ?? 0.6;
   const ownI = (kg, e) => kg * len(e) ** 2 / 12;
   const yawInertia = Math.max(P0.yawInertia * 0.5,
@@ -137,6 +142,7 @@ function build(config, setup) {
 
   const physics = {
     ...P0, mass, cgToFront, cgToRear, cgHeight, yawInertia,
+    wheelRadius: fwd ? tyre.front : tyre.rear, wheelRadiusFront: tyre.front, wheelRadiusRear: tyre.rear,
     gearRatios: gearRatiosFor(P0, parts),
     brakeForce,
     transferHeight,

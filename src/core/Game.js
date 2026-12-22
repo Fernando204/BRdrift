@@ -76,9 +76,12 @@ import { TrailerSystem } from '../systems/TrailerSystem.js';
 import { residenceWorldPoint, DEBUG_SPOT as RESIDENCE_DEBUG_SPOT, HEADING_TO_BUILDING as RESIDENCE_HEADING } from '../environment/residence/ResidenceLayout.js';
 import { TrafficSystem } from '../systems/TrafficSystem.js';
 import { initCityLight, updateCityLight } from '../vehicles/CityLight.js';
+import { updateCabinLight } from '../vehicles/CabinLight.js';
+import { FINISHES } from '../vehicles/Finishes.js';
 import { deviceName } from '../input/wheel/deviceId.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora' };
+const CABIN_LIGHT_AFTER_EXIT = 8;   // s
 const TRAVEL_MIN_MS = 1800;
 const TUNNEL_MAPS = ['salto', 'praia', 'rodovia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora'];   // ligados por túneis (dentro de uma sala dá para ir de um ao outro)
 const SAVE_POSITION_EVERY = 15;           // s: grava a posição online de tempos em tempos   // a tela do túnel fica pelo menos isso (dá tempo de ver a animação)
@@ -347,7 +350,7 @@ export class Game {
   get vehicle() { return this.vehicles.vehicle; }
   get controller() { return this.vehicles.controller; }
   get vehicleReady() { return !!this.vehicles.vehicle; }
-  get vehicleColors() { return VEHICLES[this.vehicleId].colors; }
+  get vehicleColors() { return [...VEHICLES[this.vehicleId].colors, ...FINISHES.map(f => f.hex)]; }
   /**
    * Chave do carro em uso nos pedidos ao servidor e no perfil (oficina, combustível, nitro): online, o id dele
    * na conta (o jogador pode ter dois carros do mesmo modelo); offline, o modelo.
@@ -955,6 +958,7 @@ export class Game {
     input.on('hazard', () => ctrl().toggleIndicator(3));
     input.on('lights', () => ctrl().cycleLights());
     input.on('night', () => this.toggleNight());
+    input.on('cabine', () => this.toggleCabinLight());
     input.on('cam', () => this.cameraController.toggleMode());
     input.on('reset', () => {
       if (this.garages.active || this.garages.stored) return this.hud.message('Seu carro está guardado na garagem', 2);
@@ -1363,7 +1367,7 @@ export class Game {
     const customize = this.player && !this.player.inVehicle
       ? (this.editMode ? ' \xB7 Mire numa pe\xE7a e clique para personalizar' : ' \xB7 Clique numa porta ou no capô para abrir/fechar')
       : '';
-    this.hud.setHelp(k('cam') + ' c\xE2mera \xB7 ' + k('reset') + (city ? ' voltar \xE0 rua \xB7 ' : ' voltar \xE0 pista \xB7 ') + k('lights') + ' far\xF3is \xB7 ' +
+    this.hud.setHelp(k('cam') + ' c\xE2mera \xB7 ' + k('reset') + (city ? ' voltar \xE0 rua \xB7 ' : ' voltar \xE0 pista \xB7 ') + k('lights') + ' far\xF3is \xB7 ' + (this.player?.inVehicle ? k('cabine') + ' luz interna \xB7 ' : '') +
       k('man') + ' manual \xB7 ' + k('acao') + ' porta/entrar/sair \xB7 ' + k('abertura') + ' abrir/fechar portas e capô \xB7 ' + k('partida') + ' partida \xB7 ' +
       (this.nitro?.kit && this.player?.inVehicle ? k('nitro') + ' nitro \xB7 ' : '') +
       (this.controller?.tuning?.thrusters && this.player?.inVehicle ? k('jato') + ' ultra propulsores \xB7 ' : '') +
@@ -1402,6 +1406,28 @@ export class Game {
     const blocked = !this.controller.engineOn && this.vehicle.openings.blocking;
     if (blocked) return void this.hud.message(`Feche antes: ${blocked.name} aberta`, 2.5);
     if (this.controller.toggleIgnition()) this.audio.playStarter();
+  }
+
+  /** Dirigindo o próprio carro com a câmera interna? */
+  get inCockpit() {
+    return !!this.player?.inVehicle && !this.player.inPassengerSeat && !this.boating.active && !this.garages.active && !this.workshop.active
+      && this.cameraController.mode === CameraMode.COCKPIT;
+  }
+
+  /** Luz interna: liga e desliga de dentro do carro. Trocar de câmera não mexe nela (de fora, vê-se pelos vidros). */
+  toggleCabinLight() {
+    if (!this.player?.inVehicle || this.player.inPassengerSeat || !this.vehicleReady || !this.controller) return;
+    if (!this.inCockpit) return void this.hud.message(`Luz interna: use a câmera interna (${this.input.label('cam')})`, 2);
+    this.controller.cabinLight = !this.controller.cabinLight;
+    this.hud.message(this.controller.cabinLight ? 'Luz interna ligada' : 'Luz interna desligada', 1.2);
+  }
+
+  /** Quem sai do carro com a luz interna acesa a vê apagar sozinha depois de alguns segundos. */
+  #updateCabinLight(dt) {
+    const ctrl = this.controller;
+    this.cabinTimer = ctrl?.cabinLight && !this.player.inVehicle ? (this.cabinTimer || 0) + dt : 0;
+    if (this.cabinTimer > CABIN_LIGHT_AFTER_EXIT) ctrl.cabinLight = false;
+    updateCabinLight(this.vehicle, !!ctrl?.cabinLight, this.inCockpit, dt);
   }
 
   /** Abre ou fecha uma porta, o capô… (o carro precisa estar parado). */
@@ -1476,6 +1502,7 @@ export class Game {
     else if (id === 'partida') this.toggleIgnition();
     else if (id === 'map') this.gpsMap.show(this.focus);
     else if (id === 'cam') this.cameraController.toggleMode();
+    else if (id === 'cabine') this.toggleCabinLight();
     else if (id === 'reset') this.#spawnVehicle(true);
     else if (id === 'paint') this.#freePaint();
     else if (id === 'acao') this.primaryAction();
@@ -1721,6 +1748,7 @@ export class Game {
     this.environment.followCamera(this.cameraController.camera, dt);
     if (!indoors) map.updateView?.(this.cameraController.camera, focus);   // na boate e no prédio a cidade não é desenhada
     updateCityLight(map?.lamps ?? null, focus, this.environment, dt);
+    this.#updateCabinLight(dt);
     this.lighting.follow(focus.x, focus.z, map?.terrain?.heightAt(focus.x, focus.z) ?? 0);
     this.remote.updateLabels(this.playing && !this.gpsMap.open && !indoors);
     if (this.playing && !this.gpsMap.open && !this.panelOpen) monitor.end('world');

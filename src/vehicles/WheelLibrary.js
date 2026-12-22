@@ -1,5 +1,8 @@
 import { Box3 } from 'three';
 
+/** Raio da aba do aro (m, na escala do modelo) das rodas que vieram dos carros; as esportivas têm todas a mesma. */
+const FLANGES = { chevette: 0.181, saveiro: 0.226, mustang: 0.186 }, SPORT_FLANGE = 0.2215;
+
 /** Rodas que podem ir em qualquer carro: um nó "Roda_<id>" por modelo (ids no catálogo do servidor). */
 export const WHEEL_LIBRARY = 'assets/models/wheels/rodas.glb';
 
@@ -13,7 +16,7 @@ class WheelLibrary {
     this.assets = null;
     this.gltf = null;
     this.loading = null;
-    this.designs = new Map();   // id -> { node, box }
+    this.designs = new Map();   // id -> { node, box, flange }
   }
 
   init(assets) {
@@ -38,7 +41,7 @@ class WheelLibrary {
     node.rotation.set(0, 0, 0);
     node.scale.set(1, 1, 1);
     node.updateMatrixWorld(true);
-    const design = { node, box: new Box3().setFromObject(node) };
+    const design = { node, box: new Box3().setFromObject(node), flange: FLANGES[id] ?? SPORT_FLANGE };
     this.designs.set(id, design);
     return design;
   }

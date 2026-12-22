@@ -34,12 +34,14 @@ public class CarCatalog {
      * starter: pode ser escolhido de graça no primeiro acesso (os outros só na concessionária); tankLiters: tanque do carro real;
      * bodyKit: peças à venda para o carro (os ids são os de bodyKit em vehicles.config.js); engine: id do motor original
      * (null: o diesel do caminhão, sem motor modelado); engineBay: maior porte de motor que cabe no cofre sem adaptação
-     * (os mesmos de config.engineBay.size em vehicles.config.js).
+     * (os mesmos de config.engineBay.size em vehicles.config.js); rims: aros (polegadas) que cabem no carro (os de
+     * config.wheelSize.tires; vazio: não troca de aro).
      */
     public record Car(String id, String name, int price, boolean starter, String defaultColor, int maxDropCm, double tankLiters,
-                      NitroSpec nitro, List<Part> parts, List<KitPart> bodyKit, String engine, int engineBay) {
+                      NitroSpec nitro, List<Part> parts, List<KitPart> bodyKit, String engine, int engineBay, List<Integer> rims) {
         public Car {
             bodyKit = bodyKit == null ? List.of() : List.copyOf(bodyKit);
+            rims = rims == null ? List.of() : List.copyOf(rims);
             if (nitro == null) throw new IllegalStateException("Carro sem dados do nitro no catálogo: " + id);
         }
         public Optional<KitPart> kitPart(String id) {
@@ -215,10 +217,11 @@ public class CarCatalog {
         }
     }
 
-    private record File(List<Car> cars, List<Wheel> wheels, Performance performance, Garages garages, Dealer dealer) {}
+    private record File(List<Car> cars, List<Wheel> wheels, int rimPrice, Performance performance, Garages garages, Dealer dealer) {}
 
     private final Map<String, Car> cars = new LinkedHashMap<>();
     private final Map<String, Wheel> wheels = new LinkedHashMap<>();
+    private final int rimPrice;
     private final Performance performance;
     private final Garages garages;
     private final Dealer dealer;
@@ -228,6 +231,7 @@ public class CarCatalog {
             File file = json.readValue(in, File.class);
             for (Car car : file.cars()) cars.put(car.id(), car);
             if (file.wheels() != null) for (Wheel w : file.wheels()) wheels.put(w.id(), w);
+            rimPrice = file.rimPrice();
             performance = file.performance();
             garages = file.garages();
             dealer = file.dealer();
@@ -248,6 +252,9 @@ public class CarCatalog {
     public List<Car> all() { return List.copyOf(cars.values()); }
 
     public List<Wheel> wheels() { return List.copyOf(wheels.values()); }
+
+    /** Preço de um aro novo com os pneus (pago uma vez por carro, vale para os dois eixos). */
+    public int rimPrice() { return rimPrice; }
 
     public Optional<Wheel> wheel(String id) { return Optional.ofNullable(id == null ? null : wheels.get(id)); }
 

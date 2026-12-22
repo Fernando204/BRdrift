@@ -9,6 +9,7 @@ import { RENDER_LAYERS } from '../../utils/Constants.js';
 import { $ } from '../../utils/Helpers.js';
 import { PerformanceShop } from '../../ui/PerformanceShop.js';
 import { DEFAULT_NEON_COLOR, NEON_PALETTE } from '../../vehicles/Neon.js';
+import { colorName, swatchOf } from '../../vehicles/Finishes.js';
 
 const FADE_MS = 280;
 const DRIVE_IN = 3.4;        // s do portão até o elevador
@@ -344,7 +345,7 @@ export class WorkshopManager {
   #renderOffline() {
     const g = this.game, colors = g.vehicleColors, current = g.settings.colorIndex;
     $('workshop-colors').innerHTML = colors.map((c, i) =>
-      `<button type="button" data-color="${i}" class="${i === current ? 'on' : ''}" style="background:${c}" title="${c}"></button>`).join('');
+      `<button type="button" data-color="${i}" class="${i === current ? 'on' : ''}" style="background:${swatchOf(c)}" title="${colorName(c)}"></button>`).join('');
     const pct = Math.round((g.settings.lowering[g.vehicleId] ?? 0) * 100);
     $('workshop-lowering').value = pct;
     $('workshop-lowering-value').value = g.loweringCm ? `−${g.loweringCm} cm` : 'Original';

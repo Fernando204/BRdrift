@@ -1,8 +1,12 @@
 import { $ } from '../utils/Helpers.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { DEFAULT_NEON_COLOR, NEON_PALETTE } from '../vehicles/Neon.js';
+import { colorName, FINISHES, swatchOf } from '../vehicles/Finishes.js';
+import { ORIGINAL, rimSizes, tireSize, wheelSetup } from '../vehicles/WheelSize.js';
 
-const PALETTE = ['#e9e9e6', '#151618', '#a7abae', '#6b6e72', '#b01522', '#f28c28', '#f2b705', '#2e8b57', '#1f4fb5', '#5b2a86', '#00a3a3', '#ff4fa3'];
+const PALETTE = ['#e9e9e6', '#151618', '#a7abae', '#6b6e72', '#b01522', '#f28c28', '#f2b705', '#2e8b57', '#1f4fb5', '#5b2a86', '#00a3a3', '#ff4fa3', ...FINISHES.map(f => f.hex)];
+const NO_WHEELS = Object.freeze({ front: { id: null, rim: null, color: null }, rear: { id: null, rim: null, color: null } });
+const sameWheels = (a, b) => ['front', 'rear'].every(axle => a[axle].id === b[axle].id && a[axle].rim === b[axle].rim && a[axle].color === b[axle].color);
 
 /**
  * Personalização da oficina (painel da Auto Mecânica Pirapora, dentro do jogo): escolhe uma cor e clica
@@ -19,16 +23,17 @@ export class Garage {
     this.full = false;
     this.lowering = 0;
     this.kit = [];              // peças do body-kit que ficarão instaladas (prévia)
-    this.wheels = null;         // rodas escolhidas (null: originais)
+    this.wheels = NO_WHEELS;    // modelo e aro escolhidos para cada eixo (wheelSetup)
+    this.axle = 'both';         // eixo que a lista de rodas e os aros mudam: both, front ou rear
     this.neonEnabled = false;
     this.neonColor = DEFAULT_NEON_COLOR;
 
     const palette = $('garage-palette');
     for (const c of PALETTE) {
       const b = document.createElement('button');
-      b.style.background = c;
+      b.style.background = swatchOf(c);
       b.dataset.color = c;
-      b.title = c;
+      b.title = colorName(c);
       b.type = 'button';
       palette.appendChild(b);
     }
@@ -42,6 +47,16 @@ export class Garage {
       if (b) this.#pickColor(b.dataset.color);
     });
     custom.addEventListener('input', () => this.#pickColor(custom.value));
+
+    const wheelPalette = $('garage-wheel-palette');
+    wheelPalette.innerHTML = '<button type="button" class="stock" data-color="" title="Cor do modelo" aria-label="Cor do modelo">↺</button>' + PALETTE.map(c =>
+      `<button type="button" data-color="${c}" title="${colorName(c)}" aria-label="Rodas: ${colorName(c)}" style="background:${swatchOf(c)}"></button>`).join('') +
+      '<input type="color" title="Outra cor" aria-label="Escolher outra cor para as rodas">';
+    wheelPalette.addEventListener('click', e => {
+      const b = e.target.closest('button[data-color]');
+      if (b) this.#setWheel('color', b.dataset.color || null);
+    });
+    wheelPalette.querySelector('input').addEventListener('input', e => this.#setWheel('color', e.target.value));
 
     const neonPalette = $('garage-neon-palette');
     for (const color of NEON_PALETTE) {
@@ -74,8 +89,17 @@ export class Garage {
     $('garage-wheels').addEventListener('click', e => {
       const b = e.target.closest('[data-wheel]');
       if (!b) return;
-      this.wheels = b.dataset.wheel || null;
-      this.#preview();
+      this.#setWheel('id', b.dataset.wheel || null);
+    });
+    $('garage-rims').addEventListener('click', e => {
+      const b = e.target.closest('[data-rim]');
+      if (b) this.#setWheel('rim', +b.dataset.rim || null);
+    });
+    $('garage-axles').addEventListener('click', e => {
+      const b = e.target.closest('[data-axle]');
+      if (!b) return;
+      this.axle = b.dataset.axle;
+      this.render();
     });
     $('garage-kit-original').addEventListener('click', () => {
       this.kit = [];
@@ -117,7 +141,7 @@ export class Garage {
     this.full = false;
     this.lowering = this.look.lowering || 0;
     this.kit = [...(this.look.kit || [])];
-    this.wheels = this.look.wheels || null;
+    this.wheels = this.#paidWheels();
     this.neonEnabled = !!this.look.neonEnabled;
     this.neonColor = /^#[\da-f]{6}$/i.test(this.look.neonColor || '') ? this.look.neonColor : DEFAULT_NEON_COLOR;
     this.render();
@@ -149,7 +173,7 @@ export class Garage {
       colors: { ...look.colors, ...this.#wanted() },
       lowering: this.lowering,
       kit: this.kit,
-      wheels: this.wheels,
+      ...this.#wheelLook(),
       neonEnabled: this.neonEnabled,
       neonColor: this.neonColor,
     });
@@ -184,8 +208,26 @@ export class Garage {
     return new Set(kit.flatMap(id => defs[id]?.replaces || []));
   }
 
+  #paidWheels() {
+    return wheelSetup(VEHICLES[this.carId], this.look);
+  }
+
+  /** Escolhas de roda como a conta as guarda (null na traseira: igual à dianteira). */
+  #wheelLook() {
+    const { front, rear } = this.wheels;
+    return { wheels: front.id, wheelsRear: rear.id === front.id ? null : rear.id || ORIGINAL, rimFront: front.rim, rimRear: rear.rim,
+      wheelColor: front.color, wheelColorRear: rear.color === front.color ? null : rear.color || ORIGINAL };
+  }
+
+  /** Muda o modelo ('id'), o aro ('rim') ou a cor ('color') do eixo selecionado (ou dos dois). */
+  #setWheel(key, value) {
+    const next = axle => (this.axle === 'both' || this.axle === axle ? { ...this.wheels[axle], [key]: value } : this.wheels[axle]);
+    this.wheels = { front: next('front'), rear: next('rear') };
+    this.#preview();
+  }
+
   #wheelsChanged() {
-    return (this.look.wheels || null) !== this.wheels;
+    return !sameWheels(this.wheels, this.#paidWheels());
   }
 
   #neonChanged() {
@@ -203,7 +245,7 @@ export class Garage {
     const paint = s.paintCost(this.carId, look.colors, this.full ? {} : this.pending, this.full ? this.color : null, this.kit);
     const height = s.suspensionCost(this.carId, look.lowering || 0, this.lowering);
     const kit = s.kitCost(this.carId, look.kitOwned || [], this.kit);
-    const wheels = s.wheelCost(this.carId, look.wheelsOwned || [], this.wheels);
+    const wheels = s.wheelItems(look, this.wheels).reduce((sum, [, price]) => sum + price, 0);
     return { paint, height, kit, wheels, total: paint + height + kit + wheels };
   }
 
@@ -238,7 +280,7 @@ export class Garage {
       const next = wanted[p.id];
       const changed = next && next.toLowerCase() !== current.toLowerCase();
       return `<button type="button" class="part${changed ? ' changed' : ''}" data-part="${p.id}">` +
-        `<span class="dot" style="background:${s.colorOf(this.carId, p.id, preview)}"></span><span class="pname">${p.name}</span>` +
+        `<span class="dot" style="background:${swatchOf(s.colorOf(this.carId, p.id, preview))}"></span><span class="pname">${p.name}</span>` +
         (changed && !this.full ? `<span class="pcost">${price}</span>` : '') + '</button>';
     }).join('');
 
@@ -253,7 +295,7 @@ export class Garage {
     const { paint, height, total } = this.#costs(), lines = [];
     if (paint) lines.push([this.full ? 'Pintura completa (−10%)' : `Pintura (${Object.keys(this.pending).length} peça(s))`, paint]);
     lines.push(...this.#kitLines(car, look));
-    if (this.#wheelsChanged()) lines.push(this.#wheelLine(look));
+    if (this.#wheelsChanged()) lines.push(...this.#wheelLines(look));
     if (height) lines.push([`Suspensão (${cm ? '−' + cm + ' cm' : 'original'})`, height]);
     if (this.#neonChanged()) lines.push([`Neon: ${this.neonEnabled ? this.neonColor : 'desativado'}`, 0]);
     $('cart-lines').innerHTML = lines.map(([t, v]) => `<div><span>${t}</span><span>${v}</span></div>`).join('') || '<div><span>Nenhuma alteração</span></div>';
@@ -281,10 +323,32 @@ export class Garage {
 
   /** Rodas: "Original" e as que podem ir no carro, com o preço ou "comprada". */
   #renderWheels(look) {
-    const list = this.session.wheelsFor(this.carId), owned = look.wheelsOwned || [], paid = look.wheels || null;
+    const list = this.session.wheelsFor(this.carId), owned = look.wheelsOwned || [], paid = this.#paidWheels(), cfg = VEHICLES[this.carId];
+    const axles = this.axle === 'both' ? ['front', 'rear'] : [this.axle], name = id => list.find(w => w.id === id)?.name || 'Original';
+    const has = (setup, key, value) => axles.every(a => setup[a][key] === value);
+    // eixos: o que está em cada um, com a medida do pneu
+    const size = axle => { const t = tireSize(cfg, this.wheels[axle].rim); return t.label ? ` · ${t.label}` : ''; };
+    for (const b of $('garage-axles').querySelectorAll('[data-axle]')) {
+      const on = b.dataset.axle === this.axle, a = b.dataset.axle;
+      b.classList.toggle('on', on), b.setAttribute('aria-pressed', on);
+      if (a !== 'both') b.querySelector('small').textContent = name(this.wheels[a].id) + size(a);
+    }
+    // aros: só os que cabem no carro
+    const rims = rimSizes(cfg), price = this.session.catalog?.rimPrice ?? 0;
+    $('garage-rims-section').hidden = !rims.length;
+    $('garage-rims').innerHTML = [null, ...rims].map(rim => {
+      const on = has(this.wheels, 'rim', rim), t = tireSize(cfg, rim), grow = (t.ratio - 1) * 100;
+      const cost = !rim ? '' : look.rimsOwned?.includes(rim) ? '<span class="powned">comprado</span>' : `<span class="pcost">${price}</span>`;
+      const about = rim ? `${t.label} · ${Math.abs(grow) < 0.05 ? 'raio de fábrica' : `raio ${grow > 0 ? '+' : '−'}${Math.abs(grow).toFixed(1).replace('.', ',')}%`}` : 'diâmetro de fábrica';
+      return `<button type="button" class="part${on ? ' on' : ''}${on && !has(paid, 'rim', rim) ? ' changed' : ''}" data-rim="${rim || ''}" aria-pressed="${on}">` +
+        `<span class="kbox radio"></span><span class="pname">${rim ? 'Aro ' + rim : 'Padrão'}<br><span class="muted small">${about}</span></span>${cost}</button>`;
+    }).join('');
+    // cor do aro
+    $('wheel-paint-price').textContent = this.session.catalog?.paintPartPrice ?? 0;
+    for (const b of $('garage-wheel-palette').querySelectorAll('button')) b.classList.toggle('on', has(this.wheels, 'color', b.dataset.color || null));
     $('garage-wheels-section').hidden = !list.length;
     const item = (id, name, status) => {
-      const on = this.wheels === id, changed = on && id !== paid;
+      const on = has(this.wheels, 'id', id), changed = on && !has(paid, 'id', id);
       return `<button type="button" class="part${on ? ' on' : ''}${changed ? ' changed' : ''}" data-wheel="${id || ''}" aria-pressed="${on}">` +
         `<span class="kbox radio"></span><span class="pname">${name}</span>${status}</button>`;
     };
@@ -292,11 +356,12 @@ export class Garage {
       item(w.id, w.name, owned.includes(w.id) ? '<span class="powned">comprada</span>' : `<span class="pcost">${w.price}</span>`)).join('');
   }
 
-  #wheelLine(look) {
-    if (!this.wheels) return ['Rodas: voltar às originais', 0];
-    const w = this.session.wheelsFor(this.carId).find(w => w.id === this.wheels);
-    const owned = (look.wheelsOwned || []).includes(this.wheels);
-    return owned ? [`Rodas: ${w?.name} (já compradas)`, 0] : [`Rodas: ${w?.name}`, w?.price ?? 0];
+  /** Linhas do carrinho: o que falta comprar, ou a troca de graça entre rodas e aros que já são do carro. */
+  #wheelLines(look) {
+    const items = this.session.wheelItems(look, this.wheels);
+    if (items.length) return items;
+    const { front, rear } = this.wheels, stock = !front.id && !rear.id && !front.rim && !rear.rim && !front.color && !rear.color;
+    return [[stock ? 'Rodas: voltar às originais' : 'Rodas: montar o que já foi pago', 0]];
   }
 
   /** Linhas do carrinho para o body-kit: peças novas (com preço), recolocadas e tiradas (grátis). */
@@ -330,7 +395,7 @@ export class Garage {
         spent += r.cost;
       }
       if (this.#wheelsChanged()) {
-        const r = await api.wheels(carId, this.wheels);
+        const r = await api.wheels(carId, this.#wheelLook());
         this.session.set(r.profile);
         spent += r.cost;
       }

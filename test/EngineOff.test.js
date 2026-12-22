@@ -85,9 +85,9 @@ test('religar: o carro volta a andar normalmente e sai da trava P', () => {
 test('elétrica: farol, lanterna, ré, setas e neon seguem o motor; freio e alerta ficam na bateria; a escolha é guardada', () => {
   const ctrl = car('mustang', true);
   ctrl.lightsMode = 2, ctrl.indicators = 1, ctrl.blinkOn = true, ctrl.state.reverse = true, ctrl.state.brake = true;
-  assert.deepEqual(electricalState(ctrl), { powered: true, lights: 2, neon: true, brake: true, reverse: true, left: true, right: false });
+  assert.deepEqual(electricalState(ctrl), { powered: true, lights: 2, neon: true, brake: true, reverse: true, left: true, right: false, cabin: false });
   ctrl.stopEngine();
-  assert.deepEqual(electricalState(ctrl), { powered: false, lights: 0, neon: false, brake: true, reverse: false, left: false, right: false });
+  assert.deepEqual(electricalState(ctrl), { powered: false, lights: 0, neon: false, brake: true, reverse: false, left: false, right: false, cabin: false });
   assert.equal(ctrl.lightsMode, 2);
   ctrl.cycleLights();
   assert.equal(ctrl.lightsMode, 2, 'a chave não muda com o carro desligado');

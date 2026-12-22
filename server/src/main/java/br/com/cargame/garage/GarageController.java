@@ -45,7 +45,7 @@ public class GarageController {
     public record CatalogResponse(List<CarCatalog.Car> cars, List<CarCatalog.Wheel> wheels, int paintPartPrice, double fullPaintDiscount,
                                   int suspensionPricePerCm, double coinsPerPoint, double fuelPricePerLiter,
                                   List<FishCatalog.Species> fish, int fishBoxSize, CarCatalog.Performance performance,
-                                  CarCatalog.Garages garages, DealerInfo dealer) {}
+                                  CarCatalog.Garages garages, DealerInfo dealer, int rimPrice) {}
     public record CarRequest(String carId) {}
     public record SelectRequest(String carId, String garage) {}
     public record GarageRequest(String garage) {}
@@ -54,7 +54,7 @@ public class GarageController {
     public record PaintRequest(String carId, Map<String, String> colors, String fullColor) {}
     public record SuspensionRequest(String carId, double lowering) {}
     public record BodyKitRequest(String carId, List<String> installed) {}
-    public record WheelsRequest(String carId, String wheels) {}
+    public record WheelsRequest(String carId, String wheels, String wheelsRear, Integer rimFront, Integer rimRear, String wheelColor, String wheelColorRear) {}
     public record NeonRequest(String carId, boolean enabled, String color) {}
     public record Result(Profile profile, long cost) {}
 
@@ -63,7 +63,8 @@ public class GarageController {
         return new CatalogResponse(catalog.all(), catalog.wheels(), economy.paintPartPrice(), economy.fullPaintDiscount(),
                 economy.suspensionPricePerCm(), economy.coinsPerPoint(), fuel.pricePerLiter(),
                 fishCatalog.all(), fishBoxSize, catalog.performance(), catalog.garages(),
-                new DealerInfo(catalog.dealer().slots(), catalog.dealer().cycleMinutes(), catalog.dealer().openHour(), catalog.dealer().rarities()));
+                new DealerInfo(catalog.dealer().slots(), catalog.dealer().cycleMinutes(), catalog.dealer().openHour(), catalog.dealer().rarities()),
+                catalog.rimPrice());
     }
 
     @PostMapping("/garage/starter")
@@ -119,10 +120,13 @@ public class GarageController {
         return new Result(profiles.profile(userId), cost);
     }
 
-    /** Rodas: wheels é o id da roda (null: voltar às originais). */
+    /**
+     * Rodas: wheels é a dianteira (null: a original) e wheelsRear a traseira (null: igual à dianteira; "original": a do carro);
+     * rimFront e rimRear são os aros em polegadas (null: o de fábrica); wheelColor e wheelColorRear, a cor do aro (mesma regra dos modelos).
+     */
     @PostMapping("/garage/wheels")
     public Result wheels(@CurrentUser String userId, @RequestBody WheelsRequest body) {
-        long cost = garage.wheels(userId, body.carId(), body.wheels());
+        long cost = garage.wheels(userId, body.carId(), body.wheels(), body.wheelsRear(), body.rimFront(), body.rimRear(), body.wheelColor(), body.wheelColorRear());
         return new Result(profiles.profile(userId), cost);
     }
 

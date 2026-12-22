@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { ColorBuf, PanelBuf, BRAND, drawLogo, fitText, patchLit } from './DriftKit.js';
 import {
   FLOOR_Y, CENTER, ring, polar, seeded, TOWERS, SCREEN, GANTRY, CONTROL, PORTAL, BOOTHS, FOOD_TRUCKS, RESTROOM, PODIUM, TABLES, PLANTERS, TENTS, SUPPORT, PLINTH, FLAGS, LAMPS,
-  INNER_TREES, parkedCars, wrap, GATE, BEDS, TOTEMS, GENERATORS, CONTAINER, POSTS,
+  INNER_TREES, lotStalls, LOT, LOT_ROWS, wrap, GATE, BEDS, TOTEMS, GENERATORS, CONTAINER, POSTS,
 } from './DriftLayout.js';
 
 /**
@@ -325,35 +325,16 @@ function flags(cx) {
   cx.add(new Mesh(geo, m), 'mid');
 }
 
-// ------------------------------------------------------------------ carros dos visitantes
-/** Carro de poucos polígonos (frente = +z). A cor de cada um vem da instância; vidros, pneus e luzes são fixos. */
-function parkedGeometry(kind) {
-  const B = new ColorBuf(), W = '#ffffff', hw = 0.86, T = '#101114', hatch = kind === 0;
-  const body = hatch ? [[-1.95, 0.3], [1.95, 0.3], [2.02, 0.55], [1.9, 0.72], [0.95, 0.86], [-1.9, 0.92], [-2.0, 0.6]] : [[-2.15, 0.3], [2.15, 0.3], [2.2, 0.55], [2.08, 0.7], [1.05, 0.84], [-1.35, 0.9], [-2.1, 0.88], [-2.2, 0.6]];
-  B.prism(-hw, hw, body, W);
-  const cab = hatch ? [[-1.86, 0.9], [0.92, 0.85], [0.22, 1.4], [-1.35, 1.44]] : [[-1.42, 0.88], [1.0, 0.84], [0.28, 1.36], [-0.85, 1.38]];
-  B.prism(-0.76, 0.76, cab, T);                                           // vidros (o volume da cabine) e o teto pintado por cima
-  const [r1, r0] = [cab[2], cab[3]];
-  B.quad([-0.7, r1[1] + 0.012, r1[0]], [0.7, r1[1] + 0.012, r1[0]], [0.7, r0[1] + 0.012, r0[0]], [-0.7, r0[1] + 0.012, r0[0]], W);
-  for (const s of [-1, 1]) {                                              // colunas
-    const x = s * 0.765;
-    for (const [z0, z1, w] of [[cab[1][0], r1[0], 0.09], [-0.35, -0.42, 0.1], [cab[0][0], r0[0], 0.16]]) { const y0 = 0.87, y1 = 1.4, q = [[x, y0, z0 + w], [x, y0, z0 - w], [x, y1, z1 - w], [x, y1, z1 + w]]; s > 0 ? B.quad(q[0], q[1], q[2], q[3], W) : B.quad(q[1], q[0], q[3], q[2], W); }
-    for (const z of hatch ? [1.22, -1.2] : [1.32, -1.3]) wheelZ(B, s * 0.76, z, 0.3, 0.2);
-    const f = hatch ? 1.99 : 2.17, t = hatch ? -1.98 : -2.17;
-    B.box(s * 0.58, 0.52, f, 0.42, 0.13, 0.08, '#e8ecef').box(s * 0.62, 0.6, t, 0.32, 0.15, 0.08, '#a3161c').box(s * 0.95, 0.88, 0.75, 0.16, 0.1, 0.12, T);
-  }
-  B.box(0, 0.3, hatch ? 1.99 : 2.17, 1.5, 0.12, 0.1, '#23252a').box(0, 0.42, hatch ? -2.0 : -2.19, 0.5, 0.12, 0.04, '#d9d9d4');
-  return B.geometry();
-}
-
+// ------------------------------------------------------------------ estacionamento
+/** Batentes de concreto no fundo das vagas, com as pontas amarelas (os carros do encontro ficam em DriftParked.js). */
 function parking(cx) {
-  const cars = parkedCars(), M = new Matrix4(), c = new Color(), paints = ['#e8e8e4', '#c9ccd0', '#2a2c31', '#8d9298', '#a3161c', '#1d4f8f', '#f1f1ee', '#5b6068', '#c4451c', '#255c3a', '#d9b43a', '#7a1f2c'];
-  for (const kind of [0, 1]) {
-    const list = cars.filter(p => (p.seed * 97 | 0) % 2 === kind), inst = new InstancedMesh(parkedGeometry(kind), cx.mat.solid, list.length);
-    list.forEach((p, i) => { M.makeRotationY(p.h).setPosition(p.u, Y - 0.005, p.v), inst.setMatrixAt(i, M), inst.setColorAt(i, c.set(paints[Math.floor(p.seed * 7919) % paints.length])); });
-    inst.computeBoundingSphere(), inst.receiveShadow = true, inst.castShadow = false;
-    cx.add(inst, 'mid');
+  const B = new ColorBuf(), side = [[-0.09, 0.02], [0.09, 0.02], [0.065, 0.11], [-0.065, 0.11]];
+  for (const p of lotStalls()) {
+    const v = p.v + LOT_ROWS[p.row].dir * (LOT.stallD / 2 - 0.42);
+    B.at(p.u, v).prism(-0.62, 0.62, side, '#a3a29c');
+    for (const s of [-1, 1]) B.prism(s * 0.74 - 0.12, s * 0.74 + 0.12, side, '#d8ab1c');
   }
+  cx.add(B.mesh(cx.mat.solid, { cast: false }), 'near');
 }
 
 // ------------------------------------------------------------------ vegetação

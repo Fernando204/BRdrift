@@ -4,7 +4,7 @@
  * sempre ficaram e não são apagadas quando o motor para: ao religar, tudo volta como estava.
  *
  * O que precisa do motor ligado: faróis, lanternas, luz de ré, setas e neon. Direto na bateria, como num carro de verdade:
- * luz de freio (pedal) e pisca-alerta.
+ * luz de freio (pedal), pisca-alerta e luz interna.
  *
  * Alimentação: `engineOn` do controlador; sem essa informação (carros de vitrine, rivais) o carro conta como alimentado.
  * `externalPower` é a tomada da oficina e do estúdio do menu: mostra o neon e as luzes com o motor parado.
@@ -30,5 +30,6 @@ export function electricalState(ctrl, out = {}) {
   out.reverse = powered && !!ctrl.state.reverse;
   out.left = !!ctrl.indicatorLeftOn;
   out.right = !!ctrl.indicatorRightOn;
+  out.cabin = !!ctrl.cabinLight;
   return out;
 }

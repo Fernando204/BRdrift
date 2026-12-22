@@ -2,7 +2,7 @@ import { Group, Mesh, BoxGeometry, MeshStandardMaterial } from 'three';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { buildLamps, driveLamps } from './Lamps.js';
 import { wheelLibrary } from './WheelLibrary.js';
-import { wrapWheel, measureWheel, swapWheel } from './WheelSwap.js';
+import { wrapWheel, measureWheel, paintWheel, swapWheel } from './WheelSwap.js';
 
 /**
  * Visual da carreta (config.trailer): o modelo, as rodas que giram, as pernas de apoio (só desengatada) e as lanternas
@@ -18,6 +18,7 @@ export class TrailerRig {
     this.wheels = cfg.wheels.map(name => model.getObjectByName(name)).filter(Boolean).map(wrapWheel);
     for (const w of this.wheels) measureWheel(w);
     this.wheelsMounted = null;
+    this.wheelColor = null;
     this.spin = 0;
     // pernas de apoio (só aparecem com a carreta desengatada): sob a ponta da carreta, atrás do pino-rei
     const legs = new Group(), mat = new MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.7, metalness: 0.4 });
@@ -62,14 +63,15 @@ export class TrailerRig {
     for (const w of this.wheels) w.wheel.rotation.x = this.spin;
   }
 
-  /** Rodas iguais às do cavalo (id da biblioteca ou null para as originais); não faz nada se já estão. */
-  syncWheels(id) {
+  /** Rodas iguais às do cavalo (id da biblioteca ou null para as originais) e da mesma cor; não faz nada se já estão. */
+  syncWheels(id, color = null) {
     id = id || null;
-    if (this.wheelsMounted === id) return;
+    if (this.wheelsMounted === id && this.wheelColor === color) return;
     const design = id && wheelLibrary.design(id);
     if (id && !design) return;                    // a biblioteca ainda carrega: o cavalo também está com as originais
-    this.wheelsMounted = id;
-    for (const w of this.wheels) swapWheel(w, design || null);
+    if (this.wheelsMounted !== id) for (const w of this.wheels) swapWheel(w, design || null);
+    this.wheelsMounted = id, this.wheelColor = color;
+    for (const w of this.wheels) paintWheel(w, color);
     this.root.updateMatrixWorld(true);
   }
 

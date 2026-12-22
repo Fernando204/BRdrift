@@ -1,10 +1,11 @@
 import { Raycaster, Vector2 } from 'three';
 import { $ } from '../utils/Helpers.js';
+import { colorName, FINISHES, paintMaterial, swatchOf } from './Finishes.js';
 
 const CENTER = new Vector2(0, 0);
 const MAX_DISTANCE = 7;
 const CHECK_INTERVAL = 0.08;
-const PALETTE = ['#e7e7e3', '#c4161c', '#1f4fb5', '#f2b705', '#1b1b1d', '#2e8b57', '#f28c28', '#8e44ad', '#ffffff', '#777777'];
+const PALETTE = ['#e7e7e3', '#c4161c', '#1f4fb5', '#f2b705', '#1b1b1d', '#2e8b57', '#f28c28', '#8e44ad', '#ffffff', '#777777', ...FINISHES.map(f => f.hex)];
 const HIGHLIGHT = 0x426b91;
 
 /** Seleciona peças configuradas do veículo e controla a prévia individual de cor. */
@@ -169,16 +170,16 @@ export class VehicleCustomization {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.color = color;
-      button.title = color;
-      button.setAttribute('aria-label', `Selecionar cor ${color}`);
-      button.style.backgroundColor = color;
+      button.title = colorName(color);
+      button.setAttribute('aria-label', `Selecionar cor ${colorName(color)}`);
+      button.style.background = swatchOf(color);
       root.appendChild(button);
     }
   }
 
   #applyColor(hex) {
     if (!this.selected || !/^#[\da-f]{6}$/i.test(hex)) return;
-    for (const material of this.selected.paintMaterials) material.color.set(hex);
+    for (const material of this.selected.paintMaterials) paintMaterial(material, hex);
     this.colorInput.value = hex;
     this.hexInput.value = hex.toUpperCase();
     this.hexInput.setCustomValidity('');

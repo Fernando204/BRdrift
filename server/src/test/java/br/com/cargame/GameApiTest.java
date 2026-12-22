@@ -193,7 +193,7 @@ class GameApiTest {
         Cookie c = register("Rodas1");
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cars[0].wheels").isEmpty());
-        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.wheels.length()").value(8))
+        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.wheels.length()").value(17))
                 .andExpect(jsonPath("$.wheels[2].fromCar").value("mustang"));
         giveCoins("Rodas1", 2000);
         // rodas do Mustang no Chevette: 600
@@ -224,6 +224,57 @@ class GameApiTest {
         mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"chevette\",\"wheels\":\"quadrada\"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("unknown_wheel"));
+    }
+
+    @Test
+    void corDasRodasPorEixo() throws Exception {
+        Cookie c = register("Aros1");
+        mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cars[0].wheelColor").isEmpty());
+        giveCoins("Aros1", 2000);
+        int part = 150;
+        // as quatro cromadas: uma peça por eixo; de novo a mesma cor não cobra
+        String chrome = "{\"carId\":\"chevette\",\"wheelColor\":\"#E8EBEE\"}";
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON).content(chrome))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(2 * part))
+                .andExpect(jsonPath("$.profile.cars[0].wheelColor").value("#e8ebee")).andExpect(jsonPath("$.profile.cars[0].wheelColorRear").isEmpty());
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON).content(chrome)).andExpect(jsonPath("$.cost").value(0));
+        // só a traseira dourada; depois só a traseira na cor do modelo (de graça)
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"wheelColor\":\"#e8ebee\",\"wheelColorRear\":\"#d9a23a\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(part)).andExpect(jsonPath("$.profile.cars[0].wheelColorRear").value("#d9a23a"));
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"wheelColor\":\"#e8ebee\",\"wheelColorRear\":\"original\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0)).andExpect(jsonPath("$.profile.cars[0].wheelColorRear").value("original"));
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\",\"wheelColor\":\"dourado\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_color"));
+    }
+
+    @Test
+    void rodasEArosDiferentesPorEixo() throws Exception {
+        Cookie c = register("Eixos1");
+        mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cars[0].rimFront").isEmpty()).andExpect(jsonPath("$.cars[0].rimsOwned").isEmpty());
+        giveCoins("Eixos1", 5000);
+        // aro 15 multirraios na frente (900 + 350), aro 17 tala funda atrás (850 + 350)
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"wheels\":\"multirraios\",\"wheelsRear\":\"tala_funda\",\"rimFront\":15,\"rimRear\":17}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(2450))
+                .andExpect(jsonPath("$.profile.cars[0].wheels").value("multirraios")).andExpect(jsonPath("$.profile.cars[0].wheelsRear").value("tala_funda"))
+                .andExpect(jsonPath("$.profile.cars[0].rimFront").value(15)).andExpect(jsonPath("$.profile.cars[0].rimRear").value(17));
+        // trocar de eixo o que já foi comprado é de graça; a mesma roda nos dois não repete a traseira
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"wheels\":\"tala_funda\",\"wheelsRear\":\"tala_funda\",\"rimFront\":17,\"rimRear\":15}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0)).andExpect(jsonPath("$.profile.cars[0].wheelsRear").isEmpty());
+        // original só atrás
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"wheels\":\"tala_funda\",\"wheelsRear\":\"original\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0)).andExpect(jsonPath("$.profile.cars[0].wheelsRear").value("original"))
+                .andExpect(jsonPath("$.profile.cars[0].rimFront").isEmpty()).andExpect(jsonPath("$.profile.cars[0].rimsOwned.length()").value(2));
+        // aro que não cabe no carro: nada muda e nada é cobrado
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"wheels\":null,\"rimFront\":20}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("unknown_rim"));
     }
 
     @Test

@@ -294,7 +294,7 @@ export class TrailerSystem {
     }
     rig.place(st.x, st.groundY, st.z, st.h, pitch, roll);
     const tractor = this.game.vehicle;
-    if (tractor?.config.trailer) rig.syncWheels(tractor.wheelsMounted);   // a carreta usa as rodas do caminhão
+    if (tractor?.config.trailer) rig.syncWheels(tractor.wheelsMounted, tractor.wheelColor);   // a carreta usa as rodas do caminhão
     if (this.coupled && dt) rig.roll(st.speed * dt);
     if (ctrl) rig.light({ brake: !!ctrl.state.brake, lights: ctrl.activeLights, reverse: ctrl.engineOn && !!ctrl.state.reverse, left: ctrl.indicatorLeftOn, right: ctrl.indicatorRightOn });
   }

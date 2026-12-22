@@ -856,21 +856,21 @@ export class HighwayMap {
   forEachObstacleNear() {}
 
   /** Carro: a caixa dele (pelo ângulo com o eixo) contra as muretas; pessoa: um círculo. */
-  collideVehicle(state) {
-    this.#collide(state, d => Math.abs(CAR[0] * Math.cos(d)) + Math.abs(CAR[1] * Math.sin(d)), 1.05);
+  collideVehicle(state, _surface, half) {
+    this.#collide(state, d => Math.abs(CAR[0] * Math.cos(d)) + Math.abs(CAR[1] * Math.sin(d)), 1.05, half);
   }
 
   collideBody(body) {
     this.#collide(body, () => BODY_R, BODY_R);
   }
 
-  #collide(body, extent, radius) {
+  #collide(body, extent, radius, half) {
     const p = this.project(body.x, body.z), s = p.s, l = p.l;
     if (Math.abs(s - REST_S0) < 560 && this.rest.collide(body, extent, radius, p, (b, nx, nz, d) => this.#pushDir(b, nx, nz, d))) return;   // em cima do viaduto ou na plataforma: valem as muretas do posto
     const onSide = l < -(FACE + 0.2);   // à direita da mureta: só pela alça de uma das saídas
     if (s < 200 || onSide || s > RING_EXIT) for (const o of this.rects) pushOutOfRect(body, o, radius);   // boca e encostas dos túneis
     for (const ex of this.exits) if (Math.abs(s - ex.s) < 260 && ex.collide(body, extent, this.#pushFn)) return;   // alças, viaduto e entroncamento do trevo
-    if (Math.abs(s - this.driftway.s) < DRIFT_REACH && this.driftway.collide(body, extent, radius, this.#pushFn)) return;   // Ilha do Drift
+    if (Math.abs(s - this.driftway.s) < DRIFT_REACH && this.driftway.collide(body, extent, radius, this.#pushFn, half)) return;   // Ilha do Drift
     if (Math.abs(l) > FACE + 8 && s > 200 && !(s > RING_ENTRY && s < RING_EXIT)) return;   // longe da ponte e do anel do retorno (perto do túnel de uma cidade: só as encostas valem)
     if (s < RING_ENTRY) {
       const f = this.frame(s), ext = extent(body.h === undefined ? 0 : body.h - f.h), limL = outerFace(s) - ext, limR = outerFace(s, -1) - ext;

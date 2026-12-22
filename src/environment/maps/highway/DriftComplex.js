@@ -6,6 +6,7 @@ import { buildTrack } from './DriftTrack.js';
 import { buildStands } from './DriftStands.js';
 import { buildFacilities } from './DriftFacilities.js';
 import { DriftCrowd } from './DriftCrowd.js';
+import { DriftParked } from './DriftParked.js';
 import { DriftWorkshop } from '../../workshop/DriftWorkshop.js';
 import { DriftCollision } from './DriftCollision.js';
 import { LAMP } from '../../LampField.js';
@@ -70,6 +71,7 @@ export class DriftComplex {
     buildFacilities(this);
     this.workshop = new DriftWorkshop(this, WORKSHOP_SITE);
     this.crowd = new DriftCrowd(this);
+    this.parked = new DriftParked(this.group);
     this.add(this.lampBuf.mesh(this.mat.lamp, { cast: false }), 'mid');
     for (const [buf, mat] of [[this.decalBuf, this.mat.decals], [this.signBuf, this.mat.signs]]) this.add(buf.mesh(mat), 'near');
     this.collision = new DriftCollision([...this.workshop.solids()]);
@@ -121,13 +123,14 @@ export class DriftComplex {
   }
 
   /** Muros, prédios e postes; true se o corpo está no complexo ou no trevo (aí as muretas da ponte não valem). */
-  collide(body, extent, radius, pushDir) {
+  /** half: meia largura e meio comprimento do veículo (encosta de verdade nos carros parados e nos muros). */
+  collide(body, extent, radius, pushDir, half = CAR) {
     const F = this.frame, p = F.local(body.x, body.z, this.#c), level = body.groundY ?? body.y ?? 0;
     let inIt = false;
     if (level < 2.6 && p.v > MOUTH - 7 && inPerimeter(p.u, p.v, 3)) {
       inIt = p.v > MOUTH + 1;
       const car = body.h !== undefined && radius > 0.6;
-      this.collision.resolve(p, car ? body.h - F.rot : 0, car ? CAR : null, radius, (nu, nv, d) => pushDir(body, nu * F.c + nv * F.s, -nu * F.s + nv * F.c, d));
+      this.collision.resolve(p, car ? body.h - F.rot : 0, car ? half : null, radius, (nu, nv, d) => pushDir(body, nu * F.c + nv * F.s, -nu * F.s + nv * F.c, d));
     }
     return this.inter.collide(body, extent, pushDir) || inIt;
   }
@@ -162,6 +165,7 @@ export class DriftComplex {
     this.near.visible = d < 460;
     const cam = this.frame.local(c.x, c.z, this.#cam);
     this.crowd.updateView(cam, camera, d);
+    this.parked.updateView(cam);
     for (const f of this.updaters) f(cam, camera, d);
   }
 
@@ -169,6 +173,7 @@ export class DriftComplex {
   updateLife(dt, game, focus) {
     const d = Math.hypot(focus.x - this.center.x, focus.z - this.center.z);
     this.workshop.updateCars(game, focus, this.#plinthCar());
+    this.parked.update(game, d);
     const lamp = this.night && !game.workshop?.active && this.inside(focus.x, focus.z, 2) ? 1.5 : 0;
     this.carLight.intensity += (lamp - this.carLight.intensity) * Math.min(1, dt * 2.5);
     if (d > 900) return void (this.carLight.intensity = 0);
@@ -210,6 +215,7 @@ export class DriftComplex {
   dispose() {
     removeVehicleLight(this.carLight);
     this.crowd.dispose();
+    this.parked.dispose();
     this.workshop.dispose();
     for (const t of Object.values(this.mat)) t.map?.dispose?.();
   }

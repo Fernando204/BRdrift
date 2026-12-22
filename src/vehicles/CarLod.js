@@ -58,13 +58,14 @@ class LodBase {
     this.first = first;           // nível mais detalhado
     this.radius = radius;         // m: a distância conta a partir da carroceria, não do centro do carro
     this.forced = null;           // nível fixo, para testes
+    this.tolerance = 1;           // vezes o erro aceito na tela (cenário aceita mais que o carro dos jogadores)
     cars.add(this);
   }
 
   pick(eye, perMetre) {
     if (this.forced !== null) return this.forced;
     at.setFromMatrixPosition(this.root.matrixWorld);
-    return levelFor(Math.max(0, eye.distanceTo(at) - this.radius) * perMetre, this.level, this.first);
+    return levelFor(Math.max(0, eye.distanceTo(at) - this.radius) * perMetre * this.tolerance, this.level, this.first);
   }
 
   dispose() {

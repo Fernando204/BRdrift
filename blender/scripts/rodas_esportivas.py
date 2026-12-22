@@ -263,9 +263,231 @@ def raios_duplos():
     hub(e, wid, MAT['grafite'], MAT['polido'], 0.06, 0.07, 0.03)
     lugs(e, wid, 5, 0.046, 0.056, 0.07, math.pi / 5)
 
+# ----------------------------------------------------------------------------- segunda coleção
+def ease(t):
+    return t * t * (3 - 2 * t)
 
-for build in (cinco_raios, multirraios, tala_funda, turbofan, raios_duplos):
-    build()
+
+def mix(a, b, t):
+    return a + (b - a) * t
+
+
+def arm(bm, a, r0, r1, width, front, back, turn=lambda t: 0.0, n=9, crown=0.5, chamfer=0.007):
+    """Raio com perfil contínuo: width, front, back e turn são funções de t (0 no cubo, 1 no aro). `crown`: parte da
+    largura que é face plana; o resto cai em dois chanfros até a lateral."""
+    sections = []
+    for i in range(n):
+        t = i / (n - 1)
+        r, w, xf, xb, an = mix(r0, r1, t), width(t), front(t), back(t), a + turn(t)
+        u = Vector((0, math.cos(an), math.sin(an)))
+        v = Vector((0, -math.sin(an), math.cos(an)))
+        c = min(chamfer, (xf - xb) * 0.45)
+        m = (1 + crown) / 2
+        pts = [(-w, xb), (-w, xf - c), (-w * m, xf - c * 0.3), (-w * crown, xf), (w * crown, xf), (w * m, xf - c * 0.3), (w, xf - c), (w, xb)]
+        sections.append([Vector((x, 0, 0)) + u * r + v * s for s, x in pts])
+    loft(bm, sections)
+
+
+def arms(count, *args, start=0.0, **kw):
+    def build(bm):
+        for k in range(count):
+            arm(bm, start + 2 * math.pi * k / count, *args, **kw)
+    return build
+
+
+def flare(mid, base, tip, p=4):
+    """Largura do raio: estreita no meio e aberta em curva no cubo e no aro, como numa peça fundida ou forjada."""
+    return lambda t: mid + base * (1 - t) ** p + tip * t ** p
+
+
+def ring_bolts(count, r, x0, x1, radius, sides=6):
+    return lambda bm: [bolt(bm, 2 * math.pi * k / count, r, x0, x1, radius, sides) for k in range(count)]
+
+
+def lug_seats(e, wid, n, r, x, offset, mat):
+    """Rebaixo escuro em volta de cada porca (o assento cônico)."""
+    def build(bm):
+        for k in range(n):
+            c = polar(0, r, offset + 2 * math.pi * k / n)
+            ring = [[bm.verts.new(Vector((x + dx, c.y + rad * math.cos(2 * math.pi * j / 14), c.z + rad * math.sin(2 * math.pi * j / 14)))) for j in range(14)]
+                    for rad, dx in ((0.0135, 0.0), (0.0125, 0.0014), (0.0, 0.0014))]
+            for p, q in zip(ring, ring[1:]):
+                for j in range(14):
+                    f = bm.faces.new((p[j], p[(j + 1) % 14], q[(j + 1) % 14], q[j]))
+                    f.normal_update()
+                    if f.normal.x < 0:
+                        f.normal_flip()
+    obj(f'{wid}_Assentos', e, build, mat)
+
+
+def rim(e, wid, profile, mat, barrel_mat=None, core=(0.03, 0.212)):
+    obj(f'{wid}_Labio', e, lambda bm: lathe(bm, profile, core, segs=64), mat)
+    x, r = profile[-1]
+    back = [(x, r), (min(x, 0.0) - 0.004, 0.196), (-0.08, 0.196), (-0.088, 0.205), (-0.092, 0.214)]
+    obj(f'{wid}_Aro', e, lambda bm: lathe(bm, back, RIM_CORE, segs=64), barrel_mat or mat)
+
+
+EDGE = [(0.078, 0.2185), (0.088, 0.2215), (0.0945, 0.2205), (0.0968, 0.2155)]      # aba do aro, igual em todas
+
+
+def malha():
+    """Malha cruzada de peça tripla: duas famílias de 16 raios finos em espiral, lábio em degrau e porca sextavada."""
+    wid = 'Roda_malha'
+    e = empty(wid)
+    tire_and_brake(e, wid)
+    rim(e, wid, EDGE + [(0.0962, 0.2075), (0.0905, 0.2035), (0.066, 0.2015), (0.0615, 0.1975), (0.0605, 0.187), (0.054, 0.184)], MAT['polido'], MAT['prata'])
+    spiral = lambda s: (lambda t: s * 0.62 * math.log(mix(0.066, 0.19, t) / 0.066))
+    face = lambda t: 0.061 + 0.010 * math.sin(math.pi * min(1, t * 1.05)) - 0.004 * t
+    for side, tag in ((1, 'A'), (-1, 'B')):
+        obj(f'{wid}_Malha{tag}', e, arms(16, 0.066, 0.19, lambda t: 0.0036 + 0.0016 * t, face, lambda t: 0.046 + 0.006 * t,
+                                         turn=spiral(side), n=9, crown=0.35, chamfer=0.005), MAT['prata'])
+    hub(e, wid, MAT['prata'], MAT['dourado'], 0.063, 0.075, 0.03)
+    obj(f'{wid}_PorcaCentral', e, lambda bm: bolt(bm, 0, 0, 0.066, 0.083, 0.027, 6), MAT['dourado'])
+    obj(f'{wid}_Parafusos', e, ring_bolts(32, 0.1925, 0.059, 0.0645, 0.0036), MAT['dourado'])
+    lug_seats(e, wid, 5, 0.052, 0.0645, 0.3, MAT['preto'])
+    lugs(e, wid, 5, 0.052, 0.06, 0.071, 0.3)
+
+
+def forjada():
+    """Monobloco forjado de 6 raios largos, no estilo das rodas japonesas de pista."""
+    wid = 'Roda_forjada'
+    e = empty(wid)
+    tire_and_brake(e, wid)
+    rim(e, wid, EDGE + [(0.0955, 0.207), (0.089, 0.2015), (0.072, 0.198)], MAT['bronze'])
+    face = lambda t: 0.05 + 0.041 * ease(t) ** 0.9
+    obj(f'{wid}_Raios', e, arms(6, 0.05, 0.2025, flare(0.0165, 0.013, 0.014), face, lambda t: 0.022 + 0.045 * t, n=11, crown=0.62, chamfer=0.008), MAT['bronze'])
+    # rebaixo usinado no meio de cada raio
+    obj(f'{wid}_Rebaixos', e, arms(6, 0.098, 0.168, lambda t: 0.0062 * (0.55 + 0.45 * math.sin(math.pi * t)), lambda t: face(mix(0.315, 0.774, t)) + 0.0006,
+                                   lambda t: 0.05, n=7, crown=0.8, chamfer=0.001), MAT['preto'])
+    hub(e, wid, MAT['bronze'], MAT['preto'], 0.052, 0.07, 0.02)
+    lug_seats(e, wid, 5, 0.048, 0.0525, math.pi / 5, MAT['preto'])
+    lugs(e, wid, 5, 0.048, 0.05, 0.075, math.pi / 5, MAT['azul'])
+
+
+def orbital():
+    """Disco abaulado com 20 janelas arredondadas junto ao aro: a esportiva nacional dos anos 80 e 90."""
+    wid = 'Roda_orbital'
+    e = empty(wid)
+    tire_and_brake(e, wid)
+    rim(e, wid, EDGE + [(0.0958, 0.2085), (0.091, 0.2035), (0.086, 0.1985), (0.0835, 0.179), (0.079, 0.1765), (0.068, 0.1765)], MAT['prata'])
+    dome = [(0.066, 0.128), (0.0795, 0.1285), (0.0835, 0.125), (0.0865, 0.1), (0.087, 0.075), (0.082, 0.066), (0.078, 0.062), (0.0775, 0.034)]
+    obj(f'{wid}_Disco', e, lambda bm: lathe(bm, dome, (0.05, 0.09), segs=80), MAT['prata'])
+    n = 20
+    pitch = math.pi / n
+    def bridge(t):
+        r = mix(0.124, 0.181, t)
+        return r * pitch * (1 - 0.62 * max(0.0, math.sin(math.pi * t)) ** 0.42)
+    obj(f'{wid}_Pontes', e, arms(n, 0.124, 0.181, bridge, lambda t: 0.0832 + 0.0002 * t, lambda t: 0.066, n=11, crown=0.78, chamfer=0.004), MAT['prata'])
+    hub(e, wid, MAT['prata'], MAT['preto'], 0.0775, 0.04, 0.05)
+    lug_seats(e, wid, 4, 0.049, 0.0785, math.pi / 4, MAT['preto'])
+    lugs(e, wid, 4, 0.049, 0.076, 0.085, math.pi / 4)
+
+
+def estrela():
+    """Estrela de 5 pontas num aro muito fundo: lábio polido em degrau, centro preto parafusado."""
+    wid = 'Roda_estrela'
+    e = empty(wid)
+    tire_and_brake(e, wid)
+    rim(e, wid, EDGE + [(0.0962, 0.2075), (0.09, 0.2035), (0.048, 0.2015), (0.043, 0.198), (0.041, 0.178), (0.036, 0.174), (0.004, 0.172)], MAT['polido'], MAT['preto'], core=(0.03, 0.225))
+    face = lambda t: 0.034 - 0.012 * t + 0.006 * math.sin(math.pi * t)
+    obj(f'{wid}_Raios', e, arms(5, 0.035, 0.176, lambda t: 0.034 - 0.02 * t ** 0.8 + 0.012 * t ** 6, face, lambda t: 0.004 - 0.006 * t, n=11, crown=0.12, chamfer=0.013), MAT['preto'])
+    hub(e, wid, MAT['preto'], MAT['polido'], 0.036, 0.06, 0.0)
+    obj(f'{wid}_Rebites', e, ring_bolts(30, 0.188, 0.0405, 0.0465, 0.0042), MAT['porca'])
+    lug_seats(e, wid, 5, 0.046, 0.0365, math.pi / 5, MAT['polido'])
+    lugs(e, wid, 5, 0.046, 0.034, 0.047, math.pi / 5)
+
+
+def concava():
+    """10 raios que mergulham da aba até o cubo: acabamento côncavo de verdade, sem lábio."""
+    wid = 'Roda_concava'
+    e = empty(wid)
+    tire_and_brake(e, wid)
+    rim(e, wid, EDGE + [(0.0958, 0.209), (0.0905, 0.2035), (0.074, 0.199)], MAT['grafite'])
+    face = lambda t: 0.012 + 0.0835 * (0.25 * t + 0.75 * t ** 2.1)
+    obj(f'{wid}_Raios', e, arms(10, 0.045, 0.207, flare(0.0088, 0.004, 0.006, 5), face, lambda t: -0.008 + 0.07 * t ** 1.5, n=13, crown=0.5, chamfer=0.006), MAT['grafite'])
+    hub(e, wid, MAT['grafite'], MAT['preto'], 0.014, 0.058, -0.012)
+    lug_seats(e, wid, 5, 0.043, 0.0145, math.pi / 10, MAT['preto'])
+    lugs(e, wid, 5, 0.043, 0.012, 0.024, math.pi / 10)
+
+
+def ypsilon():
+    """5 raios em Y com a face diamantada (usinada) e os lados pretos."""
+    wid = 'Roda_ypsilon'
+    e = empty(wid)
+    tire_and_brake(e, wid)
+    rim(e, wid, EDGE + [(0.096, 0.2095)], MAT['polido'], MAT['preto'])
+    obj(f'{wid}_Fundo', e, lambda bm: lathe(bm, [(0.096, 0.2095), (0.091, 0.2035), (0.07, 0.199), (0.0, 0.1965)], RIM_CORE, segs=64), MAT['preto'])
+    front = lambda t: 0.056 + 0.037 * t ** 0.8
+    split = 0.36
+    turn = lambda s: (lambda t: s * 0.235 * (max(0.0, t - split * 0.45) / (1 - split * 0.45)) ** 1.15)
+    for s, tag in ((1, 'A'), (-1, 'B')):
+        obj(f'{wid}_Raios{tag}', e, arms(5, 0.045, 0.206, flare(0.0105, 0.014, 0.004, 3), front, lambda t: 0.028 + 0.036 * t, turn=turn(s), n=13, crown=0.8, chamfer=0.004), MAT['preto'])
+        obj(f'{wid}_Face{tag}', e, arms(5, 0.045, 0.206, lambda t: 0.76 * flare(0.0105, 0.014, 0.004, 3)(t), lambda t: front(t) + 0.0007, lambda t: front(t) - 0.004,
+                                        turn=turn(s), n=13, crown=0.9, chamfer=0.0006), MAT['diamantado'])
+    hub(e, wid, MAT['preto'], MAT['preto'], 0.0555, 0.064, 0.025)
+    lug_seats(e, wid, 5, 0.045, 0.056, math.pi / 5, MAT['preto'])
+    lugs(e, wid, 5, 0.045, 0.053, 0.066, math.pi / 5)
+
+
+def palito():
+    """30 raios retos e finos, abaulados para fora."""
+    wid = 'Roda_palito'
+    e = empty(wid)
+    tire_and_brake(e, wid)
+    rim(e, wid, EDGE + [(0.096, 0.209), (0.0915, 0.2045), (0.075, 0.2), (0.07, 0.196)], MAT['polido'], MAT['prata'])
+    obj(f'{wid}_Raios', e, arms(30, 0.056, 0.202, lambda t: 0.0024 + 0.0024 * t, lambda t: 0.079 + 0.009 * math.sin(math.pi * (0.15 + 0.75 * t)) - 0.003 * t,
+                                lambda t: 0.052 + 0.02 * t, n=8, crown=0.4, chamfer=0.003), MAT['prata'])
+    obj(f'{wid}_Anel', e, lambda bm: lathe(bm, [(0.05, 0.074), (0.0815, 0.0735), (0.0845, 0.07), (0.0845, 0.062), (0.08, 0.058), (0.06, 0.056)], (0.06, 0.065), segs=64), MAT['prata'])
+    hub(e, wid, MAT['grafite'], MAT['polido'], 0.066, 0.06, 0.03)
+    lugs(e, wid, 5, 0.042, 0.062, 0.076, 0.0)
+
+
+def competicao():
+    """Endurance: 7 raios duplos em U, vazados, e cubo de troca rápida com porca única."""
+    wid = 'Roda_competicao'
+    e = empty(wid)
+    tire_and_brake(e, wid)
+    rim(e, wid, EDGE + [(0.0955, 0.2075), (0.0885, 0.202), (0.07, 0.198)], MAT['branco'])
+    n = 7
+    def pair(bm):
+        for k in range(n):
+            a = 2 * math.pi * k / n
+            for s in (1, -1):
+                # os dois lados do U correm paralelos: o ângulo diminui com o raio
+                arm(bm, a, 0.062, 0.2025, flare(0.0062, 0.004, 0.006, 5), lambda t: 0.052 + 0.038 * t ** 0.75, lambda t: 0.028 + 0.04 * t,
+                    turn=lambda t, s=s: s * math.asin(0.0185 / mix(0.062, 0.2025, t)), n=10, crown=0.45, chamfer=0.005)
+    obj(f'{wid}_Raios', e, pair, MAT['branco'])
+    hub(e, wid, MAT['branco'], MAT['preto'], 0.052, 0.072, 0.02)
+    obj(f'{wid}_PorcaRapida', e, lambda bm: (bolt(bm, 0, 0, 0.05, 0.074, 0.036, 6),
+                                            lathe(bm, [(0.05, 0.044), (0.058, 0.044), (0.06, 0.04), (0.06, 0.02)], (0.045, 0.02), segs=40)), MAT['vermelho'])
+    obj(f'{wid}_Trava', e, lambda bm: lathe(bm, [(0.072, 0.019), (0.0755, 0.018), (0.0765, 0.0)], (0.07, 0.0), segs=24), MAT['porca'])
+
+
+def classica():
+    """8 raios curtos e altos de magnésio fundido, com nervura, no estilo das corridas dos anos 60 e 70."""
+    wid = 'Roda_classica'
+    e = empty(wid)
+    tire_and_brake(e, wid)
+    rim(e, wid, EDGE + [(0.0958, 0.207), (0.088, 0.203), (0.058, 0.2)], MAT['polido'], MAT['magnesio'])
+    face = lambda t: 0.066 - 0.012 * t ** 2 + 0.002 * math.sin(math.pi * t)
+    obj(f'{wid}_Raios', e, arms(8, 0.05, 0.2015, lambda t: 0.0125 - 0.002 * math.sin(math.pi * t) + 0.02 * t ** 3, lambda t: face(t) - 0.007, lambda t: 0.026 + 0.004 * t, n=11, crown=0.7, chamfer=0.004), MAT['magnesio'])
+    obj(f'{wid}_Nervuras', e, arms(8, 0.05, 0.198, lambda t: 0.0058 - 0.0012 * t, face, lambda t: 0.04, n=9, crown=0.45, chamfer=0.005), MAT['magnesio'])
+    hub(e, wid, MAT['magnesio'], MAT['polido'], 0.066, 0.066, 0.02)
+    lug_seats(e, wid, 4, 0.046, 0.0665, math.pi / 8, MAT['polido'])
+    lugs(e, wid, 4, 0.046, 0.064, 0.077, math.pi / 8)
+
+
+MAT['azul'] = material('Porcas_Azul', srgb('#1f4fae'), 1.0, 0.26)
+MAT['vermelho'] = material('Porca_Vermelha', srgb('#b3161b'), 0.85, 0.28)
+MAT['magnesio'] = material('Aro_Magnesio', srgb('#55565a'), 0.75, 0.52)
+MAT['diamantado'] = material('Aro_Diamantado', srgb('#d9dbdd'), 1.0, 0.17)
+
+# só faz o que ainda não existe no arquivo; para refazer um modelo, apague o Empty dele (ou ponha o id em REFAZER)
+REFAZER = set(globals().get('REFAZER') or ())
+for build in (cinco_raios, multirraios, tala_funda, turbofan, raios_duplos,
+              malha, forjada, orbital, estrela, concava, ypsilon, palito, competicao, classica):
+    if build.__name__ in REFAZER or not bpy.data.objects.get('Roda_' + build.__name__):
+        build()
 
 # espalha as rodas no viewport só para ver: o jogo ignora a posição de cada Empty (usa só a forma,
 # centralizada no cubo da roda do carro)

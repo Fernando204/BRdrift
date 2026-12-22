@@ -2,6 +2,7 @@ import { WebGLRenderer, PCFSoftShadowMap, ACESFilmicToneMapping, PerspectiveCame
 import { RENDER_LAYERS, GRAPHICS_PRESETS } from '../utils/Constants.js';
 import { vehicleLights } from './VehicleLights.js';
 import { useCityLight } from '../vehicles/CityLight.js';
+import { aimCabinLight, endCabinLight } from '../vehicles/CabinLight.js';
 import { updateCarLods } from '../vehicles/CarLod.js';
 
 /**
@@ -92,6 +93,7 @@ export class Renderer {
     updateCarLods(scene, camera, r.domElement.height);
     for (const light of vehicleLights.keys()) vehicleLights.set(light, light.intensity), light.intensity = 0;
     scene.updateMatrixWorld();
+    aimCabinLight(scene);
     scene.matrixWorldAutoUpdate = false;     // já atualizado acima; evita percorrer a cena 3 vezes
     if (shadows.enabled) {
       r.autoClear = false;
@@ -116,6 +118,7 @@ export class Renderer {
     r.render(scene, camera);
     monitor?.endGpu();
     this.#count(2);
+    endCabinLight();
     camera.layers.set(RENDER_LAYERS.WORLD);
     r.autoClear = autoClear;
     shadows.autoUpdate = autoUpdate;
@@ -125,9 +128,10 @@ export class Renderer {
   /**
    * Compila os shaders da cena em paralelo e espera ficarem prontos. É o compileAsync() do Three.js, que quebra e nunca
    * termina quando um material é descartado no meio (o jogador trocou de carro, saiu do mapa): aqui ele só sai da lista.
+   * @param into cena (luzes, neblina) em que `scene`, um objeto ainda fora dela, vai aparecer
    */
-  compile(scene, camera) {
-    const r = this.renderer, waiting = r.compile(scene, camera);
+  compile(scene, camera, into = null) {
+    const r = this.renderer, waiting = r.compile(scene, camera, into);
     return new Promise(resolve => {
       const check = () => {
         for (const m of waiting) if (r.properties.get(m).currentProgram?.isReady() !== false) waiting.delete(m);

@@ -11,6 +11,8 @@ import { roomLit } from '../src/environment/RoomLight.js';
 
 const FAR = LOD_ERRORS.length - 1;
 
+const wheelsIn = glb => JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8')).scenes[0].nodes.length;
+
 /** Quantidade de vértices e de índices de cada primitiva de um .glb: { "malha/primitiva": [vértices, índices] }. */
 function primitivesOf(glb) {
   const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8')), out = {};
@@ -38,7 +40,9 @@ test('os níveis de detalhe de cada modelo conferem com o .glb (senão: npm run 
       levels.forEach(([n], k) => { totals[k] += n; });
     }
     for (let k = 1; k < totals.length; k++) assert.ok(totals[k] <= totals[k - 1], `${sidecar}: nível ${k} maior que o anterior`);
-    assert.ok(totals[FAR] / 3 < 5000, `${sidecar}: nível de longe com ${totals[FAR] / 3} triângulos`);
+    // a biblioteca de rodas tem um modelo por desenho (um carro usa um ou dois): o limite é por roda
+    const far = /rodas/.test(model) ? 500 * wheelsIn(readFileSync(model)) : 5000;
+    assert.ok(totals[FAR] / 3 < far, `${sidecar}: nível de longe com ${totals[FAR] / 3} triângulos`);
   }
 });
 

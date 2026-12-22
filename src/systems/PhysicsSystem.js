@@ -377,7 +377,7 @@ export class PhysicsSystem {
     if (map.surfaceHeight) PhysicsSystem.#wheelSteps(ctrl, map, dt, staticFront, staticRear);
 
     CollisionSystem.vehicleVsObstacles(K, map);
-    map.collideVehicle(K, surface);
+    map.collideVehicle(K, surface, ctrl.config?.bodyHalfSize);
     if (P.collisionPoints && map.collideBody) PhysicsSystem.#collideAlongBody(K, P.collisionPoints, map);
 
     K.ax = accLong;
@@ -447,7 +447,7 @@ export class PhysicsSystem {
     const jumped = ctrl.wheelX === undefined || Math.hypot(K.x - ctrl.wheelX, K.z - ctrl.wheelZ) > 3;
     ctrl.wheelX = K.x, ctrl.wheelZ = K.z;
     if (jumped) prev.fill(NaN);
-    const half = (P.trackWidth || 1.45) / 2, R = P.wheelRadius * 1.5;     // pneu deformável: contorno mais suave que o aro
+    const half = (P.trackWidth || 1.45) / 2, Rf = (P.wheelRadiusFront ?? P.wheelRadius) * 1.5, Rr = (P.wheelRadiusRear ?? P.wheelRadius) * 1.5;     // pneu deformável: contorno mais suave que o aro
     const sh = Math.sin(K.h), ch = Math.cos(K.h);
     let vLong = K.vx * sh + K.vz * ch, vLat = K.vx * ch - K.vz * sh, jl = 0, jt = 0, torque = 0;
     for (let i = 0; i < 4; i++) {
@@ -458,7 +458,7 @@ export class PhysicsSystem {
       const cl = speed > 0.3 ? vl / speed : (vl < 0 ? -1 : 1), ct = speed > 0.3 ? vt / speed : 0;
       const ux = cl * sh + ct * ch, uz = cl * ch - ct * sh;
       // de lado o pneu é mais "quadrado": contorno mais curto (a quina pega seco numa derrapada)
-      const Ru = contourRadius(ctrl.normalAt, x, z, ux, uz, R * (0.45 + 0.55 * Math.abs(cl)), _n);
+      const Ru = contourRadius(ctrl.normalAt, x, z, ux, uz, (front ? Rf : Rr) * (0.45 + 0.55 * Math.abs(cl)), _n);
       const g = contactHeight(ga, x, z, ux, uz, Ru);
       const before = prev[i];
       prev[i] = g;

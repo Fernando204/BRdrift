@@ -235,9 +235,12 @@ test('nada atravessa nada: os blocos e postes não se sobrepõem', () => {
 
 test('estacionamento: carros nas vagas, corredores livres, e o trânsito entra, estaciona e sai', () => {
   const cars = L.parkedCars(), stalls = L.lotStalls();
-  assert.ok(stalls.length > 150 && cars.length > 50 && cars.length < stalls.length * 0.7, `${cars.length} de ${stalls.length} vagas`);
+  assert.ok(stalls.length > 150 && cars.length > 50 && cars.length < stalls.length * 0.35, `${cars.length} de ${stalls.length} vagas`);
+  assert.ok(new Set(cars.map(c => c.style)).size >= 9, 'modelos variados');
   for (const c of cars) {
-    assert.equal(hits(c.u, c.v, c.h, [c.hw, c.hl]), null, 'carro parado em cima de algo');
+    const touching = (solids.near(c.u, c.v) || []).filter(o => solids.hit(o, c.u, c.v, c.h, [c.hw, c.hl], 0));
+    assert.deepEqual(touching.map(o => o.tag), ['carro parado'], 'só o colisor dele mesmo: nada em cima de nada');
+    assert.ok(stalls.some(s => abs(s.u - c.u) + c.hw < L.LOT.stallW / 2 && abs(s.v - c.v) < 0.3), 'dentro das faixas da vaga');
     for (const n of L.NPC_STALLS) assert.ok(hypot(c.u - n.u, c.v - n.v) > 3, 'vaga do trânsito livre');
   }
   const clearOfParked = (pts, name) => drive(pts, (u, v, h) => {
@@ -251,6 +254,30 @@ test('estacionamento: carros nas vagas, corredores livres, e o trânsito entra, 
     for (const [pts, name] of [[enter, 'chegada'], [leave, 'saída']]) assertClear(pts, name, { box: [0.85, 2.1] }), clearOfParked(pts, name);
     assert.deepEqual([enter[0][1], leave.at(-1)[1]], [L.MOUTH - 2, L.MOUTH - 2], 'da boca do trevo e de volta a ela');
     assert.ok(enter[0][0] < 0 && leave.at(-1)[0] > 0, 'mão direita nos dois sentidos');
+  }
+});
+
+test('carros parados são sólidos: o carro para encostado neles, sem atravessar nem ser arremessado', () => {
+  const box = VEHICLES.chevette.bodyHalfSize;
+  for (const c of L.parkedCars()) {
+    // pela frente (do corredor) e de raspão, a 14 m/s, em passos de 1/120 s
+    const row = L.LOT_ROWS[c.row].dir, inwards = row > 0 ? 0 : PI;
+    for (const angle of [0, 0.5, -0.5]) {
+      const h = inwards + angle, p = { u: c.u - sin(h) * 5.6, v: c.v - cos(h) * 5.6 }, vel = { u: sin(h) * 14, v: cos(h) * 14 };
+      let touched = false;
+      for (let i = 0; i < 120; i++) {
+        p.u += vel.u / 120, p.v += vel.v / 120;
+        solids.resolve(p, h, box, 1, (nu, nv, d) => {
+          touched = true;
+          assert.ok(d < 0.4, `empurrão de ${d.toFixed(2)} m`);
+          const vn = vel.u * nu + vel.v * nv;
+          if (vn < 0) vel.u -= 1.25 * vn * nu, vel.v -= 1.25 * vn * nv;   // HighwayMap.#pushDir
+        });
+      }
+      assert.ok(touched, 'o jogador sente a batida');
+      assert.ok(hypot(vel.u, vel.v) < 14.1, 'não ganha velocidade');
+      for (const o of solids.near(p.u, p.v) || []) { const n = solids.hit(o, p.u, p.v, h, box, 0); assert.ok(!n || n.d < 0.15, `ficou dentro de ${o.tag}`); }
+    }
   }
 });
 

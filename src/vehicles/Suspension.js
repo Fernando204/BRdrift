@@ -32,11 +32,16 @@ export class Suspension {
     for (const w of wheels) w.lz > 0 ? (fz = Math.max(fz, w.lz)) : (rz = Math.min(rz, w.lz)), w.lx > 0 ? (lx = Math.max(lx, w.lx)) : (rx = Math.min(rx, w.lx));
     this.wheelbase = Math.max(1.5, fz - rz);
     this.track = Math.max(1, lx - rx);
-    this.radius = Math.max(0.22, radius || 0.3);
+    this.setRadii(wheels.map(() => radius));
     this.rel = new Float64Array(wheels.length);
     this.offset = new Float64Array(wheels.length);
     this.travel = 0.09;
     this.reset();
+  }
+
+  /** Raio do pneu de cada roda (m), na ordem de `wheels`. */
+  setRadii(radii) {
+    this.radii = radii.map(r => Math.max(0.22, r || 0.3));
   }
 
   /** Curso até o batente: carros rebaixados têm menos (pancada mais seca no meio-fio). */
@@ -68,7 +73,7 @@ export class Suspension {
     for (let i = 0; i < this.wheels.length; i++) {
       const w = this.wheels[i];
       const x = s.x + w.lx * ch + w.lz * sh, z = s.z - w.lx * sh + w.lz * ch;
-      const R = contourRadius(normalAt, x, z, sh, ch, this.radius, this.tmp || (this.tmp = {}));
+      const R = contourRadius(normalAt, x, z, sh, ch, this.radii[i], this.tmp || (this.tmp = {}));
       const rel = contactHeight(groundAt, x, z, sh, ch, R) - center;
       this.rel[i] = rel;
       sum += rel;

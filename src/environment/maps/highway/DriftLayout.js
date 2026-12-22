@@ -16,6 +16,8 @@
  *
  * Todo o piso fica na altura do asfalto da rodovia (ROAD_Y): a física nunca encontra um degrau aqui dentro.
  */
+import { VEHICLES } from '../../../vehicles/vehicles.config.js';
+
 export const DRIFT_EXIT = Object.freeze({ id: 'drift', name: 'Ilha do Drift', info: 'complexo de drift', s: 1750, decel: 250, notices: [1000, 600] });
 export const MOUTH = 205;                       // boca do trevo (Interchange.MOUTH)
 export const FLOOR_Y = 0.04;                    // o mesmo asfalto da ponte
@@ -459,6 +461,7 @@ export function solidRects() {
   for (const g of GENERATORS) add({ ...g, hw: 1.3, hd: 0.65 }, 0, 'gerador');
   for (const s of [-1, 1]) add({ u: s * (GATE.half + 1.15), v: GATE.wall - 0.6, hw: 0.25, hd: 0.25 }, 0, 'portão da pista');
   add(CONTAINER, CONTAINER.rot, 'contêiner');
+  for (const c of parkedCars()) add({ u: c.u, v: c.v, hw: c.hw, hd: c.hl }, c.h, 'carro parado');
   const sc = polar(SCREEN.phi, SCREEN.r);
   add({ ...sc, hw: SCREEN.w / 2 - 1, hd: 0.8 }, SCREEN.phi, 'telão');
   return out;
@@ -510,13 +513,44 @@ export function lotStalls() {
 }
 /** Vagas que o trânsito usa (ficam livres de carros parados). */
 export const NPC_STALLS = Object.freeze([10, 22, 34, 46].map(i => ({ u: LOT.su0 + (i + 0.5) * LOT.stallW, v: 250.5 })));
-/** Carros dos visitantes: ~40% das vagas, mais cheio perto da entrada. */
+/**
+ * Estilos dos carros do encontro: modelo do jogo, aparência (a mesma da oficina), rodas da frente viradas (rad) e as cores que
+ * combinam com ele. Cada estilo é uma malha a mais na memória: melhor variar as cores que acrescentar muitos.
+ */
+export const PARKED_STYLES = Object.freeze([
+  { id: 'chevette', steer: 0.42, look: { wheels: 'estrela', rimFront: 15, rimRear: 16, lowering: 0.75, kit: ['parachoque_dianteiro_drift', 'parachoque_traseiro_drift', 'saia_esquerda_drift', 'saia_direita_drift', 'aerofolio_drift'] }, colors: ['#c4161c', '#e7e7e3', '#1b1b1d', '#5b2a86'] },
+  { id: 'chevette', look: { wheels: 'classica', rimFront: 14, rimRear: 14, lowering: 0.45 }, colors: ['#8a6a2e', '#2f5d8a', '#d9d4c4', '#2e6b46', '#a5521f'] },
+  { id: 'gol_g5', steer: -0.35, look: { wheels: 'palito', rimFront: 17, rimRear: 17, lowering: 1 }, colors: ['#e9e9e6', '#2a4f8f', '#151517', '#a5161d'] },
+  { id: 'saveiro', look: { wheels: 'orbital', rimFront: 17, rimRear: 17, lowering: 0.7 }, colors: ['#1f4fb5', '#e9e9e6', '#b01522', '#3b3e43'] },
+  { id: 'astra', steer: 0.3, look: { wheels: 'raios_duplos', rimFront: 17, rimRear: 17, lowering: 0.6, kit: ['parachoque_dianteiro', 'parachoque_traseiro', 'saias'] }, colors: ['#121315', '#b5b8bb', '#9e1b22', '#1f3a6b'] },
+  { id: 'civic', steer: -0.42, look: { wheels: 'forjada', rimFront: 16, rimRear: 16, lowering: 1, kit: ['parachoque_dianteiro', 'saias', 'aerofolio'] }, colors: ['#e9e9e5', '#1d3b6e', '#c79a1e', '#a5141b'] },
+  { id: 'civic', look: { wheels: 'malha', rimFront: 15, rimRear: 15, lowering: 0.8 }, colors: ['#2a5a3c', '#16171a', '#a9adb1', '#6e1923'] },
+  { id: 'golf_gti', steer: 0.35, look: { wheels: 'concava', rimFront: 19, rimRear: 19, lowering: 1 }, colors: ['#4f5257', '#ecebe7', '#c1121c', '#1c2c4c'] },
+  { id: 'mustang', look: { wheels: 'classica', rimFront: 15, rimRear: 15, lowering: 0.6 }, colors: ['#1c3f8c', '#121314', '#a3131d'] },
+  { id: 'mustang_rtr', steer: -0.38, look: {}, colors: ['#e8c419', '#e8e8e4', '#b3121b', '#1d3a6d'] },
+  { id: 'porsche', look: {}, colors: ['#ece9df', '#c8102e', '#b6b8ba', '#e0a800'] },
+]);
+/**
+ * Turmas do encontro: [fileira, primeira vaga, estilos lado a lado, de ré?]. Quem vai junto para junto, com vagas livres entre um
+ * grupo e outro, e quase todos de frente para o corredor, para mostrar o carro. As pontas das fileiras ficam vazias (manobra).
+ */
+const CREWS = [
+  [0, 4, [0, 1, 3, 1]], [0, 13, [5, 6, 5]], [0, 20, [6]], [0, 25, [8, 9, 8]], [0, 33, [2, 4, 2]], [0, 41, [5, 10, 6]], [0, 49, [6, 3], false],
+  [1, 5, [2, 3, 2, 4]], [1, 16, [10, 10, 5]], [1, 25, [0, 0, 1]], [1, 32, [0]], [1, 38, [5, 7, 5]], [1, 48, [4, 1], false],
+  [2, 4, [7, 10, 10]], [2, 13, [1, 0, 1]], [2, 22, [6, 5, 6]], [2, 33, [8, 9, 8]], [2, 44, [3, 2], false], [2, 50, [4]],
+  [3, 4, [4, 2, 4]], [3, 15, [9, 8]], [3, 27, [3, 1, 0]], [3, 39, [6, 2, 10]], [3, 51, [2], false],
+];
+/** Carros dos visitantes: { u, v, h, style, color, hw, hl } (hw e hl: meia largura e meio comprimento da carroceria). */
 export function parkedCars() {
-  const rand = seeded(777), out = [];
-  for (const s of lotStalls()) {
-    const chance = 0.72 - 0.5 * (s.u - LOT.su0) / (LOT.su1 - LOT.su0);
-    const free = s.row === 3 && NPC_STALLS.some(n => abs(n.u - s.u) < LOT.stallW * 2.2);
-    if (rand() < chance * 0.95 && !free) out.push({ ...s, u: s.u + (rand() - 0.5) * 0.25, v: s.v + (rand() - 0.5) * 0.4, h: s.h + (rand() - 0.5) * 0.05 + (rand() < 0.15 ? PI : 0), seed: rand(), hw: 0.88, hl: 2.05 });
+  const rand = seeded(777), stalls = lotStalls(), row = stalls.length / LOT_ROWS.length, used = PARKED_STYLES.map(() => 0), out = [];
+  for (const [r, first, styles, reversed = true] of CREWS) {
+    styles.forEach((style, k) => {
+      const s = stalls[r * row + first + k], { id, colors } = PARKED_STYLES[style], [hw, hl] = VEHICLES[id].bodyHalfSize;
+      out.push({
+        u: s.u + (rand() - 0.5) * 0.14, v: s.v + (rand() - 0.5) * 0.12, h: s.h + (rand() - 0.5) * 0.022 + (reversed ? PI : 0), row: r,
+        style, color: colors[used[style]++ % colors.length], hw, hl,
+      });
+    });
   }
   return out;
 }
