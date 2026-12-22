@@ -58,3 +58,26 @@ export function neonLayout(config = {}) {
     margin: radius * 3.2,   // folga do plano de brilho além dos tubos: o brilho já sumiu quando acaba
   };
 }
+
+/** Divisões do plano do halo (largura, comprimento): ~65 cm por célula, para acompanhar o piso. */
+export const NEON_GRID = [10, 14];
+
+/**
+ * Num degrau (guia), a malha ligaria o asfalto à calçada por dentro dela e o halo sumiria nessa faixa: o ponto antes do
+ * degrau sobe junto. O que conta é o quanto o vizinho passa do prolongamento da rampa: numa ladeira nada muda.
+ */
+export function liftSteps(H, nx, ny, min = 0.02) {
+  const pass = (start, step, n) => {
+    let prev = H[start];
+    for (let k = 0; k < n; k++) {
+      const i = start + k * step, h = H[i], next = k < n - 1 ? H[i + step] : h;
+      const up = k ? h - prev : next - h, down = k < n - 1 ? h - next : prev - h;
+      const ahead = k < n - 1 && k ? next - h - Math.max(0, up) : 0, behind = k && k < n - 1 ? prev - h - Math.max(0, down) : 0;
+      const lift = Math.max(ahead, behind);
+      prev = h;
+      if (lift > min) H[i] = h + lift;
+    }
+  };
+  for (let j = 0; j < ny; j++) pass(j * nx, 1, nx);
+  for (let i = 0; i < nx; i++) pass(i, nx, ny);
+}

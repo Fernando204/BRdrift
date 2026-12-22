@@ -5,8 +5,8 @@ import { createGrassTexture } from '../../textures.js';
  * Malha do relevo (no lugar do chão plano), repartida nas mesmas regiões de 400 m do mapa (ChunkGrid):
  *
  * - perto (região a até NEAR_RADIUS da câmera, no LOD próximo): grade de 4 m com os MESMOS pontos e a MESMA
- *   diagonal das células que o TerrainField usa na consulta de altura, só NEAR_DROP (2 cm) abaixo: o que se vê é o
- *   que a física sente, e o asfalto drapeado (4 cm acima, com até 3 cm de erro) nunca fica por baixo;
+ *   diagonal das células que o TerrainField usa na consulta de altura, só NEAR_DROP (1 cm) abaixo: o que se vê é o
+ *   que a física sente, e o asfalto drapeado (4 cm acima, com menos de 1 cm de erro) nunca fica por baixo;
  * - meio (o resto do LOD próximo): grade de 8 m um pouco abaixo do terreno (o menor valor em volta de cada vértice,
  *   menos MID_DROP), com um quarto dos triângulos. As duas montadas sob demanda (no máximo ~4 ms por quadro, as de
  *   perto primeiro); as que ficam longe são descartadas (no máximo NEAR_KEEP de cada na memória);
@@ -17,7 +17,7 @@ import { createGrassTexture } from '../../textures.js';
  *
  * Cor: o gramado do chão plano, puxando para terra nas encostas íngremes (taludes, cavas).
  */
-const NEAR_STEP = 4, MID_STEP = 8, FAR_STEP = 16, SKIRT = 3, FAR_DROP = 0.25, MID_DROP = 0.1, NEAR_DROP = 0.02, NEAR_KEEP = 40, BUILD_MS = 4;
+const NEAR_STEP = 4, MID_STEP = 8, FAR_STEP = 16, SKIRT = 3, FAR_DROP = 0.25, MID_DROP = 0.1, NEAR_DROP = 0.01, NEAR_KEEP = 40, BUILD_MS = 4;
 const NEAR_RADIUS = 250;                        // m da câmera até a borda da região: grade de 4 m
 const UV_SCALE = 1 / 5;                         // gramado repete a cada 5 m (como no chão plano)
 const DIRT = [0.72, 0.6, 0.45];                 // multiplica a textura do gramado nas encostas

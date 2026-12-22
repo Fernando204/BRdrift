@@ -5,7 +5,7 @@
       "name": "Chevette SL",
       "price": 1000,
       "defaultColor": "#e7e7e3",
-      "maxDropCm": 9,
+      "maxDropCm": 13,
       "tankLiters": 58,
       "engine": "gm_16s_chevette",
       "engineBay": 3,

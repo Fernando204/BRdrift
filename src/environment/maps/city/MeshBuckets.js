@@ -33,8 +33,9 @@ export class Grow {
  * Baldes "absolutos" (at(..., abs = true): pisos dos lotes, que ficam numa cota própria) não são drapeados; na hora de
  * criar as malhas eles se juntam aos do mesmo material (mesma chamada de desenho).
  */
-// tolerância abaixo da folga do asfalto sobre o terreno (ROAD_Y = 4 cm); no máximo 3x os vértices originais por balde
-const DRAPE_TOL = 0.03, DRAPE_MIN = 2, DRAPE_STEP = 2, DRAPE_GROWTH = 3;
+// a física usa a altura exata do terreno: a tolerância é o quanto um pneu pode parecer afundado ou flutuando no asfalto.
+// No máximo 5x os vértices originais por balde
+const DRAPE_TOL = 0.008, DRAPE_MIN = 2, DRAPE_STEP = 2, DRAPE_GROWTH = 5;
 const ABS = '|abs';   // sufixo da chave interna dos baldes absolutos
 
 const DRAPE_SLICE = 128;          // triângulos entre uma parada e outra (~0,1 ms)

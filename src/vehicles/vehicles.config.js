@@ -36,7 +36,8 @@ export const VEHICLES = {
       aerofolio_classico: { objects: ['Kit_Aerofolio_Classico'], paintFrom: 'Tampa_Porta_Malas' },
       parachoque_dianteiro: { objects: ['Kit_Para_Choque_Dianteiro'], replaces: ['Para_Choque_Dianteiro', 'Saia_Dianteira'], paintFrom: 'Carroceria' },
       parachoque_traseiro: { objects: ['Kit_Para_Choque_Traseiro'], replaces: ['Para_Choque_Traseiro'], paintFrom: 'Carroceria' },
-      saias: { objects: ['Kit_Saia_Lateral_Esquerda', 'Kit_Saia_Lateral_Direita'], paintFrom: 'Carroceria' },
+      // span: base e topo da saia (m); com o carro muito baixo ela encurta por baixo para não entrar no asfalto
+      saias: { objects: ['Kit_Saia_Lateral_Esquerda', 'Kit_Saia_Lateral_Direita'], paintFrom: 'Carroceria', span: [0.11, 0.218] },
     },
 
     /** Objetos do modelo que se movem separadamente do resto (não entram na fusão de malhas). */
@@ -111,8 +112,12 @@ export const VEHICLES = {
 
     sound: { baseFrequency: 38, frequencyRange: 120 },
 
-    /** Rebaixamento máximo (m): a lataria do para-lama traseiro encosta no ombro do pneu com ~9,9 cm. */
-    suspension: { maxDrop: 0.09 },
+    /**
+     * Rebaixamento máximo (m). Com as rodas retas, a borda do para-lama traseiro encosta no ombro do pneu com
+     * ~9,9 cm; a cambagem (graus no máximo) recolhe o topo do pneu para baixo da lata. O limite são os
+     * para-choques do body-kit, que ficam a ~1 cm do chão.
+     */
+    suspension: { maxDrop: 0.13, camber: 3.5 },
 
     /**
      * Combustível (gasolina), como o carro real: tanque de 58 L e 10,4 km/l na cidade / 13,7 km/l na

@@ -109,9 +109,10 @@ test('asfalto e pintura drapeados: acima do terreno, sem fresta, crescimento lim
   const m = buckets.buckets.get(chunk);
   const before = new Map([...m].map(([k, b]) => [k, b.i.n / 3]));
   for (const b of m.values()) MeshBuckets.drape(b, terrain);
-  for (const [k, b] of m) assert.ok(b.i.n / 3 <= before.get(k) * 4 + 4096, `${k}: ${before.get(k)} -> ${b.i.n / 3} triângulos`);
-  // pontos ao acaso no asfalto: 4 cm (ROAD_Y) acima do terreno, com o erro do drapeamento (até 3 cm)
-  let below = 0, n = 0;
+  for (const [k, b] of m) assert.ok(b.i.n / 3 <= before.get(k) * 9 + 4096, `${k}: ${before.get(k)} -> ${b.i.n / 3} triângulos`);
+  // pontos ao acaso no asfalto: 4 cm (ROAD_Y) acima do terreno, com o erro do drapeamento (menos de 1 cm em quase tudo:
+  // é o quanto um pneu parece afundar ou flutuar)
+  let below = 0, off = 0, n = 0;
   for (const key of ['pav0', 'pav1']) {
     const b = m.get(key);
     if (!b) continue;
@@ -123,11 +124,14 @@ test('asfalto e pintura drapeados: acima do terreno, sem fresta, crescimento lim
       const w = 1 - u - v, [a, bb, c] = [I[t], I[t + 1], I[t + 2]];
       const x = p[a * 3] * w + p[bb * 3] * u + p[c * 3] * v, y = p[a * 3 + 1] * w + p[bb * 3 + 1] * u + p[c * 3 + 1] * v;
       const z = p[a * 3 + 2] * w + p[bb * 3 + 2] * u + p[c * 3 + 2] * v;
-      // a malha de perto fica 2 cm abaixo da consulta: o asfalto precisa estar acima dela
-      if (y < terrain.heightAt(x, z) - 0.02) below++;
+      // a malha de perto fica 1 cm abaixo da consulta: o asfalto precisa estar acima dela
+      const h = terrain.heightAt(x, z);
+      if (y < h - 0.01) below++;
+      if (Math.abs(y - h - 0.04) > 0.012) off++;
     }
   }
   assert.ok(n > 0 && below / n < 0.001, `${below} de ${n} pontos do asfalto abaixo da malha do terreno`);
+  assert.ok(off / n < 0.03, `${off} de ${n} pontos do asfalto a mais de 1,2 cm da altura da física`);
   // vértices na altura local + terreno: os originais e os pontos médios das arestas que se afastam dele ficam exatos;
   // os pontos médios das arestas que não precisam ser divididas (ou com menos de 2 m) ficam na reta entre as pontas
   // (para o vizinho continuar encostado), a poucos centímetros do terreno

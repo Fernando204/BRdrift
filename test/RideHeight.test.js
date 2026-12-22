@@ -70,3 +70,15 @@ test('carro sem cambagem configurada: rebaixar não mexe nas rodas', () => {
     assert.equal(w.pivot.position.y, w.pivot.userData.baseY);
   }
 });
+
+test('Chevette no máximo: a saia do kit não entra no asfalto e volta ao tamanho original', () => {
+  const config = VEHICLES.chevette, car = fakeCar(config), saia = new Group(), { span } = config.bodyKit.saias;
+  car.bodyKit = [{ span, objects: [saia], rest: [[0, 1]] }];
+  const y = v => saia.position.y + v * saia.scale.y - car.rideDrop;   // altura do chão
+  Vehicle.prototype.setRideHeight.call(car, config.suspension.maxDrop);
+  assert.ok(y(span[0]) > 0.014 && y(span[0]) < 0.016);
+  assert.ok(Math.abs(y(span[1]) - (span[1] - car.rideDrop)) < 1e-9, 'o topo segue preso à lataria');
+  Vehicle.prototype.setRideHeight.call(car, 0);
+  assert.equal(saia.scale.y, 1);
+  assert.ok(Math.abs(saia.position.y) < 1e-9);
+});

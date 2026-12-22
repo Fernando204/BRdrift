@@ -96,10 +96,11 @@ export class Suspension {
     if (this.h > tH + T * 1.4) this.h = tH + T * 1.4, this.vh = Math.min(this.vh, dH);
     if (Math.abs(this.p - tP) > aT) this.p = tP + Math.sign(this.p - tP) * aT, this.vp = dP;
     if (Math.abs(this.r - tR) > rT) this.r = tR + Math.sign(this.r - tR) * rT, this.vr = dR;
-    // cada roda no próprio piso, dentro do curso em relação à carroceria
+    // cada roda no próprio piso: pendura até DROOP, mas nunca é empurrada para dentro do chão (no batente, é a
+    // carroceria que chega mais perto da roda)
     for (let i = 0; i < this.wheels.length; i++) {
       const w = this.wheels[i], body = this.h - this.p * w.lz + this.r * w.lx;
-      this.offset[i] = Math.min(body + T + 0.02, Math.max(body - DROOP, this.rel[i]));
+      this.offset[i] = Math.max(body - DROOP, this.rel[i]);
     }
   }
 }

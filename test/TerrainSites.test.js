@@ -64,7 +64,7 @@ test('malha do terreno recortada no sítio: nada dentro, o resto inteiro, na alt
       const x = P[i * 3], z = P[i * 3 + 2];
       if (x < 64 || x > 160 || z < -32 || z > 64 || T.siteAt(x, z, -0.01)) continue;
       if (P[i * 3 + 1] < T.rawHeightAt(x, z) - 1) continue;   // vértices da saia
-      assert.ok(Math.abs(P[i * 3 + 1] - (T.rawHeightAt(x, z) - 0.02)) < 2e-3, `(${x.toFixed(1)}, ${z.toFixed(1)})`);
+      assert.ok(Math.abs(P[i * 3 + 1] - (T.rawHeightAt(x, z) - 0.01)) < 2e-3, `(${x.toFixed(1)}, ${z.toFixed(1)})`);
     }
   }
 });

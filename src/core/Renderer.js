@@ -3,10 +3,23 @@ import { RENDER_LAYERS, GRAPHICS_PRESETS } from '../utils/Constants.js';
 import { vehicleLights } from './VehicleLights.js';
 import { updateCarLods } from '../vehicles/CarLod.js';
 
+/**
+ * As camadas do chão (gramado, asfalto, pinturas...) se ordenam por polygonOffset de -1 a -10. O fator dele vale quase
+ * isso em PIXELS: o asfalto (-6) cobria os últimos 6 pixels de tudo que se apoia nele, e os pneus pareciam enterrados.
+ * Aqui os deslocamentos para a frente encolhem na mesma proporção (a ordem das camadas não muda) para menos de um
+ * pixel; a parte constante, desprezível de perto, cresce para separar as camadas ao longe.
+ */
+const OFFSET_FACTOR = 0.08, OFFSET_UNITS = 30;
+function shrinkPolygonOffset(gl) {
+  const set = gl.polygonOffset.bind(gl);
+  gl.polygonOffset = (factor, units) => factor < 0 ? set(factor * OFFSET_FACTOR, units * OFFSET_UNITS) : set(factor, units);
+}
+
 /** Configuração do renderizador WebGL e ajuste ao tamanho da janela. */
 export class Renderer {
   constructor(container = document.body) {
     this.renderer = new WebGLRenderer({ antialias: true });
+    shrinkPolygonOffset(this.renderer.getContext());
     this.quality = 'medium';
     this.lowPower = false;
     this.resolutionScale = 1;

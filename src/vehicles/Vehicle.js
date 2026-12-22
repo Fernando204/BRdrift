@@ -7,7 +7,7 @@ import { paintMaskFor, applyPaintMask, MaskPaintColor } from './PaintMask.js';
 import { Suspension } from './Suspension.js';
 import { buildLamps } from './Lamps.js';
 import { prepareGlass } from './Lens.js';
-import { DEFAULT_NEON_COLOR, NEON_INTENSITY, neonLayout, normalizeNeonColor } from './Neon.js';
+import { DEFAULT_NEON_COLOR, NEON_GRID, NEON_INTENSITY, liftSteps, neonLayout, normalizeNeonColor } from './Neon.js';
 import { ThrusterPods } from './ThrusterPods.js';
 import { thrusterLevel } from './Thrusters.js';
 import { CarLod } from './CarLod.js';
@@ -18,6 +18,7 @@ const UP = new Vector3(0, 1, 0);
 const _q = new Quaternion();
 const _center = new Vector3();
 const _size = new Vector3();
+const KIT_CLEARANCE = 0.015;    // m: folga mínima do chão das peças do kit que encurtam (setRideHeight)
 
 /** Porta indo para target (0 a 1); a menos de 2 mm do fim, encosta. */
 function swing(angle, target, dt) {
@@ -337,7 +338,7 @@ export class Vehicle {
           holder.visible = !!this.bodyKitInstalled?.has(id);
         }).catch(error => console.warn(`Não foi possível carregar o aerofólio "${id}"`, error));
       }
-      if (objects.length) this.bodyKit.push({ id, objects, replaces, paintMaterials, paintFrom: def.paintFrom });
+      if (objects.length) this.bodyKit.push({ id, objects, replaces, paintMaterials, paintFrom: def.paintFrom, span: def.span, rest: objects.map(o => [o.position.y, o.scale.y]) });
       this.paintMaterials.push(...paintMaterials);
     }
   }
@@ -348,7 +349,7 @@ export class Vehicle {
    *     com a distância (forte junto à saia, fraco embaixo do carro, nada longe). É ele que "ilumina" o chão;
    *  2. os quatro tubos, numa malha só de caixas finas, que aparecem sob a saia quando a câmera está baixa.
    * Tudo fica na raiz do carro, e não na carroceria: acompanha posição e rumo, mas não balança com a
-   * rolagem/arfagem, não desce junto com o rebaixamento (o halo fica no chão) e não entra nas medidas do modelo.
+   * rolagem/arfagem, não desce junto com o rebaixamento (o halo fica no chão, sobre guias e ladeiras: #drapeNeon) e não entra nas medidas do modelo.
    * As medidas vêm de neonLayout(config): cada carro usa as dele.
    */
   #prepareNeon() {
@@ -367,11 +368,11 @@ export class Vehicle {
     this.neon.renderOrder = 3;
     this.root.add(this.neon);
 
-    const glow = new Mesh(new PlaneGeometry(2 * (L.halfWidth + L.margin), 2 * (L.halfLength + L.margin)), new ShaderMaterial({
+    const glow = new Mesh(new PlaneGeometry(2 * (L.halfWidth + L.margin), 2 * (L.halfLength + L.margin), NEON_GRID[0], NEON_GRID[1]), new ShaderMaterial({
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,   // sem briga com o asfalto
+      polygonOffset: true, polygonOffsetFactor: -12, polygonOffsetUnits: -12,   // por cima do asfalto (-6), das pinturas (-9) e das poças de luz (-10)
       uniforms,
       vertexShader: `
         varying vec2 vLocal;
@@ -402,6 +403,8 @@ export class Vehicle {
     glow.rotation.x = -Math.PI / 2;
     glow.position.set(0, 0.02, L.centerZ);
     this.neon.add(glow);
+    this.neonGlow = glow;
+    this.neonDrape = { heights: new Float32Array((NEON_GRID[0] + 1) * (NEON_GRID[1] + 1)), x: NaN, z: NaN, h: NaN, y: NaN, flat: true };
 
     const tube = 0.045, parts = [];
     for (const side of [-1, 1]) {
@@ -542,6 +545,12 @@ export class Vehicle {
       w.pivot.position.x = w.pivot.userData.baseX - side * (r * Math.sin(camber) + tuck);
       w.pivot.position.y = w.restY = w.pivot.userData.baseY - r * (1 - Math.cos(camber));
     }
+    // peças do kit com `span` [base, topo]: encurtam a partir do topo para ficar a KIT_CLEARANCE do chão
+    for (const { span, objects, rest } of this.bodyKit || []) {
+      if (!span) continue;
+      const [low, top] = span, f = Math.min(1, (top - this.rideDrop - KIT_CLEARANCE) / (top - low));
+      objects.forEach((o, i) => { o.position.y = top + (rest[i][0] - top) * f, o.scale.y = rest[i][1] * f; });
+    }
     // a pose acima já é a de repouso: a suspensão recomeça dela
     this.suspension?.setTravel(this.rideDrop);
     this.suspension?.reset();
@@ -571,6 +580,31 @@ export class Vehicle {
     this.model.position.y = -(this.rideDrop || 0) + e + sus.h;
     for (let i = 0; i < this.wheelList.length; i++) this.wheelList[i].pivot.position.y = this.wheelList[i].restY + e + sus.offset[i];
     return sus;
+  }
+
+  /**
+   * Molda o halo do neon ao piso do mapa (ladeiras, guias, calçadas, rampas): plano, ele entrava no chão mais alto e
+   * aparecia cortado. Só recalcula quando o carro sai do lugar; sem piso de mapa (oficina, estúdio) fica plano.
+   */
+  #drapeNeon(s, onMap) {
+    const D = this.neonDrape, P = this.neonGlow.geometry.attributes.position;
+    if (!onMap) {
+      if (D.flat) return;
+      for (let i = 0; i < P.count; i++) P.setZ(i, 0);
+      P.needsUpdate = D.flat = true, D.x = NaN;
+      return;
+    }
+    if (Math.abs(s.x - D.x) < 0.04 && Math.abs(s.z - D.z) < 0.04 && Math.abs(s.h - D.h) < 0.01 && Math.abs(s.groundY - D.y) < 0.004) return;
+    D.x = s.x, D.z = s.z, D.h = s.h, D.y = s.groundY, D.flat = false;
+    const H = D.heights, ch = Math.cos(s.h), sh = Math.sin(s.h), cz = this.neonGlow.position.z;
+    for (let i = 0; i < P.count; i++) {
+      const lx = P.getX(i), lz = cz - P.getY(i);      // o plano está deitado: o y dele aponta para trás do carro
+      const y = this.groundFn(s.x + lx * ch + lz * sh, s.z - lx * sh + lz * ch) - s.groundY;
+      H[i] = Math.max(-0.6, Math.min(0.6, y));
+    }
+    liftSteps(H, NEON_GRID[0] + 1, NEON_GRID[1] + 1);
+    for (let i = 0; i < P.count; i++) P.setZ(i, H[i]);
+    P.needsUpdate = true;
   }
 
   setColor(hex) {
@@ -707,6 +741,7 @@ export class Vehicle {
     const sus = this.#updateSuspension(dt, s);
     if (!sus && this.suspended) this.settle();
     this.suspended = !!sus;
+    if (this.neonEnabled) this.#drapeNeon(s, !!sus);
     this.model.rotation.set(s.pitch + (sus ? sus.p : 0), 0, s.roll + (sus ? sus.r : 0));
     this.wheelSpin += s.vf * dt / this.config.physics.wheelRadius;
     for (const w of Object.values(this.wheels)) {
