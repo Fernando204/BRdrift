@@ -1,8 +1,7 @@
 import { PointLight, HemisphereLight, Vector3 } from 'three';
 import { WorkshopMechanic } from './WorkshopMechanic.js';
 import {
-  WORKSHOP_LAYOUT as L, WORKSHOP_FLOOR_Y, GATE_POINT, LIFT_POINT, EXIT_POINT, HEADING_INTO_SHOP,
-  workshopWorldPoint, atWorkshopEntry,
+  WORKSHOP_LAYOUT as L, WORKSHOP_FLOOR_Y, GATE_POINT, LIFT_POINT, EXIT_POINT, PIRAPORA_FRAME,
 } from './WorkshopLayout.js';
 import { CameraMode } from '../../core/Camera.js';
 import { RENDER_LAYERS } from '../../utils/Constants.js';
@@ -21,7 +20,8 @@ const ease = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const _target = new Vector3(), _pos = new Vector3();
 
 /**
- * Oficina física (Auto Mecânica Pirapora): substitui a antiga tela "Oficina" do menu.
+ * Oficina física (Auto Mecânica Pirapora, na cidade, e Drift Garage, na Ilha do Drift): substitui a antiga tela
+ * "Oficina" do menu. O mapa informa a oficina dele em `map.workshop` (referencial `frame`, elevador e piso).
  *
  * Com o carro devagar diante do portão aparece ENTRAR NA OFICINA. Ao entrar, a tela escurece por um
  * instante, o carro aparece no portão e entra sozinho até o elevador (o jogador continua ao volante),
@@ -53,11 +53,13 @@ export class WorkshopManager {
   /** O carro está sob controle da oficina (entrando, no elevador ou saindo): sem física nem controles. */
   get active() { return this.phase !== null; }
   get inService() { return this.phase === 'service'; }
+  /** Referencial da oficina deste mapa. */
+  get frame() { return this.site?.frame ?? PIRAPORA_FRAME; }
 
   setMap(map) {
     this.reset();
     this.site = map?.workshop || null;
-    if (!this.site) this.mechanic.dispose();
+    this.mechanic.dispose();       // ele reaparece na oficina do mapa novo quando o jogador chega perto
   }
 
   // ------------------------------------------------------------------ botão e entrada
@@ -67,7 +69,7 @@ export class WorkshopManager {
     if (this.inService) return ['oficina-sair', 'Sair da oficina', 'Esc'];
     if (this.active || !this.site || !g.player.inVehicle || g.club.active) return null;
     const ctrl = g.controller;
-    return atWorkshopEntry(ctrl.state, ctrl.speedMs) ? ['oficina-entrar', 'ENTRAR NA OFICINA', g.input.label('acao')] : null;
+    return this.frame.atEntry(ctrl.state, ctrl.speedMs) ? ['oficina-entrar', 'ENTRAR NA OFICINA', g.input.label('acao')] : null;
   }
 
   async enter() {
@@ -82,10 +84,10 @@ export class WorkshopManager {
     this.cameraMode = g.cameraController.mode;
     g.cameraController.mode = CameraMode.CHASE;      // câmera de fora: o motorista aparece no carro
     // o carro aparece alinhado no portão; luzes do serviço e shaders compilados com a tela escura
-    const s = g.controller.state, p = workshopWorldPoint(GATE_POINT.u, GATE_POINT.v);
+    const s = g.controller.state, p = this.frame.worldPoint(GATE_POINT.u, GATE_POINT.v);
     g.vehicle.doorTarget = 0;
     g.vehicle.suspensionOff = true;                  // no elevador a suspensão do mapa não vale
-    Object.assign(s, { x: p.x, z: p.z, h: HEADING_INTO_SHOP, vx: 0, vz: 0, vf: 0, r: 0, steer: 0, pitch: 0, roll: 0, groundY: this.#siteY() + WORKSHOP_FLOOR_Y, brake: false, reverse: false });
+    Object.assign(s, { x: p.x, z: p.z, h: this.frame.headingInto, vx: 0, vz: 0, vf: 0, r: 0, steer: 0, pitch: 0, roll: 0, groundY: this.#siteY() + WORKSHOP_FLOOR_Y, brake: false, reverse: false });
     this.#addLights();
     this.#placeCamera(true);
     g.vehicle.update(0, g.controller);
@@ -93,7 +95,7 @@ export class WorkshopManager {
     this.phase = 'in';
     this.t = 0;
     this.mechanic.setCar(true);
-    g.hud.message(L.name, 2.5);
+    g.hud.message(this.frame.name, 2.5);
     await this.#fade(false);
   }
 
@@ -163,10 +165,10 @@ export class WorkshopManager {
   }
 
   #moveCar(from, to, k, speed) {
-    const s = this.game.controller.state, a = workshopWorldPoint(from.u, from.v), b = workshopWorldPoint(to.u, to.v);
+    const s = this.game.controller.state, a = this.frame.worldPoint(from.u, from.v), b = this.frame.worldPoint(to.u, to.v);
     s.x = a.x + (b.x - a.x) * k;
     s.z = a.z + (b.z - a.z) * k;
-    s.h = HEADING_INTO_SHOP;
+    s.h = this.frame.headingInto;
     s.vf = speed * Math.hypot(b.x - a.x, b.z - a.z);   // só para as rodas girarem (vx/vz zerados: nada de drift)
     s.vx = s.vz = 0;
     s.groundY = this.#siteY() + WORKSHOP_FLOOR_Y + (this.site?.liftHeight || 0);
@@ -186,8 +188,8 @@ export class WorkshopManager {
     g.controller.resetMotion();
     s.groundY = this.#siteY() + WORKSHOP_FLOOR_Y;
     if (!normal) {   // interrompido: põe o carro no pátio
-      const p = workshopWorldPoint(EXIT_POINT.u, EXIT_POINT.v);
-      s.x = p.x, s.z = p.z, s.h = HEADING_INTO_SHOP;
+      const p = this.frame.worldPoint(EXIT_POINT.u, EXIT_POINT.v);
+      s.x = p.x, s.z = p.z, s.h = this.frame.headingInto;
     }
     this.phase = null;
     if (g.vehicle) g.vehicle.suspensionOff = false;
@@ -205,17 +207,17 @@ export class WorkshopManager {
     const car = _target.set(s.x, (s.groundY || 0) + 0.75, s.z);
     let pos;
     if (this.phase === 'in' || this.phase === 'fade') {
-      const p = workshopWorldPoint(-6.4, -15.2);
+      const p = this.frame.worldPoint(-6.4, -15.2);
       pos = _pos.set(p.x, this.#siteY() + 2.3, p.z);
     } else if (this.phase === 'down' || this.phase === 'out') {
-      const p = workshopWorldPoint(4.2, -4.2);
+      const p = this.frame.worldPoint(4.2, -4.2);
       pos = _pos.set(p.x, this.#siteY() + 2.2, p.z);
     } else {
       // órbita: gira devagar sozinha; arrastar (lookYaw/lookPitch da câmera do jogo) e a roda do mouse ajustam
       this.angle += dt * ORBIT_SPEED * (cc.dragging ? 0 : 1);
       const yaw = this.angle - cc.lookYaw, r = 5.4 * Math.min(Math.max(cc.zoom, 0.7), 1.25);
       const pitch = Math.min(Math.max(0.28 + cc.lookPitch, 0.05), 0.9);
-      const c = workshopWorldPoint(LIFT_POINT.u, LIFT_POINT.v);
+      const c = this.frame.worldPoint(LIFT_POINT.u, LIFT_POINT.v);
       pos = _pos.set(c.x + Math.sin(yaw) * Math.cos(pitch) * r, car.y + 0.4 + Math.sin(pitch) * r, c.z + Math.cos(yaw) * Math.cos(pitch) * r);
       pos.y = Math.min(pos.y, this.#siteY() + L.building.height - 0.6);
     }
@@ -229,7 +231,7 @@ export class WorkshopManager {
   #addLights() {
     if (this.lights) return;
     const scene = this.game.scene, at = (u, v, y, light) => {
-      const p = workshopWorldPoint(u, v);
+      const p = this.frame.worldPoint(u, v);
       light.position.set(p.x, this.#siteY() + y, p.z);
       light.layers.set(RENDER_LAYERS.VEHICLE);
       scene.add(light);
@@ -308,6 +310,7 @@ export class WorkshopManager {
     this.panel = $('workshop');
     $('workshop-online').hidden = !online;
     $('workshop-offline').hidden = online;
+    $('workshop-title').textContent = this.frame.name;
     $('workshop-car').textContent = g.vehicles.config?.name || '';
     this.performance.open();
     if (online) {

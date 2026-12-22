@@ -63,7 +63,7 @@ import { characterManager } from '../characters/CharacterManager.js';
 import { DEFAULT_NEON_COLOR } from '../vehicles/Neon.js';
 import { ClubManager } from '../environment/club/ClubManager.js';
 import { WorkshopManager } from '../environment/workshop/WorkshopManager.js';
-import { workshopWorldPoint, HEADING_INTO_SHOP } from '../environment/workshop/WorkshopLayout.js';
+import { PIRAPORA_FRAME } from '../environment/workshop/WorkshopLayout.js';
 import { CLUB_HEADING_TO_BUILDING, clubWorldPoint } from '../environment/club/ClubLayout.js';
 import { ResidenceManager } from '../environment/residence/ResidenceManager.js';
 import { GarageManager } from '../environment/garage/GarageManager.js';
@@ -1054,10 +1054,10 @@ export class Game {
       ctrl.state.z = spot.z;
       ctrl.state.h = CLUB_HEADING_TO_BUILDING;
     } else if (debug === 'oficina' && this.world.map.workshop) {
-      const spot = workshopWorldPoint(0, -4);   // ?debug=oficina: larga no pátio da oficina, de frente para o portão
+      const shop = this.world.map.workshop.frame ?? PIRAPORA_FRAME, spot = shop.worldPoint(0, -4);   // ?debug=oficina: larga no pátio da oficina, de frente para o portão
       ctrl.state.x = spot.x;
       ctrl.state.z = spot.z;
-      ctrl.state.h = HEADING_INTO_SHOP;
+      ctrl.state.h = shop.headingInto;
     } else if (debug === 'casa' && this.world.map.residence) {
       const spot = residenceWorldPoint(RESIDENCE_DEBUG_SPOT.u, RESIDENCE_DEBUG_SPOT.v);   // ?debug=casa: na rua, diante do portão do prédio
       ctrl.state.x = spot.x;
@@ -1193,7 +1193,7 @@ export class Game {
 
   /** Tecla P / botão 🎨: troca de cor grátis só no modo offline; online, a pintura é na oficina. */
   #freePaint() {
-    if (this.session.loggedIn) return this.hud.message('Pinte o carro na oficina: Auto Mecânica Pirapora (Salto de Pirapora, ícone da chave no mapa)', 3);
+    if (this.session.loggedIn) return this.hud.message('Pinte o carro na oficina: Auto Mecânica Pirapora (Salto de Pirapora) ou Drift Garage (Rodovia do Mar), ícone da chave no mapa', 3);
     this.setColor(this.settings.colorIndex + 1);
   }
 

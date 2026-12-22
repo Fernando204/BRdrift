@@ -1,7 +1,8 @@
 import { Group, Mesh, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, Color } from 'three';
 import { Tunnel } from './city/Tunnel.js';
 import { seededRandom } from '../../utils/MathUtils.js';
-import { Interchange, auxWidth, NOSES, REACH, MOUTH, LANE } from './highway/Interchange.js';
+import { Interchange, auxWidth, NOSES, reach, MOUTH, LANE } from './highway/Interchange.js';
+import { DRIFT_EXIT } from './highway/DriftLayout.js';
 
 /**
  * Saídas da Rodovia do Mar para as quatro cidades. Cada uma tem um trevo (highway/Interchange.js): faixas de
@@ -19,18 +20,21 @@ export const EXITS = [
   { id: 'pitanga', name: 'Pitanga', info: 'cidade das flores', s: 21500 },
 ];
 
+/** Todos os trevos da rodovia: os das cidades e o da Ilha do Drift (que não tem túnel, ver highway/DriftComplex.js). */
+export const JUNCTIONS = [DRIFT_EXIT, ...EXITS];
+
 export const EXIT_W = 9.4;         // largura do túnel (mão dupla)
 
 /** Largura das faixas auxiliares dos trevos em s, do lado `side` (-1: à direita da ida; +1: à esquerda). */
 export function exitAuxWidth(s, side) {
   let w = 0;
-  for (const e of EXITS) if (Math.abs(s - e.s) < REACH) w += auxWidth(s - e.s, side);
+  for (const e of JUNCTIONS) if (Math.abs(s - e.s) < reach(e.decel)) w += auxWidth(s - e.s, side, e.decel);
   return w;
 }
 
 /** Pontas (s) onde a mureta da ponte começa ou acaba por causa das alças, do lado `side`. */
 export function exitNoses(side) {
-  return EXITS.flatMap(e => NOSES[side].map(a => e.s + a));
+  return JUNCTIONS.flatMap(e => NOSES[side].map(a => e.s + a));
 }
 
 export class Exit {

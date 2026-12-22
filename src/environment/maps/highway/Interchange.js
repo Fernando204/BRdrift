@@ -28,6 +28,10 @@ import { Route } from './HighwayRoutes.js';
  * Física: piso (com o nível, como os viadutos do posto), muretas e obstáculos são consultados no mundo, por uma grade.
  * NPCs: routes() monta as rotas dos quatro movimentos (e as variantes que vêm da faixa da esquerda), com os pontos de
  * convergência ("merges") onde quem entra espera uma brecha na faixa de destino.
+ *
+ * O mesmo trevo serve à Ilha do Drift (DriftComplex.js), que não tem túnel: a saída pode pedir uma faixa de
+ * desaceleração mais longa (`decel`), outras distâncias nos pórticos de aviso (`notices`) e dizer por onde o trânsito
+ * passeia lá dentro (`visits`), em vez de sumir na boca do túnel.
  */
 export const FACE = 11.2;                       // face das muretas da ponte
 const HALF = 3.5, W = 2 * HALF;                 // alças: uma faixa de 3,8 m com acostamentos (7 m)
@@ -55,16 +59,16 @@ const SPANS = [
 /** Pontas da mureta da ponte, por lado: { [-1]: [a...], [1]: [a...] }. */
 export const NOSES = { [-1]: [N1, -N1], [1]: [N3, N4] };
 /** Até onde (|a|) o trevo vai, para os testes de proximidade. */
-export const REACH = Math.max(-N1, N3) + AUX_LEN + TAPER + 10;
+export const reach = (decel = AUX_LEN) => Math.max(-N1, N3) + Math.max(decel, AUX_LEN) + TAPER + 10;
 
-/** Largura da faixa auxiliar do trevo em a (local), do lado `side`. */
-export function auxWidth(a, side) {
+/** Largura da faixa auxiliar do trevo em a (local), do lado `side`; decel: comprimento da faixa de desaceleração. */
+export function auxWidth(a, side, decel = AUX_LEN) {
   let w = 0;
   for (const S of SPANS) {
     if (S.side !== side) continue;
-    const u = (a - S.nose) * S.away;
-    if (u <= 0 || u >= AUX_LEN + TAPER) continue;
-    w += u <= AUX_LEN ? W : W * (1 - smooth((u - AUX_LEN) / TAPER));
+    const u = (a - S.nose) * S.away, len = S.exit ? decel : AUX_LEN;
+    if (u <= 0 || u >= len + TAPER) continue;
+    w += u <= len ? W : W * (1 - smooth((u - len) / TAPER));
   }
   return w;
 }
@@ -151,10 +155,11 @@ function speedSign(v) {
 }
 
 export class Interchange {
-  /** @param exit Exit (id, name, info, s, tunnel); kit: o da HighwayMap (Buf, mat, sign...). */
+  /** @param exit Exit (id, name, info, s, tunnel; opcionais: decel, notices, visits); kit: o da HighwayMap (Buf, mat, sign...). */
   constructor(exit, hw, kit) {
     this.exit = exit, this.hw = hw, this.kit = kit;
     this.E = exit.s;
+    this.decel = exit.decel ?? AUX_LEN;
     this.M = new Mapper(hw, exit.s);
     this.paths = layout().map(def => this.#path(def));
     this.byId = Object.fromEntries(this.paths.map(p => [p.id, p]));
@@ -493,9 +498,9 @@ export class Interchange {
   #buildAux(B) {
     const M = this.M, hw = this.hw;
     for (const S of SPANS) {
-      const as = [];
-      for (let u = 0; u <= AUX_LEN + TAPER + 1e-6; u += 5) as.push(S.nose + S.away * Math.max(0.01, u));
-      const w = as.map(a => auxWidth(a, S.side)), sd = S.side;
+      const as = [], len = S.exit ? this.decel : AUX_LEN;
+      for (let u = 0; u <= len + TAPER + 1e-6; u += 5) as.push(S.nose + S.away * Math.max(0.01, u));
+      const w = as.map(a => auxWidth(a, S.side, this.decel)), sd = S.side;
       const pt = (a, b) => M.xz(a, b);
       let prev = -1;
       as.forEach((a, i) => {   // asfalto de FACE - 0.1 até FACE + w
@@ -557,7 +562,7 @@ export class Interchange {
       }
       return out;
     };
-    for (const [[a0, b0], [a1, b1], s] of [[JUNCTION[1], JUNCTION[2], -1], [JUNCTION[2], JUNCTION[3], -1], [JUNCTION[3], JUNCTION[4], -1], [JUNCTION[6], JUNCTION[7], -1], [JUNCTION[7], JUNCTION[0], -1]]) {
+    for (const [[a0, b0], [a1, b1], s] of [[JUNCTION[1], JUNCTION[2], -1], [JUNCTION[2], JUNCTION[3], -1], [JUNCTION[3], JUNCTION[4], -1], [JUNCTION[6], JUNCTION[7], -1], [JUNCTION[7], JUNCTION[0], -1], ...(this.exit.visits ? [[JUNCTION[5], JUNCTION[6], -1]] : [])]) {   // (nos túneis, o último trecho some na boca)
       this.#extrude(B.conc, edgePath(a0, b0, a1, b1, s));
     }
     // laje sob a parte sobre o mar
@@ -628,7 +633,7 @@ export class Interchange {
   /** Nada (pista da rodovia, faixa auxiliar ou alça mais baixa) embaixo de (x, z)? */
   #clearBelow(x, z, y) {
     const p = this.hw.project(x, z), a = p.s - this.E, side = p.l < 0 ? -1 : 1;
-    if (Math.abs(p.l) < (y > 1.6 ? FACE + 1.2 + auxWidth(a, side) : FACE + 0.6)) return false;
+    if (Math.abs(p.l) < (y > 1.6 ? FACE + 1.2 + auxWidth(a, side, this.decel) : FACE + 0.6)) return false;
     const h = this.#on(x, z, y - 5.8, 1.6);
     if (h && h.y < y - 1.5) return false;
     if (this.#inJunction(x, z, 1.5) && y > 1.5) return false;
@@ -669,12 +674,12 @@ export class Interchange {
     }
   }
 
-  /** Pórticos de aviso (1 km e 500 m) nos dois sentidos, placas de saída nas pontas, de direção no entroncamento e de velocidade. */
+  /** Pórticos de aviso (1 km e 500 m, ou `exit.notices`) nos dois sentidos, placas de saída nas pontas, de direção no entroncamento e de velocidade. */
   #signs(B, group) {
     const { hw, M } = this, E = this.E, name = this.exit.name.toUpperCase(), box = this.box;
     const km = d => (d >= 1000 ? Math.round(d / 1000) + ' km' : d + ' m');
     for (const dir of [1, -1]) {   // 1: ida (placa de frente para quem vem de -s, sobre b < 0); -1: volta
-      for (const d of [1000, 500]) {
+      for (const d of this.exit.notices ?? [1000, 500]) {
         const s = E - dir * d, p = hw.world(s, 0);
         for (const side of [-1, 1]) {
           const q = hw.world(s, side * 11.35);
@@ -769,6 +774,7 @@ export class Interchange {
     const sLocal = (list, a0, b0, a1, b1, v) => { for (const p of sAlongB(a0, b0, a1, b1, 2)) { const w = M.xz(p.a, p.b); list.push({ x: w.x, z: w.z, y: ROAD_Y, v }); } };
     const make = (name, list, weight, merges = []) => {
       const clean = dedupe(list), r = new Route(`${id}: ${name}`, clean, { kind: 'lane', weight, spawn: [60, 260] });
+      clean.forEach((p, i) => { if (p.dwell) r.dwells.push({ at: r.acc[i], wait: p.dwell, back: r.acc[clean.findIndex(q => q.tag === 'back')], exit: r.acc[clean.findIndex(q => q.brk)] }); });   // vaga: entra, espera e sai de ré
       r.merges = merges.map(m => ({ at: r.acc[nearestIdx(clean, m.gx, m.gz)], x: m.x, z: m.z, h: m.h, y: m.y, win: m.win }));
       return r;
     };
@@ -781,46 +787,60 @@ export class Interchange {
     const juncMerge = (() => { const p = M.xz(-LANE, -180), q = M.xz(-LANE, -181); return { x: p.x, z: p.z, h: Math.atan2(q.x - p.x, q.z - p.z), y: ROAD_Y, win: [10, 2.5, 10] }; })();
     const gate = (a, b) => { const w = M.xz(a, b); return { gx: w.x, gz: w.z }; };
 
-    // ida → cidade (da faixa da direita e da esquerda)
-    for (const [l0, w] of [[-6.8, 1.0], [-3.2, 0.5]]) {
+    // os trechos entre a rodovia e a boca (o que vem depois dela, o túnel ou o complexo, entra no fim)
+    const inIda = l0 => {
       const L = [];
       if (l0 > -5) run(L, E - 1150, E - 780, l0, V.hw), shift(L, E - 780, E - 640, l0, -6.8, V.hw), run(L, E - 640, E - 430, -6.8, V.hw);
       else run(L, E - 1150, E - 430, -6.8, V.hw);
       shift(L, E - 430, E - 340, -6.8, -AUX, V.aux), run(L, E - 340, E + N1, -AUX, V.aux, 6);
       path(L, P.P1, p1Speed);
-      local(L, [[A1, -JUNC - 6]], V.junc), sLocal(L, A1, -162, -LANE, -192, V.junc), local(L, [[-LANE, -MOUTH + 4], [-LANE, -MOUTH - 14]], V.tunnel);   // (até dentro do túnel)
-      out.push(make(`ida → cidade (${l0 > -5 ? 'faixa da esquerda' : 'faixa da direita'})`, L, w, [{ ...juncMerge, ...gate(A1, -162) }]));
-    }
-    // cidade → ida
-    {
-      const L = [];
-      local(L, [[LANE, -MOUTH - 14], [LANE, -MOUTH + 4]], V.tunnel), sLocal(L, LANE, -192, -A1, -162, V.junc), local(L, [[-A1, -JUNC - 6]], V.junc);
-      path(L, P.P2, p2Speed);
-      run(L, E - N1, E - N1 + 40, -AUX, V.aux, 5), shift(L, E - N1 + 40, E - N1 + 130, -AUX, -6.8, V.aux), run(L, E - N1 + 130, E + 1150, -6.8, V.hw);
-      const m = hwAt(E - N1 + 95, -6.8), f = hw.frame(E - N1 + 95), g = hwAt(E - N1 + 40, -AUX);
-      out.push(make('cidade → ida', L, 1.2, [{ x: m.x, z: m.z, h: f.h, y: ROAD_Y, win: [18, 2.6, 22], gx: g.x, gz: g.z }]));
-    }
-    // volta → cidade (da faixa da direita e da esquerda): desaceleração, alça em volta do laço, haste descendo
-    for (const [l0, w] of [[6.8, 0.9], [3.2, 0.45]]) {
+      local(L, [[A1, -JUNC - 6]], V.junc), sLocal(L, A1, -162, -LANE, -192, V.junc), local(L, [[-LANE, -MOUTH + 4]], V.tunnel);
+      return L;
+    };
+    const inVolta = l0 => {
       const L = [];
       if (l0 < 5) run(L, E + 1150, E + 820, l0, V.hw), shift(L, E + 820, E + 680, l0, 6.8, V.hw), run(L, E + 680, E + 470, 6.8, V.hw);
       else run(L, E + 1150, E + 470, 6.8, V.hw);
       shift(L, E + 470, E + 380, 6.8, AUX, V.aux), run(L, E + 380, E + N3, AUX, V.aux, 6);
       path(L, P.P3, p3Speed);
       path(L, P.stem, () => V.stem, LANE, true);
-      local(L, [[-LANE, -170], [-LANE, -190], [-LANE, -MOUTH + 4], [-LANE, -MOUTH - 14]], V.junc);
-      out.push(make(`volta → cidade (${l0 < 5 ? 'faixa da esquerda' : 'faixa da direita'})`, L, w));
-    }
-    // cidade → volta: haste subindo, laço descendo, faixa de aceleração da volta
-    {
-      const L = [];
-      local(L, [[LANE, -MOUTH - 14], [LANE, -MOUTH + 4], [LANE, -185], [LANE, -165]], V.junc);
+      local(L, [[-LANE, -170], [-LANE, -190], [-LANE, -MOUTH + 4]], V.junc);
+      return L;
+    };
+    const outIda = L => {
+      local(L, [[LANE, -MOUTH + 4]], V.tunnel), sLocal(L, LANE, -192, -A1, -162, V.junc), local(L, [[-A1, -JUNC - 6]], V.junc);
+      path(L, P.P2, p2Speed);
+      run(L, E - N1, E - N1 + 40, -AUX, V.aux, 5), shift(L, E - N1 + 40, E - N1 + 130, -AUX, -6.8, V.aux), run(L, E - N1 + 130, E + 1150, -6.8, V.hw);
+      return L;
+    };
+    const outVolta = L => {
+      local(L, [[LANE, -MOUTH + 4], [LANE, -185], [LANE, -165]], V.junc);
       path(L, P.stem, () => V.stem, -LANE);
       path(L, P.P4, p4Speed);
       run(L, E + N4, E + N4 - 25, AUX, V.aux, 5), shift(L, E + N4 - 25, E + N4 - 115, AUX, 6.8, V.aux), run(L, E + N4 - 115, E - 1150, 6.8, V.hw);
-      const m = hwAt(E + N4 - 80, 6.8), f = hw.frame(E + N4 - 80), g = hwAt(E + N4 - 25, AUX);
-      out.push(make('cidade → volta', L, 1.0, [{ x: m.x, z: m.z, h: f.h + Math.PI, y: ROAD_Y, win: [18, 2.6, 22], gx: g.x, gz: g.z }]));
+      return L;
+    };
+    const juncIda = { ...juncMerge, ...gate(A1, -162) };
+    const mergeAt = (s, l, sg, turn) => { const m = hwAt(s, l), h = hw.frame(s).h, g = hwAt(sg, Math.sign(l) * AUX); return { x: m.x, z: m.z, h: h + turn, y: ROAD_Y, win: [18, 2.6, 22], gx: g.x, gz: g.z }; };
+    const mergeIda = mergeAt(E - N1 + 95, -6.8, E - N1 + 40, 0), mergeVolta = mergeAt(E + N4 - 80, 6.8, E + N4 - 25, Math.PI);
+
+    if (this.exit.visits) {          // sem túnel: entra, passeia (com a parada na vaga) e volta para a rodovia
+      for (const v of this.exit.visits()) {
+        const L = v.from === 'ida' ? inIda(-6.8) : inVolta(6.8);
+        L.push(...v.pts);
+        (v.to === 'ida' ? outIda : outVolta)(L);
+        out.push(make(`${v.from} → ${v.name} → ${v.to}`, L, v.weight, [...(v.from === 'ida' ? [juncIda] : []), v.to === 'ida' ? mergeIda : mergeVolta]));
+      }
+      return out;
     }
+    const inTunnel = (L, v) => (local(L, [[-LANE, -MOUTH - 14]], v), L), fromTunnel = v => { const L = []; return local(L, [[LANE, -MOUTH - 14]], v), L; };   // (até dentro do túnel)
+    // ida → cidade (da faixa da direita e da esquerda)
+    for (const [l0, w] of [[-6.8, 1.0], [-3.2, 0.5]]) out.push(make(`ida → cidade (${l0 > -5 ? 'faixa da esquerda' : 'faixa da direita'})`, inTunnel(inIda(l0), V.tunnel), w, [juncIda]));
+    out.push(make('cidade → ida', outIda(fromTunnel(V.tunnel)), 1.2, [mergeIda]));
+    // volta → cidade (da faixa da direita e da esquerda): desaceleração, alça em volta do laço, haste descendo
+    for (const [l0, w] of [[6.8, 0.9], [3.2, 0.45]]) out.push(make(`volta → cidade (${l0 < 5 ? 'faixa da esquerda' : 'faixa da direita'})`, inTunnel(inVolta(l0), V.junc), w));
+    // cidade → volta: haste subindo, laço descendo, faixa de aceleração da volta
+    out.push(make('cidade → volta', outVolta(fromTunnel(V.junc)), 1.0, [mergeVolta]));
     return out;
   }
 }
@@ -842,7 +862,7 @@ function dedupe(list) {
   const out = [];
   for (const p of list) {
     const q = out[out.length - 1];
-    if (q && Math.hypot(p.x - q.x, p.z - q.z) < 0.3) { q.v = Math.min(q.v, p.v); continue; }
+    if (q && !p.dwell && !p.brk && !p.tag && Math.hypot(p.x - q.x, p.z - q.z) < 0.3) { q.v = Math.min(q.v, p.v); continue; }
     out.push(p);
   }
   return out;

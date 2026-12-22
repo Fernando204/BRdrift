@@ -6,7 +6,8 @@ import { AVENUE_B, CANOPY, buildViaductA, mirrorReverse, truckStalls, carStalls 
  * montada a partir da geometria real: as quatro faixas da ponte; as visitas ao posto (entrando por uma saída da
  * volta ou pelo viaduto A da ida, abastecendo, estacionando no pátio de carros ou na vaga de caminhão e saindo
  * pelo outro lado: anel RE → via marginal → faixa de aceleração, ou anel RE → viaduto B); e os quatro movimentos
- * de cada trevo das cidades (montados pelo próprio trevo, highway/Interchange.js: entrar e sair nos dois sentidos).
+ * de cada trevo das cidades (montados pelo próprio trevo, highway/Interchange.js: entrar e sair nos dois sentidos),
+ * mais as visitas ao estacionamento da Ilha do Drift.
  *
  * Marcas numa rota: `dwells` (parar para abastecer/estacionar, com ré até o ponto onde o trajeto de saída recomeça),
  * `yields` (dê a preferência a quem já circula no anel) e `merges` (entrar numa faixa só com brecha: quem já está
@@ -235,5 +236,6 @@ export function buildHighwayRoutes(hw) {
 
   // ------------------------------------------------------------------ cidades: os quatro movimentos de cada trevo
   for (const ex of hw.exits) routes.push(...ex.inter.routes());
+  if (hw.driftway) routes.push(...hw.driftway.inter.routes());   // Ilha do Drift: entra, estaciona e volta
   return routes;
 }

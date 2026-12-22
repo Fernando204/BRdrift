@@ -10,11 +10,12 @@ import { TerrainField } from './terrain/TerrainField.js';
 import { drawPlayers } from '../../ui/PlayerMarkers.js';
 import { Tunnel } from './city/Tunnel.js';
 import { SeaWater, SEA_Y } from './city/SeaWater.js';
-import { EXITS, Exit, exitAuxWidth, exitNoses } from './ExitRamps.js';
+import { EXITS, JUNCTIONS, Exit, exitAuxWidth, exitNoses } from './ExitRamps.js';
 import { drawStationMap } from './highway/RestMap.js';
 import { buildHighwayRoutes } from './highway/HighwayRoutes.js';
 import { ISLAND_TOP, CURB_REACH, circleCurbNormal, pushCapsule } from './highway/Islands.js';
 import { RestComplex } from './highway/RestComplex.js';
+import { DriftComplex } from './highway/DriftComplex.js';
 import { S0 as REST_S0, leftStrip, rightStrip, NOSE_A, NOSE_B, DECEL, ACCEL } from './highway/RestLayout.js';
 const DECEL_NOSE = DECEL.nose, ACCEL_NOSE = ACCEL.nose;
 
@@ -23,6 +24,7 @@ const DECEL_NOSE = DECEL.nose, ACCEL_NOSE = ACCEL.nose;
  * sentido) separadas por mureta, acostamentos, postes no canteiro central, marcos de quilômetro,
  * pórticos com placas, um trecho estaiado no meio e, no fim, um retorno (rotatória com farol). As quatro cidades saem
  * por trevos (highway/Interchange.js): a rodovia passa direto, com faixas de desaceleração e aceleração e um viaduto.
+ * No km 1,7 um trevo igual leva à Ilha do Drift (highway/DriftComplex.js).
  * Chega-se a ela pelo Túnel do Mar, que sai de Salto de Pirapora (ver maps.config.js); o túnel daqui,
  * de quatro faixas, leva de volta para lá.
  *
@@ -56,6 +58,7 @@ const GANTRIES = [400, 5000, 10000, 15000, 20000, 24000];
 const CAR = [0.95, 2.25];     // meia largura e meio comprimento do carro (colisão com as muretas)
 const BODY_R = 0.45;          // pessoa a pé
 const LAND_TREES = 650, ISLANDS = 18;
+const DRIFT_REACH = 330;       // até onde (em s) a Ilha do Drift e o trevo dela podem estar
 
 const PARAPET = [[-0.15, 0], [-0.05, 0.08], [0.1, 0.33], [0.25, 1.05], [0.4, 1.05], [0.4, -DECK_DEPTH]];   // o: a partir da face
 const MEDIAN_PROFILE = [[-0.4, 0], [-0.32, 0.08], [-0.2, 0.33], [-0.09, 0.9], [0.09, 0.9], [0.2, 0.33], [0.32, 0.08], [0.4, 0]];
@@ -63,7 +66,7 @@ const MEDIAN_PROFILE = [[-0.4, 0], [-0.32, 0.08], [-0.2, 0.33], [-0.09, 0.9], [0
 /** Mureta central: contínua do túnel até o retorno (os trevos passam por cima, nada a interrompe). */
 const MEDIAN_RANGES = [[MEDIAN_START, MEDIAN_END]];
 /** Sob o viaduto de um trevo (os postes do canteiro e os marcos ficam de fora). */
-const underOverpass = s => EXITS.some(e => Math.abs(s - e.s) < 14);
+const underOverpass = s => JUNCTIONS.some(e => Math.abs(s - e.s) < 14);
 /** Trecho com faixa auxiliar de um trevo (a mureta da ponte está mais para fora). */
 const inAux = s => exitAuxWidth(s, -1) > 0 || exitAuxWidth(s, 1) > 0;
 /** A mureta central existe em s? (ela para antes de cada rotatória; +0,7 m nas pontas: os amortecedores zebrados) */
@@ -165,7 +168,7 @@ export class HighwayMap {
     this.terrain = TerrainField.FLAT;            // sem relevo de DEM: os viadutos e morros das ilhas são geometria própria
     this.title = config.title || config.name;
     this.credit = config.attribution || '';
-    this.welcome = 'Rodovia do Mar: 25 km de ponte, com saídas para Jua, Tupi, Maracá e Pitanga. O retorno fica no fim';
+    this.welcome = 'Rodovia do Mar: 25 km de ponte, com saídas para a Ilha do Drift (km 1,7), Jua, Tupi, Maracá e Pitanga. O retorno fica no fim';
     this.returnHint = 'volte para a rodovia';
     this.bodyClass = 'cidade';          // HUD da cidade: nome do lugar e, no lugar do tempo, o quilômetro
     this.fogFar = 1100;
@@ -199,6 +202,8 @@ export class HighwayMap {
     for (const ex of this.exits) ex.build(), this.tunnels.push(ex.tunnel);
     this.rest = new RestComplex(this, kit);   // posto, restaurante, anéis e viadutos à esquerda da ponte (km 10)
     this.stations = this.rest.stations;
+    this.driftway = new DriftComplex(this, kit);   // Ilha do Drift: pista, arquibancadas e oficina (km 1,7, à direita da ida)
+    this.workshop = this.driftway.workshop;
     this.land = this.#buildLand();
     this.islands = this.#buildIslands();
     this.#buildSea();
@@ -260,7 +265,7 @@ export class HighwayMap {
       i = Math.min(lo, N - 1);
     }
     let tx = 0, tz = 1, t = 0, len = STEP;
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 24; k++) {   // (longe do eixo, como na Ilha do Drift, são precisos mais passos)
       const dx = X[i + 1] - X[i], dz = Z[i + 1] - Z[i];
       len = Math.hypot(dx, dz), tx = dx / len, tz = dz / len;
       t = (x - X[i]) * tx + (z - Z[i]) * tz;
@@ -714,6 +719,8 @@ export class HighwayMap {
       const p = this.world(s, side * d);
       if (this.exits.some(ex => Math.hypot(p.x - ex.tunnel.x, p.z - ex.tunnel.z) < 420 + r || Math.abs(s - ex.s) < 700 + r) || Math.abs(s - REST_S0) < 1100 + r) continue;   // longe dos trevos e das ilhas dos túneis
       const mesh = this.#mound(p.x, p.z, r, peak, rand, () => WATER - 3, true);
+      const D = this.driftway;
+      if (Math.hypot(p.x - D.center.x, p.z - D.center.z) < D.radius + r + 60) { mesh.geometry.dispose(); continue; }   // no lugar da Ilha do Drift (feita e descartada: o sorteio das outras não muda)
       this.group.add(mesh);
       list.push({ x: p.x, z: p.z, r, mesh });
     }
@@ -732,7 +739,10 @@ export class HighwayMap {
   /** Rotas do trânsito (faixas da ponte, posto e entradas das cidades): montadas na primeira vez que o trânsito pede. */
   trafficRoutes() { return this.routes ??= buildHighwayRoutes(this); }
 
-  updateLife(dt, game, focus) { this.rest?.updateLife(dt, game, focus); }
+  updateLife(dt, game, focus) {
+    this.rest?.updateLife(dt, game, focus);
+    this.driftway?.updateLife(dt, game, focus);
+  }
 
   updateView(camera, focus) {
     const cam = camera.position, s = this.project(cam.x, cam.z).s, reach = this.viewDistance + SEG / 2;
@@ -740,6 +750,7 @@ export class HighwayMap {
     this.ring.visible = s > L - reach - 100;
     for (const ex of this.exits) ex.update(s);
     this.rest.update(s);
+    this.driftway.updateView(camera, s, this.viewDistance);
     this.land.visible = s < SHORE_S + reach + 2500;
     for (const isl of this.islands) isl.mesh.visible = Math.hypot(isl.x - cam.x, isl.z - cam.z) < this.viewDistance + isl.r + 200;
     this.sea.update(performance.now() / 1000, camera);
@@ -758,6 +769,7 @@ export class HighwayMap {
     this.lantern.emissiveIntensity = night ? 4 : 0.3;
     this.sea.setNight(night);
     this.rest.setNight(night);
+    this.driftway.setNight(night);
     for (const t of this.tunnels) t.setNight(night);
   }
 
@@ -783,6 +795,7 @@ export class HighwayMap {
     const p = this.project(x, z);
     if (Math.abs(p.s - REST_S0) < 560 && this.rest.surface(x, z, y, out, p)) return out;   // plataforma do posto e viadutos
     for (const ex of this.exits) if (Math.abs(p.s - ex.s) < 260 && ex.surface(x, z, y, out)) return out;   // alças, viaduto e entroncamento do trevo
+    if (Math.abs(p.s - this.driftway.s) < DRIFT_REACH && this.driftway.surface(x, z, y, out)) return out;   // Ilha do Drift
     let road;
     if (p.s > RING_ENTRY - 2) {
       const d = Math.hypot(x - this.ringCenter.x, z - this.ringCenter.z);
@@ -818,6 +831,7 @@ export class HighwayMap {
   curbNormal(x, z, out) {
     const p = this.project(x, z);
     for (const ex of this.exits) if (Math.abs(p.s - ex.s) < 260 && ex.curbNormal(x, z, out)) return true;
+    if (Math.abs(p.s - this.driftway.s) < 260 && this.driftway.curbNormal(x, z, out)) return true;
     if (p.s > RING_ENTRY - 2) return circleCurbNormal(x, z, this.ringCenter.x, this.ringCenter.z, RING.island, CURB_REACH, out);
     if (Math.abs(p.s - REST_S0) < 560) return this.rest.curbNormal(x, z, out);
     return false;
@@ -840,6 +854,7 @@ export class HighwayMap {
     const onSide = l < -(FACE + 0.2);   // à direita da mureta: só pela alça de uma das saídas
     if (s < 200 || onSide) for (const o of this.rects) pushOutOfRect(body, o, radius);   // boca e encostas dos túneis
     for (const ex of this.exits) if (Math.abs(s - ex.s) < 260 && ex.collide(body, extent, this.#pushFn)) return;   // alças, viaduto e entroncamento do trevo
+    if (Math.abs(s - this.driftway.s) < DRIFT_REACH && this.driftway.collide(body, extent, radius, this.#pushFn)) return;   // Ilha do Drift
     if (Math.abs(l) > FACE + 8 && s > 200) return;   // longe da ponte (perto do túnel de uma cidade: só as encostas valem)
     if (s < RING_ENTRY) {
       const f = this.frame(s), ext = extent(body.h === undefined ? 0 : body.h - f.h), limL = outerFace(s) - ext, limR = outerFace(s, -1) - ext;
@@ -896,6 +911,7 @@ export class HighwayMap {
       return d > RING.r + 1.5 && !(p.s < RING_ENTRY + 1 && Math.abs(p.l) < DECK + 1);
     }
     if (this.exits.some(ex => Math.abs(p.s - ex.s) < 260 && ex.contains(x, z))) return false;   // alças, viaduto e entroncamento do trevo
+    if (Math.abs(p.s - this.driftway.s) < DRIFT_REACH && this.driftway.contains(x, z)) return false;   // Ilha do Drift
     for (const ex of this.exits) {                      // o túnel da cidade (e o trecho até ele): sem isso, entrar nele seria "fim do mapa"
       const q = ex.tunnel.local(x, z);
       if (q.d > -60 && q.d < 100 && Math.abs(q.l) < ex.tunnel.W / 2 + 6) return false;
@@ -913,6 +929,7 @@ export class HighwayMap {
       state.x = p.x, state.z = p.z, state.h = p.h;
       return;
     }
+    if (this.driftway.inside(state.x, state.z, 2)) return this.driftway.respawn(state);   // na Ilha do Drift: a pista ou a avenida dela
     const q = this.project(state.x, state.z), s = Math.min(Math.max(q.s, 40), RING_ENTRY - 40), l0 = q.l;
     const h = this.frame(s).h, forward = Math.cos(state.h - h) >= 0;
     const lanes = forward ? [LANES[0], LANES[1]] : [LANES[2], LANES[3]];
@@ -926,6 +943,7 @@ export class HighwayMap {
 
   /** No lugar do tempo de volta: o quilômetro em que o jogador está. */
   timerText(_now, focus) {
+    if (this.driftway.inside(focus.x, focus.z)) return this.driftway.placeName(focus);
     const km = Math.min(Math.max(this.project(focus.x, focus.z).s, 0), L) / 1000;
     const text = 'Rodovia do Mar · km ' + km.toFixed(1).replace('.', ',');
     return text;
@@ -978,6 +996,7 @@ export class HighwayMap {
       g.strokeStyle = '#d7dadf', ex.drawMap(g, P, Math.max(3, 9.4 * sc));
       ex.tunnel.drawMapTop(g, P, sc / 4);
     }
+    if (Math.abs(s0 - this.driftway.s) < 1100) this.driftway.drawMap(g, P, sc);
     if (s0 > L - 500) {
       const [x, y] = P(this.ringCenter.x, this.ringCenter.z);
       g.fillStyle = '#d7dadf', g.beginPath(), g.arc(x, y, RING.r * sc, 0, 7), g.fill();
@@ -996,7 +1015,7 @@ export class HighwayMap {
 
   /** Texto do topo do mapa (sem GPS: aqui só há uma estrada). */
   fullMapInfo(focus) {
-    return 'Você está no ' + this.timerText(0, focus).replace('Rodovia do Mar · ', '') +
+    return (this.driftway.inside(focus.x, focus.z) ? 'Você está na ' : 'Você está no ') + this.timerText(0, focus).replace('Rodovia do Mar · ', '') +
       ' · arraste para mover · roda do mouse ou pinça para zoom · M ou Esc fecha';
   }
 
@@ -1056,6 +1075,7 @@ export class HighwayMap {
       g.strokeStyle = '#e3e5e8', ex.drawMap(g, P, Math.max(3, 9.4 * scale));
       ex.tunnel.drawMapTop(g, (x, z) => [...P(x, z)], scale);
     }
+    this.driftway.drawMap(g, (x, z) => [...P(x, z)], scale, { labels: true });
     // quilômetros e nomes, do lado direito da ponte
     g.font = '600 12px system-ui, sans-serif';
     g.textBaseline = 'middle';
@@ -1078,6 +1098,7 @@ export class HighwayMap {
       g.fillStyle = '#ffd84a';
       g.strokeText(ex.name, x + 12, y), g.fillText(ex.name, x + 12, y);
     }
+    this.driftway.drawLabel(g, P, scale);
     label('Ponte estaiada', (STAY_TOWERS[0] + STAY_TOWERS[1]) / 2, '#ffffff', 40);
     label('Retorno (farol) · km 25', RING_S, '#ffd84a', rr - deckW / 2);
     g.restore();
@@ -1091,6 +1112,7 @@ export class HighwayMap {
 
   dispose() {
     this.rest?.dispose();
+    this.driftway?.dispose();
     for (const geo of [this.box, this.column, this.wire, this.plate]) geo?.dispose();
     disposeObject3D(this.group);
     this.segments = this.islands = [];

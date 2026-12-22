@@ -40,27 +40,49 @@ export const WORKSHOP_BAYS = Object.freeze([-1, 1].flatMap(side => [0, 1, 2].map
   u: side * (5.4 + i * 2.6), v: -8.2, side,
 }))));
 
+/**
+ * Referencial de uma oficina no mundo ({ x, z } = frente do terreno, `rotation` do lote). Toda oficina física do jogo usa
+ * as mesmas medidas internas (portão, elevador, pontos de entrada e saída acima); o que muda é só onde ela fica. Assim o
+ * mesmo WorkshopManager e o mesmo mecânico servem a qualquer uma (o mapa informa a sua em `map.workshop.frame`).
+ */
+export function createWorkshopFrame({ x, z, rotation, name }) {
+  const COS = Math.cos(rotation), SIN = Math.sin(rotation);
+  const frame = {
+    x, z, rotation, name,
+    /** Ponto do terreno (u, v) no mundo. */
+    worldPoint: (u, v) => ({ x: x + u * COS + v * SIN, z: z - u * SIN + v * COS }),
+    /** Ponto do mundo no referencial do terreno. */
+    toLocal: (px, pz) => { const dx = px - x, dz = pz - z; return { u: dx * COS - dz * SIN, v: dx * SIN + dz * COS }; },
+    /** Rumo no mundo (como o do carro) de uma direção (du, dv) do terreno. */
+    heading: (du, dv) => Math.atan2(du * COS + dv * SIN, -du * SIN + dv * COS),
+    near: (px, pz) => Math.abs(px - x) < 60 && Math.abs(pz - z) < 60,
+    /** O carro está diante do portão, devagar? (ver atWorkshopEntry) */
+    atEntry(state, speed = 0) {
+      if (!frame.near(state.x, state.z) || speed > 4) return false;
+      const { u, v } = frame.toLocal(state.x, state.z);
+      return inRect(ENTRY_ZONE, u, v);
+    },
+  };
+  /** Rumo de quem entra pelo portão (para o fundo do galpão). */
+  frame.headingInto = frame.heading(0, -1);
+  return Object.freeze(frame);
+}
+
+/** A oficina da cidade: as funções abaixo são as do referencial dela. */
+export const PIRAPORA_FRAME = createWorkshopFrame(WORKSHOP_LAYOUT);
 const COS = Math.cos(WORKSHOP_LAYOUT.rotation), SIN = Math.sin(WORKSHOP_LAYOUT.rotation);
 
 /** Ponto do terreno (u, v) no mundo. */
-export function workshopWorldPoint(u, v) {
-  const L = WORKSHOP_LAYOUT;
-  return { x: L.x + u * COS + v * SIN, z: L.z - u * SIN + v * COS };
-}
+export function workshopWorldPoint(u, v) { return PIRAPORA_FRAME.worldPoint(u, v); }
 
 /** Ponto do mundo no referencial do terreno. */
-export function workshopToLocal(x, z) {
-  const dx = x - WORKSHOP_LAYOUT.x, dz = z - WORKSHOP_LAYOUT.z;
-  return { u: dx * COS - dz * SIN, v: dx * SIN + dz * COS };
-}
+export function workshopToLocal(x, z) { return PIRAPORA_FRAME.toLocal(x, z); }
 
 /** Rumo no mundo (como o do carro) de uma direção (du, dv) do terreno. */
-export function workshopHeading(du, dv) {
-  return Math.atan2(du * COS + dv * SIN, -du * SIN + dv * COS);
-}
+export function workshopHeading(du, dv) { return PIRAPORA_FRAME.heading(du, dv); }
 
 /** Rumo de quem entra pelo portão (para o fundo do galpão). */
-export const HEADING_INTO_SHOP = workshopHeading(0, -1);
+export const HEADING_INTO_SHOP = PIRAPORA_FRAME.headingInto;
 
 /** Obstáculo retangular no formato do CityMap ([x, z, cos, sin, meia largura, meia profundidade]). */
 export function workshopRect(u0, v0, u1, v1) {
@@ -68,8 +90,8 @@ export function workshopRect(u0, v0, u1, v1) {
   return [c.x, c.z, COS, -SIN, Math.abs(u1 - u0) / 2, Math.abs(v1 - v0) / 2];
 }
 
-const near = (x, z) => Math.abs(x - WORKSHOP_LAYOUT.x) < 60 && Math.abs(z - WORKSHOP_LAYOUT.z) < 60;
-const inRect = (r, u, v, m = 0) => u > r.u0 - m && u < r.u1 + m && v > r.v0 - m && v < r.v1 + m;
+const near = PIRAPORA_FRAME.near;
+function inRect(r, u, v, m = 0) { return u > r.u0 - m && u < r.u1 + m && v > r.v0 - m && v < r.v1 + m; }
 
 /** Terreno inteiro com margem: casas e árvores geradas não podem ficar aqui. */
 export function workshopBlocks(x, z, margin = 0) {
@@ -90,9 +112,7 @@ export function workshopFloorAt(x, z) {
  * o botão ENTRAR NA OFICINA. (state: x, z, h e velocidade em m/s.)
  */
 export function atWorkshopEntry(state, speed = 0) {
-  if (!near(state.x, state.z) || speed > 4) return false;
-  const { u, v } = workshopToLocal(state.x, state.z);
-  return inRect(ENTRY_ZONE, u, v);
+  return PIRAPORA_FRAME.atEntry(state, speed);
 }
 
 /**
