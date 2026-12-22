@@ -54,7 +54,6 @@ export const VEHICLES = {
     door: {
       hinge: [0.765, 0, 0.862],
       openAngle: -1.12,
-      interactionAction: 'toggleDoor',
       /** Ponto ao lado da porta (x lateral, z) onde o jogador aparece ao sair e pode interagir. */
       standPoint: [1.3, 0.15],
       parts: [
@@ -64,6 +63,9 @@ export const VEHICLES = {
         'Retrovisor_Esquerdo_Carcaca', 'Retrovisor_Esquerdo_Espelho', 'Emblema_Lateral_Esquerdo',
       ],
     },
+    hood: { name: 'capô', hinge: [0, 0.885, 0.945], openAngle: -0.95, standPoint: [0, 2.7],
+      bay: { z: [0.98, 1.93], corner: 0.02, w: 0.62, a: 0.5, floor: 0.24, shelf: 0.66, top: [0.86, 0.72], engine: { x: 0.0 }, battery: [-0.46, 1.68], washer: [0.44, 1.72], booster: 0.34, coolant: [-0.5, 1.3], rod: { x: 0.5, z: 1.86, at: [0.5, 1.45] } },
+      parts: ['Capo'] },
 
     /** Materiais das luzes (nomes do Blender). */
     lights: {
@@ -212,7 +214,6 @@ export const VEHICLES = {
     door: {
       hinge: [0.85, 0, 0.766],
       openAngle: -1.12,
-      interactionAction: 'toggleDoor',
       standPoint: [1.35, 0.2],
       parts: [
         'Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Macaneta_Esquerdo', 'Friso_Janela_Esquerdo',
@@ -220,6 +221,9 @@ export const VEHICLES = {
         'Forro_Porta_Esquerda_Apoio', 'Forro_Porta_Esquerda_Macaneta',
       ],
     },
+    hood: { name: 'capô', hinge: [0, 1.0, 0.86], openAngle: -0.95, standPoint: [0, 2.85],
+      bay: { z: [0.93, 2.02], w: 0.78, a: 0.56, floor: 0.24, shelf: 0.72, top: [0.97, 0.88], engine: { z: 1.5, dir: -1 }, battery: [0.58, 1.72], airbox: [0.55, 1.36], washer: [-0.62, 1.78], coolant: [-0.62, 1.15], fuses: [0.66, 1.1], booster: 0.4, rod: { x: 0.6, z: 1.95, at: [0.55, 1.55] } },
+      parts: ['Capo'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -321,11 +325,15 @@ export const VEHICLES = {
     door: {
       hinge: [0.83, 0, 0.443],
       openAngle: -1.1,
-      interactionAction: 'toggleDoor',
       standPoint: [1.35, -0.05],
       // vidro (sem coluna: hardtop), maçaneta, quebra-vento, frisos e retrovisor giram com a porta
       parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Cromados', 'Porta_Esquerda_Borracha', 'Retrovisor'],
+      // na direita, o vidro e os frisos vêm nas malhas do carro inteiro
+      carveRight: { Vidros: [{ box: [0.45, 0.88, -0.84, 0.9, 1.21, 0.43], tri: true }], Cromados_Laterais: [{ box: [0.5, 0.78, -0.84, 0.9, 1.21, 0.43], tri: true }], Borrachas_Janela: [{ box: [0.6, 0.85, -0.85, 0.9, 1.2, -0.7] }] },
     },
+    hood: { name: 'capô', hinge: [0, 0.945, 0.475], openAngle: -0.8, standPoint: [0, 2.85],
+      bay: { z: [0.54, 1.96], corner: 0.02, w: 0.66, a: 0.54, floor: 0.26, shelf: 0.68, top: [0.92, 0.84], engine: { z: 1.2 }, battery: [-0.5, 1.74], washer: [0.52, 1.7], booster: 0.36 },
+      parts: ['Capo'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -443,12 +451,14 @@ export const VEHICLES = {
     door: {
       hinge: [0.861, 0, 0.842],
       openAngle: -1.12,
-      interactionAction: 'toggleDoor',
       standPoint: [1.35, 0.2],
       // cupê: porta longa, sem coluna de quebra-vento; o retrovisor é preso nela
       parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Borracha', 'Forro_Porta_Esquerda',
         'Retrovisor_Esquerdo_Carcaca', 'Retrovisor_Esquerdo_Espelho'],
     },
+    hood: { name: 'capô', hinge: [0, 0.945, 0.975], openAngle: -0.95, standPoint: [0, 2.8],
+      bay: { z: [1.0, 1.92], w: 0.69, a: 0.54, floor: 0.22, shelf: 0.66, top: [0.92, 0.79], engine: { z: 1.44, dir: 1 }, battery: [-0.52, 1.2], airbox: [-0.5, 1.6], washer: [0.56, 1.72], coolant: [0.52, 1.5], fuses: [-0.6, 1.42], booster: 0.36, rod: { x: 0.52, z: 1.86, at: [0.5, 1.5] } },
+      parts: ['Capo'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -552,10 +562,20 @@ export const VEHICLES = {
     door: {
       hinge: [0.756, 0, 0.683],
       openAngle: -1.1,
-      interactionAction: 'toggleDoor',
       standPoint: [1.3, 0.15],
       parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Borracha', 'Porta_Esquerda_Macaneta',
         'Forro_Porta_Esquerda', 'Retrovisor_Esquerdo_Carcaca', 'Retrovisor_Esquerdo_Espelho'],
+    },
+    /** Motor atrás: o que abre é a tampa traseira, com o aerofólio, presa pela borda da frente. */
+    hood: {
+      name: 'tampa do motor', hinge: [0, 0.955, -1.405], openAngle: 0.95, standPoint: [0, -2.7],
+      bay: { rear: true, z: [-2.0, -1.36], w: 0.52, a: 0.5, floor: 0.24, shelf: 0.62, top: [0.62, 0.9] },
+      parts: [],
+      carve: {
+        Carroceria: [{ box: [-0.5, 0.48, -2.0, 0.5, 0.98, -1.38] }],
+        Fixo_Plastico_Preto_6: [{ box: [-0.7, 0.8, -2.2, 0.7, 1.0, -1.39] }],
+        Fixo_Preto_Fosco_1: [{ box: [-0.5, 0.55, -2.0, 0.5, 0.98, -1.38] }],
+      },
     },
 
     lights: {
@@ -673,12 +693,16 @@ export const VEHICLES = {
     door: {
       hinge: [0.881, 0, 0.727],
       openAngle: -1.1,
-      interactionAction: 'toggleDoor',
       standPoint: [1.4, 0.05],
       // cupê sem coluna: porta longa com vidro, forro e retrovisor
       parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Borracha', 'Forro_Porta_Esquerda',
         'Retrovisor_Esquerdo_Base', 'Retrovisor_Esquerdo_Carcaca', 'Retrovisor_Esquerdo_Espelho'],
     },
+    hood: { name: 'capô', hinge: [0, 1.0, 0.79], openAngle: -0.85, standPoint: [0, 2.95],
+      /** O modelo já traz o Coyote e o cofre; com outro motor instalado, eles dão lugar ao montado (EngineBay.js). */
+      modelEngine: { Fixo_FordM_Engine_Max1_1: [{ box: [-1, 0.4, 0.6, 1, 1.1, 2.4] }] },
+      bay: { z: [0.86, 2.12], w: 0.78, a: 0.58, floor: 0.24, shelf: 0.72, top: [0.97, 0.84], engine: { z: 1.45 }, battery: [-0.6, 1.2], airbox: [-0.55, 1.75], washer: [0.62, 1.8], coolant: [0.6, 1.5], booster: 0.42 },
+      parts: ['Capo', 'Fixo_FordM_Opaque_PlasticRoughBlack_Max1_8', 'Fixo_FordM_GrilleA_Max_002_1'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -790,11 +814,24 @@ export const VEHICLES = {
     door: {
       hinge: [0.802, 0, 0.816],
       openAngle: -1.1,
-      interactionAction: 'toggleDoor',
       standPoint: [1.35, 0.2],
       parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Borracha', 'Forro_Porta_Esquerda',
         'Retrovisor_Esquerdo_Base', 'Retrovisor_Esquerdo_Carcaca', 'Retrovisor_Esquerdo_Espelho'],
     },
+    /** Portas de trás: o vidro, o forro e os frisos delas vêm em malhas do carro inteiro e são separados (carve). */
+    rearDoor: {
+      hinge: [0.86, 0, -0.25],
+      openAngle: -1.05,
+      standPoint: [1.35, -0.85],
+      parts: ['Porta_Traseira_Esquerda'],
+      carve: { Fixo_Vidro: [{ box: [0.5, 0.25, -1.36, 1.1, 1.5, -0.2] }], Fixo_carbon: [{ box: [0.5, 0.25, -1.36, 1.1, 1.5, -0.2] }], Fixo_chrome_ext: [{ box: [0.5, 0.25, -1.36, 1.1, 1.5, -0.2] }], Fixo_dash_main: [{ box: [0.5, 0.25, -1.36, 1.1, 1.5, -0.2] }], Fixo_dash_main02: [{ box: [0.5, 0.25, -1.36, 1.1, 1.5, -0.2] }], Fixo_ext_black_plastic: [{ box: [0.5, 0.25, -1.36, 1.1, 1.5, -0.2] }], Fixo_ext_black_plastic_satin: [{ box: [0.5, 0.25, -1.36, 1.1, 1.5, -0.2] }], Fixo_Int_chrome: [{ box: [0.5, 0.25, -1.36, 1.1, 1.5, -0.2] }], Fixo_int_plastic_03: [{ box: [0.5, 0.25, -1.36, 1.1, 1.5, -0.2] }], Fixo_Material_277: [{ box: [0.5, 0.25, -1.36, 1.1, 1.5, -0.2] }], Fixo_speaker_mesh: [{ box: [0.5, 0.25, -1.36, 1.1, 1.5, -0.2] }] },
+    },
+    hood: { name: 'capô', hinge: [0, 0.985, 0.93], openAngle: -0.95, standPoint: [0, 2.7],
+      bay: { z: [1.12, 1.92], cowl: [0.95, 0.975, 1.15, 0.94, 0.7], w: 0.72, a: 0.52, floor: 0.24, shelf: 0.68, top: [0.94, 0.74], engine: { z: 1.52, dir: -1 }, battery: [0.56, 1.44], airbox: [0.52, 1.7], washer: [-0.6, 1.74], coolant: [-0.6, 1.5], fuses: [0.62, 1.2], booster: 0.38, rod: { x: 0.5, z: 1.86, at: [0.52, 1.6] } },
+     
+      fixed: { Capo: [{ box: [-0.8, 0.5, 0.9, 0.8, 0.985, 1.8] }] },     // a peça do capô inclui as chapas de dentro do cofre
+      fill: { Fixo_Fill_geo: [{ box: [-0.8, 0.45, 0.85, 0.8, 1.1, 1.96], tri: true }] },     // enchimento escuro do modelo onde fica o motor
+      parts: ['Capo'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -900,12 +937,23 @@ export const VEHICLES = {
     door: {
       hinge: [0.768, 0, 0.699],
       openAngle: -1.1,
-      interactionAction: 'toggleDoor',
       standPoint: [1.3, 0.15],
-      // o vidro da porta do carona não existe no modelo original (janela aberta)
+      // o modelo não traz o vidro da porta do carona: é a cópia do outro lado
+      mirror: ['Vidro_Porta_Esquerda'],
       parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Borracha', 'Forro_Porta_Esquerda',
         'Retrovisor_Esquerdo_Carcaca'],
     },
+    /** Portas de trás: o vidro, o forro e os frisos delas vêm em malhas do carro inteiro e são separados (carve). */
+    rearDoor: {
+      hinge: [0.8, 0, -0.31],
+      openAngle: -1.05,
+      standPoint: [1.35, -0.85],
+      parts: ['Porta_Traseira_Esquerda'],
+      carve: { Fixo_Vidro: [{ box: [0.5, 0.2, -1.38, 1.1, 1.5, -0.27] }], Fixo_Interior_Cinza: [{ box: [0.5, 0.2, -1.38, 1.1, 1.5, -0.27] }], Fixo_Plastico_Preto: [{ box: [0.5, 0.2, -1.38, 1.1, 1.5, -0.27] }] },
+    },
+    hood: { name: 'capô', hinge: [0, 1.0, 0.93], openAngle: -0.95, standPoint: [0, 2.5],
+      bay: { z: [1.04, 1.78], corner: 0.2, w: 0.7, a: 0.5, floor: 0.24, shelf: 0.7, top: [0.97, 0.78], engine: { z: 1.44, dir: -1 }, battery: [0.54, 1.46], airbox: [0.52, 1.2], washer: [-0.56, 1.5], coolant: [-0.6, 1.2], booster: 0.36, rod: { x: 0.46, z: 1.71, at: [0.5, 1.5] } },
+      parts: ['Capo'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -1036,11 +1084,21 @@ export const VEHICLES = {
     door: {
       hinge: [0.802, 0, 0.791],
       openAngle: -1.1,
-      interactionAction: 'toggleDoor',
       standPoint: [1.3, 0.2],
       parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Borracha', 'Forro_Porta_Esquerda',
         'Retrovisor_Esquerdo_Base', 'Retrovisor_Esquerdo_Carcaca', 'Retrovisor_Esquerdo_Espelho'],
     },
+    /** Portas de trás: o vidro, o forro e os frisos delas vêm em malhas do carro inteiro e são separados (carve). */
+    rearDoor: {
+      hinge: [0.8, 0, -0.29],
+      openAngle: -1.05,
+      standPoint: [1.35, -0.85],
+      parts: ['Porta_Traseira_Esquerda'],
+      carve: { Fixo_Vidro: [{ box: [0.48, 0.2, -1.35, 1.1, 1.5, -0.24] }], Fixo_Interior_Preto: [{ box: [0.48, 0.2, -1.35, 1.1, 1.5, -0.24] }], Fixo_Plastico_Preto: [{ box: [0.48, 0.2, -1.35, 1.1, 1.5, -0.24] }], Fixo_Preto_Brilhante: [{ box: [0.48, 0.2, -1.35, 1.1, 1.5, -0.24] }] },
+    },
+    hood: { name: 'capô', hinge: [0, 0.93, 0.94], openAngle: -0.95, standPoint: [0, 2.65],
+      bay: { z: [1.04, 1.7], w: 0.66, a: 0.52, floor: 0.24, shelf: 0.68, top: [0.88, 0.765], engine: { z: 1.36, dir: -1 }, battery: [0.55, 1.5], airbox: [-0.52, 1.52], washer: [-0.56, 1.2], coolant: [0.55, 1.22], booster: 0.36, rod: { x: 0.5, z: 1.68, at: [0.48, 1.45] } },
+      parts: ['Capo'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -1145,11 +1203,24 @@ export const VEHICLES = {
     extraWheels: ['Roda_Extra_1', 'Roda_Extra_2'],
     steeringWheel: 'Volante',
     door: {
-      hinge: [1.2, 1.0, 3.06],
-      openAngle: 0,
-      interactionAction: 'toggleDoor',
+      hinge: [1.17, 1.0, 3.58],
+      openAngle: -1.15,
       standPoint: [2.1, 2.56],
       parts: [],
+      /** A porta só existe na textura: a chapa é cortada no contorno dela (z, y), com o vidro e o retrovisor. */
+      cut: {
+        from: 'Carroceria', material: 'da2458ad_dds', box: [0.95, 0.7, 1.5, 1.4, 3.2, 3.8],
+        outline: [[2.46, 1.36], [3.6, 1.36], [3.6, 1.95], [3.3, 2.82], [2.46, 2.82]],
+      },
+      carve: { Carroceria: [{ box: [1.0, 1.3, 2.4, 1.4, 2.9, 3.6] }] },
+    },
+    /** O motor fica embaixo da cabine: ela bascula inteira para a frente, com as portas, os bancos e o volante. */
+    hood: {
+      name: 'cabine', verbs: ['Bascular', 'Baixar'], hinge: [0, 1.0, 3.55], openAngle: 0.95, time: 5, standPoint: [0, 4.6], reach: 2.2,
+      bay: { open: true, z: [1.0, 3.3], w: 0.6, a: 0.5, floor: 0.45, shelf: 0.9, top: [1.36, 1.36], engine: { z: 2.1 } },
+      parts: [],
+      blocksEntry: true, carries: ['fl', 'fr', 'volante'],
+      carve: { Carroceria: [{ box: [-1.4, 0.72, 1.55, 1.4, 3.3, 3.95], material: 'da2458ad_dds' }, { box: [-1.4, 1.3, 1.55, 1.4, 3.3, 3.95], material: 'Vidro_Cabine' }] },
     },
 
     lights: {

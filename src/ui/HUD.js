@@ -163,16 +163,17 @@ export class HUD {
 
   /** Setas e farol no painel (escreve no DOM só quando algo muda). */
   setSignals(ctrl) {
-    const key = (ctrl.indicatorLeftOn ? 1 : 0) | (ctrl.indicatorRightOn ? 2 : 0) | (ctrl.lightsMode << 2) | (ctrl.manual ? 16 : 0);
+    const lights = ctrl.activeLights;
+    const key = (ctrl.indicatorLeftOn ? 1 : 0) | (ctrl.indicatorRightOn ? 2 : 0) | (lights << 2) | (ctrl.manual ? 16 : 0);
     if (key === this.signalsKey) return;
     this.signalsKey = key;
     const el = this.signalEls || (this.signalEls = { sl: $('sl'), sr: $('sr'), hl: $('hl'), gm: $('gm'), lights: $('tlights') });
     el.sl.classList.toggle('on', ctrl.indicatorLeftOn);
     el.sr.classList.toggle('on', ctrl.indicatorRightOn);
-    el.hl.className = ctrl.lightsMode === 2 ? 'hi' : ctrl.lightsMode ? 'lo' : '';
+    el.hl.className = lights === 2 ? 'hi' : lights ? 'lo' : '';
     el.gm.textContent = ctrl.manual ? 'M' : 'A';
     // controles de toque: botão dos faróis aceso e as marchas +/− só no câmbio manual
-    el.lights.className = el.lights.className.replace(/\s*\b(lo|hi)\b/g, '') + (ctrl.lightsMode === 2 ? ' hi' : ctrl.lightsMode ? ' lo' : '');
+    el.lights.className = el.lights.className.replace(/\s*\b(lo|hi)\b/g, '') + (lights === 2 ? ' hi' : lights ? ' lo' : '');
     document.body.classList.toggle('manual', !!ctrl.manual);
   }
 

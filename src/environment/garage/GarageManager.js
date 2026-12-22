@@ -284,7 +284,7 @@ export class GarageManager {
     ctrl.resetMotion();
     if (g.player.inVehicle) g.player.exit(g.vehicle, ctrl, g.world.map, false);
     ctrl.stopEngine();
-    g.vehicle.doorTarget = 0;
+    g.vehicle.openings.reset();
     st.x = p.x, st.z = p.z, st.h = s.frame.heading(0, 1);
     st.groundY = undefined;
     ctrl.resetMotion();

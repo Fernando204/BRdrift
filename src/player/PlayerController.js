@@ -3,7 +3,6 @@ import { Character } from '../characters/Character.js';
 import { Appearance } from '../characters/Appearance.js';
 import { FirstPersonController } from './FirstPersonController.js';
 
-const INTERACT_DISTANCE = 1.8;
 const DOOR_CLOSE_DELAY = 1.7;      // s: a porta fecha depois que o personagem senta
 const _passengerPosition = new Vector3();
 const _passengerQuaternion = new Quaternion();
@@ -136,13 +135,19 @@ export class PlayerController {
   actionsKey(vehicle, ctrl) {
     if (this.inPassengerSeat) return 128;
     if (this.inVehicle) return 1 | (ctrl.startTimer > 0 ? 2 : 0) | (ctrl.engineOn ? 4 : 0) | (ctrl.speedMs < 1.2 ? 8 : 0);
-    const p = this.#standPoint(ctrl.state, vehicle.config);
-    return Math.hypot(this.body.x - p.x, this.body.z - p.z) > INTERACT_DISTANCE ? 16 : 32 | (vehicle.doorTarget ? 64 : 0);
+    return 16;   // a pé: ver openingKey
+  }
+
+  /** Porta ou capô ao alcance de quem está a pé, com o estado dele (muda quando a ação oferecida mudaria). */
+  openingKey(vehicle, ctrl) {
+    if (this.inPassengerSeat || this.inVehicle) return '';
+    const near = vehicle.openings.nearest(this.body, ctrl.state);
+    return near ? near.id + (near.open ? 1 : 0) + (vehicle.openings.blocking ? 'b' : '') : '';
   }
 
   /**
    * Ações possíveis agora: [id, texto, tecla]. Dentro do carro: partida e sair; passageiro: sair;
-   * a pé, perto da porta: abrir, entrar ou fechar.
+   * a pé, a porta ou o capô mais perto: abrir ou fechar, e entrar pela do motorista.
    */
   availableActions(vehicle, ctrl, keyLabel) {
     if (this.inPassengerSeat) return [['sair-passageiro', 'SAIR DO VEÍCULO', keyLabel('acao', 'sair-passageiro')]];
@@ -153,11 +158,12 @@ export class PlayerController {
       if (ctrl.speedMs < 1.2) list.push(['sair', 'Sair do carro', keyLabel('acao', 'sair')]);
       return list;
     }
-    const p = this.#standPoint(ctrl.state, vehicle.config);
-    if (Math.hypot(this.body.x - p.x, this.body.z - p.z) > INTERACT_DISTANCE) return [];
-    return vehicle.doorTarget
-      ? [['entrar', 'Entrar no carro', keyLabel('acao', 'entrar')], ['fechar', 'Fechar porta', '']]
-      : [['abrir', 'Abrir porta', keyLabel('acao', 'abrir')]];
+    const near = vehicle.openings.nearest(this.body, ctrl.state);
+    if (!near) return [];
+    if (near.id !== 'fl') return [['abertura:' + near.id, near.label, keyLabel('acao')]];
+    if (!near.open) return [['abrir', 'Abrir porta', keyLabel('acao', 'abrir')]];
+    const close = ['fechar', 'Fechar porta', keyLabel('abertura')];
+    return vehicle.openings.blocking ? [close] : [['entrar', 'Entrar no carro', keyLabel('acao', 'entrar')], close];
   }
 
   /**

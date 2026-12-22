@@ -200,7 +200,7 @@ export class Gauges {
     this.#arc(this.width - 31, 30, 26, kmh / this.#speedScale(ctrl).max, 1, '#5ab0ff', kmhText, 'km/h');
     g.textAlign = 'center', g.textBaseline = 'middle';
     g.fillStyle = flash ? '#ff3b30' : '#fff', g.font = '800 27px system-ui,sans-serif';
-    g.fillText(ctrl.gear < 0 ? 'R' : ctrl.gear === 0 ? 'N' : ctrl.gear, cx, 22);
+    g.fillText(ctrl.parked ? 'P' : ctrl.gear < 0 ? 'R' : ctrl.gear === 0 ? 'N' : ctrl.gear, cx, 22);
     g.font = '700 7.5px system-ui,sans-serif';
     g.fillStyle = ctrl.manual ? '#ffb020' : '#9fe870';
     g.fillText(ctrl.manual ? 'MANUAL' : 'AUTO', cx - (s.esc || s.tc ? 12 : 0), 41);
@@ -291,7 +291,7 @@ export class Gauges {
     const speed = this.#speedScale(ctrl);
     this.#dial(260, 86, 74, kmh, speed.max, 20, speed.major, 0, Math.round(kmh), 'km/h');
     g.textAlign = 'center', g.textBaseline = 'middle', g.fillStyle = '#fff', g.font = '700 40px system-ui,sans-serif';
-    g.fillText(ctrl.gear < 0 ? 'R' : ctrl.gear === 0 ? 'N' : ctrl.gear, 170, 78);
+    g.fillText(ctrl.parked ? 'P' : ctrl.gear < 0 ? 'R' : ctrl.gear === 0 ? 'N' : ctrl.gear, 170, 78);
     g.font = '600 11px system-ui,sans-serif', g.fillStyle = ctrl.manual ? '#ffb020' : '#9fe870';
     g.fillText(ctrl.manual ? 'MANUAL' : 'AUTO', 170, 106);
     if (s.esc || s.tc) g.fillStyle = '#ffb020', g.font = '700 11px system-ui,sans-serif', g.fillText(s.esc ? 'ESC' : 'TC', 170, 124);

@@ -1,5 +1,6 @@
 import { engineFor } from './engine/EngineModel.js';
 import { chassisFor } from './Chassis.js';
+import { activeLights, indicatorsLive } from './VehicleElectrics.js';
 
 /**
  * Estado e comandos do motorista: câmbio (manual/automático), partida, faróis, setas e modo de condução.
@@ -38,8 +39,10 @@ export class VehicleController {
     this.autoShiftTimer = 0;
     this.engineOn = false;
     this.startTimer = 0;           // > 0 enquanto o motor de arranque gira
+    this.parked = false;           // trava P do câmbio automático (motor desligado e carro parado; ver PhysicsSystem)
+    this.externalPower = false;    // oficina e estúdio do menu: luzes e neon sem o motor (VehicleElectrics.js)
     this.driftMode = false;
-    this.lightsMode = 0;           // 0 apagados, 1 baixo, 2 alto
+    this.lightsMode = 0;           // chave dos faróis: 0 apagados, 1 baixo, 2 alto (acesos de fato: activeLights)
     this.indicators = 0;           // 1 esquerda, 2 direita, 3 alerta
     this.blinkTime = 0;
     this.blinkOn = false;
@@ -95,11 +98,16 @@ export class VehicleController {
   }
 
   get indicatorLeftOn() {
-    return this.blinkOn && (this.indicators & 1) !== 0;
+    return this.blinkOn && (this.indicators & 1) !== 0 && indicatorsLive(this);
   }
 
   get indicatorRightOn() {
-    return this.blinkOn && (this.indicators & 2) !== 0;
+    return this.blinkOn && (this.indicators & 2) !== 0 && indicatorsLive(this);
+  }
+
+  /** Farol aceso agora (0, 1 ou 2): a chave dos faróis, com o motor ligado. */
+  get activeLights() {
+    return activeLights(this);
   }
 
   resetMotion() {
@@ -150,7 +158,7 @@ export class VehicleController {
   /** Liga (com o motor de arranque girando por ~0,9 s) ou desliga o motor. */
   toggleIgnition() {
     if (this.engineOn) {
-      this.engineOn = false;
+      this.stopEngine();
       this.onMessage?.('Motor desligado', 1.2);
       return false;
     }
@@ -160,9 +168,16 @@ export class VehicleController {
     return true;   // começou a dar partida
   }
 
+  /** Apaga o motor e solta tudo o que ele estava fazendo: nenhum comando de antes continua valendo. */
   stopEngine() {
     this.engineOn = false;
     this.startTimer = 0;
+    this.throttle = this.engineTorque = this.enginePower = 0;
+    this.nitroOn = false;
+    this.nitroLevel = this.boostFrac = 0;
+    this.thrustLevel = this.thrust = this.thrustFrac = this.thrustFuelLph = 0;
+    this.clutchFlare = 0;
+    this.clutchSlipping = false;
   }
 
   /** Avança a partida e ajusta o giro do motor desligado (chamado a cada quadro). */
@@ -178,6 +193,7 @@ export class VehicleController {
 
   // ------------------------------------------------------------------ luzes
   cycleLights() {
+    if (!this.engineOn && !this.externalPower) return void this.onMessage?.('Ligue o motor para acender os faróis', 1.8);
     this.lightsMode = (this.lightsMode + 1) % 3;
   }
 
@@ -189,7 +205,7 @@ export class VehicleController {
   /** Pisca a ~1,5 Hz; avisa quando acende/apaga (para o som do relé). */
   updateIndicators(dt) {
     this.blinkTime += dt;
-    const on = this.indicators > 0 && this.blinkTime % 0.66 < 0.33;
+    const on = indicatorsLive(this) && this.blinkTime % 0.66 < 0.33;
     if (on !== this.blinkOn) {
       this.blinkOn = on;
       if (this.indicators) this.onBlink?.(on);

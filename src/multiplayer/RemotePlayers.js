@@ -1,3 +1,4 @@
+import { indicatorsLive } from '../vehicles/VehicleElectrics.js';
 import { Vector3, Box3, Mesh, BoxGeometry, MeshBasicMaterial } from 'three';
 import { Vehicle } from '../vehicles/Vehicle.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
@@ -32,6 +33,7 @@ export const STATE_FLAGS = {
   NO_CAR: 32768,
   // ultra propulsores (caminhão): JET_ON ligados (bocal aceso), JET disparando (chama)
   JET_ON: 65536, JET: 131072,
+  // 1 << 18 a 1 << 21: as outras portas e o capô (OPENING_FLAGS, vehicles/Openings.js)
 };
 
 /**
@@ -402,10 +404,12 @@ export class RemotePlayers {
       s.brake = !!(f & STATE_FLAGS.BRAKE);
       s.reverse = !!(f & STATE_FLAGS.REVERSE);
       p.proxy.lightsMode = (f >> STATE_FLAGS.LIGHTS_SHIFT) & 3;
+      p.proxy.indicators = (f & STATE_FLAGS.IND_L ? 1 : 0) | (f & STATE_FLAGS.IND_R ? 2 : 0);
       const blink = (performance.now() % 660) < 330;
-      p.proxy.indicatorLeftOn = blink && !!(f & STATE_FLAGS.IND_L);
-      p.proxy.indicatorRightOn = blink && !!(f & STATE_FLAGS.IND_R);
-      p.vehicle.doorTarget = f & STATE_FLAGS.DOOR ? 1 : 0;
+      p.proxy.indicatorLeftOn = blink && indicatorsLive(p.proxy) && !!(f & STATE_FLAGS.IND_L);
+      p.proxy.indicatorRightOn = blink && indicatorsLive(p.proxy) && !!(f & STATE_FLAGS.IND_R);
+      p.proxy.engineOn = !!(f & STATE_FLAGS.ENGINE);
+      p.vehicle.openings.flags = f;
       const noCar = !!(f & STATE_FLAGS.NO_CAR);
       if (noCar !== !!p.noCar) p.noCar = noCar;
       if (p.vehicle.root.visible === noCar) p.vehicle.root.visible = !noCar;

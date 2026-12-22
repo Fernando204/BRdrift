@@ -202,7 +202,7 @@ export class GamepadController {
       hud: HUD_NOW.map(read).filter(Boolean),
       services: HUD_SERVICES.map(read).filter(Boolean),
       noCar: away || g.boating.active || g.player.inPassengerSeat,
-      lights: c?.lightsMode, manual: !!c?.manual, engineOn: !!c?.engineOn, driving: dirigindo,
+      lights: c?.activeLights, manual: !!c?.manual, engineOn: !!c?.engineOn, driving: dirigindo,
       city: !!g.world.map?.gps, drift: g.settings.driftMode,
       truck: g.trailer.active, thrusters: !!c?.tuning?.thrusters && dirigindo,
       canEdit: !dirigindo && !g.session.loggedIn && !g.boating.active && !g.player.inPassengerSeat, editing: g.editMode,

@@ -11,6 +11,9 @@ import { DEFAULT_NEON_COLOR, NEON_GRID, NEON_INTENSITY, liftSteps, neonLayout, n
 import { ThrusterPods } from './ThrusterPods.js';
 import { thrusterLevel } from './Thrusters.js';
 import { CarLod } from './CarLod.js';
+import { Openings } from './Openings.js';
+import { EngineBay } from './engine/EngineBay.js';
+import { electricalState } from './VehicleElectrics.js';
 import { lightCar, polishPaint } from './CityLight.js';
 import { lodsOf, mapLods, mergeLods, setLods } from './GeometryLods.js';
 
@@ -20,12 +23,6 @@ const _q = new Quaternion();
 const _center = new Vector3();
 const _size = new Vector3();
 const KIT_CLEARANCE = 0.015;    // m: folga mínima do chão das peças do kit que encurtam (setRideHeight)
-
-/** Porta indo para target (0 a 1); a menos de 2 mm do fim, encosta. */
-function swing(angle, target, dt) {
-  const next = angle + (target - angle) * Math.min(1, dt * 5);
-  return Math.abs(target - next) < 0.002 ? target : next;
-}
 
 /**
  * Parte visual de um veículo: monta o modelo glTF (rodas, volante e porta móveis; o resto é
@@ -67,12 +64,56 @@ export class Vehicle {
     this.root.traverse(o => o.layers.set(RENDER_LAYERS.VEHICLE));
     for (const light of this.headlights) light.layers.enable(RENDER_LAYERS.WORLD);
 
-    this.doorAngle = 0;
-    this.doorTarget = 0;
-    this.lod = new CarLod(this.root, config.bodyHalfSize || [0.9, 2.2], remote ? 1 : 0, () => this.#lodFrames(), () => this.doorAngle > 0 || this.passengerDoorAngle > 0);
+    this.lod = new CarLod(this.root, config.bodyHalfSize || [0.9, 2.2], remote ? 1 : 0, () => this.#lodFrames(), () => this.openings.anyOpen);
     this.wheelSpin = 0;
     this.steeringAngle = 0;          // ângulo animado do volante (com mola)
     this.steeringVelocity = 0;
+    this.electrics = {};             // o que está aceso neste quadro (VehicleElectrics.js)
+    this.engineSetup = {};           // motor, turbo e peças instalados (o cofre mostra o motor certo)
+    this.engineBay = null;           // montado na primeira vez que o capô abre
+  }
+
+  // ---- porta do motorista e do passageiro pelo nome antigo: entrar, sair, táxi e oficina usam estas
+  get door() { return this.openings.get('fl').group; }
+  get doorAngle() { return this.openings.get('fl').amount; }
+  get doorTarget() { return this.openings.get('fl').target; }
+  set doorTarget(v) { this.openings.get('fl').target = v; }
+  get passengerDoor() { return this.openings.get('fr')?.group || null; }
+  get passengerDoorAngle() { return this.openings.get('fr')?.amount || 0; }
+  get passengerDoorTarget() { return this.openings.get('fr')?.target || 0; }
+  set passengerDoorTarget(v) { const o = this.openings.get('fr'); if (o) o.target = v; }
+
+  /** Motor, turbo e peças instalados no carro, para o cofre do motor. */
+  setEngine(setup) {
+    const { engine = null, turbo = 0 } = setup || {};
+    if (this.engineSetup.engine === engine && this.engineSetup.turbo === turbo) return;
+    this.engineSetup = { engine, turbo };
+    this.engineBay?.dispose();
+    this.engineBay = null;          // a próxima abertura (ou o próximo quadro, com o capô aberto) monta o novo
+  }
+
+  /** O cofre só existe depois de aberto pela primeira vez e só é desenhado com o capô aberto: fechado, não custa nada. */
+  #updateEngineBay(dt, ctrl) {
+    const hood = this.openings.get('hood'), show = !!hood && !hood.closed;
+    if (show && !this.engineBay) {
+      this.engineBay = new EngineBay(this.config, this.engineSetup, this.#bodyPaint(), Math.max(...Object.values(this.wheels).map(w => w.pivot.position.z)));
+      this.engineBay.group.traverse(o => o.layers.set(RENDER_LAYERS.VEHICLE));
+      this.model.add(this.engineBay.group);
+      lightCar(this.engineBay.group);
+    }
+    if (!this.engineBay) return;
+    this.engineBay.group.visible = show;
+    const { fill, modelEngine } = this.openings, built = show && !this.engineBay.modelEngine;
+    if (fill) fill.visible = !built;
+    if (modelEngine) modelEngine.visible = !built;
+    if (show) this.engineBay.update(dt, hood, ctrl);
+  }
+
+  /** Pintura da carroceria (a chapa do cofre é da cor do carro). */
+  #bodyPaint() {
+    const part = this.customizableParts.find(p => p.objectName === 'Carroceria') || this.customizableParts[0];
+    const material = part?.paintMaterials[0];
+    return material?.isMaterial ? material : null;
   }
 
   /** O que se mexe sozinho no carro: carroceria, volante, rodas e pinças (cada um vira uma malha fundida, ver CarLod.js). */
@@ -147,49 +188,15 @@ export class Vehicle {
     this.steeringRest = this.steeringWheel.quaternion.clone();
     scene.updateMatrixWorld(true);
 
-    this.door = new Group();
-    this.door.position.fromArray(cfg.door.hinge);
-    scene.add(this.door);
-    scene.updateMatrixWorld(true);
-    for (const name of cfg.door.parts) {
-      const part = scene.getObjectByName(name);
-      if (part) this.door.attach(part);
-    }
-    this.door.traverse(object => { object.userData.vehicleInteraction = cfg.door.interactionAction; });
-    this.door.traverse(o => {
-      if (!o.isMesh) return;
-      o.castShadow = o.receiveShadow = true;
-      if (o.material && /Vidro/.test(o.material.name)) o.renderOrder = 2;
-    });
-    scene.updateMatrixWorld(true);
-    // porta do passageiro: espelho da do motorista (mesmas peças com "Direita/Direito" no nome), se o
-    // modelo tiver todas; abre quando alguém entra ou sai pelo lado do carona (passageiro do táxi)
-    this.passengerDoor = null;
-    const mirrored = cfg.door.parts.map(n => n.replace(/Esquerd([ao])/g, 'Direit$1'));
-    if (mirrored.some((n, i) => n !== cfg.door.parts[i]) && scene.getObjectByName(mirrored[0])) {
-      const door = new Group();
-      door.position.set(-cfg.door.hinge[0], cfg.door.hinge[1], cfg.door.hinge[2]);
-      scene.add(door);
-      scene.updateMatrixWorld(true);
-      for (const name of mirrored) {
-        const part = scene.getObjectByName(name);
-        if (part) door.attach(part);
-      }
-      door.traverse(o => {
-        if (!o.isMesh) return;
-        o.castShadow = o.receiveShadow = true;
-        if (o.material && /Vidro/.test(o.material.name)) o.renderOrder = 2;
-      });
-      scene.updateMatrixWorld(true);
-      this.passengerDoor = door;
-    }
-    this.passengerDoorAngle = 0;
-    this.passengerDoorTarget = 0;
+    // portas, capô e o que mais abrir: cada um no seu eixo (Openings.js)
+    this.openings = new Openings(scene, cfg, this.ownedGeometries);
+    const hood = this.openings.get('hood');
+    if (hood && cfg.hood.carries?.includes('volante')) hood.group.attach(this.steeringWheel);   // cabine basculante
     // rodas extras (config.extraWheels: os outros eixos de um caminhão): só giram, com a origem no centro de cada uma;
     // ficam num pivô como as outras para a troca de rodas valer para todos os eixos
     this.extraWheels = (cfg.extraWheels || []).map(name => scene.getObjectByName(name)).filter(Boolean).map(wrapWheel);
     for (const w of this.extraWheels) measureWheel(w);
-    this.movingParts = new Set([this.steeringWheel, this.door, ...(this.passengerDoor ? [this.passengerDoor] : []), ...Object.values(this.wheels).map(w => w.pivot), ...this.extraWheels.map(w => w.pivot)]);
+    this.movingParts = new Set([this.steeringWheel, ...this.openings.groups, ...Object.values(this.wheels).map(w => w.pivot), ...this.extraWheels.map(w => w.pivot)]);
   }
 
   /**
@@ -226,6 +233,8 @@ export class Vehicle {
       const meshes = [];
       if (object.isMesh) meshes.push(object);
       else object.traverse(child => { if (child.isMesh) meshes.push(child); });
+      // pedaços desta peça que abrem com uma porta ou com a tampa do motor: a mesma pintura
+      for (const { mesh, from } of this.openings.pieces) if (from === object.name && !meshes.includes(mesh)) meshes.push(mesh);
 
       const partMaterials = [], paintMaterials = [], meshMaterials = [];
       for (const mesh of meshes) {
@@ -619,11 +628,16 @@ export class Vehicle {
   setNeon(enabled, hex = DEFAULT_NEON_COLOR) {
     if (!this.neon) return;
     this.neonEnabled = !!enabled;
-    this.neon.visible = this.neonEnabled;
+    this.#showNeon();
     this.neonColor = normalizeNeonColor(hex);
     this.neonUniforms.uColor.value.set(this.neonColor);
     this.neonTubes.material.color.set(this.neonColor);
     this.#applyNeonIntensity();
+  }
+
+  /** Aceso só se estiver instalado e o carro tiver energia. */
+  #showNeon() {
+    this.neon.visible = this.neonEnabled && this.electrics.neon !== false;
   }
 
   /** À noite o neon aparece com força total; de dia fica mais contido. */
@@ -654,6 +668,7 @@ export class Vehicle {
     this.setRideHeight((look?.lowering || 0) * (this.config.suspension?.maxDrop ?? 0));
     this.setNeon(!!look?.neonEnabled, look?.neonColor || DEFAULT_NEON_COLOR);
     this.setThrusters(look?.thrusters);
+    this.setEngine(look);
   }
 
   /** Ultra propulsores instalados (0 = nenhum): as turbinas só são montadas na primeira vez que aparecem. */
@@ -733,19 +748,15 @@ export class Vehicle {
   /** Posição, rodas, volante, porta e luzes a partir do estado do controlador. */
   update(dt, ctrl) {
     const s = ctrl.state;
-    this.doorAngle = swing(this.doorAngle, this.doorTarget, dt);
-    this.door.rotation.y = this.config.door.openAngle * this.doorAngle;
-    if (this.passengerDoor) {
-      this.passengerDoorAngle = swing(this.passengerDoorAngle, this.passengerDoorTarget, dt);
-      this.passengerDoor.rotation.y = -this.config.door.openAngle * this.passengerDoorAngle;
-    }
+    this.openings.update(dt, s.vf);
+    this.#updateEngineBay(dt, ctrl);
 
     this.root.position.set(s.x, s.groundY || 0, s.z);    // altura do piso (asfalto acima do gramado)
     this.root.rotation.y = s.h;
     const sus = this.#updateSuspension(dt, s);
     if (!sus && this.suspended) this.settle();
     this.suspended = !!sus;
-    if (this.neonEnabled) this.#drapeNeon(s, !!sus);
+    if (this.neonEnabled && this.neon.visible) this.#drapeNeon(s, !!sus);
     this.model.rotation.set(s.pitch + (sus ? sus.p : 0), 0, s.roll + (sus ? sus.r : 0));
     this.wheelSpin += s.vf * dt / this.config.physics.wheelRadius;
     for (const w of Object.values(this.wheels)) {
@@ -762,8 +773,15 @@ export class Vehicle {
     }
     this.steeringWheel.quaternion.copy(this.steeringRest).multiply(_q.setFromAxisAngle(UP, this.steeringAngle));
 
-    const mode = ctrl.lightsMode, high = mode === 2, m = this.materials;
-    for (const tail of m.tail) tail.emissiveIntensity = s.brake ? 3 : mode ? 0.7 : 0.15;
+    this.applyElectrics(ctrl, dt);
+    this.root.updateMatrixWorld(true);
+  }
+
+  /** Acende e apaga tudo conforme o estado elétrico: faróis, lanternas, freio, ré, setas e neon saem todos daqui. */
+  applyElectrics(ctrl, dt = 1) {
+    const on = electricalState(ctrl, this.electrics), mode = on.lights, high = mode === 2, m = this.materials;
+    this.#showNeon();
+    for (const tail of m.tail) tail.emissiveIntensity = on.brake ? 3 : mode ? 0.7 : 0.15;
     if (m.head) m.head.emissiveIntensity = [0.05, 2.5, 4][mode];     // modelos sem lente de farol própria (caminhão) só têm os holofotes
     for (const light of this.headlights) {
       const side = light.userData.side;
@@ -777,16 +795,16 @@ export class Vehicle {
       light.distance = high ? 140 : 70;
       light.target.position.set(side * (high ? 0.4 : 0.5), 0, high ? 30 : 14);
     }
-    if (m.reverse) m.reverse.emissiveIntensity = s.reverse ? 2 : 0;
-    if (m.indicators.L) m.indicators.L.emissiveIntensity = ctrl.indicatorLeftOn ? 4 : 0;
-    if (m.indicators.R) m.indicators.R.emissiveIntensity = ctrl.indicatorRightOn ? 4 : 0;
-    this.root.updateMatrixWorld(true);
+    if (m.reverse) m.reverse.emissiveIntensity = on.reverse ? 2 : 0;
+    if (m.indicators.L) m.indicators.L.emissiveIntensity = on.left ? 4 : 0;
+    if (m.indicators.R) m.indicators.R.emissiveIntensity = on.right ? 4 : 0;
   }
 
   /** Libera só o que é deste carro (geometrias fundidas e materiais copiados); o modelo carregado fica. */
   dispose() {
     this.disposed = true;
     this.lod.dispose();
+    this.engineBay?.dispose();
     // personagens sentados usam materiais compartilhados com os outros: saem antes de liberar o carro
     for (const o of [...this.model.children]) if (o.userData.isCharacter) o.removeFromParent();
     const materials = new Set();

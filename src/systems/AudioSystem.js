@@ -186,6 +186,22 @@ export class AudioSystem {
   }
 
   /** Relé do pisca (clique curto). */
+  /** Porta ou capô: trinco (abrindo) ou batida abafada quando termina de fechar. */
+  playOpening(kind, opening) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t0 = ctx.currentTime + (opening ? 0 : kind === 'hood' ? 1.35 : 0.75), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = opening ? 'square' : 'triangle';
+    osc.frequency.setValueAtTime(opening ? 420 : kind === 'hood' ? 120 : 95, t0);
+    osc.frequency.exponentialRampToValueAtTime(opening ? 180 : 45, t0 + (opening ? 0.04 : 0.12));
+    gain.gain.setValueAtTime(opening ? 0.05 : 0.35, t0);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + (opening ? 0.06 : 0.18));
+    osc.connect(gain);
+    gain.connect(this.master || ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.2);
+  }
+
   playBlink(on) {
     if (!this.ctx) return;
     const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();

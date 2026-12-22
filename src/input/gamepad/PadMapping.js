@@ -247,6 +247,7 @@ export function wheelPages(s = {}) {
     key('night', '🌙', 'Dia / noite'),
     ...(s.driving || s.noCar ? [key('paint', '🎨', 'Trocar pintura')] : []),
     ...(s.canEdit ? [key('edit', '✎', 'Edição: ' + (s.editing ? 'ligada' : 'desligada'))] : []),
+    ...(s.noCar ? [] : [key('abertura', '🚪', 'Abrir / fechar porta ou capô')]),
     key('hud', '👁', s.hudHidden ? 'Mostrar a interface' : 'Ocultar a interface'),
     key('diag', '📊', 'Painel de desempenho'),
     ...(s.services || []).map(h => ({ run: 'hud:' + h.id, icon: h.icon, text: h.text })),

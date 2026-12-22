@@ -27,6 +27,7 @@ export const ACTIONS = [
   ['man', 'Manual / autom\xE1tico', ['KeyT', '']],
   ['edit', 'Modo de edição', ['KeyX', '']],
   ['acao', 'Porta / entrar / sair', ['KeyG', '']],
+  ['abertura', 'Abrir / fechar portas e cap\xF4', ['KeyO', '']],
   ['partida', 'Dar partida / desligar', ['KeyI', '']],
   ['modo', 'Modo normal / drift', ['KeyB', '']],
   ['carreta', 'Engatar / desengatar carreta', ['KeyJ', '']],

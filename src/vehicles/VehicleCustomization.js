@@ -62,7 +62,7 @@ export class VehicleCustomization {
     event.stopImmediatePropagation();
   };
 
-  /** Usa o que está na mira: abre a cor da peça (edição ligada) ou mexe na porta. Retorna true se havia algo. */
+  /** Usa o que está na mira: abre a cor da peça (edição ligada) ou abre/fecha a porta ou o capô mirado. Retorna true se havia algo. */
   interact() {
     if (!this.active || this.open) return false;
     const target = this.#findTarget();
@@ -97,7 +97,7 @@ export class VehicleCustomization {
     if (this.elapsed <= 0) {
       this.elapsed = CHECK_INTERVAL;
       const target = this.#findTarget();
-      this.#setHovered(target && (this.editMode || target.action === 'toggleDoor') ? target.part : null);
+      this.#setHovered(target && (this.editMode || target.action) ? target.part : null);
     }
   }
 

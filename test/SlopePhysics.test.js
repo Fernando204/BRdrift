@@ -122,6 +122,7 @@ test('freio de mão segura o carro parado numa rampa de 15% (de frente para cima
     assert.ok(Math.hypot(s.x, s.z) < 0.05, `rumo ${h.toFixed(2)}: andou ${Math.hypot(s.x, s.z).toFixed(3)} m em 10 s`);
     const solto = new VehicleController(VEHICLES.chevette);
     solto.state.h = h;
+    solto.engineOn = true;                     // desligado, a trava P do automático seguraria (test/EngineOff.test.js)
     for (let t = 0; t < 10; t += DT) PhysicsSystem.step(solto, NADA, ladeira(0.15), DT);
     assert.ok(solto.state.z > 1, `rumo ${h.toFixed(2)}: sem freio desceu só ${solto.state.z.toFixed(2)} m`);
   }

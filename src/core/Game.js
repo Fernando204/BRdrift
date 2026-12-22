@@ -304,7 +304,7 @@ export class Game {
       getVehicle: () => this.vehicle,
       getPlayerBody: () => this.player.body,
       onInteract: action => {
-        if (action === 'toggleDoor' && this.vehicle) this.vehicle.doorTarget = this.vehicle.doorTarget ? 0 : 1;
+        this.toggleOpening(action);
       },
       onOpenChange: open => {
         this.input.releaseAll();
@@ -475,6 +475,7 @@ export class Game {
     this.trailer?.refreshPhysics();                  // caminhão engatado: a física do conjunto com o chassi novo
     this.fuel?.retune?.(this.vehicles.config, setup); // consumo do motor instalado
     this.vehicle?.setThrusters(setup.thrusters);     // turbinas dos ultra propulsores (caminhão)
+    this.vehicle?.setEngine(setup);                  // o motor que aparece com o capô aberto
     if (this.nitro.carId !== this.carKey) this.nitro.useCar(this.carKey, this.vehicles.config);
     else if (!this.nitro.active) this.nitro.reload();
   }
@@ -680,7 +681,9 @@ export class Game {
     if (!this.player.inVehicle) this.player.enter(this.vehicle, this.controller, false);
     this.controller.stopEngine();
     this.controller.resetMotion();
-    this.vehicle.doorTarget = 0;
+    this.vehicle.openings.reset();
+    this.controller.externalPower = true;       // de volta ao estúdio do menu: luzes e neon de vitrine
+    this.vehicle.applyElectrics(this.controller);
   }
 
   /**
@@ -796,10 +799,10 @@ export class Game {
     if (this.boating.role === 'pilot') return STATE_FLAGS.BOAT_PILOT;
     if (this.boating.role === 'passenger') return STATE_FLAGS.BOAT_PASSENGER;
     const s = ctrl.state, onFoot = !this.player.inVehicle;
-    return (s.brake ? STATE_FLAGS.BRAKE : 0) | (s.reverse ? STATE_FLAGS.REVERSE : 0) | (ctrl.lightsMode << STATE_FLAGS.LIGHTS_SHIFT)
+    return (s.brake ? STATE_FLAGS.BRAKE : 0) | (s.reverse ? STATE_FLAGS.REVERSE : 0) | (ctrl.activeLights << STATE_FLAGS.LIGHTS_SHIFT)
       | (ctrl.indicators & 1 ? STATE_FLAGS.IND_L : 0) | (ctrl.indicators & 2 ? STATE_FLAGS.IND_R : 0) | (ctrl.engineOn ? STATE_FLAGS.ENGINE : 0)
       | (onFoot && !this.boating.active ? STATE_FLAGS.ON_FOOT : 0) | (onFoot && !this.boating.active && !this.player.body.grounded ? STATE_FLAGS.AIR : 0)
-      | (this.vehicle?.doorTarget ? STATE_FLAGS.DOOR : 0) | (this.boating.active || this.garages.active ? STATE_FLAGS.HIDDEN : 0)
+      | (this.vehicle?.openings.flags || 0) | (this.boating.active || this.garages.active ? STATE_FLAGS.HIDDEN : 0)
       | (this.garages.stored ? STATE_FLAGS.NO_CAR : 0)
       | (!onFoot && this.nitro.roomFlag ? STATE_FLAGS.NITRO : 0) | (!onFoot && ctrl.throttle > 0.05 ? STATE_FLAGS.THROTTLE : 0)
       | (!onFoot && this.thrusters.armed ? STATE_FLAGS.JET_ON : 0) | (!onFoot && this.thrusters.firing ? STATE_FLAGS.JET : 0);
@@ -967,6 +970,7 @@ export class Game {
     input.on('man', () => ctrl().toggleGearbox());
     input.on('acao', () => this.primaryAction());
     input.on('partida', () => this.toggleIgnition());
+    input.on('abertura', () => this.#useOpening());
     input.on('diag', () => { this.settings.diagnostics = this.diagnostics.toggle(); this.saveSettings(); });
     input.on('hud', () => this.setInterfaceHidden(!this.interfaceHidden));
     input.on('modo', () => this.setDriveMode(!this.settings.driftMode, true));
@@ -1357,10 +1361,10 @@ export class Game {
       return;
     }
     const customize = this.player && !this.player.inVehicle
-      ? (this.editMode ? ' \xB7 Mire numa pe\xE7a e clique para personalizar' : ' \xB7 Clique na porta para abrir/fechar')
+      ? (this.editMode ? ' \xB7 Mire numa pe\xE7a e clique para personalizar' : ' \xB7 Clique numa porta ou no capô para abrir/fechar')
       : '';
     this.hud.setHelp(k('cam') + ' c\xE2mera \xB7 ' + k('reset') + (city ? ' voltar \xE0 rua \xB7 ' : ' voltar \xE0 pista \xB7 ') + k('lights') + ' far\xF3is \xB7 ' +
-      k('man') + ' manual \xB7 ' + k('acao') + ' porta/entrar/sair \xB7 ' + k('partida') + ' partida \xB7 ' +
+      k('man') + ' manual \xB7 ' + k('acao') + ' porta/entrar/sair \xB7 ' + k('abertura') + ' abrir/fechar portas e capô \xB7 ' + k('partida') + ' partida \xB7 ' +
       (this.nitro?.kit && this.player?.inVehicle ? k('nitro') + ' nitro \xB7 ' : '') +
       (this.controller?.tuning?.thrusters && this.player?.inVehicle ? k('jato') + ' ultra propulsores \xB7 ' : '') +
       (this.player && !this.player.inVehicle ? k('edit') + ' edição \xB7 ' : '') + (city ? k('map') + ' mapa/GPS \xB7 ' : this.world.map?.fullMapView ? k('map') + ' mapa \xB7 ' : '') + k('hud') + ' ocultar interface' + customize + ' \xB7 Esc menu');
@@ -1395,11 +1399,32 @@ export class Game {
       this.hud.message('Sem combustível! Chame o guincho', 3);
       return;
     }
+    const blocked = !this.controller.engineOn && this.vehicle.openings.blocking;
+    if (blocked) return void this.hud.message(`Feche antes: ${blocked.name} aberta`, 2.5);
     if (this.controller.toggleIgnition()) this.audio.playStarter();
+  }
+
+  /** Abre ou fecha uma porta, o capô… (o carro precisa estar parado). */
+  toggleOpening(id) {
+    const o = this.vehicle?.openings.get(id);
+    if (!o || this.garages.stored || this.workshop.active) return;
+    if (this.controller.speedMs > 1.2) return void this.hud.message('Pare o carro primeiro', 1.5);
+    o.target = o.open ? 0 : 1;
+    this.audio.playOpening?.(o.kind, o.open);
+  }
+
+  /** Tecla de abrir e fechar: a pé, a porta ou o capô mais perto; sentado, a própria porta. */
+  #useOpening() {
+    if (!this.playing || this.panelOpen || this.boating.active || this.player.inPassengerSeat) return;
+    if (this.player.inVehicle) return void this.toggleOpening('fl');
+    if (this.club.active || this.residence.active || this.garages.active || this.garages.stored) return;
+    const near = this.vehicle.openings.nearest(this.player.body, this.controller.state);
+    if (near) this.toggleOpening(near.id);
   }
 
   enterVehicle() {
     if (this.player.inPassengerSeat || this.garages.stored || this.garages.active) return;   // o carro está guardado
+    if (this.vehicle.openings.blocking) return void this.hud.message('Baixe a cabine para entrar', 2);
     this.vehicleCustomization.close();
     this.player.enter(this.vehicle, this.controller);
     this.player.firstPerson.setEnabled(false);
@@ -1439,8 +1464,8 @@ export class Game {
     if (id.startsWith('entrega')) return void this.delivery.runAction(id);
     if (id.startsWith('corrida')) return void this.race.run(id);
     if (this.workshop.active) return;
-    if (id === 'abrir') this.vehicle.doorTarget = 1;
-    else if (id === 'fechar') this.vehicle.doorTarget = 0;
+    if (id === 'abrir' || id === 'fechar') this.toggleOpening('fl');
+    else if (id.startsWith('abertura:')) this.toggleOpening(id.slice(9));
     else if (id === 'entrar') this.enterVehicle();
     else if (id === 'sair') this.exitVehicle();
     else if (id === 'entrar-passageiro') {
@@ -1534,6 +1559,7 @@ export class Game {
     this.gamepadController.update(dt);
     this.#handleWheel();
     const map = this.world.map, ctrl = this.controller, vehicle = this.vehicle;
+    if (ctrl) ctrl.externalPower = !this.started || !!this.workshop.active;   // estúdio e oficina alimentam o carro
     if (!map) return;
     monitor.frameStart(now);
     if (this.matchRoom && this.started) this.#updateDayCycle();
@@ -1605,7 +1631,7 @@ export class Game {
       const passengerTarget = !this.player.inVehicle && !this.player.inPassengerSeat && this.mp.inRoom
         ? this.remote.findPassengerTarget(this.player.body)?.id || '' : '';
       this.hud.updateActions((this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 12))
-        + '|' + fishKey + '|' + clubKey + '|passenger:' + passengerTarget + '|taxi:' + (this.taxi.action() ? 1 : 0) + '|frete:' + (this.freight.action()?.[1] || '') + '|entrega:' + this.delivery.actionKey()
+        + '|' + this.player.openingKey(vehicle, ctrl) + '|' + fishKey + '|' + clubKey + '|passenger:' + passengerTarget + '|taxi:' + (this.taxi.action() ? 1 : 0) + '|frete:' + (this.freight.action()?.[1] || '') + '|entrega:' + this.delivery.actionKey()
         + '|boat:' + this.boating.pilotId + ':' + this.boating.passengers.length, this.availableActionsBuilder);
       const focus = this.focus;
       if (map.gps) map.gps.update(focus, dt), this.hud.setDestination(map.gps);
@@ -1732,7 +1758,7 @@ export class Game {
     if (this.garages.stored) return;            // carro guardado num galpão: fora do mundo
     const ctrl = this.controller, input = this.input, driving = this.player.inVehicle, inp = this.physicsInput;
     const held = this.race.frozen || this.freight.holding;               // no grid até o "VAI": pode acelerar parado (giro), mas não sai
-    inp.accel = driving && ctrl.engineOn ? input.value('accel') : 0;
+    inp.accel = driving ? input.value('accel') : 0;      // com o motor desligado a física ignora os pedais de torque
     inp.brake = driving ? input.value('brake') : 0;
     inp.handbrake = !driving || held || input.isDown('hb');
     // teclado e botões ◀ ▶ da tela de toque (o analógico do controle entra com a sensibilidade dele)

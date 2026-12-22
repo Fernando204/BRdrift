@@ -36,6 +36,13 @@ import { padFriction } from '../vehicles/Chassis.js';
  * Tração: a força do motor vai para o eixo motriz (dianteiro ou traseiro), com o controle de tração no círculo
  * de atrito dele. A embreagem transmite no máximo o torque que aguenta (acima disso patina e o motor dispara).
  *
+ * Motor desligado (ctrl.engineOn === false): não há combustão, então nenhum pedal vira torque e o câmbio automático não
+ * escolhe marcha (o freio, parado, engatava a ré e o carro saía andando para trás com o motor apagado). O pedal de
+ * freio só freia. No automático a transmissão solta as rodas (ponto morto: o carro segue por inércia, desacelerado só
+ * pelo rolamento e pelo ar) e, ao parar, a trava de estacionamento (P) segura o eixo motriz; no manual, a marcha que
+ * ficou engatada arrasta o motor (freio-motor) e, parado, a compressão segura o carro até onde aguenta. Gravidade,
+ * inércia, freios e colisões continuam iguais. Quem não tem partida (testes, estimativas) conta como ligado.
+ *
  * Ultra propulsores (caminhão, vehicles/Thrusters.js): empuxo direto no chassi, somado às forças sem passar pelos
  * pneus. Com eles instalados, acima do corte de giro na marcha engatada a embreagem abre (o motor fica como em
  * ponto morto): o jato leva o caminhão além do que as marchas alcançam sem o motor frear ou estourar o giro.
@@ -57,6 +64,8 @@ const NEUTRAL = {
   handbrake: { ratio: 0.85, force: 0, response: 0.15 }, clutch: { cap: Infinity }, gripF: 1, gripR: 1,
 };
 const FULL_LOCK = 0.55;
+/** Motor parado: a compressão nos cilindros resiste mais do que o atrito dele girando em marcha lenta. */
+const COMPRESSION_HOLD = 2.5;
 
 export class PhysicsSystem {
   /**
@@ -77,6 +86,7 @@ export class PhysicsSystem {
     const rpmAt = (gear, v) => Math.abs(v) / R * Math.abs(ratios[gear + 1]) * 9.549;
     const fwd = E ? E.fwd : ctrl.config?.tuning?.drivetrain === 'FWD';
 
+    const running = ctrl.engineOn !== false;
     const accel = input.accel, brake = input.brake;
     const handbrake = Math.min(1, +input.handbrake || 0);
     const direct = !!input.steerDirect;
@@ -126,8 +136,12 @@ export class PhysicsSystem {
     // pisando na embreagem); ao soltar, a força volta com o giro que estiver (o "chute" de embreagem)
     const clutchOpen = !fwd && handbrake > 0.1;
 
-    // câmbio automático
-    if (!ctrl.manual) {
+    // câmbio automático (sem motor não há pressão no conversor: fica solto, e parado entra a trava P)
+    if (!running && !ctrl.manual) {
+      ctrl.gear = 0;
+      if (absLong < 0.3) ctrl.parked = true;
+    }
+    if (running && !ctrl.manual) {
       // volante (manualReverse): a ré só entra por escolha do jogador; o ponto morto ainda engata a 1ª ao acelerar
       if (ctrl.gear < 1 && accel && vLong > -1.5 && (!input.manualReverse || ctrl.gear === 0)) ctrl.setGear(1);
       else if (brake && !accel && vLong < 1.5 && ctrl.gear !== -1 && !input.manualReverse) ctrl.setGear(-1);
@@ -146,8 +160,10 @@ export class PhysicsSystem {
         }
       }
     }
+    if (ctrl.parked && (ctrl.manual || ctrl.gear !== 0 || absLong > 1)) ctrl.parked = false;   // engatou uma marcha: solta a trava
     let throttle = 0, braking = 0;
-    if (ctrl.gear === -1 && input.manualReverse) {
+    if (!running) braking = brake;               // sem motor: os pedais não produzem torque, o freio só freia
+    else if (ctrl.gear === -1 && input.manualReverse) {
       // ré escolhida: os pedais funcionam como num carro de verdade (acelerador dá ré, freio freia)
       throttle = accel; braking = brake;
     } else if (ctrl.gear === -1) {
@@ -240,7 +256,7 @@ export class PhysicsSystem {
       : Math.abs(drive) * R / (Math.abs(ratio) * eff) * engineRpm * Math.PI / 30;
     // freio-motor: atrito e bombeamento com a borboleta fechada (motor modelado) e o corte acima do limite
     const engineBrake = ratio === 0 ? 0 : -dir * longFade * ((1 - throttle) * (E ? lookup(E.table, E.table.brake, wheelRpm) * Math.abs(ratio) / R : 150 + wheelRpm * 0.12) + Math.max(0, wheelRpm - cut) * 1.5);
-    ctrl.rpm += ((slipping ? Math.min(cut, wheelRpm + ctrl.clutchFlare) : engineRpm) - ctrl.rpm) * Math.min(1, dt * 10);
+    ctrl.rpm += ((!running ? 0 : slipping ? Math.min(cut, wheelRpm + ctrl.clutchFlare) : engineRpm) - ctrl.rpm) * Math.min(1, dt * 10);
     const rolling = (E ? E.crr * mass * GRAVITY + 0.6 * E.cda * vLong * vLong : (P.rollingResistance ?? 150) + (P.aeroDrag ?? 0.42) * vLong * vLong);
     const resistance = -dir * longFade * (rolling + (T.crr - 1) * (E ? E.crr * mass * GRAVITY : P.rollingResistance ?? 150) + (surface.onRoad ? 0 : 900));
     // ultra propulsores: só com marcha à frente (ou ponto morto) e o acelerador apertado
@@ -304,7 +320,10 @@ export class PhysicsSystem {
       const brakes = (pedal > 0.15 ? footF + footR : 0) + (hbOn ? Math.min(hbF, capR) : 0);
       const roll0 = (E ? E.crr * mass * GRAVITY : P.rollingResistance ?? 150) * T.crr + (surface.onRoad ? 0 : 900);
       heldBrakes = brakes > 0;
-      held = !throttle && absLong < (heldBrakes ? (K.held ? 1 : 0.5) : 0.3) && Math.abs(mass * gLong) <= brakes + roll0;
+      // trava de estacionamento (automático) ou motor parado com marcha engatada (manual): seguram pelo eixo motriz
+      const driveline = ctrl.parked ? 0.9 * (fwd ? capF : capR)
+        : !running && ratio !== 0 ? Math.min(fwd ? capF : capR, (E ? lookup(E.table, E.table.brake, idle) * COMPRESSION_HOLD : 90) * Math.abs(ratio) / R) : 0;
+      held = !throttle && absLong < (heldBrakes ? (K.held ? 1 : 0.5) : 0.3) && Math.abs(mass * gLong) <= brakes + roll0 + driveline;
       K.held = held;
       if (!held) forceLong += mass * gLong;
       // de lado: parado, os pneus seguram o carro (a força lateral do modelo de deriva some em baixa velocidade)
