@@ -135,7 +135,8 @@ export class FirstPersonController {
 
     // o personagem sempre anda de frente: correr vale em qualquer direção (ele vira para ela)
     const running = input.isDown('run') && moving;
-    const targetSpeed = running ? FPS_CONFIG.runSpeed : FPS_CONFIG.walkSpeed;
+    // analógico pouco inclinado anda devagar (teclado e toque: sempre 1)
+    const targetSpeed = (running ? FPS_CONFIG.runSpeed : FPS_CONFIG.walkSpeed) * (moving ? Math.max(0.3, move.amount) : 1);
     const targetVX = move.x * targetSpeed;
     const targetVZ = move.z * targetSpeed;
     const blend = Math.min(1, dt * (moving ? FPS_CONFIG.acceleration : FPS_CONFIG.deceleration));

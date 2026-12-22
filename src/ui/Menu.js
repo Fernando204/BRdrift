@@ -60,10 +60,16 @@ export class Menu {
       game.settings.gamepadInvertY = e.target.checked;
       game.saveSettings();
     };
+    $('pad-rumble').onchange = e => {
+      game.settings.gamepadRumble = e.target.checked;
+      game.saveSettings();
+      if (e.target.checked) game.gamepadController?.vibrate(0.5, 0.5, 250);
+    };
     $('pad-reset').onclick = () => {
       game.settings.gamepadCameraSensitivity = 1;
       game.settings.gamepadDeadzone = 0.16;
       game.settings.gamepadInvertY = false;
+      game.settings.gamepadRumble = true;
       game.settings.gamepadSteeringSensitivity = 1;
       game.saveSettings();
       this.refreshControllerSettings();
@@ -117,6 +123,7 @@ export class Menu {
     $('pad-steering').value = settings.gamepadSteeringSensitivity;
     $('pad-steering-value').value = settings.gamepadSteeringSensitivity.toFixed(2) + '×';
     $('pad-invert-y').checked = settings.gamepadInvertY;
+    $('pad-rumble').checked = settings.gamepadRumble;
   }
 
   /** Controle de rebaixamento: posição do carro atual e altura em cm. */

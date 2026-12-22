@@ -211,15 +211,12 @@
 .controller-settings .distance-control input{flex:1}
 .controller-settings output{min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
 .controller-invert{display:flex;align-items:center;gap:9px;padding:12px 0}
-.controller-mapping{display:grid;grid-template-columns:1fr 1fr;gap:7px 16px;margin:12px 0 16px;font-size:12px}
-.controller-mapping b{grid-column:1/-1}
 .controller-keyboard{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:20px;background:rgba(5,8,14,.82);backdrop-filter:blur(6px)}
 .controller-keyboard-panel{width:min(760px,100%);padding:22px;border:1px solid var(--ui-line);border-radius:18px;background:#101520;box-shadow:var(--ui-shadow)}
 .controller-keyboard-panel>output{display:block;min-height:36px;margin:12px 0;padding:8px 12px;border-radius:8px;background:rgba(255,255,255,.06);overflow-wrap:anywhere}
 .controller-keys{display:flex;flex-direction:column;gap:7px}
 .controller-key-row{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
 .controller-keys button{min-width:42px;min-height:40px;padding:8px 12px;border:1px solid var(--ui-line);border-radius:8px;background:rgba(255,255,255,.07);color:var(--ui-text);font:600 14px "Segoe UI",system-ui,sans-serif}
-.controller-keys button[data-key="Backspace"],.controller-keys button[data-key="Clear"],.controller-keys button[data-key="Done"]{min-width:92px}
 
 /* nomes dos outros jogadores */
 #tags{position:fixed;inset:0;pointer-events:none;z-index:4;overflow:hidden}

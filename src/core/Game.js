@@ -20,7 +20,7 @@ import { VehicleSystem } from '../systems/VehicleSystem.js';
 import { PlayerController } from '../player/PlayerController.js';
 import { HUD } from '../ui/HUD.js';
 import { Menu } from '../ui/Menu.js';
-import { GamepadNavigator } from '../ui/GamepadNavigator.js';
+import { GamepadController } from '../input/gamepad/GamepadController.js';
 import { GpsMap } from '../ui/GpsMap.js';
 import { TouchControls } from '../ui/TouchControls.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
@@ -93,7 +93,7 @@ export class Game {
     this.shownLap = 0;
     this.exploringShown = null;
     this.keyLabelsVersion = 0;                  // muda quando as teclas são reconfiguradas (textos das ações)
-    this.availableActionsBuilder = () => this.#availableActions();
+    this.availableActionsBuilder = () => this.gamepadController.decorate(this.#availableActions());
     // objetos passados a cada quadro, criados uma vez só
     this.cameraContext = { menuOpen: true, vehicleState: ORIGIN, vehicleModel: null, cockpitOffset: null, onFoot: false, playerBody: null };
     this.audioContext = { engineLevel: 0, throttle: 0, engineOn: false, skid: 0, sound: null };
@@ -269,12 +269,9 @@ export class Game {
       setSpeedEffects: level => this.updateGraphics({ speedEffects: level }),
     });
     this.iface = new Interface(this);
-    this.gamepadNavigator = new GamepadNavigator(this, this.input);
-    this.input.onGamepadChange = pad => {
-      const status = $('controller-status');
-      status.hidden = !pad;
-      if (pad) status.textContent = /xbox|xinput/i.test(pad.id) ? 'Controle Xbox conectado' : 'Controle conectado';
-    };
+    this.gamepadController = new GamepadController(this, this.input, () => this.#availableActions());
+    this.gamepadNavigator = this.gamepadController.navigator;
+    this.input.onGamepadChange = pad => this.gamepadController.onConnection(pad);
     this.input.wheel.onChange = pad => {
       const status = $('controller-status');
       if (pad) {
@@ -283,11 +280,12 @@ export class Game {
         const prof = this.input.wheel.profile;
         if (!(prof && (prof.steer || prof.throttle || prof.brake))) this.hud.message('Volante sem calibração neste site: Menu → Controles → Calibrar (ou importe o perfil)', 6);
       }
-      else status.hidden = !this.input.gamepad;
+      else status.hidden = true;
     };
     this.input.onSourceChange = () => {
       this.updateHelp();
-      this.hud.actionsKey = '';
+      this.gamepadController.onSourceChange();
+      this.hud.showHelp();
     };
     this.gpsMap = new GpsMap(this);
     this.vehicleCustomization = new VehicleCustomization({
@@ -1294,6 +1292,7 @@ export class Game {
     this.input.context.driving = !!((this.player?.inVehicle && !this.workshop?.active)
       || (this.boating?.active && this.boating.role === 'pilot'));
     this.input.context.boating = !!this.boating?.active;
+    this.gamepadController?.sync();
     const k = a => this.input.label(a), city = !!this.world.map?.gps;
     if (this.input.source === 'wheel' && this.input.wheel.active) {
       this.hud.setHelp(this.player?.inVehicle
@@ -1302,17 +1301,7 @@ export class Game {
       return;
     }
     if (this.input.source === 'gamepad' && this.input.gamepad) {
-      if (this.boating?.active) {
-        this.hud.setHelp(this.boating.role === 'pilot'
-          ? 'LS leme · RT acelerar · LT frear/ré · A pescar · Y sair no píer · Menu pausar'
-          : 'A pescar · Y sair no píer · Menu pausar');
-      } else if (this.player?.inVehicle) {
-        this.hud.setHelp('LS esterçar · RS câmera · RT acelerar · LT frear/ré · Y sair · '
-          + (this.nitro?.kit ? 'A nitro + RT (acima de 50 km/h) · ' : '')
-          + (this.controller?.manual ? 'X/B marchas · ' : '') + 'Menu pausar');
-      } else {
-        this.hud.setHelp('LS mover · RS câmera · A interagir · Y entrar no veículo · Menu pausar');
-      }
+      this.hud.setHelp(this.gamepadController.help());
       return;
     }
     if (this.boating?.active) {
@@ -1377,6 +1366,7 @@ export class Game {
 
   /** Dica da partida: no celular é o botão "Dar partida" (ações à direita); no teclado, a tecla. */
   #startHint(onFoot) {
+    if (this.gamepadController.active) return onFoot ? 'Ⓨ entra no carro' : 'RT ou ' + this.input.label('partida') + ' dá partida';
     if (!document.body.classList.contains('touch')) return 'Pressione ' + this.input.label('partida') + ' para dar partida';
     return (onFoot ? 'Entre no carro e toque em' : 'Toque em') + ' “Dar partida”';
   }
@@ -1448,18 +1438,17 @@ export class Game {
       const fish = this.fishing.action();
       return [['descer', this.boating.landing() ? 'SAIR DO BARCO' : 'Encoste para sair', key], ...(fish ? [fish] : [])];
     }
-    const list = this.garages.stored ? [] : this.player.availableActions(this.vehicle, this.controller, (label, action) =>
-      this.#actionButtonLabel(action || label, this.input.label(label)));
+    const list = this.garages.stored ? [] : this.player.availableActions(this.vehicle, this.controller, label => this.input.label(label));
     if (this.player.inPassengerSeat) return list;
     const passengerTarget = !this.player.inVehicle && this.mp.inRoom ? this.remote.findPassengerTarget(this.player.body) : null;
     const taxiAction = this.taxi.action();   // embarcar o passageiro NPC que espera ao lado
-    if (taxiAction) list.unshift([taxiAction[0], taxiAction[1], this.#actionButtonLabel(taxiAction[0], key)]);
-    if (passengerTarget) list.unshift(['entrar-passageiro', 'ENTRAR COMO PASSAGEIRO', this.#actionButtonLabel('entrar-passageiro', key)]);
-    if (this.boating.canBoard()) list.unshift(['barco', this.boating.boardLabel, this.#actionButtonLabel('barco', key)]);
+    if (taxiAction) list.unshift([taxiAction[0], taxiAction[1], key]);
+    if (passengerTarget) list.unshift(['entrar-passageiro', 'ENTRAR COMO PASSAGEIRO', key]);
+    if (this.boating.canBoard()) list.unshift(['barco', this.boating.boardLabel, key]);
     if (this.fishShop.canSell()) list.unshift(['vender', 'Vender peixes', key]);
     // corrida: o painel da largada vem na frente (como o portão da garagem); largar/sair ficam no fim (a tecla de
     // ação continua saindo do carro)
-    for (const a of this.race.actions()) a[0] === 'corrida-painel' ? list.unshift([a[0], a[1], this.#actionButtonLabel(a[0], key)]) : list.push([a[0], a[1], '']);
+    for (const a of this.race.actions()) a[0] === 'corrida-painel' ? list.unshift([a[0], a[1], key]) : list.push([a[0], a[1], '']);
     const garage = this.garages.outsideAction(), dealer = this.dealer.availableAction();
     if (dealer) list.unshift(dealer);
     if (garage) list.unshift(garage);
@@ -1476,11 +1465,6 @@ export class Game {
     // portão: no fim da lista (a tecla de ação continua entrando/saindo do carro); porta do prédio: na frente
     if (home) this.residence.gateAction ? list.push(home) : list.unshift(home);
     return list;
-  }
-
-  #actionButtonLabel(action, fallback) {
-    if (this.input.source !== 'gamepad' || !this.input.gamepad) return fallback;
-    return ['entrar', 'sair', 'entrar-passageiro', 'sair-passageiro', 'barco', 'descer'].includes(action) ? 'Ⓨ' : 'Ⓐ';
   }
 
   #needsTow() {
@@ -1502,7 +1486,7 @@ export class Game {
     this.input.context.driving = !!((this.player.inVehicle && !this.workshop.active)
       || (this.boating.active && this.boating.role === 'pilot'));
     this.input.context.boating = !!this.boating.active;
-    this.#handleGamepad(dt);
+    this.gamepadController.update(dt);
     this.#handleWheel();
     const map = this.world.map, ctrl = this.controller, vehicle = this.vehicle;
     if (!map) return;
@@ -1651,7 +1635,7 @@ export class Game {
     c.fpsPitch = this.player.firstPerson.pitch;
     c.fpsEye = this.player.firstPerson.getCameraPosition(this.player.body);
     this.garages.cameraContext(c);                 // sentado num carro da garagem: a câmera é a dele
-    this.#updateGamepadCamera(dt);
+    this.gamepadController.updateCamera(dt);
     this.#updateSpeedFx(dt);
     c.fovKick = this.speedFx.fovKick;
     this.cameraController.update(dt, c);
@@ -1731,40 +1715,6 @@ export class Game {
     }
   }
 
-  #handleGamepad(dt) {
-    const input = this.input;
-    if (!input.gamepad && !input.wheel.active) return;   // o volante também navega nos menus (direcional/confirmar/voltar)
-    if (input.buttonPressed('start') && this.started) {
-      if (this.paused) this.resume();
-      else this.pause();
-    }
-    if (this.gamepadNavigator.update(dt)) return;
-    if (!this.playing) return;
-    if (input.buttonPressed('rightStick')) this.cameraController.toggleMode();
-    if (input.buttonPressed('back') && !this.vehicleCustomization.open && !this.workshop.active) {
-      if (this.gpsMap.open) this.gpsMap.hide();
-      else if (!this.panelOpen) this.gpsMap.show(this.focus);
-    }
-    if (this.garages.seated) {                   // sentado num carro da garagem: A dá partida, Y desce
-      if (input.buttonPressed('a')) this.toggleIgnition();
-      else if (input.buttonPressed('y')) this.primaryAction();
-      return;
-    }
-    if (this.boating.active && input.buttonPressed('a')) {
-      this.fishing.press();
-      return;
-    }
-    if (input.buttonPressed('y')) this.primaryAction();
-    if (input.buttonPressed('a')) {
-      if (!this.player.inVehicle) this.primaryAction();
-      else if (this.controller.speedMs < 0.5) this.toggleIgnition();
-    }
-    if (this.player.inVehicle && this.controller.manual) {
-      if (input.buttonPressed('x')) this.controller.shiftDown();
-      if (input.buttonPressed('b')) this.controller.shiftUp();
-    }
-  }
-
   /** Botões do volante (câmbio, partida, câmera…) pela borda de subida; os pedais e a direção vão pela física. */
   #handleWheel() {
     const w = this.input.wheel;
@@ -1809,22 +1759,6 @@ export class Game {
     if (w.pressed('shiftUp')) {
       if (c.gear === -1) parado ? toDrive() : blocked();
       else c.shiftUp();
-    }
-  }
-
-  #updateGamepadCamera(dt) {
-    if (!this.playing || !this.input.gamepad || this.workshop.active) return;
-    const x = this.input.axis('rightX'), y = this.input.axis('rightY');
-    if (!x && !y) return;
-    const sensitivity = this.settings.gamepadCameraSensitivity * 2.2 * dt;
-    const vertical = y * (this.settings.gamepadInvertY ? -1 : 1);
-    if (!this.player.inVehicle && this.cameraController.mode === CameraMode.COCKPIT) {
-      this.player.firstPerson.yaw -= x * sensitivity;
-      this.player.firstPerson.pitch = Math.max(-1.55, Math.min(1.55, this.player.firstPerson.pitch + vertical * sensitivity));
-    } else {
-      this.cameraController.lookYaw -= x * sensitivity;
-      this.cameraController.lookPitch = Math.max(-0.45, Math.min(1.1, this.cameraController.lookPitch + vertical * sensitivity));
-      this.cameraController.idleTime = 0;
     }
   }
 }

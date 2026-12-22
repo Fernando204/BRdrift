@@ -1,23 +1,155 @@
-const FOCUSABLE = 'button:not(:disabled), input:not(:disabled):not([type="color"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+import { PadKeyboard, PadColorPicker } from './PadDialogs.js';
+import { PAD_GLYPHS as G } from '../input/gamepad/PadMapping.js';
 
+// .perf-item: cartão da oficina clicável (compara a peça). Com botões dentro, o foco vai neles e o Ⓧ compara
+const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), .perf-item:not(:has(button, input))';
+const TEXT_INPUT = 'input:not([type]), input[type="text"], input[type="password"], input[type="email"], input[type="search"], textarea';
 const WHEEL_NAV = { up: 'dpadUp', down: 'dpadDown', left: 'dpadLeft', right: 'dpadRight', a: 'confirm', b: 'back' };
+const DIRECTIONS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const FIRST_REPEAT = 0.36, REPEAT = 0.12;
+const CHANGE_DELAY = 350;   // ms parado para avisar que a barra foi "solta" (é aí que a oficina online cobra/aplica)
 
+const $ = s => document.querySelector(s);
+
+/**
+ * Vizinho do retângulo `from` na direção pedida: o mais perto, preferindo o que está alinhado e no mesmo grupo (barra
+ * de abas x painel). Sem ninguém naquele lado: em cima/embaixo dá a volta; para os lados, fica onde está (-1).
+ * @param rects [{ left, right, top, bottom, group }]
+ */
+export function pickNeighbor(rects, from, direction) {
+  const [dx, dy] = DIRECTIONS[direction], a = rects[from];
+  if (!a) return rects.length ? 0 : -1;
+  const vertical = dy !== 0, sign = dx + dy;
+  const lo = vertical ? 'top' : 'left', hi = vertical ? 'bottom' : 'right', cl = vertical ? 'left' : 'top', ch = vertical ? 'right' : 'bottom';
+  const mid = r => (r[lo] + r[hi]) / 2, cross = r => (r[cl] + r[ch]) / 2;
+  let best = -1, bestScore = Infinity, wrap = -1, wrapScore = Infinity;
+  rects.forEach((r, i) => {
+    if (i === from) return;
+    const ahead = (mid(r) - mid(a)) * sign;
+    const overlap = Math.min(a[ch], r[ch]) - Math.max(a[cl], r[cl]);
+    const aside = overlap > 0 ? Math.abs(cross(r) - cross(a)) * 0.15 : (Math.abs(cross(r) - cross(a)) + 40) * (vertical ? 0.35 : 1);
+    const other = r.group !== a.group ? 1e4 : 0;
+    // "à frente" exige passar da borda (com folga): itens da mesma linha não contam para cima/baixo
+    const gap = sign > 0 ? r[lo] - a[hi] : a[lo] - r[hi];
+    if (ahead > 1 && gap > -Math.min(a[hi] - a[lo], r[hi] - r[lo]) * 0.5) {
+      const score = Math.max(gap, 0) + aside * (vertical ? 1 : 2.5) + other;
+      if (score < bestScore) bestScore = score, best = i;
+    } else if (ahead < -1) {
+      const score = ahead + aside * 0.5 + other;
+      if (score < wrapScore) wrapScore = score, wrap = i;
+    }
+  });
+  if (best >= 0) return best;
+  return vertical ? wrap : -1;
+}
+
+/** Valor da barra depois de um passo (sem os erros de soma dos decimais). */
+export function stepRange(value, direction, { min = 0, max = 100, step = 1 }, times = 1) {
+  const s = Number(step) || 1, next = Number(value) + direction * s * times;
+  return Number(Math.max(+min, Math.min(+max, +min + Math.round((next - min) / s) * s)).toFixed(6));
+}
+
+/** Caixinha de marcar e amostra de cor são pequenas, mas ocupam a linha toda: vale o retângulo do rótulo delas. */
+function rowOf(el) {
+  return el.matches('input[type="checkbox"], input[type="radio"], input[type="color"]') ? el.closest('label, .row') || el : el;
+}
+
+/** Identidade de um elemento que sobrevive à tela ser redesenhada (os painéis refazem o HTML a cada clique). */
+function identity(el) {
+  if (!el) return '';
+  if (el.id) return '#' + el.id;
+  const row = el.closest('[data-fish], .room');
+  return [el.closest('[id]')?.id, el.tagName, JSON.stringify(el.dataset), el.name || '', el.type === 'radio' ? el.value : '',
+    row ? JSON.stringify(row.dataset) + (row.querySelector('[data-room]')?.dataset.room || '') : '',
+    Object.keys(el.dataset).length || el.matches('input') ? '' : el.textContent.trim()].join('|');
+}
+
+/**
+ * Navegação dos menus, lojas e painéis pelo controle (e pelo volante): foco visível, direcional/analógico, abas em
+ * LB/RB, barras e listas com ← →, teclado e seletor de cor na tela. Com o mouse ou o teclado em uso o foco some; o
+ * primeiro toque no controle só o traz de volta (não aciona nada sem querer).
+ */
 export class GamepadNavigator {
   constructor(game, input) {
     this.game = game;
     this.input = input;
     this.focused = null;
-    this.repeatDirection = '';
-    this.repeatTimer = 0;
-    this.horizontalRepeatDirection = '';
-    this.horizontalRepeatTimer = 0;
-    this.keyboard = null;
-    this.textTarget = null;
-    this.shifted = false;
+    this.lastKey = '';
+    this.lastRect = null;
+    this.screenId = null;
+    this.held = '';
+    this.timer = 0;
+    this.steps = 0;
+    this.pendingChange = null;
+    this.keyboard = new PadKeyboard();
+    this.color = new PadColorPicker();
+  }
+
+  /** Telas por ordem de prioridade: id, onde estão os botões, como voltar e as abas. */
+  #screen() {
+    const g = this.game;
+    if (this.keyboard.open) return { id: 'keyboard', roots: [this.keyboard.root], back: () => this.keyboard.close() };
+    if (this.color.open) return { id: 'color', roots: [this.color.root], back: () => this.color.close() };
+    if (!$('#loading')?.hidden) return { id: 'loading', roots: [] };
+    if (g.iface?.screen === 'hub') return { id: 'hub-' + g.iface.tab, roots: [$('#screen-hub'), $('#topbar')], tabs: '#tabs button', first: this.#hubFirst(), back: () => this.#hubBack() };
+    if (g.iface?.screen) {
+      const s = g.iface.screen;
+      return {
+        id: s, roots: [$('#screen-' + s)], tabs: s === 'auth' ? '#auth-tabs button' : null,
+        first: s === 'auth' ? ($('#auth-offline').hidden ? '#auth-user' : '#auth-offline') : s === 'pause' ? '#pause-resume' : null,
+        back: () => { if (s === 'pause') g.resume(); },
+      };
+    }
+    if (g.workshop?.inService) return { id: 'workshop', roots: [$('#workshop')], tabs: '#ws-sub button', bigTabs: '#workshop-tabs button', orbit: true, first: '#ws-sub button.on', back: () => g.workshop.exit() };
+    if (g.fishShop?.open) return { id: 'fish', roots: [$('#caixa')], first: '#caixa-list input', back: () => g.fishShop.close() };
+    if (g.garages?.open) return { id: 'garage', roots: [$('#garagem')], first: '#garagem-body button', back: () => g.garages.panel.close() };
+    if (g.dealer?.open) return { id: 'dealer', roots: [$('#concessionaria')], first: '#loja-cars button', back: () => this.#dealerBack() };
+    if (g.race?.panel.open) return { id: 'race', roots: [$('#corrida-painel')], first: '#cp-body .btn-primary', back: () => g.race.panel.close() };
+    if (g.freight?.panel.open) return { id: 'freight', roots: [$('#central')], first: '#central-list button', back: () => g.freight.panel.close() };
+    if (g.delivery?.panel.resultOpen) return { id: 'delivery-result', roots: [$('#ent-resultado')], first: '#ent-resultado .pri', back: () => g.delivery.panel.closeResult() };
+    if (g.delivery?.panel.open) return { id: 'delivery', roots: [$('#ent-painel')], tabs: '.ent-abas button', first: '#ent-trabalho button', back: () => g.delivery.panel.closeRestaurant() };
+    if (g.gpsMap?.open) return { id: 'gps', roots: [$('#gps')], back: () => g.gpsMap.hide() };   // volante; o controle usa o mapa direto
+    if (g.vehicleCustomization?.open) return { id: 'custom', roots: [$('#customPanel')], first: '#customPalette button', back: () => g.vehicleCustomization.close() };
+    return null;
   }
 
   get active() {
-    return !!this.#roots().length;
+    return !!this.#screen();
+  }
+
+  #hubFirst() {
+    const g = this.game;
+    if (g.iface.tab === 'controls') return '#pad-sheet';       // com o controle na mão, os comandos dele
+    if (g.iface.tab !== 'play') return null;
+    return g.started ? '#resume-play' : g.session.loggedIn ? '#play-global' : '#play-solo';
+  }
+
+  #hubBack() {
+    const g = this.game;
+    if (g.menu.capture) g.menu.handleEscape();
+    else if (g.started && g.paused) g.iface.showPause(g.matchDescription());
+    else if (g.iface.tab !== 'play') g.iface.showTab('play');
+  }
+
+  /** Na escolha da garagem, volta para a vitrine; na vitrine, fecha. */
+  #dealerBack() {
+    const cancel = $('#loja-buy:not([hidden]) [data-act="cancel"]');
+    if (cancel) cancel.click();
+    else this.game.dealer.panel.close();
+  }
+
+  /** Tira o foco da tela (o mapa e a desconexão assumem). */
+  release() {
+    this.screenId = null;
+    this.#setFocused(null);
+  }
+
+  /** Voltar da tela aberta. Retorna false quando não havia nenhuma. */
+  back() {
+    const screen = this.#screen();
+    if (!screen) return false;
+    screen.back?.();
+    return true;
   }
 
   /** Botão do controle ou o comando equivalente do volante (direcional, confirmar, voltar) pela borda de subida. */
@@ -27,272 +159,258 @@ export class GamepadNavigator {
     return !!id && w.active && w.pressed(id);
   }
 
+  /** Direção pedida agora (direcional ou analógico esquerdo), ou ''. */
+  #direction() {
+    const input = this.input;
+    for (const d in DIRECTIONS) if (input.buttonDown(d) || (input.wheel.active && input.wheel.held(WHEEL_NAV[d]))) return d;
+    const x = input.axis('leftX'), y = input.axis('leftY');
+    if (Math.max(Math.abs(x), Math.abs(y)) < 0.55) return '';
+    return Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'up' : 'down';
+  }
+
   update(dt) {
-    const roots = this.#roots();
-    if ((!this.input.gamepad && !this.input.wheel.active) || !roots.length) {
+    const input = this.input, screen = this.#screen();
+    if (!screen) {
+      this.screenId = null;
       this.#setFocused(null);
       return false;
     }
-
-    const candidates = this.#candidates(roots);
-    if (!candidates.length) return true;
-    if (!candidates.includes(this.focused)) this.#setFocused(candidates[0]);
-
-    if (this.#pressed('up') || this.#pressed('down')) {
-      this.#move(this.#pressed('up') ? -1 : 1, candidates);
-      this.repeatDirection = '';
-    } else {
-      const axis = this.input.axis('leftY');
-      const direction = axis < -0.55 ? -1 : axis > 0.55 ? 1 : 0;
-      this.#repeat(direction, dt, candidates);
+    if (!input.gamepad && !input.wheel.active) {
+      this.#setFocused(null);
+      return true;
+    }
+    const direction = this.#direction();
+    if (screen.id !== this.screenId) {         // tela nova: o direcional que a abriu não anda nela
+      this.screenId = screen.id;
+      this.held = direction;
+      this.timer = Infinity;
+      if (this.focused && !screen.roots.some(r => r?.contains(this.focused))) this.#setFocused(null);
+      this.lastKey = '', this.lastRect = null;
+    }
+    // mouse/teclado em uso: sem foco do controle na tela; o primeiro toque no controle só mostra onde ele está
+    if (input.source !== 'gamepad' && !input.wheel.active) {
+      this.#setFocused(null);
+      return true;
+    }
+    const candidates = this.#candidates(screen.roots);
+    if (!candidates.length) {
+      this.#setFocused(null);
+      if (this.#pressed('b')) screen.back?.();
+      return true;
+    }
+    const hidden = !this.focused;
+    if (!candidates.includes(this.focused)) this.#recover(candidates, screen);
+    if (hidden && !input.wheel.active) {
+      this.held = direction, this.timer = Infinity;
+      if (!this.#pressed('b')) return true;
     }
 
-    if (this.input.buttonPressed('lb')) this.#cycleTab(-1);
-    if (this.input.buttonPressed('rb')) this.#cycleTab(1);
-    const horizontal = this.input.axis('leftX');
-    const horizontalButton = this.#pressed('left') ? -1 : this.#pressed('right') ? 1 : 0;
-    const horizontalDirection = horizontalButton || (Math.abs(horizontal) > 0.6 ? Math.sign(horizontal) : 0);
-    if (horizontalButton) {
-      if (this.#adjustable()) this.#adjust(horizontalButton);
-      else this.#move(horizontalButton, candidates);
-      this.horizontalRepeatDirection = '';
-    } else if (this.#adjustable()) {
-      this.#repeatHorizontal(horizontalDirection, dt, true);
-    } else {
-      this.#repeatHorizontal(horizontalDirection, dt, false, candidates);
-    }
+    if (!direction) this.held = '', this.steps = 0;
+    else if (direction !== this.held) this.held = direction, this.timer = FIRST_REPEAT, this.steps = 0, this.#go(direction, candidates, screen);
+    else if ((this.timer -= dt) <= 0) this.timer = REPEAT, this.steps++, this.#go(direction, candidates, screen);
+
+    this.#scroll(screen, dt);
+    if (screen.id === 'keyboard') return this.#keyboardButtons();
+    if (input.buttonPressed('lb')) this.#cycleTab(screen, -1);
+    if (input.buttonPressed('rb')) this.#cycleTab(screen, 1);
+    if (!screen.orbit) {
+      if (input.buttonPressed('rt')) this.#page(1, candidates);
+      if (input.buttonPressed('lt')) this.#page(-1, candidates);
+    } else if (input.buttonPressed('y')) this.#cycleTab({ tabs: screen.bigTabs }, 1);
+    else if (input.buttonPressed('x')) this.#card()?.click();
     if (this.#pressed('a')) this.#confirm();
-    if (this.#pressed('b')) this.gamepadBack();
+    else if (this.#pressed('b')) screen.back?.();
     return true;
   }
 
-  gamepadBack() {
-    if (this.keyboard) {
-      this.#closeKeyboard();
-      return true;
-    }
-    if (this.game.workshop.inService) {
-      this.game.workshop.exit();
-      return true;
-    }
-    if (this.game.fishShop.open) {
-      this.game.fishShop.close();
-      return true;
-    }
-    if (this.game.garages.open || this.game.dealer.open) {
-      this.game.garages.panel.close();
-      this.game.dealer.panel.close();
-      return true;
-    }
-    if (this.game.gpsMap.open) {
-      this.game.gpsMap.hide();
-      return true;
-    }
-    if (this.game.vehicleCustomization.open) {
-      this.game.vehicleCustomization.close();
-      return true;
-    }
-    if (this.game.iface.screen === 'pause') {
-      this.game.resume();
-      return true;
-    }
-    if (this.game.iface.screen === 'hub') {
-      if (this.game.started && this.game.paused) this.game.iface.showPause(this.game.matchDescription());
-      else if (this.game.iface.tab !== 'play') this.game.iface.showTab('play');
-      return true;
-    }
-    return false;
+  /** Atalhos do teclado na tela. */
+  #keyboardButtons() {
+    const keys = { x: 'backspace', y: 'space', lb: 'shift', rb: 'symbols', start: 'done' };
+    for (const b in keys) if (this.keyboard.open && this.input.buttonPressed(b)) this.keyboard.press(keys[b]);
+    if (this.keyboard.open && this.#pressed('a')) this.focused?.click();
+    else if (this.#pressed('b')) this.keyboard.close();
+    return true;
   }
 
-  #roots() {
-    const g = this.game;
-    if (this.keyboard) return [this.keyboard];
-    if (g.workshop?.inService) return [document.querySelector('#workshop')];
-    if (g.fishShop?.open) return [document.querySelector('#caixa')];
-    if (g.garages?.open) return [document.querySelector('#garagem')];
-    if (g.dealer?.open) return [document.querySelector('#concessionaria')];
-    if (g.gpsMap?.open) return [document.querySelector('#gps')];
-    if (g.vehicleCustomization?.open) return [document.querySelector('#customPanel')];
-    if (g.iface?.screen === 'hub') return [document.querySelector('#topbar'), document.querySelector('#screen-hub')];
-    if (g.iface?.screen) return [document.querySelector('#screen-' + g.iface.screen)];
-    return [];
-  }
-
+  // ------------------------------------------------------------------ foco
   #candidates(roots) {
-    return roots.flatMap(root => root ? [...root.querySelectorAll(FOCUSABLE)] : [])
-      .filter(el => el.getClientRects().length && !el.closest('[hidden]'));
+    const list = [];
+    for (const root of roots) {
+      if (!root) continue;
+      for (const el of root.querySelectorAll(FOCUSABLE)) {
+        if (el.getClientRects().length && !el.closest('[hidden]')) list.push(el);
+      }
+    }
+    return list;
   }
 
-  #repeat(direction, dt, candidates) {
-    if (!direction) {
-      this.repeatDirection = '';
-      this.repeatTimer = 0;
-      return;
+  /** O elemento em foco sumiu (tela redesenhada, item vendido): volta para o mesmo, o vizinho ou o principal da tela. */
+  #recover(candidates, screen) {
+    const same = this.lastKey && candidates.find(el => identity(el) === this.lastKey);
+    if (same) return this.#setFocused(same);
+    if (this.lastRect) {
+      const { x, y } = this.lastRect;
+      let best = null, distance = Infinity;
+      for (const el of candidates) {
+        const r = el.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y);
+        if (d < distance) distance = d, best = el;
+      }
+      if (distance < 260) return this.#setFocused(best);
     }
-    if (direction !== this.repeatDirection) {
-      this.repeatDirection = direction;
-      this.repeatTimer = 0.35;
-      this.#move(direction, candidates);
-      return;
-    }
-    this.repeatTimer -= dt;
-    if (this.repeatTimer <= 0) {
-      this.repeatTimer = 0.16;
-      this.#move(direction, candidates);
-    }
-  }
-
-  #repeatHorizontal(direction, dt, adjust, candidates = []) {
-    if (!direction) {
-      this.horizontalRepeatDirection = '';
-      this.horizontalRepeatTimer = 0;
-      return;
-    }
-    if (direction !== this.horizontalRepeatDirection) {
-      this.horizontalRepeatDirection = direction;
-      this.horizontalRepeatTimer = 0.35;
-      if (adjust) this.#adjust(direction);
-      else this.#move(direction, candidates);
-      return;
-    }
-    this.horizontalRepeatTimer -= dt;
-    if (this.horizontalRepeatTimer <= 0) {
-      this.horizontalRepeatTimer = 0.12;
-      if (adjust) this.#adjust(direction);
-      else this.#move(direction, candidates);
-    }
-  }
-
-  #adjustable() {
-    return !!this.focused?.matches('input[type="range"], input[type="checkbox"], select');
-  }
-
-  #move(direction, candidates) {
-    const index = candidates.indexOf(this.focused);
-    this.#setFocused(candidates[(index + direction + candidates.length) % candidates.length]);
+    const first = screen.first && $(screen.first);
+    this.#setFocused(candidates.includes(first) ? first : candidates.find(el => !el.matches('.fechar, .custom-x')) || candidates[0]);
   }
 
   #setFocused(element) {
+    if (element !== this.focused) this.#flushChange();
     this.focused?.classList.remove('gamepad-focus');
     this.focused = element;
     if (!element) return;
     element.classList.add('gamepad-focus');
     element.focus({ preventScroll: true });
     element.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    this.#remember();
   }
 
-  #cycleTab(direction) {
-    const selector = this.game.workshop.inService ? '#workshop-tabs button'
-      : this.game.iface.screen === 'hub' ? '#tabs button:not([hidden])'
-        : this.game.iface.screen === 'auth' ? '#auth-tabs button' : null;
-    if (!selector) return;
-    const tabs = [...document.querySelectorAll(selector)].filter(button => button.getClientRects().length);
+  #remember() {
+    const r = this.focused.getBoundingClientRect();
+    this.lastKey = identity(this.focused);
+    this.lastRect = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  #go(direction, candidates, screen) {
+    const horizontal = direction === 'left' || direction === 'right';
+    if (horizontal && this.focused?.matches('input[type="range"], input[type="checkbox"], select')) return this.#adjust(direction === 'left' ? -1 : 1);
+    if (!horizontal && this.#scrollTall(direction === 'down' ? 1 : -1)) return;
+    const rects = candidates.map(el => {
+      const { left, right, top, bottom } = rowOf(el).getBoundingClientRect();
+      return { left, right, top, bottom, group: screen.roots.findIndex(r => r?.contains(el)) };
+    });
+    const next = pickNeighbor(rects, candidates.indexOf(this.focused), direction);
+    if (next >= 0) this.#setFocused(candidates[next]);
+  }
+
+  /** Item em foco maior que a tela (a lista de comandos): cima/baixo rolam até a borda dele antes de sair. */
+  #scrollTall(direction) {
+    const box = this.#scroller();
+    if (!box) return false;
+    const el = this.focused.getBoundingClientRect(), view = box.getBoundingClientRect();
+    if (el.height < view.height) return false;
+    if (direction > 0 ? el.bottom <= view.bottom + 4 : el.top >= view.top - 4) return false;
+    box.scrollTop += direction * view.height * 0.35;
+    return true;
+  }
+
+  /** LT/RT: pula mais ou menos uma tela para cima ou para baixo. */
+  #page(direction, candidates) {
+    const box = this.#scroller(), height = (box?.clientHeight || innerHeight) * 0.8;
+    const y = this.focused.getBoundingClientRect().top + direction * height;
+    let best = null, distance = Infinity;
+    for (const el of candidates) {
+      if (box && !box.contains(el)) continue;
+      const d = Math.abs(el.getBoundingClientRect().top - y);
+      if (d < distance) distance = d, best = el;
+    }
+    if (best) this.#setFocused(best);
+  }
+
+  #scroller() {
+    for (let el = this.focused; el && el !== document.body; el = el.parentElement) {
+      if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
+    }
+    return null;
+  }
+
+  /** RS: rola o painel (texto sem botões: ranking, "sobre o serviço"). Na oficina ele gira a câmera (GamepadController). */
+  #scroll(screen, dt) {
+    const y = this.input.axis('rightY');
+    if (!y || screen.orbit) return;
+    let box = this.#scroller();
+    if (!box) box = screen.roots.flatMap(r => (r ? [r, ...r.querySelectorAll('.panel, .caixa-card')] : [])).find(el => el.scrollHeight > el.clientHeight + 4 && el.getClientRects().length);
+    if (box) box.scrollTop += y * 900 * dt;
+  }
+
+  #cycleTab(screen, direction) {
+    if (!screen.tabs) return;
+    const tabs = [...document.querySelectorAll(screen.tabs)].filter(b => b.getClientRects().length);
     if (!tabs.length) return;
-    const selected = tabs.findIndex(button => button.classList.contains('on'));
-    const next = tabs[(selected + direction + tabs.length) % tabs.length];
-    next.click();
-    this.#setFocused(next);
+    const selected = tabs.findIndex(b => b.classList.contains('on'));
+    tabs[(selected + direction + tabs.length) % tabs.length].click();
+    this.#setFocused(null);
+    this.lastKey = '', this.lastRect = null;
+    const next = this.#screen();
+    if (next) this.screenId = next.id, this.#recover(this.#candidates(next.roots), next);
   }
 
+  /** Cartão de peça da oficina em volta do botão em foco. */
+  #card() {
+    const card = this.focused?.closest('.perf-item');
+    return card === this.focused ? null : card;
+  }
+
+  // ------------------------------------------------------------------ usar
   #adjust(direction) {
     const el = this.focused;
-    if (!el) return;
     if (el.matches('input[type="range"]')) {
-      const min = Number(el.min || 0), max = Number(el.max || 100), step = Number(el.step || 1);
-      el.value = String(Math.max(min, Math.min(max, Number(el.value) + direction * step)));
+      const next = stepRange(el.value, direction, el, this.steps > 24 ? 4 : this.steps > 10 ? 2 : 1);
+      if (next === Number(el.value)) return;
+      el.value = String(next);
       el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    } else if (el instanceof HTMLSelectElement && el.options.length) {
+      clearTimeout(this.pendingChange?.timer);
+      this.pendingChange = { el, timer: setTimeout(() => this.#flushChange(), CHANGE_DELAY) };
+    } else if (el.matches('select')) {
+      if (!el.options.length) return;
       el.selectedIndex = (el.selectedIndex + direction + el.options.length) % el.options.length;
       el.dispatchEvent(new Event('change', { bubbles: true }));
-    } else if (el.matches('input[type="checkbox"]')) {
-      el.checked = direction > 0;
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    }
+    } else if (el.checked !== direction > 0) el.click();
+  }
+
+  /** A barra parou (ou perdeu o foco): agora vale como o mouse soltando o botão. */
+  #flushChange() {
+    const p = this.pendingChange;
+    if (!p) return;
+    this.pendingChange = null;
+    clearTimeout(p.timer);
+    p.el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
   #confirm() {
     const el = this.focused;
     if (!el) return;
-    if (el.matches('input:not([type]), input[type="text"], input[type="password"], input[type="email"], input[type="search"], textarea')) {
-      this.#openKeyboard(el);
-      return;
-    }
+    this.#remember();
+    const reopen = target => { this.screenId = null; this.#setFocused(target?.isConnected ? target : null); this.input.consumePad(); };
+    if (el.matches('input[type="color"]')) return void this.color.show(el, reopen);
+    if (el.matches('select')) return this.#adjust(1);
+    if (el.matches(TEXT_INPUT)) return void this.keyboard.show(el, reopen);
+    if (el.id === 'wh-cal' && !this.#calibrationConfirmed()) return;
     el.click();
   }
 
-  #openKeyboard(target) {
-    this.textTarget = target;
-    const keyboard = document.createElement('section');
-    keyboard.id = 'controller-keyboard';
-    keyboard.className = 'controller-keyboard';
-    keyboard.setAttribute('role', 'dialog');
-    keyboard.setAttribute('aria-label', 'Teclado virtual');
-    keyboard.innerHTML = '<div class="controller-keyboard-panel"><b>Teclado</b><output></output><div class="controller-keys"></div></div>';
-    const keys = keyboard.querySelector('.controller-keys');
-    for (const row of ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm']) {
-      const line = document.createElement('div');
-      line.className = 'controller-key-row';
-      for (const character of row) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = character;
-        button.dataset.key = character;
-        line.appendChild(button);
-      }
-      keys.appendChild(line);
-    }
-    for (const [label, key] of [['@', '@'], ['.', '.'], ['_', '_'], ['-', '-'], ['Shift', 'Shift'], ['Espaço', ' '], ['Apagar', 'Backspace'], ['Limpar', 'Clear'], ['Concluir', 'Done']]) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = label;
-      button.dataset.key = key;
-      keys.appendChild(button);
-    }
-    keyboard.addEventListener('click', event => {
-      const button = event.target.closest('button[data-key]');
-      if (!button) return;
-      this.#type(button.dataset.key);
-    });
-    document.body.appendChild(keyboard);
-    this.keyboard = keyboard;
-    this.#updateKeyboardValue();
-    this.#setFocused(this.#candidates([keyboard])[0]);
+  /** Calibrar é para volantes: tira o controle da navegação até acabar, então pede um segundo Ⓐ. */
+  #calibrationConfirmed() {
+    if (!this.input.gamepad || performance.now() < (this.calibrateUntil || 0)) return true;
+    this.calibrateUntil = performance.now() + 5000;
+    this.game.iface.toast(`Calibrar é só para volantes: este controle já está pronto para usar. Aperte ${G.a} de novo se quiser calibrar mesmo assim.`);
+    return false;
   }
 
-  #type(key) {
-    const target = this.textTarget;
-    if (!target) return;
-    if (key === 'Done') return this.#closeKeyboard();
-    if (key === 'Shift') {
-      this.shifted = !this.shifted;
-      for (const button of this.keyboard.querySelectorAll('button[data-key]')) {
-        if (button.dataset.key.length === 1 && /[a-z]/i.test(button.dataset.key)) {
-          button.textContent = this.shifted ? button.dataset.key.toUpperCase() : button.dataset.key.toLowerCase();
-        }
-      }
-      return;
-    }
-    if (key === 'Clear') target.value = '';
-    else if (key === 'Backspace') target.value = target.value.slice(0, -1);
-    else if (target.maxLength < 0 || target.value.length < target.maxLength) {
-      target.value += key.length === 1 && /[a-z]/i.test(key) ? (this.shifted ? key.toUpperCase() : key.toLowerCase()) : key;
-    }
-    target.dispatchEvent(new Event('input', { bubbles: true }));
-    this.#updateKeyboardValue();
-  }
-
-  #updateKeyboardValue() {
-    const output = this.keyboard?.querySelector('output');
-    if (!output || !this.textTarget) return;
-    output.textContent = this.textTarget.type === 'password' ? '•'.repeat(this.textTarget.value.length) : this.textTarget.value;
-  }
-
-  #closeKeyboard() {
-    this.keyboard?.remove();
-    this.keyboard = null;
-    const target = this.textTarget;
-    this.textTarget = null;
-    this.#setFocused(target);
+  /** Dicas do rodapé para a tela aberta: [[botões, texto]]. */
+  hints() {
+    const s = this.#screen();
+    if (!s || s.id === 'loading' || !this.focused) return [];
+    if (s.id === 'keyboard') return [[G.a, 'Digitar'], [G.x, 'Apagar'], [G.y, 'Espaço'], ['LB', 'Maiúsculas'], ['RB', 'Símbolos'], ['Menu', 'Concluir'], [G.b, 'Fechar']];
+    const el = this.focused, list = [];
+    if (this.game.menu?.capture) return [[G.b, 'Cancelar (a tecla nova é no teclado)']];
+    const sheet = el.id === 'pad-sheet';
+    if (sheet) list.push(['✚↑ ✚↓ RS', 'Rolar']);
+    else if (el.matches('input[type="range"], select')) list.push(['✚← ✚→', 'Ajustar']);
+    else list.push([G.a, el.matches(TEXT_INPUT) ? 'Escrever' : el.matches('input[type="color"]') ? 'Escolher cor' : el.matches('input[type="checkbox"], input[type="radio"]') ? 'Marcar' : 'Selecionar']);
+    if (s.orbit && this.#card() && !el.matches('.perf-opt')) list.push([G.x, 'Comparar']);
+    if (s.id !== 'auth' && s.id !== 'starter' && !(s.id === 'hub-play' && !this.game.started)) list.push([G.b, s.id === 'pause' ? 'Continuar' : 'Voltar']);
+    if (s.tabs) list.push(['LB RB', s.id === 'workshop' ? 'Categorias' : 'Abas']);
+    if (s.bigTabs) list.push([G.y, 'Estética / Desempenho']);
+    if (s.orbit) list.push(['RS', 'Girar a câmera'], ['LT RT', 'Zoom']);
+    else if (!sheet && this.#scroller()) list.push(['RS', 'Rolar']);
+    return list;
   }
 }

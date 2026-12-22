@@ -135,7 +135,14 @@ export class HUD {
   }
 
   fadeHelpLater() {
-    setTimeout(() => ($('help').style.opacity = 0), 9e3);
+    clearTimeout(this.helpTimer);
+    this.helpTimer = setTimeout(() => ($('help').style.opacity = 0), 9e3);
+  }
+
+  /** Mostra a ajuda de novo por alguns segundos (trocou entre teclado e controle). */
+  showHelp() {
+    $('help').style.opacity = '';
+    this.fadeHelpLater();
   }
 
   setDriveModeButton(drift) {
@@ -171,11 +178,11 @@ export class HUD {
 
   /** Botões de ação contextuais (só refaz o HTML quando mudam). */
   setActions(actions) {
-    const sig = actions.map(a => a[0] + a[1]).join('|');
+    const sig = actions.map(a => a[0] + a[1] + (a[2] || '')).join('|');   // com a tecla: ela muda entre teclado e controle
     if (sig === this.actionsSignature) return;
     this.actionsSignature = sig;
     $('acao').innerHTML = actions.map(([id, text, key]) =>
-      "<button data-acao='" + id + "'" + (id ? '' : ' disabled') + '>' + text + (key && key !== '—' ? ' <kbd>' + key + '</kbd>' : '') + '</button>').join('');
+      "<button data-acao='" + id + "'" + (id ? '' : ' disabled') + '>' + text + (key && key !== '—' ? " <kbd data-k='" + key + "'>" + key + '</kbd>' : '') + '</button>').join('');
   }
 
   draw(ctrl, map, focus, remote, car = null, nitro = null) {

@@ -1,6 +1,7 @@
 import { storage } from '../utils/Helpers.js';
 import { STORAGE_KEYS } from '../utils/Constants.js';
 import { WheelInput } from '../input/wheel/WheelInput.js';
+import { PAD_BUTTONS, padLabel } from '../input/gamepad/PadMapping.js';
 
 /** Ações do jogo: [id, descrição, [tecla principal, tecla alternativa]]. */
 export const ACTIONS = [
@@ -42,21 +43,32 @@ const KEY_NAMES = {
 };
 const PREVENT_DEFAULT = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F3'];
 const normalizeCode = code => (code === 'ShiftRight' ? 'ShiftLeft' : code === 'ControlRight' ? 'ControlLeft' : code);
-const GAMEPAD_BUTTONS = {
-  a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7,
-  back: 8, start: 9, leftStick: 10, rightStick: 11,
-  up: 12, down: 13, left: 14, right: 15,
-};
-const GAMEPAD_LABELS = {
-  accel: 'RT', brake: 'LT', left: 'LS ←', right: 'LS →', run: 'LS', hb: 'LB',
-  nitro: 'A', up: 'B', dn: 'X', acao: 'A', partida: 'A',
-  cam: 'RS', map: 'View', pesca: 'A',
-};
+const PAD_NAMES = Object.keys(PAD_BUTTONS);
+const PAD_AWAKE_AXIS = 0.2, PAD_AWAKE_TRIGGER = 0.12;   // abaixo disso é ruído: não troca as dicas para o controle
+const SAMPLE_MS = 12;                                    // leitura do controle entre um quadro e outro
+const MOUSE_QUIET_MS = 400;                              // mouse logo depois do controle (esbarrão, Steam): ignora
+
+/** O botão conta como apertado? Os gatilhos são analógicos: só depois da metade. */
+function isPressed(pad, index) {
+  const button = pad.buttons?.[index];
+  if (!button) return false;
+  if (index === PAD_BUTTONS.lt || index === PAD_BUTTONS.rt) return (button.value ?? (button.pressed ? 1 : 0)) > 0.5;
+  return button.pressed || (button.value || 0) > 0.5;
+}
 
 export function applyDeadzone(value, deadzone) {
   const magnitude = Math.abs(value);
   if (magnitude <= deadzone) return 0;
   return Math.sign(value) * Math.min(1, (magnitude - deadzone) / (1 - deadzone));
+}
+
+/** Zona morta circular de um analógico (a câmera não "gruda" nos eixos): escreve em out[i] e out[i + 1]. */
+export function applyRadialDeadzone(x, y, deadzone, out, i = 0) {
+  const length = Math.hypot(x, y);
+  const k = length <= deadzone ? 0 : Math.min(1, (length - deadzone) / (1 - deadzone)) / length;
+  out[i] = x * k;
+  out[i + 1] = y * k;
+  return out;
 }
 
 /**
@@ -79,9 +91,19 @@ export class InputSystem {
     this.gamepad = null;
     this.gamepadButtons = [];
     this.gamepadPressed = new Set();
+    this.gamepadReleased = new Set();
+    this.gamepadSince = [];                  // quando cada botão desceu (ms)
+    this.padConsumed = new Set();            // botões que valem como soltos até o jogador soltá-los (fecharam um menu)
+    this.padCaptured = null;                 // Set: botões em uso por outra tela (roda de ações), fora da direção
+    this.padSeen = new Map();                // índice do pad -> botões apertados na última leitura
+    this.padActiveAt = -Infinity;
+    this.padTapped = new Set();              // apertados em algum momento desde o último quadro (samplePad)
+    this.sampler = null;
     this.source = 'keyboard';
     this.context = { driving: false };
     this.context.boating = false;
+    this.context.pad = 'menu';               // situação do controle (PadMapping): carro, a pé, barco, menu…
+    this.context.manual = false;
     this.onGamepadChange = null;
     this.onSourceChange = null;
     this.axes = [0, 0, 0, 0];
@@ -110,12 +132,14 @@ export class InputSystem {
   /** Valor analógico (0..1) ou digital de uma ação existente. */
   value(action) {
     const keyboard = this.bindings[action].some(code => code && this.down[code]) || !!this.down['@' + action] ? 1 : 0;
-    if (action === 'run' && this.buttonDown('leftStick')) return 1;
-    if (action === 'hb' && this.context.driving && this.buttonDown('lb')) return 1;
+    const driving = this.context.driving;
+    if (action === 'run' && !driving && (this.padHeld('a') || this.padHeld('leftStick'))) return 1;
+    if (action === 'hb' && (driving ? this.padHeld('a') || this.padHeld('rb') : this.padHeld('x'))) return 1;   // a pé: pular
+    if (action === 'nitro' && driving && this.padHeld('lb')) return 1;
     const w = this.context.driving && this.wheel.active ? this.wheel.out : null;
     if (action === 'hb' && w && w.handbrake > 0.5) return 1;
     let pad = 0;
-    if (action === 'pesca' && this.context.boating) pad = this.buttonDown('a') ? 1 : 0;
+    if (action === 'pesca' && this.context.boating) pad = this.padHeld('a') ? 1 : 0;
     if (action === 'accel') pad = this.context.driving ? Math.max(this.trigger('rt'), w ? w.throttle : 0) : Math.max(0, this.movement().forward);
     else if (action === 'brake') pad = this.context.driving ? Math.max(this.trigger('lt'), w ? w.brake : 0) : Math.max(0, -this.movement().forward);
     else if (action === 'left') pad = this.context.driving ? Math.max(0, -this.axis('leftX'), w ? -w.steer : 0) : Math.max(0, -this.movement().right);
@@ -123,45 +147,93 @@ export class InputSystem {
     return Math.max(keyboard, pad);
   }
 
+  /** Pads que o navegador mostra agora (a API pode estar bloqueada pela página que embute o jogo). */
+  #readPads() {
+    try {
+      const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+      return Array.from(pads || []).filter(pad => pad?.connected);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Com o PC lento um quadro passa de 100 ms, e um toque rápido começa e termina entre dois deles: a leitura por quadro
+   * não o veria. Esta roda num temporizador, só com um controle conectado, e guarda esses toques para o próximo quadro.
+   */
+  samplePad() {
+    const pad = this.gamepad && this.#readPads().find(p => p.index === this.gamepad.index);
+    if (pad) for (const name of PAD_NAMES) if (isPressed(pad, PAD_BUTTONS[name])) this.padTapped.add(name);
+  }
+
+  #sample(on) {
+    if (on === !!this.sampler) return;
+    clearInterval(this.sampler);
+    this.sampler = on ? setInterval(() => this.samplePad(), SAMPLE_MS) : null;
+    this.sampler?.unref?.();                 // nos testes (Node) não segura o processo
+  }
+
+  /** Controle em uso: continua o mesmo até alguém apertar um botão em outro (dispositivo fantasma, segundo controle). */
+  #choosePad(standard) {
+    let current = null, woke = null, currentWoke = false;
+    for (const pad of standard) {
+      let mask = 0;
+      const buttons = pad.buttons || [];
+      for (let i = 0; i < buttons.length && i < 31; i++) if (buttons[i].pressed || (buttons[i].value || 0) > 0.5) mask |= 1 << i;
+      const pressedNow = (mask & ~(this.padSeen.get(pad.index) || 0)) !== 0;
+      this.padSeen.set(pad.index, mask);
+      if (pad.index === this.gamepad?.index) current = pad, currentWoke = pressedNow;
+      else if (pressedNow && !woke) woke = pad;
+    }
+    if (current && (!woke || currentWoke)) return current;
+    return woke || standard.find(pad => /xbox|xinput/i.test(pad.id)) || standard[0] || null;
+  }
+
   /** Lê o controle uma vez por quadro. Mantém apenas o controle local ativo entre vários conectados. */
   update() {
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-    const connected = Array.from(pads || []).filter(pad => pad?.connected);
+    const connected = this.#readPads();
     this.connectedPads = connected;
     this.wheel.update(connected);
     // o caminho do controle padrão só enxerga o que não é volante: o volante tem pipeline e perfil próprios
-    const standard = connected.filter(pad => !this.wheel.owns(pad));
-    let selected = standard.find(pad => pad.index === this.gamepad?.index);
-    if (!selected && standard.length) {
-      selected = standard.find(pad => /xbox|xinput/i.test(pad.id)) || standard[0];
-    }
-    if (selected?.index !== this.gamepad?.index || !!selected !== !!this.gamepad) {
-      this.gamepad = selected || null;
+    const selected = this.#choosePad(connected.filter(pad => !this.wheel.owns(pad)));
+    const changed = selected?.index !== this.gamepad?.index || !!selected !== !!this.gamepad;
+    // SEMPRE a leitura deste quadro: no Chrome e no Edge cada getGamepads() devolve objetos novos e os antigos ficam
+    // congelados. Guardar o primeiro (só trocando quando mudava o índice) deixava o controle "conectado", mas sem efeito.
+    this.gamepad = selected;
+    if (changed) {
       this.gamepadButtons = [];
+      this.padTapped.clear();
       this.onGamepadChange?.(this.gamepad);
       this.#setSource(this.gamepad ? 'gamepad' : 'keyboard');
     }
 
+    this.#sample(!!this.gamepad);
     this.gamepadPressed.clear();
+    this.gamepadReleased.clear();
     if (this.gamepad) {
-      const buttons = this.gamepad.buttons || [];
-      for (const [name, index] of Object.entries(GAMEPAD_BUTTONS)) {
-        const button = buttons[index];
-        const down = !!button && (button.pressed || (button.value || 0) > 0.5);
-        if (down && !this.gamepadButtons[index]) this.gamepadPressed.add(name);
+      const now = performance.now();
+      for (const name of PAD_NAMES) {
+        const index = PAD_BUTTONS[name];
+        const down = isPressed(this.gamepad, index) || (this.padTapped.has(name) && !this.gamepadButtons[index]);
+        if (down && !this.gamepadButtons[index]) this.gamepadPressed.add(name), this.gamepadSince[index] = now;
+        else if (!down && this.gamepadButtons[index]) this.gamepadReleased.add(name);
+        if (!down) this.padConsumed.delete(name);
         this.gamepadButtons[index] = down;
       }
-      const dz = this.deadzone;
-      this.axes[0] = applyDeadzone(this.gamepad.axes?.[0] || 0, dz);
-      this.axes[1] = applyDeadzone(this.gamepad.axes?.[1] || 0, dz);
-      this.axes[2] = applyDeadzone(this.gamepad.axes?.[2] || 0, dz);
-      this.axes[3] = applyDeadzone(this.gamepad.axes?.[3] || 0, dz);
-      if (this.gamepadPressed.size || this.axes.some(axis => Math.abs(axis) > 0.08) || this.trigger('lt') > 0.08 || this.trigger('rt') > 0.08) {
+      this.padTapped.clear();
+      const dz = this.deadzone, axes = this.gamepad.axes || [];
+      this.axes[0] = applyDeadzone(axes[0] || 0, dz);
+      this.axes[1] = applyDeadzone(axes[1] || 0, dz);
+      applyRadialDeadzone(axes[2] || 0, axes[3] || 0, dz, this.axes, 2);
+      if (this.gamepadPressed.size || this.axes.some(axis => Math.abs(axis) > PAD_AWAKE_AXIS)
+        || this.trigger('lt') > PAD_AWAKE_TRIGGER || this.trigger('rt') > PAD_AWAKE_TRIGGER) {
+        this.padActiveAt = now;
         this.#setSource('gamepad');
       }
     } else {
       this.axes.fill(0);
       this.gamepadButtons = [];
+      this.padConsumed.clear();
     }
     if (this.wheel.activity) this.#setSource('wheel');
     this.onUpdate?.();
@@ -178,21 +250,43 @@ export class InputSystem {
 
   trigger(name) {
     if (!this.gamepad) return 0;
-    const button = this.gamepad.buttons?.[GAMEPAD_BUTTONS[name]];
+    const button = this.gamepad.buttons?.[PAD_BUTTONS[name]];
     return Math.max(0, Math.min(1, button?.value ?? (button?.pressed ? 1 : 0)));
   }
 
+  /** Botão fisicamente apertado. */
   buttonDown(name) {
-    const index = GAMEPAD_BUTTONS[name];
+    const index = PAD_BUTTONS[name];
     return index !== undefined && !!this.gamepadButtons[index];
+  }
+
+  /** Botão apertado e livre para a direção (não fechou um menu agora nem está em uso pela roda de ações). */
+  padHeld(name) {
+    return this.buttonDown(name) && !this.padConsumed.has(name) && !this.padCaptured?.has(name);
   }
 
   buttonPressed(name) {
     return this.gamepadPressed.has(name);
   }
 
+  buttonReleased(name) {
+    return this.gamepadReleased.has(name);
+  }
+
+  /** Há quantos ms o botão está (ou esteve, no quadro em que soltou) apertado. */
+  buttonHeldMs(name) {
+    return performance.now() - (this.gamepadSince[PAD_BUTTONS[name]] ?? performance.now());
+  }
+
+  /** Os botões apertados agora só voltam a valer depois de soltos (o Ⓐ que fechou um menu não puxa o freio de mão). */
+  consumePad() {
+    for (const name of PAD_NAMES) if (this.buttonDown(name)) this.padConsumed.add(name);
+    this.gamepadPressed.clear();
+  }
+
+  /** Nitro no botão do volante, só acima de 50 km/h (no controle é o LB, em value('nitro')). */
   nitroButtonDown(driving, speedKmh) {
-    return !!(driving && speedKmh > 50 && ((this.gamepad && this.buttonDown('a')) || (this.wheel.active && this.wheel.held('nitro'))));
+    return !!(driving && speedKmh > 50 && this.wheel.active && this.wheel.held('nitro'));
   }
 
   /** Tecla da ação ou botão de toque ("@ação") pressionado (sem o controle). */
@@ -247,8 +341,7 @@ export class InputSystem {
       if (action === 'left' || action === 'right') return 'Volante';
     }
     if (this.source === 'gamepad' && this.gamepad) {
-      if (action === 'acao') return this.context.driving ? 'Ⓨ' : 'Ⓐ';
-      return GAMEPAD_LABELS[action] || this.keyName(this.bindings[action].find(c => c) || '');
+      return padLabel(action, this.context.pad, this.context);
     }
     return this.keyName(this.bindings[action].find(c => c) || '');
   }
@@ -321,10 +414,17 @@ export class InputSystem {
   };
 
   #onPointerActivity = e => {
-    if (!e.pointerType || e.pointerType === 'mouse') this.#setSource('keyboard');
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    if (e.type === 'pointermove') return void this.#onMouseActivity({ type: 'mousemove', movementX: e.movementX, movementY: e.movementY });
+    this.#setSource('keyboard');
   };
 
-  #onMouseActivity = () => this.#setSource('keyboard');
+  /** Mouse mexido de verdade: o Chrome repete mousemove parado quando a página muda embaixo do ponteiro. */
+  #onMouseActivity = e => {
+    if (e?.type === 'mousemove' && !e.movementX && !e.movementY) return;
+    if (this.source === 'gamepad' && performance.now() - this.padActiveAt < MOUSE_QUIET_MS) return;
+    this.#setSource('keyboard');
+  };
 
   #setSource(source) {
     if (this.source === source) return;
@@ -333,6 +433,7 @@ export class InputSystem {
   }
 
   dispose() {
+    this.#sample(false);
     removeEventListener('keydown', this.#onKeyDown);
     removeEventListener('keyup', this.#onKeyUp);
     removeEventListener('blur', this.releaseAll);

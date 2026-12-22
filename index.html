@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="src/styles/menus.css">
 <link rel="stylesheet" href="src/styles/hud.css">
 <link rel="stylesheet" href="src/styles/interface.css">
+<link rel="stylesheet" href="src/styles/gamepad.css">
 </head>
 <body>
 
@@ -164,17 +165,13 @@
       <div class="controller-settings" id="wheel-settings"></div>
       <div class="controller-settings">
         <h3>Controle Xbox</h3>
+        <!-- lista de comandos: montada por PadHints a partir do mesmo mapa que o jogo usa (PadMapping) -->
+        <div id="pad-sheet" class="pad-sheet" tabindex="0" role="region" aria-label="Comandos do controle"></div>
         <div class="row"><label for="pad-camera">Sensibilidade da câmera</label><span class="distance-control"><input id="pad-camera" type="range" min="0.25" max="3" step="0.05"><output id="pad-camera-value"></output></span></div>
         <div class="row"><label for="pad-deadzone">Zona morta dos analógicos</label><span class="distance-control"><input id="pad-deadzone" type="range" min="0" max="0.5" step="0.01"><output id="pad-deadzone-value"></output></span></div>
         <div class="row"><label for="pad-steering">Sensibilidade da direção</label><span class="distance-control"><input id="pad-steering" type="range" min="0.25" max="2" step="0.05"><output id="pad-steering-value"></output></span></div>
         <label class="controller-invert"><input id="pad-invert-y" type="checkbox"> Inverter eixo vertical da câmera</label>
-        <div class="controller-mapping">
-          <b>Mapeamento padrão</b>
-          <span>Analógico esquerdo · mover / esterçar</span><span>Analógico direito · câmera</span>
-          <span>Ⓐ · interagir / nitro (dirigindo, acima de 50 km/h)</span><span>Ⓨ · entrar ou sair do veículo</span>
-          <span>Ⓧ / Ⓑ · reduzir / aumentar marcha manual</span><span>LT / RT · frear / acelerar</span>
-          <span>LB / RB · abas · Menu · pausar</span>
-        </div>
+        <label class="controller-invert"><input id="pad-rumble" type="checkbox"> Vibração (batidas, nitro e peixe na linha)</label>
         <button class="btn" id="pad-reset" type="button">Restaurar configurações do controle</button>
       </div>
     </div>
@@ -190,6 +187,7 @@
       <button class="btn-primary wide" id="pause-resume">Continuar</button>
       <button class="btn wide" id="pause-restart">Voltar à largada</button>
       <button class="btn wide" id="pause-options">Opções</button>
+      <button class="btn wide" id="pause-controls">Comandos do controle</button>
       <button class="btn wide danger" id="pause-exit">Sair para o menu</button>
     </div>
   </section>

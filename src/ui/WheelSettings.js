@@ -152,12 +152,14 @@ export class WheelSettings {
     if (!pad) return;
     this.prevRole = this.#profile().role;
     if (classifyPad(pad, this.prevRole) !== 'wheel') this.#edit(p => { p.role = 'wheel'; });   // sai do caminho do controle padrão
+    this.input.wheel.calibrating = true;
     this.cal.start(pad, performance.now());
     this.capture = null;
   }
 
   #cancelCal() {
     if (!this.cal.running) return;
+    this.input.wheel.calibrating = false;
     this.cal.cancel();
     const p = this.#profile();
     if (p && !isConfigured(p) && this.prevRole !== p.role) this.#edit(c => { c.role = this.prevRole; });
@@ -165,6 +167,7 @@ export class WheelSettings {
 
   #finishCal() {
     this.saved = true;
+    this.input.wheel.calibrating = false;
     this.#edit(p => {
       this.cal.applyTo(p);
       const rot = p.steer?.rotationDeg;

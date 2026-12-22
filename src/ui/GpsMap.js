@@ -1,5 +1,6 @@
 import { $ } from '../utils/Helpers.js';
 import { clamp } from '../utils/MathUtils.js';
+import { PAD_GLYPHS as G } from '../input/gamepad/PadMapping.js';
 
 /**
  * Mapa em tela cheia (tecla M): arrastar move, roda/pinça dá zoom, clique numa rua marca o destino,
@@ -39,10 +40,25 @@ export class GpsMap {
       : map.fullMapView(innerWidth, innerHeight, focus));
     // sem GPS: sem destino (nem o botão de limpar) e sem o crédito do OpenStreetMap
     $('gpslimpa').hidden = $('gpsosm').hidden = !this.gps;
-    if (this.gps) $('gpsinfo').innerHTML = this.info;
-    else $('gpsinfo').textContent = map.fullMapInfo?.(focus) || 'Arraste para mover \xB7 roda do mouse ou pin\xE7a para zoom \xB7 M ou Esc fecha';
+    this.placeIndex = -1;
+    this.refreshInfo();
     $('gps').hidden = false;
     this.#resize();
+  }
+
+  /** Controle em uso: a mira fica no centro da tela e o mapa anda embaixo dela. */
+  get pad() {
+    return this.game.input.source === 'gamepad' && !!this.game.input.gamepad;
+  }
+
+  /** Instruções do topo (as do controle ou as do mouse e teclado). */
+  refreshInfo() {
+    if (!this.open) return;
+    const map = this.game.world.map;
+    if (this.pad) $('gpsinfo').textContent = this.gps ? 'Leve o lugar ou a rua até a mira para marcar o destino' : 'Mapa do trecho';
+    else if (this.gps) $('gpsinfo').innerHTML = this.info;
+    else $('gpsinfo').textContent = map.fullMapInfo?.(this.game.focus) || 'Arraste para mover \xB7 roda do mouse ou pin\xE7a para zoom \xB7 M ou Esc fecha';
+    this.#aim();
   }
 
   hide() {
@@ -68,6 +84,65 @@ export class GpsMap {
     g.fillRect(0, 0, W, H);
     this.game.world.map.drawFullMap(g, (x, z, out) => (out[0] = W / 2 + (x - v.x) * v.s, out[1] = H / 2 + (z - v.z) * v.s, out), v.s, this.game.focus, this.game.remote);
     if (this.hover) this.#card(g, this.hover, W, H);
+    if (this.pad) this.#crosshair(g, W / 2, H / 2);
+  }
+
+  #crosshair(g, x, y) {
+    g.save();
+    g.lineCap = 'round';
+    for (const [color, width] of [['rgba(0,0,0,.65)', 5], ['#ffffff', 2]]) {
+      g.strokeStyle = color, g.lineWidth = width;
+      g.beginPath();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) g.moveTo(x + dx * 7, y + dy * 7), g.lineTo(x + dx * 18, y + dy * 18);
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  // ------------------------------------------------------------------ comandos do controle (mira no centro)
+  /** Lugar embaixo da mira: mostra o cartão dele, como o mouse por cima. */
+  #aim() {
+    this.hover = this.pad ? this.#placeAt(innerWidth / 2, innerHeight / 2) : null;
+    this.draw();
+  }
+
+  /** Anda no mapa (px da tela). */
+  pan(dx, dy) {
+    const v = this.view, L = this.game.world.map.half ?? Infinity;
+    v.x = clamp(v.x + dx / v.s, -L, L), v.z = clamp(v.z + dy / v.s, -L, L);
+    this.#aim();
+  }
+
+  zoomBy(factor) {
+    this.#zoom(factor, innerWidth / 2, innerHeight / 2);
+    this.#aim();
+  }
+
+  recenter() {
+    const { x, z } = this.game.focus;
+    this.view.x = x, this.view.z = z, this.placeIndex = -1;
+    this.#aim();
+  }
+
+  /** Próximo lugar (ou o anterior), do mais perto do jogador ao mais longe: a mira pula para ele. */
+  stepPlace(direction) {
+    const places = this.gps && this.game.world.map.places;
+    if (!places?.length) return;
+    const f = this.game.focus, order = [...places].sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z));
+    this.placeIndex = this.placeIndex < 0 ? (direction > 0 ? 0 : order.length - 1) : (this.placeIndex + direction + order.length) % order.length;
+    const p = order[this.placeIndex];
+    this.view.x = p.x, this.view.z = p.z;
+    this.hover = p;
+    this.draw();
+  }
+
+  markCenter() {
+    if (this.gps) this.#mark(innerWidth / 2, innerHeight / 2, this.hover);
+  }
+
+  clearDestination() {
+    this.gps?.clear();
+    this.refreshInfo();
   }
 
   /** Ponto do mundo na tela do mapa (px CSS). */
@@ -96,7 +171,7 @@ export class GpsMap {
     g.save();
     g.lineWidth = 3, g.strokeStyle = '#ffffff';
     g.beginPath(), g.arc(x, y, r + 5, 0, Math.PI * 2), g.stroke();
-    const hint = chosen ? '✓ Destino marcado' : 'Clique para definir como destino';
+    const hint = chosen ? '✓ Destino marcado' : this.pad ? G.a + ' define como destino' : 'Clique para definir como destino';
     const font = { name: '700 15px "Segoe UI", system-ui, sans-serif', sub: '500 12.5px "Segoe UI", system-ui, sans-serif', hint: '600 12px "Segoe UI", system-ui, sans-serif' };
     const width = k => (g.font = font[k], g.measureText(k === 'name' ? p.name : k === 'sub' ? p.sub || '' : hint).width);
     const w = Math.min(W - 16, Math.max(width('name'), width('sub'), width('hint')) + 26), h = p.sub ? 70 : 52;
@@ -121,6 +196,25 @@ export class GpsMap {
     v.x = clamp(wx - (mx - W / 2) / v.s, -L, L);
     v.z = clamp(wz - (my - H / 2) / v.s, -L, L);
     this.draw();
+  }
+
+  /** Marca o destino no ponto da tela: o lugar embaixo dele ou a rua mais próxima. */
+  #mark(px, py, place = this.#placeAt(px, py)) {
+    const close = this.pad ? `<b>${G.b}</b> fecha` : '<b>M</b> ou <b>Esc</b> fecha';
+    if (place) {
+      if (this.game.world.map.setPlaceDestination(place)) {
+        this.gps.update(this.game.focus, 1);
+        $('gpsinfo').innerHTML = `Destino: <b>${escapeHtml(place.name)}</b> · ${this.pad ? '' : 'clique em outro lugar ou numa rua para trocar · '}${close}`;
+      } else $('gpsinfo').textContent = `Não há rua até ${place.name}.`;
+      this.hover = place;
+      this.draw();
+      return;
+    }
+    const x = this.view.x + (px - innerWidth / 2) / this.view.s, z = this.view.z + (py - innerHeight / 2) / this.view.s;
+    if (this.gps.setDestination(x, z)) {
+      this.gps.update(this.game.focus, 1), this.draw();
+      if (this.pad) $('gpsinfo').innerHTML = (this.gps.hasDestination ? 'Destino marcado · ' : 'Você já está aqui · ') + close;
+    } else $('gpsinfo').textContent = this.pad ? 'Leve a mira para mais perto de uma rua.' : 'Clique mais perto de uma rua para marcar o destino.';
   }
 
   #bind() {
@@ -165,19 +259,7 @@ export class GpsMap {
         return;
       }
       // clique (ou toque) num lugar do mapa: o lugar vira o destino
-      const place = this.#placeAt(e.clientX, e.clientY);
-      if (place) {
-        if (this.game.world.map.setPlaceDestination(place)) {
-          this.gps.update(this.game.focus, 1);
-          $('gpsinfo').innerHTML = `Destino: <b>${escapeHtml(place.name)}</b> · clique em outro lugar ou numa rua para trocar · <b>M</b> ou <b>Esc</b> fecha`;
-        } else $('gpsinfo').textContent = `Não há rua até ${place.name}.`;
-        this.hover = place;
-        this.draw();
-        return;
-      }
-      const x = this.view.x + (e.clientX - innerWidth / 2) / this.view.s, z = this.view.z + (e.clientY - innerHeight / 2) / this.view.s;
-      if (this.gps.setDestination(x, z)) this.gps.update(this.game.focus, 1), this.draw();
-      else $('gpsinfo').textContent = 'Clique mais perto de uma rua para marcar o destino.';
+      this.#mark(e.clientX, e.clientY);
     };
     c.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !this.pointers.size) this.#setHover(null); });
     c.addEventListener('pointerup', release);

@@ -1,0 +1,64 @@
+/* Controle: ícones dos botões, barra de dicas, roda de ações, teclado e cor na tela, lista de comandos */
+.pad-key{display:inline-block;min-width:22px;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.16);color:#fff;font:700 12px/18px "Segoe UI",system-ui,sans-serif;text-align:center;white-space:nowrap}
+/* Ⓐ Ⓑ Ⓧ Ⓨ: a letra dentro do círculo só se lê maior que o texto em volta */
+kbd[data-k="Ⓐ"],kbd[data-k="Ⓑ"],kbd[data-k="Ⓧ"],kbd[data-k="Ⓨ"],#acao kbd[data-k="Ⓐ"],#acao kbd[data-k="Ⓑ"],#acao kbd[data-k="Ⓧ"],#acao kbd[data-k="Ⓨ"]{
+  display:inline-block;min-width:0;padding:0 2px;background:none;font:700 21px/22px "Segoe UI Symbol","Segoe UI",system-ui;vertical-align:-3px}
+kbd[data-k="Ⓐ"]{color:#7be08d}
+kbd[data-k="Ⓑ"]{color:#ff8a80}
+kbd[data-k="Ⓧ"]{color:#82b8ff}
+kbd[data-k="Ⓨ"]{color:#ffd76a}
+
+/* barra de dicas (menus, painéis e mapa) */
+#pad-hints{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:110;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px;max-width:calc(100vw - 24px);
+  padding:8px 16px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(8,11,18,.9);color:#e9eef7;font:600 13px "Segoe UI",system-ui,sans-serif;pointer-events:none}
+@media (min-width:1000px){
+  #pad-hints:is([data-screen="hub"],[data-screen="workshop"]){left:calc(50% + 310px);max-width:calc(100vw - 660px)}
+}
+#pad-hints span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+
+/* abas dentro de caixas com rolagem cortam o contorno de fora */
+#ws-sub .gamepad-focus,.contrato.gamepad-focus{outline-offset:-3px!important;box-shadow:none!important}
+
+/* botões do HUD: por onde o controle chega neles */
+body.pad-on #hudbtns button::after,body.pad-on .taxi-btns button::after,body.pad-on .frete-btns button::after{
+  content:"✚↓";margin-left:7px;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.18);font:700 11px "Segoe UI",system-ui,sans-serif}
+body.pad-on #pbtn::after{content:"Menu"!important}
+body.pad-on #editMode::after{content:"✚←"!important}
+/* com o rótulo os botões crescem: em fila, em vez das posições fixas do HUD (na tela de toque já é assim) */
+body.pad-on:not(.touch) #hudbtns{position:fixed;left:12px;top:calc(116px + env(safe-area-inset-top,0px));display:flex;flex-wrap:wrap;gap:6px;max-width:470px}
+body.pad-on:not(.touch) #hudbtns>button{position:static}
+body.pad-on #gpszoom,body.pad-on #gpsbtns{display:none}   /* a barra de dicas faz o papel deles */
+
+/* roda de ações */
+#padwheel{position:fixed;inset:0;z-index:30;pointer-events:none;color:#fff;font-family:"Segoe UI",system-ui,sans-serif;background:radial-gradient(circle at center,rgba(6,9,15,.72) 0,rgba(6,9,15,.5) 300px,rgba(6,9,15,.12) 520px,transparent 640px)}
+.pw-ring,.pw-center{position:absolute;left:50%;top:50%}
+.pw-item{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;width:136px;padding:9px 8px;border:1px solid rgba(255,255,255,.2);border-radius:14px;background:rgba(12,16,24,.86);text-align:center;transition:background .08s,border-color .08s}
+.pw-item i{font:normal 22px/26px "Segoe UI Emoji","Segoe UI Symbol",system-ui}
+.pw-item span{font:600 12.5px/1.25 "Segoe UI",system-ui,sans-serif}
+.pw-item.on{background:var(--ui-accent,#ff4d3a);border-color:#fff}
+.pw-center{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:170px;height:96px;margin:-48px 0 0 -85px;text-align:center}
+.pw-center small{color:#ffc24a;font:700 12px "Segoe UI",system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.pw-center b{font-size:15px;line-height:1.25}
+.pw-center span{font-size:12px;opacity:.8}
+
+body:has(#padwheel:not([hidden])) :is(#acao,#msg){opacity:0!important}
+
+/* teclado e cor na tela */
+.controller-keys button.on{background:var(--ui-accent);border-color:#fff}
+.controller-key-row.special button{min-width:96px}
+.controller-keyboard-panel>output{white-space:pre-wrap;font:600 18px/24px "Segoe UI",system-ui,sans-serif}
+.pad-color{display:flex;flex-direction:column;gap:14px;width:min(460px,100%)}
+.pad-color-swatch{display:block;height:54px;border-radius:12px;border:1px solid rgba(255,255,255,.35)}
+.pad-color-row{display:grid;grid-template-columns:86px 1fr 48px;align-items:center;gap:12px;font-weight:600}
+.pad-color-row input{appearance:none;-webkit-appearance:none;height:16px;border-radius:8px;outline-offset:4px}
+.pad-color-row input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:26px;border-radius:5px;border:2px solid #111;background:#fff}
+.pad-color-row output{text-align:right}
+
+/* lista de comandos (aba Controles) */
+.pad-sheet{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px 26px;margin:14px 0 18px;padding:4px;border-radius:10px;font-size:13px;scroll-margin:46px 0 60px}
+.pad-sheet section>b{display:block;margin-bottom:6px;color:var(--ui-gold);font-size:14px}
+.pad-sheet section>div{display:grid;grid-template-columns:86px 1fr;align-items:baseline;gap:10px;padding:4px 0;border-top:1px solid var(--ui-line)}
+.pad-sheet section>div>span:first-child{display:flex;flex-wrap:wrap;gap:4px}
+
+@media (max-height:560px){.pw-ring,.pw-center{transform:scale(.72)}}
+body.ui-hidden #pad-hints{display:none}

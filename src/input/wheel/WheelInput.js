@@ -26,6 +26,7 @@ export class WheelInput {
     this.#roleCache = new Map();
     this.#cacheVersion = -1;
     this.onChange = null;        // (pad|null) => void quando o dispositivo ativo muda
+    this.calibrating = false;    // calibração aberta (WheelSettings)
   }
 
   #roleCache;
@@ -42,6 +43,8 @@ export class WheelInput {
       // mapeamento fora do padrão e nome desconhecido (volante com nome genérico, perfil de outro endereço do
       // site): não dá para tratar como Xbox sem ler eixos errados, então vai para o pipeline calibrável
       if (role === 'unknown') role = 'wheel';
+      // controle comum marcado como volante, mas sem calibração (desistiu no meio, F5): ficaria mudo nos dois caminhos
+      else if (role === 'wheel' && !isConfigured(profile) && classifyPad(pad) === 'gamepad') role = 'uncalibrated';
       this.#roleCache.set(id, role);
     }
     return role;
@@ -49,7 +52,8 @@ export class WheelInput {
 
   /** O pad deve ser tratado como volante (e não como controle padrão)? */
   owns(pad) {
-    return this.roleOf(pad) === 'wheel';
+    const role = this.roleOf(pad);
+    return role === 'wheel' || (role === 'uncalibrated' && this.calibrating);
   }
 
   /** @param connected pads conectados deste quadro */

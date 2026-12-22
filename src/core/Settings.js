@@ -58,6 +58,7 @@ export class Settings {
     this.gamepadCameraSensitivity = typeof saved.padCam === 'number' ? clamp(saved.padCam, 0.25, 3) : 1;
     this.gamepadDeadzone = typeof saved.padDz === 'number' ? clamp(saved.padDz, 0, 0.5) : 0.16;
     this.gamepadInvertY = !!saved.padInvY;
+    this.gamepadRumble = saved.padRumble !== false;   // vibração do controle (batidas, nitro, peixe na linha)
     this.gamepadSteeringSensitivity = typeof saved.padSteer === 'number' ? clamp(saved.padSteer, 0.25, 2) : 1;
     // desempenho de cada carro no jogo offline (online fica na conta): motor trocado (id de engine/Engines.js;
     // ausente: o original), nível do turbo, kit e kg de nitro, peças de motor e de chassi instaladas ({categoria:
@@ -111,6 +112,7 @@ export class Settings {
       padCam: this.gamepadCameraSensitivity,
       padDz: this.gamepadDeadzone,
       padInvY: this.gamepadInvertY,
+      padRumble: this.gamepadRumble,
       padSteer: this.gamepadSteeringSensitivity,
       tune: this.tuning,
     });

@@ -282,6 +282,12 @@ export class Interface {
       this.tab = 'options';
       this.show('hub');
     });
+    // direto na lista de comandos do controle
+    $('pause-controls').addEventListener('click', () => {
+      this.tab = 'controls';
+      this.show('hub');
+      $('pad-sheet').scrollIntoView({ block: 'start' });
+    });
     $('resume-play').addEventListener('click', () => this.game.resume());
     $('resume-exit').addEventListener('click', () => this.game.exitToMenu());
   }

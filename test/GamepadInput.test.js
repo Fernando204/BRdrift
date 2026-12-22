@@ -27,10 +27,12 @@ test('Gamepad API values provide progressive movement, triggers, and one-frame b
     input.update();
     assert.equal(input.source, 'gamepad');
     assert.equal(input.buttonPressed('a'), true);
-    assert.equal(input.nitroButtonDown(false, 80), false);
-    assert.equal(input.nitroButtonDown(true, 50), false);
-    assert.equal(input.nitroButtonDown(true, 50.1), true);
+    assert.equal(input.isDown('run'), true);              // a pé, A corre
+    assert.equal(input.isDown('hb'), false);
     input.context.driving = true;
+    assert.equal(input.isDown('hb'), true);               // dirigindo, A é o freio de mão…
+    assert.equal(input.isDown('nitro'), false);           // …e não mais o nitro (LB)
+    assert.equal(input.nitroButtonDown(true, 80), false); // este é só o do volante
     assert.equal(input.value('accel'), 0.65);
     assert.equal(input.value('brake'), 0.25);
     input.context.driving = false;

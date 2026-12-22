@@ -350,7 +350,7 @@ export class TaxiSystem {
     if (!this.inCity) return void g.hud.message('O táxi só atende dentro das cidades.', 3);
     const dest = this.map?.gps?.destination;
     if (!dest) {
-      g.hud.message('Marque o destino no mapa (M) e toque em Chamar táxi de novo.', 4);
+      g.hud.message(`Marque o destino no mapa (${g.input.label('map')}) e use Chamar táxi de novo.`, 4);
       if (!g.gpsMap.open) g.gpsMap.show(g.focus);
       return;
     }

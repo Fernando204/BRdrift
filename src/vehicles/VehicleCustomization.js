@@ -51,23 +51,26 @@ export class VehicleCustomization {
     $('customReset').addEventListener('click', () => {
       if (this.selected) this.#applyColor(this.selected.originalColor);
     });
-    $('customClose').addEventListener('click', () => this.close(true));
-    $('customDone').addEventListener('click', () => this.close(true));
+    // e.detail 0: clique vindo do controle ou do teclado, que não prende o mouse de volta
+    $('customClose').addEventListener('click', e => this.close(e.detail > 0));
+    $('customDone').addEventListener('click', e => this.close(e.detail > 0));
   }
 
   #onPointerDown = event => {
-    if (!this.active || this.open || event.button !== 0) return;
-    const target = this.#findTarget();
-    if (this.editMode && target?.part) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      this.#open(target.part);
-    } else if (!this.editMode && target?.action) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      this.onInteract?.(target.action, target);
-    }
+    if (event.button !== 0 || !this.interact()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
   };
+
+  /** Usa o que está na mira: abre a cor da peça (edição ligada) ou mexe na porta. Retorna true se havia algo. */
+  interact() {
+    if (!this.active || this.open) return false;
+    const target = this.#findTarget();
+    if (this.editMode && target?.part) this.#open(target.part);
+    else if (!this.editMode && target?.action) this.onInteract?.(target.action, target);
+    else return false;
+    return true;
+  }
 
   setEditMode(enabled) {
     if (this.editMode === enabled) return;
