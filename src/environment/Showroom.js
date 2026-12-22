@@ -2,7 +2,6 @@ import {
   Scene, Color, PerspectiveCamera, DirectionalLight, HemisphereLight, Mesh, CircleGeometry,
   MeshBasicMaterial, MeshStandardMaterial, CanvasTexture,
 } from 'three';
-import { RENDER_LAYERS } from '../utils/Constants.js';
 
 /**
  * Estúdio dos menus: o carro do jogador girando devagar sobre um piso escuro, separado do cenário
@@ -47,7 +46,6 @@ export class Showroom {
     vehicle.root.rotation.set(0, 0, 0);
     vehicle.model.rotation.set(0, 0, 0);
     vehicle.settle?.();
-    vehicle.root.traverse(o => o.layers.enable(RENDER_LAYERS.VEHICLE));
     this.scene.add(vehicle.root);
   }
 

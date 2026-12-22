@@ -37,7 +37,7 @@ export class DriftWorkshop {
     this.root = new Group();                                             // cota do piso (WorkshopManager)
     this.materials = { shop: shopMaterial(), floor: shopMaterial({ roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }, 0.26), tube: new MeshBasicMaterial({ color: 0xffffff }) };
     this.materials.tube.color.setRGB(1.5, 1.55, 1.65);
-    this.materials.glass = new MeshStandardMaterial({ color: 0x9fc4d8, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide });
+    this.materials.glass = new MeshStandardMaterial({ color: 0x9fc4d8, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide, forceSinglePass: true });
     this.#build();
   }
 
@@ -327,7 +327,7 @@ export class DriftWorkshop {
     this.carsOn = on;
     if (!on) return this.display.clear();
     const c = D.liftCar, p = this.frame.worldPoint(c.u, c.v);
-    this.display.set([{ key: 'elevador', carId: 'mustang', look: {}, bake: true, x: p.x, z: p.z, h: this.frame.heading(0, 1), y: c.y - 0.02 }, ...extra]);
+    this.display.set([{ key: 'elevador', carId: 'mustang', look: {}, shadow: false, x: p.x, z: p.z, h: this.frame.heading(0, 1), y: c.y - 0.02 }, ...extra]);
   }
 
   dispose() {

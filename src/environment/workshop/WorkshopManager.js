@@ -4,6 +4,7 @@ import {
   WORKSHOP_LAYOUT as L, WORKSHOP_FLOOR_Y, GATE_POINT, LIFT_POINT, EXIT_POINT, PIRAPORA_FRAME,
 } from './WorkshopLayout.js';
 import { CameraMode } from '../../core/Camera.js';
+import { addVehicleLight, removeVehicleLight } from '../../core/VehicleLights.js';
 import { RENDER_LAYERS } from '../../utils/Constants.js';
 import { $ } from '../../utils/Helpers.js';
 import { PerformanceShop } from '../../ui/PerformanceShop.js';
@@ -91,7 +92,8 @@ export class WorkshopManager {
     this.#addLights();
     this.#placeCamera(true);
     g.vehicle.update(0, g.controller);
-    this.#prewarm();
+    await this.#prewarm();
+    if (epoch !== this.epoch) return;
     this.phase = 'in';
     this.t = 0;
     this.mechanic.setCar(true);
@@ -233,7 +235,7 @@ export class WorkshopManager {
     const scene = this.game.scene, at = (u, v, y, light) => {
       const p = this.frame.worldPoint(u, v);
       light.position.set(p.x, this.#siteY() + y, p.z);
-      light.layers.set(RENDER_LAYERS.VEHICLE);
+      addVehicleLight(light);
       scene.add(light);
       return light;
     };
@@ -246,23 +248,23 @@ export class WorkshopManager {
 
   #removeLights() {
     if (!this.lights) return;
-    for (const l of this.lights) l.removeFromParent(), l.dispose?.();
+    for (const l of this.lights) removeVehicleLight(l), l.removeFromParent(), l.dispose?.();
     this.lights = null;
   }
 
   /** Compila (com a tela escura) os shaders do carro e do mecânico com as luzes do serviço. */
-  #prewarm() {
+  async #prewarm() {
     const g = this.game, camera = g.cameraController.camera, r = g.renderer.renderer;
     camera.position.copy(this.camPos);
     camera.lookAt(this.camLook);
     camera.updateMatrixWorld();
-    g.prewarmShaders();
     if (this.mechanic.char?.root.parent) {
       const layers = camera.layers.mask;
       camera.layers.set(RENDER_LAYERS.VEHICLE);
       try { r.compile(this.mechanic.char.root, camera, g.scene); } catch { /* compila ao aparecer */ }
       camera.layers.mask = layers;
     }
+    await g.prewarmShaders();
   }
 
   // ------------------------------------------------------------------ interface

@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { MeshBatcher, canvasTexture, neonTextTexture, radialGlowTexture } from '../club/ClubGeometry.js';
 import { buildStaticCar } from '../club/ClubParking.js';
+import { ParkedCarsLod } from '../../vehicles/CarLod.js';
 import { VEHICLES } from '../../vehicles/vehicles.config.js';
 import { siteRect } from '../maps/terrain/sites.js';
 import {
@@ -42,7 +43,7 @@ export class ParkingStructure {
     this.local = {};
     this.root = null;
     this.night = false;
-    this.cars = { plan: [], meshes: [], ready: false, source: null, acquired: [], near: true };
+    this.cars = { plan: [], lods: [], ready: false, source: null, acquired: [], near: true };
   }
 
   // ------------------------------------------------------------------ ganchos do CityMap
@@ -258,7 +259,8 @@ export class ParkingStructure {
 
   dispose() {
     this.root?.removeFromParent();
-    for (const mesh of this.cars.meshes) mesh.geometry.dispose(), mesh.material.dispose();
+    for (const lod of this.cars.lods) lod.dispose();
+    this.cars.lods = [];
     for (const id of this.cars.acquired) this.cars.source?.release(id);
     this.cars.acquired = [];
     const seen = new Set();
@@ -571,7 +573,7 @@ export class ParkingStructure {
     if (!this.root) return;
     const _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(1, 1, 1), _c = new Color(), UP = new Vector3(0, 1, 0);
     for (const [id, gltf] of models) {
-      const list = c.plan.filter(p => p.id === id);
+      const list = c.plan.filter(p => p.id === id), meshes = [];
       for (const part of buildStaticCar(gltf, VEHICLES[id])) {
         const mesh = new InstancedMesh(part.geometry, part.material, list.length);
         mesh.castShadow = false;                 // sem sombra projetada: metade do custo (e a laje já faz sombra)
@@ -587,8 +589,9 @@ export class ParkingStructure {
         mesh.matrixAutoUpdate = false;
         c.group.add(mesh);
         mesh.updateMatrixWorld(true);
-        c.meshes.push(mesh);
+        meshes.push(mesh);
       }
+      c.lods.push(new ParkedCarsLod(meshes));
     }
     c.ready = true;
   }
@@ -598,7 +601,7 @@ export class ParkingStructure {
     if (this.m) return this.m;
     const std = (map, extra = {}) => new MeshStandardMaterial({ map, roughness: 0.85, ...extra });
     const paint = (map, extra = {}) => new MeshStandardMaterial({
-      map, transparent: true, depthWrite: false, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, ...extra,
+      map, transparent: true, forceSinglePass: true, depthWrite: false, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, ...extra,
     });
     const neonMat = hex => {
       const mat = new MeshBasicMaterial({ color: hex });
@@ -637,8 +640,8 @@ export class ParkingStructure {
       signUp: LEVEL_NAMES.map((n, k) => new MeshBasicMaterial({ map: TX.directionSign(k === TOP ? 'SOBE · COBERTURA' : 'SOBE · ' + LEVEL_CODES[k], k % 2 ? '◀' : '▶', ACCENTS[k]) })),
       signHelix: new MeshBasicMaterial({ map: TX.directionSign('ESPIRAL · DESCE', '▼', '#ff2e88') }),
       signGate: new MeshBasicMaterial({ map: TX.directionSign('VERTICAL PARK · ENTRADA', '▲', '#19e3ff') }),
-      sign: new MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.35, transparent: true, depthWrite: false, side: DoubleSide }),
-      signHalo: new MeshBasicMaterial({ map: haloTex, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }),
+      sign: new MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.35, transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true }),
+      signHalo: new MeshBasicMaterial({ map: haloTex, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, forceSinglePass: true }),
       door: new MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.5, metalness: 0.5 }),
       doorStairs: new MeshBasicMaterial({ map: TX.directionSign('ESCADA', '⇅', '#2bd96b') }),
       doorLift: new MeshBasicMaterial({ map: TX.directionSign('ELEVADORES', '⇵', '#19e3ff') }),

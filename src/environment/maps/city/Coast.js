@@ -422,7 +422,7 @@ export class Coast {
     // facho de luz girando (só à noite)
     const beamGeo = new CylinderGeometry(0.4, 9, 160, 16, 1, true);
     beamGeo.rotateZ(-Math.PI / 2), beamGeo.translate(80, 0, 0);
-    this.beam = new Mesh(beamGeo, new MeshBasicMaterial({ color: 0xfff1c0, transparent: true, opacity: 0.12, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, fog: false }));
+    this.beam = new Mesh(beamGeo, new MeshBasicMaterial({ color: 0xfff1c0, transparent: true, opacity: 0.12, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, forceSinglePass: true, fog: false }));
     this.beam.position.set(x, y + 16.05, z);
     this.beam.visible = false;
     group.add(this.beam);

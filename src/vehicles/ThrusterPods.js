@@ -35,8 +35,8 @@ export class ThrusterPods {
     this.burnt = new MeshStandardMaterial({ color: 0x5b4a3c, metalness: 0.9, roughness: 0.38 });
     this.band = new MeshStandardMaterial({ color: 0xffc928, emissive: 0xffc928, emissiveIntensity: 0.35, metalness: 0.3, roughness: 0.4 });
     this.glow = new MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.2, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-    this.outer = new MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide });
-    this.inner = new MeshBasicMaterial({ color: 0xbfd8ff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide });
+    this.outer = new MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide, forceSinglePass: true });
+    this.inner = new MeshBasicMaterial({ color: 0xbfd8ff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide, forceSinglePass: true });
 
     // geometrias de uma turbina (eixo em z, centro na origem); o lado só muda o suporte
     const nozzleLen = L * 0.2, back = -L / 2;
@@ -73,6 +73,7 @@ export class ThrusterPods {
       this.nozzles.push([0, 0, 0]);
       this.group.add(pod);
     }
+    this.group.userData.dynamic = true;   // a chama muda a cada quadro: fica fora do carro fundido (CarLod.js)
     this.group.traverse(o => { o.castShadow = false; o.receiveShadow = false; });
     this.group.visible = false;
   }

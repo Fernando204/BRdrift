@@ -276,7 +276,7 @@ export class ClubInterior {
       tufted: std(0xffffff, { map: tufted, roughness: 0.85 }),
       carpet: std(0xffffff, { map: carpet, roughness: 1 }),
       runner: std(0x6f0b1b, { roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-      glassRail: std(0x9fc4ff, { roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.18, depthWrite: false, side: DoubleSide }),
+      glassRail: std(0x9fc4ff, { roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.18, depthWrite: false, side: DoubleSide, forceSinglePass: true }),
       truss: std(0xc0c5cc, { map: lattice, alphaTest: 0.5, side: DoubleSide, roughness: 0.35, metalness: 0.85 }),
       ball: std(0xffffff, { roughness: 0.06, metalness: 1, flatShading: true, envMapIntensity: 2.4 }),
       bottle: std(0xffffff, { roughness: 0.12, metalness: 0.15, emissive: 0x111111 }),
@@ -512,7 +512,7 @@ export class ClubInterior {
     this.beamColors = [0xff2d95, 0x2d7bff, 0x9b3dff, 0x00d2ff, 0xff3b3b, 0xffffff];
     this.beamMaterials = [0, 1, 2].map(i => new MeshBasicMaterial({
       map: this.beamTexture ||= beamTexture(), color: this.beamColors[i], transparent: true, opacity: 0.42,
-      blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false,
+      blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false,
     }));
     const coneGeo = new CylinderGeometry(0.06, 0.95, 5.0, 20, 1, true).translate(0, -2.5, 0);
     const bodyGeo = new BoxGeometry(0.34, 0.3, 0.34), yokeGeo = new BoxGeometry(0.42, 0.08, 0.12), lensGeo = new CircleGeometry(0.11, 16);

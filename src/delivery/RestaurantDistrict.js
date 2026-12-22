@@ -7,7 +7,8 @@ import { PLACES, restaurantsIn } from './DeliveryRules.js';
 import {
   siteLayout, frameOf, inLot, nearSite, siteSolids, siteCircles, lotWalls, lotOverlaps, drivewayOf, FLOOR_Y,
 } from './RestaurantSites.js';
-import { createRestaurantMaterials } from './RestaurantKit.js';
+import { INTERIOR_MATERIALS, createRestaurantMaterials } from './RestaurantKit.js';
+import { roomLit } from '../environment/RoomLight.js';
 import { buildExterior, buildInterior } from './RestaurantBuilder.js';
 import { restaurantAtlas, drawMapIcon } from './RestaurantSigns.js';
 
@@ -96,7 +97,9 @@ export class RestaurantDistrict {
     e.siteY = this.map.siteY?.(site.x, site.z) ?? 0;
     e.floorY = this.#floorHeight(e);
     e.atlas = restaurantAtlas(rest);
-    e.sign = this.lighting.emissive(0xffffff, { day: 0.35, night: 1.3, base: 0xffffff, map: e.atlas, roughness: 0.55, metalness: 0 });
+    const signMaterial = () => this.lighting.emissive(0xffffff, { day: 0.35, night: 1.3, base: 0xffffff, map: e.atlas, roughness: 0.55, metalness: 0 });
+    e.sign = signMaterial();
+    e.signInside = roomLit(signMaterial());   // cardápio e quadros de dentro: recebem a luz de teto do salão
     // adesivo DELIVERY no asfalto da vaga: o mesmo atlas, com prioridade de desenho sobre o asfalto
     e.decal = this.lighting.emissive(0xffffff, { day: 0.35, night: 1.3, base: 0xffffff, map: e.atlas, roughness: 0.6, metalness: 0,
       polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
@@ -169,7 +172,7 @@ export class RestaurantDistrict {
   }
 
   #buildInterior(e) {
-    const { batch, seats } = buildInterior(e.rest, e.site, this.materials, e.sign, this.style, e.floorY);
+    const { batch, seats } = buildInterior(e.rest, e.site, this.materials, e.signInside, this.style, e.floorY);
     const g = e.interior = new Group();
     g.name = 'Salão ' + e.rest.name;
     // na passada do carro: recebe a luz de teto do salão (RestaurantLife), como os personagens lá dentro
@@ -190,6 +193,11 @@ export class RestaurantDistrict {
     e.interior = null;
     e.seats = [];
     e.fake.visible = true;
+  }
+
+  /** Materiais que só aparecem quando o primeiro salão é montado: o jogo os prepara no carregamento (Game.prewarmShaders). */
+  get interiorMaterials() {
+    return [...INTERIOR_MATERIALS.map(k => this.materials[k]), this.list[0]?.signInside].filter(Boolean);
   }
 
   /** Quantos salões estão montados (teste de desempenho). */
@@ -277,6 +285,7 @@ export class RestaurantDistrict {
       if (e.interior) this.#dropInterior(e);
       e.atlas?.dispose();
       e.sign?.dispose();
+      e.signInside?.dispose();
       e.decal?.dispose();
     }
     for (const m of Object.values(this.materials || {})) { m.map?.dispose(); m.dispose?.(); }

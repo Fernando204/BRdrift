@@ -314,6 +314,7 @@ export function createSignMaterial(nightUniform) {
   tex.anisotropy = 4;
   const mat = new MeshStandardMaterial({ roughness: 0.55, metalness: 0, emissive: 0xffffff, emissiveIntensity: 0 });
   mat.userData.atlas = tex;
+  mat.addEventListener('dispose', () => tex.dispose());   // é um uniforme: disposeObject3D não a encontraria
   mat.onBeforeCompile = sh => {
     sh.uniforms.uNight = nightUniform;
     sh.uniforms.uAtlas = { value: tex };

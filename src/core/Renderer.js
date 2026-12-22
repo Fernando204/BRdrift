@@ -1,5 +1,7 @@
 import { WebGLRenderer, PCFSoftShadowMap, ACESFilmicToneMapping, PerspectiveCamera } from 'three';
 import { RENDER_LAYERS, GRAPHICS_PRESETS } from '../utils/Constants.js';
+import { vehicleLights } from './VehicleLights.js';
+import { updateCarLods } from '../vehicles/CarLod.js';
 
 /** Configuração do renderizador WebGL e ajuste ao tamanho da janela. */
 export class Renderer {
@@ -15,6 +17,8 @@ export class Renderer {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.info.autoReset = false;   // somamos as passadas; zerado em render()
     this.speedEffects = null;               // SpeedEffects: desenhado entre o cenário e o carro
+    this.passes = [0, 1, 2].map(() => ({ calls: 0, triangles: 0 }));   // contagem de cada passada (painel F3)
+    this.monitor = null;                    // PerformanceMonitor: tempo de GPU por passada
     container.prepend(this.renderer.domElement);
 
     // Câmera "sonda" da passada de sombras: enxerga todas as camadas, mas seu frustum fica longe de tudo,
@@ -64,30 +68,66 @@ export class Renderer {
    * 2. o carro e os transparentes que se misturam com ele, sobre a profundidade do cenário.
    * Entre 1 e 2 entram os efeitos de velocidade (só acima de 125 km/h): o cenário fica com desfoque e
    * linhas nas bordas, e o carro (e a cabine, na câmera interna) continua nítido.
-   * Separar o carro faz a "transmission" das lentes reprocessar só o carro, e não a cidade.
+   * As três têm sempre o mesmo número de luzes (VehicleLights.js); se mudasse, todo material seria reavaliado a cada quadro.
    */
   render(scene, camera) {
-    const r = this.renderer, shadows = r.shadowMap;
+    const r = this.renderer, monitor = this.monitor, shadows = r.shadowMap;
     const autoClear = r.autoClear, autoUpdate = shadows.autoUpdate, autoMatrix = scene.matrixWorldAutoUpdate;
     r.info.reset();
+    updateCarLods(scene, camera, r.domElement.height);
+    for (const light of vehicleLights.keys()) vehicleLights.set(light, light.intensity), light.intensity = 0;
     scene.updateMatrixWorld();
     scene.matrixWorldAutoUpdate = false;     // já atualizado acima; evita percorrer a cena 3 vezes
     if (shadows.enabled) {
       r.autoClear = false;
       shadows.autoUpdate = true;
+      monitor?.beginGpu(0);
       r.render(scene, this.shadowProbe);
+      monitor?.endGpu();
     }
+    this.#count(0);
     shadows.autoUpdate = false;
     r.autoClear = autoClear;
     camera.layers.set(RENDER_LAYERS.WORLD);
+    monitor?.beginGpu(1);
     r.render(scene, camera);
     r.autoClear = false;
     this.speedEffects?.apply();
+    monitor?.endGpu();
+    this.#count(1);
+    for (const [light, intensity] of vehicleLights) light.intensity = intensity;
     camera.layers.set(RENDER_LAYERS.VEHICLE);
+    monitor?.beginGpu(2);
     r.render(scene, camera);
+    monitor?.endGpu();
+    this.#count(2);
     camera.layers.set(RENDER_LAYERS.WORLD);
     r.autoClear = autoClear;
     shadows.autoUpdate = autoUpdate;
     scene.matrixWorldAutoUpdate = autoMatrix;
+  }
+
+  /**
+   * Compila os shaders da cena em paralelo e espera ficarem prontos. É o compileAsync() do Three.js, que quebra e nunca
+   * termina quando um material é descartado no meio (o jogador trocou de carro, saiu do mapa): aqui ele só sai da lista.
+   */
+  compile(scene, camera) {
+    const r = this.renderer, waiting = r.compile(scene, camera);
+    return new Promise(resolve => {
+      const check = () => {
+        for (const m of waiting) if (r.properties.get(m).currentProgram?.isReady() !== false) waiting.delete(m);
+        waiting.size ? setTimeout(check, 10) : resolve();
+      };
+      setTimeout(check, 10);
+    });
+  }
+
+  /** Chamadas e triângulos só desta passada (info acumula o quadro inteiro). */
+  #count(pass) {
+    const p = this.passes, info = this.renderer.info.render;
+    let calls = info.calls, triangles = info.triangles;
+    for (let i = 0; i < pass; i++) calls -= p[i].calls, triangles -= p[i].triangles;
+    p[pass].calls = calls;
+    p[pass].triangles = triangles;
   }
 }

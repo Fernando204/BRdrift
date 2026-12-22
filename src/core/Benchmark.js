@@ -1,7 +1,8 @@
 /**
  * Benchmark reproduzível: percorre sempre o mesmo trajeto, a 15 m/s, com passo de tempo fixo
  * (1/60 s), câmera de perseguição e GPS ativo na cidade. Assim, duas versões do jogo renderizam
- * exatamente os mesmos quadros e os números podem ser comparados.
+ * exatamente os mesmos quadros e os números podem ser comparados. O carro do jogador é o das preferências
+ * (escolha outro com &carro=civic).
  *
  *   index.html?bench=salto            cidade, de dia
  *   index.html?bench=salto&noite=1    cidade, à noite (faróis ligados)
@@ -26,10 +27,11 @@ export class Benchmark {
     if (!mapId) return null;
     const raceId = p.get('corrida') || null, route = p.get('trajeto') || null;
     const frames = Math.max(60, +p.get('quadros') || (raceId ? 900 : route === 'subida' ? 1800 : 600));
-    return new Benchmark({ mapId, night: p.get('noite') === '1', frames, raceId, route });
+    return new Benchmark({ mapId, night: p.get('noite') === '1', frames, raceId, route, carId: p.get('carro') });
   }
 
-  constructor({ mapId, night, frames, raceId = null, route = null }) {
+  constructor({ mapId, night, frames, raceId = null, route = null, carId = null }) {
+    this.carId = carId;
     this.mapId = mapId;
     this.raceId = raceId;
     this.route = route;
@@ -44,9 +46,11 @@ export class Benchmark {
   }
 
   async start(game) {
+    if (this.carId) await game.selectVehicle(this.carId);
     await game.selectMap(this.mapId);
     game.world.map.finishGround?.();          // relevo: o chão inteiro já montado (mede o jogo, não a montagem)
     game.setNight(this.night);
+    game.showroom.release(game.scene);         // o carro sai do estúdio dos menus: sem isso ele não era desenhado (nem medido)
     game.start();
     game.enterVehicle();
     game.cameraController.mode = 0;            // perseguição
@@ -103,7 +107,7 @@ export class Benchmark {
     if (this.frame === this.warmup + this.frames) {
       this.running = false;
       const relief = this.game.world.map?.terrain?.active ? ' · relevo' : '';
-      const result = { cenario: this.mapId + (this.raceId ? ' · corrida ' + this.raceId : '') + (this.route ? ' · ' + this.route : '') + relief + (this.night ? ' (noite)' : ''), ...monitor.stopRecording() };
+      const result = { cenario: this.mapId + (this.carId ? ' · ' + this.carId : '') + (this.raceId ? ' · corrida ' + this.raceId : '') + (this.route ? ' · ' + this.route : '') + relief + (this.night ? ' (noite)' : ''), ...monitor.stopRecording() };
       window.__benchResult = result;
       console.log('[benchmark]', JSON.stringify(result));
       console.table(result);

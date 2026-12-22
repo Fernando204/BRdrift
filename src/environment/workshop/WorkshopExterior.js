@@ -226,7 +226,7 @@ export class WorkshopExterior {
       engine: lit(0x4a4f55, null, 0.2, { roughness: 0.5, metalness: 0.7 }),
       green: lit(0x2e7d4a, null, 0.22, { roughness: 0.5, metalness: 0.4 }),
       pegboard: lit(0xffffff, pegboard, 0.35, { roughness: 0.85 }),
-      glass: std(0x9fc4d8, { roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.25, depthWrite: false, side: DoubleSide }),
+      glass: std(0x9fc4d8, { roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.25, depthWrite: false, side: DoubleSide, forceSinglePass: true }),
       desk: lit(0x6b4a2e, null, 0.22, { roughness: 0.7 }),
       screen: new MeshBasicMaterial({ color: new Color(0.25, 0.45, 0.8) }),
       poster: lit(0xffffff, posterTex, 0.35, { roughness: 0.9 }),

@@ -1,8 +1,10 @@
-import { Float32BufferAttribute, Group, Matrix4, Mesh } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Group, Matrix4, Quaternion, Vector3 } from 'three';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { CollisionSystem } from './CollisionSystem.js';
+import { bakeCar } from '../vehicles/CarBake.js';
+import { SharedCarLod } from '../vehicles/CarLod.js';
+import { prepareGlass } from '../vehicles/Lens.js';
 import { signalPhaseAt } from '../environment/maps/city/StreetFurniture.js';
 import { RouteDriver } from './RouteTraffic.js';
 
@@ -48,7 +50,7 @@ export class TrafficSystem {
     this.slots = [];
     this.modelIds = [];
     this.trafficMaterials = new Set();
-    this.trafficGeometries = new Set();
+    this.trafficBakes = [];
     this.drivableEdges = [];
     this.spawnTimer = 0;
     this.elapsed = 0;
@@ -210,22 +212,15 @@ export class TrafficSystem {
     }
 
     this.modelIds = ids;
-    const glassMaterials = new Map();
     const modelsById = new Map();
     for (let i = 0; i < TRAFFIC.MAX_TRAFFIC_VEHICLES; i++) {
       const id = ids[i % ids.length], config = VEHICLES[id];
       const root = new Group();
       if (!modelsById.has(id)) {
         if (modelsById.size) await nextFrame();
-        modelsById.set(id, this.#createTemplate(models.get(id), config, glassMaterials));
+        modelsById.set(id, this.#createTemplate(models.get(id), config));
       }
-      const model = modelsById.get(id).clone(true);
-      const wheels = Object.values(config.wheels || {}).map(name => model.getObjectByName(name)).filter(Boolean);
-      root.add(model);
-      root.traverse(object => {
-        object.layers.set(RENDER_LAYERS.VEHICLE);
-        if (object.isMesh) object.castShadow = false;
-      });
+      const { wheels, lod } = this.#mountCar(root, modelsById.get(id), config);
       root.visible = false;
       this.scene.add(root);
       this.slots.push({
@@ -233,6 +228,7 @@ export class TrafficSystem {
         vehicleId: id,
         root,
         wheels,
+        lod,
         halfSize: config.bodyHalfSize || [0.9, 2.2],
         active: false,
         state: { x: 0, z: 0, h: 0, vx: 0, vz: 0, vf: 0, r: 0 },
@@ -275,17 +271,11 @@ export class TrafficSystem {
       if (!config) return;
       const gltf = await this.vehicleSystem.acquireModel(id);
       this.modelIds.push(id);
-      const root = new Group(), model = this.#createTemplate(gltf, config, new Map()).clone(true);
-      const wheels = Object.values(config.wheels || {}).map(name => model.getObjectByName(name)).filter(Boolean);
-      root.add(model);
-      root.traverse(object => {
-        object.layers.set(RENDER_LAYERS.VEHICLE);
-        if (object.isMesh) object.castShadow = false;
-      });
+      const root = new Group(), { wheels, lod } = this.#mountCar(root, this.#createTemplate(gltf, config), config);
       root.visible = false;
       this.scene.add(root);
       const slot = {
-        id: this.slots.length, vehicleId: id, truck: true, root, wheels, halfSize: config.bodyHalfSize || [1.3, 3.4], active: false,
+        id: this.slots.length, vehicleId: id, truck: true, root, wheels, lod, halfSize: config.bodyHalfSize || [1.3, 3.4], active: false,
         state: { x: 0, z: 0, h: 0, vx: 0, vz: 0, vf: 0, r: 0 }, impact: { x: 0, z: 0, vx: 0, vz: 0, heading: 0, yawRate: 0 },
         edge: null, direction: 1, progress: 0, nextEdge: null, nextDirection: 1, nextConnector: null, speed: 0, targetSpeed: 0, cruiseSpeed: 0,
         acceleration: 0, safeDistance: 0, reaction: 0, wheelSpin: 0, aiTimer: 0, aiInterval: [TRAFFIC.TRAFFIC_UPDATE_INTERVAL, 0.35, 0.8],
@@ -298,76 +288,57 @@ export class TrafficSystem {
     }
   }
 
-  #createTemplate(gltf, config, glassMaterials) {
-    const model = gltf.scene.clone(true);
-    model.updateMatrixWorld(true);
-    const inverseRoot = new Matrix4().copy(model.matrixWorld).invert();
-    const moving = new Set();
-    for (const name of Object.values(config.wheels || {})) {
-      for (let object = model.getObjectByName(name); object && object !== model; object = object.parent) moving.add(object);
-    }
-
-    const glass = material => {
-      if (!material.transmission) return material;
-      if (!glassMaterials.has(material)) {
-        const copy = material.clone();
-        copy.transmission = 0;
-        if (!copy.transparent) copy.transparent = true, copy.opacity = Math.min(copy.opacity, 0.5);
-        copy.needsUpdate = true;
-        glassMaterials.set(material, copy);
-        this.trafficMaterials.add(copy);
-      }
-      return glassMaterials.get(material);
-    };
-    const byMaterial = new Map(), staticMeshes = [];
+  /**
+   * Carro do trânsito, fundido em poucas malhas (CarBake.js) que todos os do mesmo modelo compartilham.
+   * @returns { bake, wheels: [{ position, quaternion, scale }] } para #mountCar
+   */
+  #createTemplate(gltf, config) {
+    const model = gltf.scene.clone(true), copies = new Map();
     model.traverse(object => {
-      if (object.isMesh && !moving.has(object) && !Array.isArray(object.material)) staticMeshes.push(object);
+      if (!object.isMesh || Array.isArray(object.material)) return;
+      if (!copies.has(object.material)) copies.set(object.material, object.material.clone());
+      object.material = copies.get(object.material);
+      object.receiveShadow = false;
+      object.castShadow = false;
     });
+    const glass = prepareGlass(model);
+    model.updateMatrixWorld(true);
+    const wheels = Object.values(config.wheels || {}).map(name => model.getObjectByName(name)).filter(Boolean);
+    const bake = bakeCar([{ node: model, skip: new Set(wheels) }, ...wheels.map(node => ({ node }))]);
+    bake.bakeFar();
+    glass.forEach(geometry => geometry.dispose());
+    this.trafficBakes.push(bake);
+    for (const material of copies.values()) this.trafficMaterials.add(material);
+    const inverse = model.matrixWorld.clone().invert();
+    return {
+      bake,
+      wheels: wheels.map(node => {
+        const place = { position: new Vector3(), quaternion: new Quaternion(), scale: new Vector3() };
+        new Matrix4().multiplyMatrices(inverse, node.matrixWorld).decompose(place.position, place.quaternion, place.scale);
+        return place;
+      }),
+    };
+  }
 
-    for (const object of staticMeshes) {
-      const material = glass(object.material);
-      const geometry = object.geometry.clone();
-      for (const name of Object.keys(geometry.attributes)) {
-        if (name !== 'position' && name !== 'normal' && name !== 'uv') geometry.deleteAttribute(name);
-      }
-      if (!geometry.attributes.normal) geometry.computeVertexNormals();
-      const uv = geometry.attributes.uv;
-      if (uv) {
-        const values = new Float32Array(uv.count * 2);
-        for (let i = 0; i < uv.count; i++) {
-          values[i * 2] = uv.getX(i);
-          values[i * 2 + 1] = uv.getY(i);
-        }
-        geometry.setAttribute('uv', new Float32BufferAttribute(values, 2));
-      } else {
-        geometry.setAttribute('uv', new Float32BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2));
-      }
-      geometry.applyMatrix4(new Matrix4().multiplyMatrices(inverseRoot, object.matrixWorld));
-      const geometries = byMaterial.get(material);
-      geometries ? geometries.push(geometry) : byMaterial.set(material, [geometry]);
-      object.removeFromParent();
-    }
-
-    for (const [material, geometries] of byMaterial) {
-      const geometry = mergeGeometries(geometries, false);
-      geometries.forEach(part => part.dispose());
-      if (!geometry) throw new Error(`Failed to merge traffic vehicle geometry for ${config.name}`);
-      geometry.computeBoundingSphere();
-      this.trafficGeometries.add(geometry);
-      const mesh = new Mesh(geometry, material);
-      mesh.name = 'TrafficMergedMesh';
-      model.add(mesh);
-    }
-    return model;
+  /** Põe um carro do modelo em root. @returns { wheels: nós que giram, lod } */
+  #mountCar(root, { bake, wheels: places }, config) {
+    const model = new Group(), wheels = places.map(({ position, quaternion, scale }) => {
+      const wheel = new Group();
+      wheel.position.copy(position), wheel.quaternion.copy(quaternion), wheel.scale.copy(scale);
+      model.add(wheel);
+      return wheel;
+    });
+    root.add(model);
+    return { wheels, lod: new SharedCarLod(root, config.bodyHalfSize?.[1] ?? 2.2, bake, [model, ...wheels]) };
   }
 
   #releasePool() {
-    for (const car of this.slots) car.root.removeFromParent();
+    for (const car of this.slots) car.lod.dispose(), car.root.removeFromParent();
     this.slots.length = 0;
     for (const material of this.trafficMaterials) material.dispose();
     this.trafficMaterials.clear();
-    for (const geometry of this.trafficGeometries) geometry.dispose();
-    this.trafficGeometries.clear();
+    for (const bake of this.trafficBakes) bake.dispose();
+    this.trafficBakes.length = 0;
     for (const id of this.modelIds) this.vehicleSystem.releaseModel(id);
     this.modelIds.length = 0;
     this.drivableEdges.length = 0;

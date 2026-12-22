@@ -188,7 +188,7 @@ export class LogisticsHub {
       door: std(0x39424d, { roughness: 0.5, metalness: 0.3 }),
       yellow: std(0xe0b224, { roughness: 0.6 }),
       concrete: std(0x8d8b85, { roughness: 0.95 }),
-      fence: new MeshBasicMaterial({ map: fence, transparent: true, side: DoubleSide, alphaTest: 0.3 }),
+      fence: new MeshBasicMaterial({ map: fence, transparent: true, side: DoubleSide, forceSinglePass: true, alphaTest: 0.3 }),
       lamp: std(0xffffff, { emissive: 0xfff1cf, emissiveIntensity: 0.1, roughness: 0.4 }),
       pallet: std(0x9a7a4e, { roughness: 0.95 }),
       crate: std(up ? 0x3d6e9c : 0xb86a2a, { roughness: 0.7 }),

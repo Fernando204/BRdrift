@@ -184,7 +184,7 @@ export class DealerExterior {
       steel: lit(0xb8bec6, null, 0.2, { roughness: 0.3, metalness: 0.85 }),
       roof: std(0x8b8d90, { roughness: 0.9 }),
       ceiling: lit(0xf5f5f3, null, 0.35, { roughness: 0.8, side: DoubleSide }),
-      glass: std(0x8fb6cc, { roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide }),
+      glass: std(0x8fb6cc, { roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide, forceSinglePass: true }),
       turntable: lit(0x2b2e34, null, 0.15, { roughness: 0.25, metalness: 0.6 }),
       ring: new MeshBasicMaterial({ color: new Color(1.4, 0.35, 0.28) }),   // aro de LED das plataformas
       base: std(0x9a9ca0, { roughness: 0.5, metalness: 0.3 }),

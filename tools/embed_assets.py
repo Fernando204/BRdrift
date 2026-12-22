@@ -6,7 +6,8 @@ só injeta esse script quando o asset é pedido (carregamento sob demanda) e apa
 Em http(s) os arquivos originais são baixados normalmente e estas cópias não são usadas.
 
 Uso:  python tools/embed_assets.py
-Rode de novo sempre que mudar um modelo (.glb), o mapa (.json) ou o relevo (.terrain.bin).
+Rode de novo sempre que mudar um modelo (.glb), os níveis de detalhe dos carros (.lod.bin: npm run lods), o mapa (.json)
+ou o relevo (.terrain.bin).
 """
 import base64
 import json

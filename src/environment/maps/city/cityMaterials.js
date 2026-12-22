@@ -329,6 +329,7 @@ varying float vLayer;
       roughnessFactor = uRough[gL];`);
   };
   mat.customProgramCacheKey = () => 'chao-camadas-' + N;
+  mat.addEventListener('dispose', () => tex.dispose());   // é um uniforme: disposeObject3D não a encontraria
   // as texturas originais não são mais usadas
   for (const m of mats) m.map.dispose();
   return { material: mat, layerOf };

@@ -1,5 +1,5 @@
 import { Group, HemisphereLight, Sphere, Vector3 } from 'three';
-import { RENDER_LAYERS } from '../../../utils/Constants.js';
+import { addVehicleLight, removeVehicleLight } from '../../../core/VehicleLights.js';
 import { Interchange } from './Interchange.js';
 import { createDriftMaterials, ColorBuf } from './DriftKit.js';
 import { buildTrack } from './DriftTrack.js';
@@ -75,7 +75,7 @@ export class DriftComplex {
     // refletores sobre o carro do jogador (que tem camada e luzes próprias): existe sempre, com a força em zero fora daqui,
     // para nenhum shader ser refeito ao entrar
     this.carLight = new HemisphereLight(0xe9f1ff, 0x6a6d74, 0);
-    this.carLight.layers.set(RENDER_LAYERS.VEHICLE);
+    addVehicleLight(this.carLight);
     this.hw.group.add(this.group, this.access, this.carLight);
     this.setNight(false);
   }
@@ -176,7 +176,7 @@ export class DriftComplex {
   #plinthCar() {
     if (this.#plinth) return this.#plinth;
     const p = this.frame.world(PLINTH.u, PLINTH.v);
-    return this.#plinth = [{ key: 'pedestal', carId: 'porsche', look: {}, bake: true, x: p.x, z: p.z, h: this.frame.rot + PLINTH.rot, y: PLINTH.h }];
+    return this.#plinth = [{ key: 'pedestal', carId: 'porsche', look: {}, shadow: false, x: p.x, z: p.z, h: this.frame.rot + PLINTH.rot, y: PLINTH.h }];
   }
 
   /** Na área de pista (anel, pátio de 360°, ligações e escape)? */
@@ -201,6 +201,7 @@ export class DriftComplex {
   drawLabel(g, P, scale) { drawDriftLabel(this, g, P, scale); }
 
   dispose() {
+    removeVehicleLight(this.carLight);
     this.crowd.dispose();
     this.workshop.dispose();
     for (const t of Object.values(this.mat)) t.map?.dispose?.();

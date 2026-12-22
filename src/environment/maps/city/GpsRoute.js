@@ -28,7 +28,7 @@ export class GpsRoute {
       g.beginPath(), g.moveTo(12, 44), g.lineTo(32, 20), g.lineTo(52, 44), g.stroke();
     });
     this.line = new Mesh(new BufferGeometry(), new MeshBasicMaterial({
-      map: this.arrowTexture, transparent: true, depthWrite: false, side: DoubleSide,
+      map: this.arrowTexture, transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true,
       polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8,
     }));
     this.line.frustumCulled = false;
@@ -36,7 +36,7 @@ export class GpsRoute {
     this.line.visible = false;
 
     this.beam = new Mesh(new CylinderGeometry(2.2, 2.2, 90, 24, 1, true),
-      new MeshBasicMaterial({ color: 12603135, transparent: true, opacity: 0.28, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }));
+      new MeshBasicMaterial({ color: 12603135, transparent: true, opacity: 0.28, depthWrite: false, side: DoubleSide, forceSinglePass: true, blending: AdditiveBlending }));
     this.beam.position.y = 45;
     this.beam.renderOrder = 4;
     const ring = new Mesh(new CylinderGeometry(4.5, 4.5, 0.12, 32),

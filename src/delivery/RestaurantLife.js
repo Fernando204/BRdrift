@@ -1,8 +1,9 @@
-import { Mesh, BoxGeometry, MeshStandardMaterial, PointLight } from 'three';
+import { Mesh, BoxGeometry, MeshStandardMaterial } from 'three';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { Character } from '../characters/Character.js';
 import { Appearance } from '../characters/Appearance.js';
 import { siteLayout, frameOf, diningTables, inLot, WALL } from './RestaurantSites.js';
+import { ROOMS, litRooms, roomLit, setRooms } from '../environment/RoomLight.js';
 
 /**
  * Movimento dos restaurantes: atendente no balcão, cozinheiro na chapa e clientes que chegam pela calçada, entram pela porta,
@@ -18,10 +19,10 @@ import { siteLayout, frameOf, diningTables, inLot, WALL } from './RestaurantSite
 const WALK = 1.25;                  // m/s (cada cliente varia um pouco)
 const MAX_PER_PLACE = 8, MAX_TOTAL = 13;
 const BUSY = { fastfood: 4, hamburgueria: 4, lanchonete: 4, pizzaria: 3, brasileira: 3, mexicano: 3, japones: 3, tradicional: 3 };
-const LIGHTS_PER_PLACE = 2, RIGS = 2;   // luzes de teto por salão e salões iluminados ao mesmo tempo (os montados)
-const LIGHT_DAY = 16, LIGHT_NIGHT = 30, LIGHT_RANGE = 15;
+const LIGHT_DAY = 16, LIGHT_NIGHT = 30;   // força das luzes de teto (o resto fica em RoomLight)
+const LOT_MARGIN = 0.3;
 const BAG_GEO = new BoxGeometry(0.28, 0.32, 0.18);
-const BAG_MAT = new MeshStandardMaterial({ color: 0xff8a1f, roughness: 0.7 });
+const BAG_MAT = roomLit(new MeshStandardMaterial({ color: 0xff8a1f, roughness: 0.7 }));
 let seedCounter = 1;
 
 export class RestaurantLife {
@@ -33,17 +34,8 @@ export class RestaurantLife {
     this.layerClock = 0;
     this.playerLit = false;
     // Luz dos salões: o sol não entra (telhado) e a cidade não tem luz ambiente, então quem está lá dentro ficaria escuro.
-    // Luzes quentes de teto, só na passada do carro (RENDER_LAYERS.VEHICLE): o salão, a equipe, os clientes e o jogador a
-    // pé lá dentro são desenhados nessa passada; o resto da cidade não muda. As luzes ficam sempre na cena (apagadas e
-    // longe quando não há salão perto), então o número de luzes nunca muda e nenhum shader é recompilado no caminho.
-    this.lights = [];
-    for (let i = 0; i < LIGHTS_PER_PLACE * RIGS; i++) {
-      const l = new PointLight(0xffdcae, 0, LIGHT_RANGE, 1.6);
-      l.layers.set(RENDER_LAYERS.VEHICLE);
-      l.position.set(0, -500, 0);
-      game.scene.add(l);
-      this.lights.push(l);
-    }
+    // As luzes de teto são calculadas no material de quem pode estar lá dentro (RoomLight): personagens e o próprio salão.
+    // Não são luzes da cena, então os carros e o resto da cidade não pagam por elas e nenhum shader é refeito no caminho.
   }
 
   get scene() { return this.game.scene; }
@@ -99,6 +91,7 @@ export class RestaurantLife {
     this.setCustomer(null);
     for (const l of this.leaving) l.char.dispose();
     this.leaving = [];
+    setRooms([]);
   }
 
   /** O atendente entrega a sacola (gesto). */
@@ -154,30 +147,33 @@ export class RestaurantLife {
     const g = this.game, focus = g.focus, sun = g.lighting?.sun;
     const day = sun ? Math.max(0, Math.min(1, (sun.intensity - 0.15) / 2.45)) : 1;
     const power = LIGHT_NIGHT + (LIGHT_DAY - LIGHT_NIGHT) * day;
-    const lit = [...this.places.values()].sort((a, b) => dist(a, focus) - dist(b, focus)).slice(0, RIGS);
-    this.lights.forEach((l, i) => {
-      const place = lit[Math.floor(i / LIGHTS_PER_PLACE)];
-      if (!place) { l.intensity = 0, l.position.y = -500; return; }
-      const L = place.L, B = L.building, C = L.counter, k = i % LIGHTS_PER_PLACE;
+    const lit = [...this.places.values()].sort((a, b) => dist(a, focus) - dist(b, focus)).slice(0, ROOMS);
+    // dentro da boate, do prédio ou de uma garagem a cena é outra (as coordenadas poderiam cair num salão): tudo apagado
+    const indoors = g.club?.active || g.residence?.active || g.garages?.active;
+    setRooms(indoors ? [] : lit.map(place => {
+      const { site, L, f } = place, B = L.building, C = L.counter;
+      const y = (place.entry.siteY || 0) + place.entry.floorY + 2.55;   // abaixo do forro (sem mancha estourada no teto)
       // uma sobre o meio do salão, outra sobre o balcão (ilumina também a cozinha pelo passa-pratos)
-      const v = k === 0 ? (B.v0 + C.v0) / 2 : C.v1 + 0.6, p = place.f.toWorld((B.u0 + B.u1) / 2, v);
-      l.position.set(p.x, (place.entry.siteY || 0) + place.entry.floorY + 2.55, p.z);   // abaixo do forro (sem mancha estourada no teto)
-      l.intensity = power * (k === 0 ? 1 : 0.75);
-      l.updateMatrixWorld();
-    });
+      const lights = [[(B.v0 + C.v0) / 2, 1], [C.v1 + 0.6, 0.75]].map(([v, k]) => {
+        const p = f.toWorld((B.u0 + B.u1) / 2, v);
+        return [p.x, y, p.z, power * k];
+      });
+      const { u0, v0, u1, v1 } = L.lot;
+      return { x: site.x, z: site.z, cos: f.c, sin: f.s, rect: [u0 - LOT_MARGIN, v0 - LOT_MARGIN, u1 + LOT_MARGIN, v1 + LOT_MARGIN], lights };
+    }));
     for (const place of this.places.values()) {
       const on = lit.includes(place);
       for (const c of place.staff) setLayer(c, on);
       for (const p of place.people) {
         const pos = p.char.root.position;
-        setLayer(p.char, on && inLot(place.site, pos.x, pos.z, 0.3));
+        setLayer(p.char, on && inLot(place.site, pos.x, pos.z, LOT_MARGIN));
       }
     }
     // o jogador a pé dentro de um terreno iluminado
     const pl = g.player, me = pl?.character;
     if (!me) return;
     if (pl.inVehicle || pl.inPassengerSeat) { this.playerLit = false; return; }
-    const b = pl.body, inside = !!b && lit.some(place => inLot(place.site, b.x, b.z, 0.3));
+    const b = pl.body, inside = !!b && lit.some(place => inLot(place.site, b.x, b.z, LOT_MARGIN));
     if (inside !== this.playerLit || (inside && me.layer !== RENDER_LAYERS.VEHICLE)) {
       setLayer(me, inside);
       this.playerLit = inside;
@@ -356,8 +352,8 @@ export class RestaurantLife {
     if (p.table && !place.people.some(q => q !== p && q.table === p.table && !q.leaving)) p.table.busy = false;
   }
 
-  /** Para os testes: quantas luzes de salão estão acesas. */
-  get litLights() { return this.lights.filter(l => l.intensity > 0).length; }
+  /** Para os testes: quantos salões estão com a luz de teto acesa. */
+  get litRooms() { return litRooms(); }
 
   #char(seed) {
     return new Character(Appearance.fromSeed('restaurante-' + seed));

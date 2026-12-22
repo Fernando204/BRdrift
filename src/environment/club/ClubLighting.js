@@ -33,7 +33,7 @@ export class ExteriorLighting {
   glow(color, texture, opacity = 0.5) {
     return new MeshBasicMaterial({
       color, map: texture, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false,
-      side: DoubleSide, fog: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+      side: DoubleSide, forceSinglePass: true, fog: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     });
   }
 

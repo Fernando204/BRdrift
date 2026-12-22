@@ -1,6 +1,6 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Uint16BufferAttribute } from 'three';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture, Uint16BufferAttribute } from 'three';
 import { TrafficSystem, TRAFFIC, POOL_KEEP_MS } from '../src/systems/TrafficSystem.js';
 import { associateTrafficSignal, signalPhaseAt } from '../src/environment/maps/city/StreetFurniture.js';
 import { VEHICLES } from '../src/vehicles/vehicles.config.js';
@@ -141,14 +141,13 @@ test('creates a capped, reusable vehicle pool from shared vehicle models', async
   assert.equal(traffic.slots.length, TRAFFIC.MAX_TRAFFIC_VEHICLES);
   assert.ok(acquired.length < traffic.slots.length);
   assert.equal(scene.children.length, TRAFFIC.MAX_TRAFFIC_VEHICLES);
-  const meshes = [];
-  traffic.slots[0].root.traverse(object => { if (object.isMesh) meshes.push(object); });
-  assert.equal(meshes.length, 2);
-  let repeatedModelGeometry;
-  traffic.slots[4].root.traverse(object => {
-    if (object.name === 'TrafficMergedMesh') repeatedModelGeometry = object.geometry;
-  });
-  assert.equal(meshes.find(mesh => mesh.name === 'TrafficMergedMesh').geometry, repeatedModelGeometry);
+  const geometries = slot => {
+    const list = [];
+    slot.root.traverse(object => { if (object.isMesh) list.push(object.geometry); });
+    return list;
+  };
+  assert.equal(geometries(traffic.slots[0]).length, 2);      // carroceria (duas caixas fundidas) e roda
+  assert.deepEqual(geometries(traffic.slots[0]), geometries(traffic.slots[4]));   // mesmo modelo, mesmas geometrias
 
   // mapa sem ruas: o pool fica escondido na memória (voltar à cidade não baixa os modelos de novo)...
   mock.timers.enable({ apis: ['setTimeout'] });
@@ -213,7 +212,7 @@ test('keeps the vehicle pool when the city comes back before the release delay',
 test('normalizes mixed UV attribute storage before merging vehicle meshes', async () => {
   const { traffic, vehicleSystem } = createSystem();
   const model = new Group();
-  const material = new MeshStandardMaterial();
+  const material = new MeshStandardMaterial({ map: new Texture() });
   const floatUvs = new BoxGeometry(1, 1, 1);
   const integerUvs = new BoxGeometry(1, 1, 1);
   const uv = integerUvs.getAttribute('uv');
@@ -227,9 +226,11 @@ test('normalizes mixed UV attribute storage before merging vehicle meshes', asyn
   vehicleSystem.acquireModel = async () => ({ scene: model });
 
   await traffic.setMap(createMap());
-  const merged = traffic.slots[0].root.getObjectByName('TrafficMergedMesh');
-  assert.ok(merged);
-  assert.ok(merged.geometry.getAttribute('uv').array instanceof Float32Array);
+  const merged = [];
+  traffic.slots[0].root.traverse(object => { if (object.isMesh) merged.push(object.geometry); });
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].getAttribute('position').count, 48);
+  assert.ok(merged[0].getAttribute('uv').array instanceof Float32Array);
 });
 
 test('spawns traffic along connected city roads and collides with the player body', async () => {

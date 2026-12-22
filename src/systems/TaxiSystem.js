@@ -500,7 +500,7 @@ export class TaxiSystem {
   // ------------------------------------------------------------------ marcadores no mundo
   #buildBeam(color) {
     const beam = new Mesh(new CylinderGeometry(0.55, 0.55, 40, 16, 1, true),
-      new MeshBasicMaterial({ color, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }));
+      new MeshBasicMaterial({ color, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide, forceSinglePass: true, blending: AdditiveBlending }));
     beam.position.y = 22.7;                            // começa acima da cabeça: não ofusca o passageiro
     const sign = new Mesh(new ConeGeometry(0.28, 0.5, 4), new MeshBasicMaterial({ color }));
     sign.rotation.x = Math.PI;

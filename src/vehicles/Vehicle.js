@@ -6,9 +6,12 @@ import { wrapWheel, measureWheel, swapWheel } from './WheelSwap.js';
 import { paintMaskFor, applyPaintMask, MaskPaintColor } from './PaintMask.js';
 import { Suspension } from './Suspension.js';
 import { buildLamps } from './Lamps.js';
+import { prepareGlass } from './Lens.js';
 import { DEFAULT_NEON_COLOR, NEON_INTENSITY, neonLayout, normalizeNeonColor } from './Neon.js';
 import { ThrusterPods } from './ThrusterPods.js';
 import { thrusterLevel } from './Thrusters.js';
+import { CarLod } from './CarLod.js';
+import { lodsOf, mapLods, mergeLods, setLods } from './GeometryLods.js';
 
 const KEEP_ATTRIBUTES = ['position', 'normal', 'uv'];
 const UP = new Vector3(0, 1, 0);
@@ -16,15 +19,11 @@ const _q = new Quaternion();
 const _center = new Vector3();
 const _size = new Vector3();
 
-/**
- * Vidro e lentes dos carros usam "transmission" (refração): o Three.js desenha o carro uma segunda vez
- * numa textura MSAA de ponto flutuante, com mipmaps, a cada quadro. No celular isso pesa e, nas GPUs
- * Adreno (que têm a extensão WEBGL_multisampled_render_to_texture, seguindo outro caminho do Three.js),
- * deixa a tela piscando com o carro de fora (3ª pessoa). Em telas de toque o vidro vira transparência comum.
- */
-const GLASS_OPACITY = 0.5;       // lente que no modelo é opaca + transmission: fica translúcida
-const liveVehicles = new Set();
-let simpleGlass = false;
+/** Porta indo para target (0 a 1); a menos de 2 mm do fim, encosta. */
+function swing(angle, target, dt) {
+  const next = angle + (target - angle) * Math.min(1, dt * 5);
+  return Math.abs(target - next) < 0.002 ? target : next;
+}
 
 /**
  * Parte visual de um veículo: monta o modelo glTF (rodas, volante e porta móveis; o resto é
@@ -34,12 +33,10 @@ export class Vehicle {
   /**
    * @param gltf   modelo carregado (não é alterado: cada carro trabalha numa cópia própria)
    * @param remote true para carros de outros jogadores (sem holofotes, que forçariam recompilar shaders)
-   * @param simpleGlass true para vidro translúcido comum neste carro (sem a passada de "transmission")
    */
-  constructor(gltf, config, { remote = false, assets = null, simpleGlass: forceSimpleGlass = false } = {}) {
+  constructor(gltf, config, { remote = false, assets = null } = {}) {
     this.config = config;
     this.remote = remote;
-    this.forceSimpleGlass = forceSimpleGlass;   // vidro sem "transmission" só neste carro (NPCs de corrida)
     this.assets = assets;
     this.root = new Group();          // posição/rumo no mundo
     // cópia da cena: geometrias compartilhadas com o modelo carregado, materiais próprios (luzes e
@@ -60,61 +57,50 @@ export class Vehicle {
     this.#preparePaintMask();
     this.#prepareBodyKit();
     this.#mergeStaticMeshes();
+    for (const g of prepareGlass(this.root)) this.ownedGeometries.add(g);   // vidros e lentes sem a passada de refração do Three.js
     this.#prepareNeon();   // depois da fusão: o neon fica na raiz, fora das malhas que são fundidas
     this.#setupHeadlights();
     this.root.traverse(o => o.layers.set(RENDER_LAYERS.VEHICLE));
     for (const light of this.headlights) light.layers.enable(RENDER_LAYERS.WORLD);
-    liveVehicles.add(this);
-    this.#applyGlass();
 
     this.doorAngle = 0;
     this.doorTarget = 0;
+    this.lod = new CarLod(this.root, config.bodyHalfSize || [0.9, 2.2], remote ? 1 : 0, () => this.#lodFrames(), () => this.doorAngle > 0 || this.passengerDoorAngle > 0);
     this.wheelSpin = 0;
     this.steeringAngle = 0;          // ângulo animado do volante (com mola)
     this.steeringVelocity = 0;
   }
 
-  /** Liga/desliga o vidro simples (sem "transmission") em todos os carros, os já criados e os próximos. */
+  /** O que se mexe sozinho no carro: carroceria, volante, rodas e pinças (cada um vira uma malha fundida, ver CarLod.js). */
+  #lodFrames() {
+    const wheels = [...this.wheelList, ...this.extraWheels], frames = [
+      { node: this.model, skip: new Set([this.steeringWheel, this.thrusterPods?.group, ...this.extraWheels.map(w => w.pivot)]) },
+      { node: this.steeringWheel },
+    ];
+    for (const w of wheels) {
+      frames.push({ node: w.wheel });
+      if (w.pivot.children.some(o => o !== w.original && o !== w.custom && !o.userData.baked)) frames.push({ node: w.pivot, skip: new Set([w.original, w.custom]) });
+    }
+    return frames;
+  }
+
+  /** Liga/desliga a sombra que o carro projeta. */
+  setCastShadow(on) {
+    this.lod.setCastShadow(on);
+  }
+
   /** (x, z) => altura do piso do mapa, para a suspensão por roda (o Game liga ao mapa atual). */
   static groundAt = null;
   /** (x, z, out) => normal do meio-fio mais perto (out.nx, out.nz), se houver. */
   static stepNormal = null;
 
-  static setSimpleGlass(on) {
-    simpleGlass = !!on;
-    for (const vehicle of liveVehicles) vehicle.#applyGlass();
-  }
-
-  /** Quantos materiais deste carro ainda usam "transmission" (para testes). */
+  /** Quantos materiais deste carro usam "transmission" (para testes: o certo é zero). */
   get transmissiveMaterials() {
     const found = new Set();
     this.root.traverse(o => {
       if (o.isMesh) for (const m of [].concat(o.material)) if (m.transmission > 0) found.add(m);
     });
     return found.size;
-  }
-
-  #applyGlass() {
-    const wantSimple = simpleGlass || this.forceSimpleGlass;
-    const seen = new Set();
-    this.root.traverse(o => {
-      if (!o.isMesh) return;
-      for (const m of [].concat(o.material)) {
-        if (seen.has(m)) continue;
-        seen.add(m);
-        const original = m.userData.fullGlass;
-        if (wantSimple && !original && m.transmission > 0) {
-          m.userData.fullGlass = { transmission: m.transmission, transparent: m.transparent, opacity: m.opacity };
-          m.transmission = 0;
-          if (!m.transparent) m.transparent = true, m.opacity = Math.min(m.opacity, GLASS_OPACITY);
-          m.needsUpdate = true;
-        } else if (!wantSimple && original) {
-          Object.assign(m, original);
-          delete m.userData.fullGlass;
-          m.needsUpdate = true;
-        }
-      }
-    });
   }
 
   #setupMovingParts() {
@@ -489,6 +475,7 @@ export class Vehicle {
     this.materials = { indicators: indicatorSides, tail: [] };
     for (const [material, geometries] of byMaterial) {
       const mesh = new Mesh(mergeGeometries(geometries, false), material);
+      mergeLods(mesh.geometry, geometries);
       this.ownedGeometries.add(mesh.geometry);
       geometries.forEach(g => g.dispose());
       mesh.castShadow = mesh.receiveShadow = true;
@@ -524,9 +511,11 @@ export class Vehicle {
   #setupHeadlights() {
     const [x, y, z] = this.config.lights.headlightOffset;
     this.headlights = [];
+    if (this.remote) return;                     // carros remotos: só a lente acesa (uma luz a mais recompilaria todos os shaders)
     for (const side of [-1, 1]) {
       const light = new SpotLight(16773846, 0, 70, 0.5, 0.7, 2);
       light.userData.side = side;
+      light.visible = false;                     // acende em update()
       light.position.set(side * x, y, z);
       this.model.add(light, light.target);
       this.headlights.push(light);
@@ -706,10 +695,10 @@ export class Vehicle {
   /** Posição, rodas, volante, porta e luzes a partir do estado do controlador. */
   update(dt, ctrl) {
     const s = ctrl.state;
-    this.doorAngle += (this.doorTarget - this.doorAngle) * Math.min(1, dt * 5);
+    this.doorAngle = swing(this.doorAngle, this.doorTarget, dt);
     this.door.rotation.y = this.config.door.openAngle * this.doorAngle;
     if (this.passengerDoor) {
-      this.passengerDoorAngle += (this.passengerDoorTarget - this.passengerDoorAngle) * Math.min(1, dt * 5);
+      this.passengerDoorAngle = swing(this.passengerDoorAngle, this.passengerDoorTarget, dt);
       this.passengerDoor.rotation.y = -this.config.door.openAngle * this.passengerDoorAngle;
     }
 
@@ -738,7 +727,6 @@ export class Vehicle {
     for (const tail of m.tail) tail.emissiveIntensity = s.brake ? 3 : mode ? 0.7 : 0.15;
     if (m.head) m.head.emissiveIntensity = [0.05, 2.5, 4][mode];     // modelos sem lente de farol própria (caminhão) só têm os holofotes
     for (const light of this.headlights) {
-      if (this.remote) { light.visible = false; continue; }   // carros remotos: só a lente acesa
       const side = light.userData.side;
       light.intensity += ([0, 3e3, 1.4e4][mode] - light.intensity) * Math.min(1, dt * 12);
       // apagado de fato: o Three.js deixa de calcular os 2 holofotes em todos os pixels da cena
@@ -759,7 +747,7 @@ export class Vehicle {
   /** Libera só o que é deste carro (geometrias fundidas e materiais copiados); o modelo carregado fica. */
   dispose() {
     this.disposed = true;
-    liveVehicles.delete(this);
+    this.lod.dispose();
     // personagens sentados usam materiais compartilhados com os outros: saem antes de liberar o carro
     for (const o of [...this.model.children]) if (o.userData.isCharacter) o.removeFromParent();
     const materials = new Set();
@@ -779,6 +767,7 @@ export class Vehicle {
  */
 export function toFloatGeometry(source) {
   const geo = source.clone();
+  setLods(geo, lodsOf(source));
   for (const name of Object.keys(geo.attributes)) if (!KEEP_ATTRIBUTES.includes(name)) geo.deleteAttribute(name);
   for (const name of KEEP_ATTRIBUTES) {
     const attr = geo.getAttribute(name);
@@ -802,15 +791,20 @@ const isTail = (lights, name) => (Array.isArray(lights.tail) ? lights.tail.inclu
 
 /** Divide uma geometria indexada pelo lado do carro (centro do triângulo em x > 0 = esquerda): [[lado, geometria]]. */
 function splitBySide(geo) {
-  const idx = geo.index.array, pos = geo.attributes.position, sides = { L: [], R: [] };
-  for (let i = 0; i < idx.length; i += 3) {
-    const x = pos.getX(idx[i]) + pos.getX(idx[i + 1]) + pos.getX(idx[i + 2]);
-    sides[x > 0 ? 'L' : 'R'].push(idx[i], idx[i + 1], idx[i + 2]);
-  }
+  const pos = geo.attributes.position, split = idx => {
+    const sides = { L: [], R: [] };
+    for (let i = 0; i < idx.length; i += 3) {
+      const x = pos.getX(idx[i]) + pos.getX(idx[i + 1]) + pos.getX(idx[i + 2]);
+      sides[x > 0 ? 'L' : 'R'].push(idx[i], idx[i + 1], idx[i + 2]);
+    }
+    return sides;
+  };
+  const sides = split(geo.index.array), lods = lodsOf(geo)?.map(split);
   if (!sides.L.length || !sides.R.length) return [[sides.L.length ? 'L' : 'R', geo]];
   const out = ['L', 'R'].map(side => {
     const part = geo.clone();
     part.setIndex(sides[side]);
+    setLods(part, lods?.map(l => l[side]));
     return [side, part];
   });
   geo.dispose();
@@ -818,7 +812,11 @@ function splitBySide(geo) {
 }
 
 export function flipWinding(geo) {
-  const idx = geo.index.array.slice();
-  for (let i = 0; i < idx.length; i += 3) { const t = idx[i]; idx[i] = idx[i + 2]; idx[i + 2] = t; }
-  geo.setIndex(Array.from(idx));
+  const flip = array => {
+    const idx = array.slice();
+    for (let i = 0; i < idx.length; i += 3) { const t = idx[i]; idx[i] = idx[i + 2]; idx[i + 2] = t; }
+    return idx;
+  };
+  geo.setIndex(Array.from(flip(geo.index.array)));
+  mapLods(geo, flip);
 }

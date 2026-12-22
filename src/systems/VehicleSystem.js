@@ -20,7 +20,7 @@ export class VehicleSystem {
   async acquireModel(id) {
     const config = VEHICLES[id];
     if (!config) throw new Error(`Veículo desconhecido: ${id}`);
-    const gltf = await this.assets.loadGLTF(config.model);
+    const gltf = await this.assets.loadGLTF(config.model, { lods: true });
     this.modelUsers.set(id, (this.modelUsers.get(id) || 0) + 1);
     return gltf;
   }

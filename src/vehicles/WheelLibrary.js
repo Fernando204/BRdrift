@@ -22,7 +22,7 @@ class WheelLibrary {
 
   load() {
     if (!this.loading) {
-      this.loading = this.assets.loadGLTF(WHEEL_LIBRARY).then(gltf => (this.gltf = gltf));
+      this.loading = this.assets.loadGLTF(WHEEL_LIBRARY, { lods: true }).then(gltf => (this.gltf = gltf));
       this.loading.catch(() => { this.loading = null; });   // permite tentar de novo
     }
     return this.loading;

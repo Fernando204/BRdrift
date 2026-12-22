@@ -2,6 +2,8 @@ import { Group, InstancedMesh, Matrix4, Quaternion, Vector3, Color, MeshStandard
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { VEHICLES } from '../../vehicles/vehicles.config.js';
 import { toFloatGeometry, flipWinding } from '../../vehicles/Vehicle.js';
+import { mergeLods } from '../../vehicles/GeometryLods.js';
+import { ParkedCarsLod } from '../../vehicles/CarLod.js';
 import { CLUB_BAYS, CLUB_LOT_Y, BAY, clubRect, clubWorldPoint, pushOutOfRect, mulberry32 } from './ClubLayout.js';
 
 export const PARKED_MIN = 3;
@@ -82,7 +84,7 @@ export function buildStaticCar(gltf, config) {
   const parts = [];
   for (const [source, geometries] of byMaterial) {
     const geometry = geometries.length === 1 ? geometries[0] : mergeGeometries(geometries, false);
-    if (geometries.length > 1) geometries.forEach(g => g.dispose());
+    if (geometries.length > 1) mergeLods(geometry, geometries), geometries.forEach(g => g.dispose());
     parts.push({ geometry, material: simpleMaterial(source, config), paint: source.name === config.paintMaterial });
   }
   return parts;
@@ -102,10 +104,10 @@ function simpleMaterial(m, config) {
   });
   if (m.normalMap && m.normalScale) out.normalScale.copy(m.normalScale);
   if (/Vidro/.test(m.name)) {
-    Object.assign(out, { transparent: true, opacity: 0.6, depthWrite: false, roughness: 0.05, metalness: 0.45, side: DoubleSide });
+    Object.assign(out, { transparent: true, opacity: 0.6, depthWrite: false, roughness: 0.05, metalness: 0.45, side: DoubleSide, forceSinglePass: true });
     out.color.set(0x0a121a);
   } else if (m.transmission > 0 || /Lente/.test(m.name)) {
-    Object.assign(out, { transparent: true, opacity: 0.75, depthWrite: false, roughness: 0.12 });
+    Object.assign(out, { transparent: true, opacity: 0.75, depthWrite: false, roughness: 0.12, forceSinglePass: true });
   }
   if (m.name === config.paintMaterial) {
     out.color.set(0xffffff);             // a cor de cada carro vem da instância
@@ -135,6 +137,7 @@ export class ClubParking {
     this.rects = this.plan.map(car => clubRect(car.u - car.half[0], car.v - car.half[1], car.u + car.half[0], car.v + car.half[1]));
     this.hidden = new Set();       // índices do plano escondidos (vaga ocupada quando anoiteceu)
     this.meshes = [];              // [{ mesh, cars: [índices do plano] }]
+    this.lods = [];                // nível de detalhe, um por modelo
     this.night = false;
     this.ready = false;
     this.near = true;
@@ -150,13 +153,8 @@ export class ClubParking {
     if (this.seed === seed) return;
     this.seed = seed;
     this.loadEpoch++;
-    for (const { mesh } of this.meshes) {
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-      mesh.dispose();
-      this.group.remove(mesh);
-    }
-    this.meshes = [];
+    for (const { mesh } of this.meshes) this.group.remove(mesh);
+    this.#freeMeshes();
     for (const id of this.acquired) this.source?.release(id);
     this.acquired = [];
     this.ready = false;
@@ -246,6 +244,7 @@ export class ClubParking {
       }
     }
     this.#writeMatrices();
+    for (const cars of new Set(this.meshes.map(m => m.cars))) this.lods.push(new ParkedCarsLod(this.meshes.filter(m => m.cars === cars).map(m => m.mesh)));
     this.ready = true;
     this.loading = null;
     this.#refresh();
@@ -264,16 +263,17 @@ export class ClubParking {
     }
   }
 
+  #freeMeshes() {
+    for (const lod of this.lods) lod.dispose();   // geometrias fundidas, materiais e instâncias
+    this.lods = [];
+    this.meshes = [];
+  }
+
   /** Libera o que é dos carros estacionados (geometrias fundidas e materiais) e devolve os modelos. */
   dispose() {
     this.disposed = true;
     this.loadEpoch++;
-    for (const { mesh } of this.meshes) {
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-      mesh.dispose();
-    }
-    this.meshes = [];
+    this.#freeMeshes();
     this.group.removeFromParent();
     for (const id of this.acquired) this.source?.release(id);
     this.acquired = [];

@@ -227,10 +227,10 @@ export class RaceRivals {
   }
 
   #buildCar(r, gltf) {
-    // vidro simples e sem sombra: o NPC é visto de longe e a passada de "transmission" e a de sombra custam por carro
-    const v = new Vehicle(gltf, VEHICLES[r.carId], { remote: true, simpleGlass: true, assets: this.game.vehicles.assets });
+    // sem sombra: o NPC é visto de longe e a passada de sombra custa por carro
+    const v = new Vehicle(gltf, VEHICLES[r.carId], { remote: true, assets: this.game.vehicles.assets });
     v.setColor(r.color);
-    v.root.traverse(o => { if (o.isMesh) o.castShadow = false; });
+    v.setCastShadow(false);
     r.shadow = false;
     r.vehicle = v;
     this.game.scene.add(v.root);
@@ -252,8 +252,7 @@ export class RaceRivals {
     const gl = this.game.renderer?.renderer, camera = this.game.cameraController?.camera;
     if (!gl || !camera) return;
     try {
-      const done = gl.compileAsync ? gl.compileAsync(v.root, camera, this.game.scene) : gl.compile(v.root, camera, this.game.scene);
-      Promise.resolve(done).catch(() => {});
+      gl.compile(v.root, camera, this.game.scene);
     } catch (err) { /* sem pré-compilação: compila no primeiro desenho */ }
   }
 
@@ -274,7 +273,7 @@ export class RaceRivals {
       const want = on.has(r);
       if (want === r.shadow) continue;
       r.shadow = want;
-      r.vehicle.root.traverse(o => { if (o.isMesh) o.castShadow = want; });
+      r.vehicle.setCastShadow(want);
     }
   }
 }

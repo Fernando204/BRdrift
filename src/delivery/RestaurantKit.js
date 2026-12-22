@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvasTexture, noise, radialGlowTexture } from '../environment/club/ClubGeometry.js';
+import { roomLit } from '../environment/RoomLight.js';
 
 const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _p = new Vector3(), _s = new Vector3(), _c = new Color();
 
@@ -203,6 +204,9 @@ export function catenary(a, b, sag, n) {
 }
 
 // ------------------------------------------------------------------------------------------------ materiais da cidade
+/** Materiais de dentro do salão: recebem a luz de teto (RoomLight.js). */
+export const INTERIOR_MATERIALS = ['inPaint', 'inWood', 'inTiled', 'inMetal', 'inFabric', 'inGlass', 'inBrick', 'inPlant', 'floorWood', 'floorTiled'];
+
 /**
  * Materiais compartilhados por todos os restaurantes de uma cidade (texturas procedurais em metros, tingidas pela cor do
  * vértice). lighting: ExteriorLighting (emissivos que acendem à noite).
@@ -279,7 +283,7 @@ export function createRestaurantMaterials(lighting) {
     fabric: std({ roughness: 0.95, side: DoubleSide }),
     thatch: std({ map: thatch, roughness: 1, side: DoubleSide }),
     plant: std({ roughness: 0.95, flatShading: true }),
-    glass: new MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.25, transparent: true, opacity: 0.3, depthWrite: false, side: DoubleSide }),
+    glass: new MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.25, transparent: true, opacity: 0.3, depthWrite: false, side: DoubleSide, forceSinglePass: true }),
     // luminárias, neon e lâmpadas: cor no vértice; apagadas de dia (um pouco de brilho), acesas à noite
     lamp: tintedEmissive(lighting, 0.12, 1.7),
     // "luz" de dentro: materiais do salão com um pouco de emissão (o salão parece aceso sem luzes novas na cena)
@@ -293,6 +297,9 @@ export function createRestaurantMaterials(lighting) {
     glow: lighting.glow(0xffd39a, glowTex, 0.55),
   };
   for (const k of ['inPaint', 'inWood', 'inTiled', 'inMetal', 'inFabric', 'floorWood', 'floorTiled']) litInside(m[k], lighting);
+  // peças de dentro do salão recebem a luz de teto; as que existem também do lado de fora têm uma versão própria para o salão
+  Object.assign(m, { inGlass: m.glass.clone(), inBrick: m.brick.clone(), inPlant: m.plant.clone() });
+  for (const k of INTERIOR_MATERIALS) roomLit(m[k]);
   return m;
 }
 
@@ -318,5 +325,5 @@ function litInside(mat, lighting) {
 }
 
 export function glowMaterialBasic(color) {
-  return new MeshBasicMaterial({ color, transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
+  return new MeshBasicMaterial({ color, transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true });
 }

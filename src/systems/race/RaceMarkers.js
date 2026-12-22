@@ -24,7 +24,7 @@ export class RaceMarkers {
       g.beginPath(), g.moveTo(12, 44), g.lineTo(32, 20), g.lineTo(52, 44), g.stroke();
     });
     this.line = new Mesh(new BufferGeometry(), new MeshBasicMaterial({
-      map: this.arrows, transparent: true, depthWrite: false, side: DoubleSide,
+      map: this.arrows, transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true,
       polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8,
     }));
     this.line.frustumCulled = false;
@@ -51,8 +51,8 @@ export class RaceMarkers {
   #gate(opacity) {
     const group = new Group();
     const post = new MeshBasicMaterial({ color: 0xff8a1a, transparent: true, opacity: 0.85 * opacity, depthWrite: false, blending: AdditiveBlending });
-    const glow = new MeshBasicMaterial({ color: 0xff7a00, transparent: true, opacity: 0.16 * opacity, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
-    const sign = new MeshBasicMaterial({ map: this.textures.cp, transparent: true, opacity, side: DoubleSide, depthWrite: false });
+    const glow = new MeshBasicMaterial({ color: 0xff7a00, transparent: true, opacity: 0.16 * opacity, depthWrite: false, side: DoubleSide, forceSinglePass: true, blending: AdditiveBlending });
+    const sign = new MeshBasicMaterial({ map: this.textures.cp, transparent: true, opacity, side: DoubleSide, forceSinglePass: true, depthWrite: false });
     const left = new Mesh(new BoxGeometry(0.35, GATE_H, 0.35), post), right = new Mesh(left.geometry, post);
     left.position.y = right.position.y = GATE_H / 2;
     const curtain = new Mesh(new PlaneGeometry(1, GATE_H), glow);

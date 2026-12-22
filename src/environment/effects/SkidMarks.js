@@ -21,7 +21,7 @@ class MarkBuffer {
     this.geometry.setAttribute('color', new BufferAttribute(this.colors, 4).setUsage(DynamicDrawUsage));
     this.geometry.setIndex(index);
     this.mesh = new Mesh(this.geometry, new MeshBasicMaterial({
-      vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide,
+      vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     }));
     this.mesh.material.onBeforeCompile = sh => {

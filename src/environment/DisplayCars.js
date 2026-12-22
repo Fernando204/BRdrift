@@ -1,4 +1,3 @@
-import { BufferGeometry, Float32BufferAttribute, Group, Matrix3, Matrix4, Mesh, Vector3 } from 'three';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { Vehicle } from '../vehicles/Vehicle.js';
 
@@ -23,8 +22,8 @@ export class DisplayCars {
   get vehicles() { return this.game.vehicles; }
 
   /**
-   * @param list [{ key, carId, look, x, z, h, y, bake }]: key identifica a vaga (e o carro nela); y: altura do piso;
-   *   bake: carro que nunca se mexe nem muda de aparência (vira uma malha por material e não projeta sombra)
+   * @param list [{ key, carId, look, x, z, h, y, shadow }]: key identifica a vaga (e o carro nela); y: altura do piso;
+   *   shadow: false para um carro que não projeta sombra
    */
   set(list) {
     const keep = new Set();
@@ -38,7 +37,7 @@ export class DisplayCars {
         cur = null;
       }
       if (!cur) {
-        cur = { carId: it.carId, sig, vehicle: null, pose: null, look: it.look, token: {}, scale: it.scale || 1, bake: !!it.bake };
+        cur = { carId: it.carId, sig, vehicle: null, pose: null, look: it.look, token: {}, scale: it.scale || 1, shadow: it.shadow !== false };
         this.items.set(it.key, cur);
         this.#load(it.key, cur);
       } else if (cur.sig !== sig) {
@@ -95,44 +94,7 @@ export class DisplayCars {
     cur.vehicle = v;
     (this.sceneOf?.() || this.game.scene).add(v.root);
     if (cur.pose) v.update(0, cur.pose), cur.posed = true;
-    if (cur.bake) this.#bake(cur);
-  }
-
-  /** Soma as peças do carro parado em uma malha por material: de ~50 chamadas de desenho por carro para ~25. */
-  #bake(cur) {
-    const root = cur.vehicle.root, sets = new Map(), M = new Matrix4(), N = new Matrix3(), p = new Vector3(), group = new Group();
-    root.updateMatrixWorld(true);
-    root.traverseVisible(o => {
-      if (!o.isMesh || Array.isArray(o.material) || !o.geometry.attributes.normal) return;
-      const key = o.material.uuid;
-      if (!sets.has(key)) sets.set(key, { material: o.material, layers: o.layers.mask, order: o.renderOrder, meshes: [] });
-      sets.get(key).meshes.push(o);
-    });
-    for (const { material, layers, order, meshes } of sets.values()) {
-      const pos = [], nor = [], uv = [], index = [];
-      for (const o of meshes) {
-        const g = o.geometry, P = g.attributes.position, Q = g.attributes.normal, T = g.attributes.uv, base = pos.length / 3;
-        M.copy(o.matrixWorld), N.getNormalMatrix(M);
-        const flip = M.determinant() < 0;
-        for (let i = 0; i < P.count; i++) {
-          p.fromBufferAttribute(P, i).applyMatrix4(M).sub(root.position), pos.push(p.x, p.y, p.z);
-          p.fromBufferAttribute(Q, i).applyMatrix3(N).normalize(), nor.push(p.x, p.y, p.z);
-          uv.push(T ? T.getX(i) : 0, T ? T.getY(i) : 0);
-        }
-        const n = g.index ? g.index.count : P.count, at = i => base + (g.index ? g.index.getX(i) : i);
-        for (let i = 0; i < n; i += 3) index.push(at(i), at(i + (flip ? 2 : 1)), at(i + (flip ? 1 : 2)));
-      }
-      const g = new BufferGeometry();
-      g.setAttribute('position', new Float32BufferAttribute(pos, 3)), g.setAttribute('normal', new Float32BufferAttribute(nor, 3)), g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-      g.setIndex(index);
-      const m = new Mesh(g, material);
-      m.layers.mask = layers, m.renderOrder = order, m.receiveShadow = true;
-      group.add(m);
-    }
-    group.position.copy(root.position);
-    root.parent.add(group);
-    root.visible = false;
-    cur.baked = group;
+    if (!cur.shadow) v.setCastShadow(false);
   }
 
   #drop(key) {
@@ -140,7 +102,6 @@ export class DisplayCars {
     if (!cur) return;
     this.items.delete(key);
     cur.token = null;
-    if (cur.baked) cur.baked.removeFromParent(), cur.baked.children.forEach(m => m.geometry.dispose());
     if (cur.vehicle) {
       cur.vehicle.dispose();
       this.vehicles.releaseModel(cur.carId);

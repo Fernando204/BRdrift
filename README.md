@@ -111,12 +111,13 @@ npm run dev
 | `npm run dev` | compila a cada alteração e serve na porta 8765 |
 | `npm run optimize:chevette` | comprime `blender/export/chevette.glb` em `assets/models/vehicles/chevette/chevette.glb` |
 | `npm run optimize:rodas` | comprime `blender/export/rodas.glb` (biblioteca de rodas) em `assets/models/wheels/rodas.glb` |
+| `npm run lods` | gera os níveis de detalhe dos carros e das rodas (`<modelo>.lod.bin`); rode depois de mudar o `.glb` de um carro e antes de `embed` |
 | `npm run embed` | gera as cópias `*.js` dos assets, usadas no modo `file://` |
 | `npm run player` | prepara o modelo do jogador (`blender/import/player/The_DJ.glb` → `assets/characters/player/dj.glb`) e roda `embed` |
 | `npm run characters` | gera os personagens 3D (`assets/characters/`) a partir dos pacotes em `blender/import/characters/` e depois roda `embed` |
 | `npm run characters:animations` | refaz só a biblioteca de animações (`humanoid.glb`, inclui a dança e o "consertar ajoelhado") e roda `embed` |
 | `npm run npc:guto` | prepara o modelo do Guto (`blender/import/npc/GUTO.glb` → `assets/characters/npc/guto.glb`, mesma aparência) e roda `embed` |
-| `npm run assets` | executa `optimize:chevette`, `optimize:mustang`, `optimize:civic`, `optimize:porsche`, `optimize:mustang_rtr`, `optimize:golf_gti`, `optimize:gol_g5`, `optimize:astra`, `optimize:rodas` e depois `embed` |
+| `npm run assets` | executa `optimize:chevette`, `optimize:mustang`, `optimize:civic`, `optimize:porsche`, `optimize:mustang_rtr`, `optimize:golf_gti`, `optimize:gol_g5`, `optimize:astra`, `optimize:rodas` e depois `lods` e `embed` |
 | `npm run city` | regera o mapa da cidade a partir de `data/export.geojson` |
 
 ## Servidor
@@ -212,7 +213,9 @@ src/
   core/                    infraestrutura
     Game.js                orquestra os sistemas e a ordem de atualização de cada quadro
     GameLoop.js            requestAnimationFrame com dt limitado
-    Renderer.js            WebGLRenderer (sombras, tone mapping)
+    Renderer.js            WebGLRenderer (sombras, tone mapping), as três passadas e a compilação dos shaders
+    VehicleLights.js       luzes que só iluminam os carros, sem mudar o número de luzes entre as passadas
+    SceneStats.js          contagens do painel de desempenho (veículos, pessoas, luzes, memória de vídeo)
     Camera.js              câmeras de perseguição, cockpit, a pé e órbita do menu
     AssetManager.js        carregamento sob demanda, cache sem duplicatas, release() libera a GPU
     Settings.js            opções salvas (localStorage "opts")
@@ -237,6 +240,10 @@ src/
     vehicles.config.js     REGISTRO DE VEÍCULOS (modelo, peças, luzes, física, som)
     Vehicle.js             parte visual: monta o glTF, funde malhas estáticas, anima rodas/porta/luzes, body-kit e rodas trocadas
     WheelLibrary.js        biblioteca de rodas (rodas.glb), carregada sob demanda e compartilhada
+    GeometryLods.js        índices simplificados de cada malha (<modelo>.lod.bin), com os mesmos vértices
+    CarBake.js             carro inteiro em poucas malhas (cores, brilho e luzes por vértice)
+    CarLod.js              escolhe o nível de cada carro pelo erro na tela (jogador, outros jogadores, trânsito, vagas)
+    Lens.js                lentes de farol e lanterna sem *transmission*
     VehicleController.js   estado do motorista: marcha, motor, faróis, setas, modo
   characters/              personagens 3D (jogador, outros jogadores, NPCs)
     Character.js           o personagem no jogo: andar, virar, entrar/sair do carro, sentar, gestos, IK
@@ -364,6 +371,7 @@ blender/
 data/export.geojson        ruas do OpenStreetMap (fonte do mapa da cidade)
 tools/
   optimize_glb.mjs         compressão Meshopt sem alterar a hierarquia
+  build_vehicle_lods.mjs   níveis de detalhe dos carros e das rodas (npm run lods)
   embed_assets.py          gera as cópias .js para file://
   build_characters.mjs     roupas, cabelos, LOD, texturas e animações dos personagens (npm run characters)
   gerar_cidade.py          GeoJSON para o JSON do mapa
@@ -392,7 +400,7 @@ Os objetos passados a cada quadro são reaproveitados, para não alocar memória
 ## Adicionar um veículo
 
 1. **Modelo.** Exporte o carro do Blender para `blender/export/<id>.glb`, com os mesmos tipos de peça do Chevette: 4 rodas, volante e as peças da porta do motorista. Os nomes dos objetos e materiais são livres, porque são informados na configuração.
-2. **Compressão.** Rode `node tools/optimize_glb.mjs blender/export/<id>.glb assets/models/vehicles/<id>/<id>.glb`. Em seguida, rode `npm run embed`.
+2. **Compressão.** Rode `node tools/optimize_glb.mjs blender/export/<id>.glb assets/models/vehicles/<id>/<id>.glb`. Em seguida, rode `npm run lods` (níveis de detalhe) e `npm run embed`.
 3. **Registro.** Copie a entrada `chevette` em `src/vehicles/vehicles.config.js` com um novo id e ajuste:
    - `model`;
    - `paintMaterial` e `colors`;
@@ -404,7 +412,7 @@ Os objetos passados a cada quadro são reaproveitados, para não alocar memória
    - `physics`: massa, entre-eixos, relações de marcha, torque etc.;
    - `sound`;
    - `suspension.maxDrop`: quanto o carro pode ser rebaixado (Menu → Opções → Rebaixamento), medido entre o topo do pneu e a caixa de roda;
-   - `bodyKit` (opcional): para cada peça, os objetos do modelo que aparecem quando ela está instalada (`objects`), as peças originais que somem no lugar dela (`replaces`) e de qual peça pintável ela copia a cor (`paintFrom`). Nome e preço ficam em `server/src/main/resources/catalog.json` (`bodyKit`, com os mesmos ids); `group` (opcional) junta peças que são opções da mesma coisa, e só uma delas fica instalada por vez (hoje, `aerofolio` e `aerofolio_classico`). Chevette, Civic e Astra usam os mesmos ids de peça (`aerofolio`, `aerofolio_classico`, `parachoque_dianteiro`, `parachoque_traseiro`, `saias`), cada um com seus próprios objetos `Kit_*` no modelo e seus preços. As peças do Civic e do Astra são geradas por `blender/scripts/importados/body_kit.py`: com o `.blend` do carro aberto, rode `run('civic_cupe')` ou `run('astra')` (`partes=('aerofolio_classico',)` refaz só uma peça; o clássico do Astra vem de `aerofolio_astra` (modelo `astra_g` em `CARROS`), os outros de `aerofolio_classico`; no `chevette` o script só cria o aerofólio clássico, as outras peças dele vieram de antes) e o script mede a carroceria com raios, constrói cada peça colada nela (para-choques que seguem o contorno do original, saias que seguem a lateral, aerofólio assentado na tampa do porta-malas) e exporta o GLB em `blender/export/`. Depois `npm run optimize:civic` (ou `optimize:astra`), `npm run embed` e `npm run build`.
+   - `bodyKit` (opcional): para cada peça, os objetos do modelo que aparecem quando ela está instalada (`objects`), as peças originais que somem no lugar dela (`replaces`) e de qual peça pintável ela copia a cor (`paintFrom`). Nome e preço ficam em `server/src/main/resources/catalog.json` (`bodyKit`, com os mesmos ids); `group` (opcional) junta peças que são opções da mesma coisa, e só uma delas fica instalada por vez (hoje, `aerofolio` e `aerofolio_classico`). Chevette, Civic e Astra usam os mesmos ids de peça (`aerofolio`, `aerofolio_classico`, `parachoque_dianteiro`, `parachoque_traseiro`, `saias`), cada um com seus próprios objetos `Kit_*` no modelo e seus preços. As peças do Civic e do Astra são geradas por `blender/scripts/importados/body_kit.py`: com o `.blend` do carro aberto, rode `run('civic_cupe')` ou `run('astra')` (`partes=('aerofolio_classico',)` refaz só uma peça; o clássico do Astra vem de `aerofolio_astra` (modelo `astra_g` em `CARROS`), os outros de `aerofolio_classico`; no `chevette` o script só cria o aerofólio clássico, as outras peças dele vieram de antes) e o script mede a carroceria com raios, constrói cada peça colada nela (para-choques que seguem o contorno do original, saias que seguem a lateral, aerofólio assentado na tampa do porta-malas) e exporta o GLB em `blender/export/`. Depois `npm run optimize:civic` (ou `optimize:astra`), `npm run lods`, `npm run embed` e `npm run build`.
 4. **Uso.** O carro aparece sozinho em Menu → Carro (um botão por entrada do registro). A troca carrega o modelo sob demanda, mantém o carro no mesmo lugar e o jogador sentado, e libera o modelo anterior da memória. A escolha fica salva (`opts.car`). Na exportação do Blender, selecione só a coleção do carro, sem estúdio, luzes ou câmeras.
 5. **Build.** Rode `npm run build`.
 
@@ -425,7 +433,7 @@ Nenhum outro arquivo precisa mudar: física, câmera, porta, luzes e colisões l
 ## Adicionar uma roda
 
 1. Em `blender/rodas.blend`, crie um Empty `Roda_<id>` com as malhas da roda como filhas: roda do lado esquerdo do carro, eixo no X, face de fora virada para +X, cubo na origem (o tamanho não importa: no jogo ela é ajustada ao pneu de cada carro). As esportivas são geradas por `blender/scripts/rodas_esportivas.py`.
-2. Exporte o glTF binário para `blender/export/rodas.glb` e rode `npm run optimize:rodas` e `npm run embed`.
+2. Exporte o glTF binário para `blender/export/rodas.glb` e rode `npm run optimize:rodas`, `npm run lods` e `npm run embed`.
 3. Coloque a roda em `wheels` no `server/src/main/resources/catalog.json` (`{id, name, price}`; `fromCar` se for a original de um carro).
 
 ## Atualizar o modelo do Chevette
@@ -441,16 +449,21 @@ npm run assets
 ## Memória e desempenho
 
 - **Modelo:** 6,6 MB → 2,2 MB com Meshopt. As normais são quantizadas em 10 bits. As posições ficam em float para preservar as transformações das rodas, do volante e da porta. A hierarquia, os nomes e os materiais foram verificados como idênticos ao original. Draco não foi usado: comprime menos que Meshopt para o tamanho do decodificador e exigiria um WASM extra.
-- **Malhas do carro:** as peças estáticas são fundidas por material, gerando poucas chamadas de desenho. Prédios e árvores da cidade usam `InstancedMesh`.
+- **Carros:** cada carro tem 5 níveis de detalhe (`vehicles/CarLod.js`). Um nível só entra quando a maior diferença dele para o modelo original fica abaixo de um terço de pixel, na resolução e no zoom do momento; de perto, a imagem é a mesma. O carro é desenhado em poucas malhas (`CarBake.js`) e volta ao modelo completo com uma porta aberta, quando a aparência muda e com a câmera dentro do carro de outra pessoa. Vale para o carro do jogador, os outros jogadores, o trânsito, os rivais, as vitrines e os estacionados. Os níveis ficam em `<modelo>.lod.bin`; sem esse arquivo (ou se ele não combinar com o `.glb`), o jogo usa o modelo completo. Números em [docs/desempenho/06-otimizacao-geral.md](docs/desempenho/06-otimizacao-geral.md).
+- **Número de luzes:** tem de ser igual nas três passadas e constante durante o jogo. Quando muda, o Three.js reavalia o shader de todos os materiais. Luz que só vale para os carros entra por `addVehicleLight()` (`core/VehicleLights.js`), e a dos restaurantes é calculada nos próprios materiais (`environment/RoomLight.js`). Material transparente com `DoubleSide` leva `forceSinglePass: true`; sem isso é desenhado duas vezes. Nenhum material do mapa usa `transmission`: ela redesenha a cena inteira.
+- **Shaders:** compilam em paralelo na tela de carregamento (`Game.prewarmShaders()`), com faróis acesos e apagados, e a partida espera por eles.
+- **Montagem do mapa:** em blocos curtos, com pausas para o navegador responder.
+- **Jogo pausado ou com o mapa em tela cheia:** 30 quadros por segundo.
+- **Prédios e árvores da cidade** usam `InstancedMesh`. As peças estáticas do modelo completo do carro são fundidas por material.
 - **Trânsito urbano:** até 8 carros reutilizados em pool, inicialmente distribuídos entre 45 e 180 m do jogador, com modelos compartilhados e vidros sem *transmission*. A configuração fica em `TRAFFIC` (`src/systems/TrafficSystem.js`); a IA reduz a frequência conforme a distância, segue o grafo de ruas e considera os semáforos existentes.
 - **Carregamento sob demanda:** o mapa da cidade só é baixado quando escolhido. Ao trocar de mapa, o anterior é descartado (geometrias, materiais, texturas) e seus dados saem do cache. No modo `file://`, o script injetado e o registro em `window` são apagados depois do uso.
 - **Efeitos:** fumaça e marcas de pneu usam pools e buffers circulares fixos.
-- **Renderização em passadas:** o mapa de sombra é desenhado numa passada 0 (câmera-sonda com todas as camadas), depois o cenário e, por último, o carro (camada `VEHICLE`). Isso evita que a *transmission* das lentes redesenhe a cidade a cada quadro. As camadas estão em `RENDER_LAYERS` (`src/utils/Constants.js`).
+- **Renderização em passadas:** o mapa de sombra é desenhado numa passada 0 (câmera-sonda com todas as camadas), depois o cenário e, por último, o carro (camada `VEHICLE`), com luzes próprias e sem o desfoque de velocidade. As camadas estão em `RENDER_LAYERS` (`src/utils/Constants.js`).
 - **Cidade em regiões de 400 m** (`city/ChunkGrid.js`): o que fica além da neblina total não é desenhado, e no LOD distante somem troncos e faixas. Só as instâncias num raio de 100 m do jogador entram no mapa de sombra (`city/ShadowCasters.js`).
 - **Personagens:** um só modelo de cada corpo e uma só biblioteca de animações na memória (cada personagem é uma cópia leve, com esqueleto próprio e geometria/texturas compartilhadas). Corpo, LOD e cabelo de cada um usam o mesmo esqueleto; o corpo é uma chamada de desenho (as roupas são regiões de um material só). Pela distância: olhos e sobrancelhas só até 18 m, corpo simplificado além de 45 m, nada além de 170 m (ou da distância de visão); a animação roda todo quadro até 35 m, a cada 2–4 quadros mais longe e a cada 6 fora da tela. A sombra vem sempre do corpo simplificado. Não há instancing: o Three.js não instancia malhas com esqueleto. Números em [docs/desempenho/03-personagens.md](docs/desempenho/03-personagens.md).
 - **Ilha do Drift:** o que é fixo vira uma malha por região; carros parados, árvores, pneus, assentos e público são instanciados. O público (~1.400 pessoas nas arquibancadas) tem três níveis de detalhe pela distância e é animado no shader; só até 6 personagens completos ficam ativos na praça, por perto. As árvores longe da câmera usam uma versão simples. As luzes da noite são pintadas nos materiais (nenhuma luz a mais no cenário), e detalhes, mobiliário e carros em exposição somem com a distância. Malhas que trocam de instâncias usam a esfera do complexo, e não `frustumCulled = false`, para não serem desenhadas de novo na passada de sombra. Números em [docs/desempenho/05-ilha-do-drift.md](docs/desempenho/05-ilha-do-drift.md).
 - **Opções gráficas** (Menu → Opções): predefinições Baixa/Média/Alta em `GRAPHICS_PRESETS` (`src/utils/Constants.js`), mais ajustes de sombras, resolução e distância.
-- **Diagnóstico:** `F3` (ou Opções → Painel de desempenho) mostra FPS, tempos de CPU/GPU, gargalo, draw calls, triângulos e memória.
+- **Diagnóstico:** `F3` (ou Opções → Painel de desempenho) mostra FPS (agora, média e 1 % pior), tempos de CPU/GPU, gargalo, draw calls e triângulos por passada, veículos, jogadores, pessoas, luzes e objetos em cena, shaders reavaliados e memória (vídeo e JavaScript). Fechado, não mede nada disso.
 - **Benchmark reproduzível:** abra `index.html?bench=salto`, `?bench=salto&noite=1` ou `?bench=circuito`.
 - **Relatórios:** detalhes e números em [docs/desempenho](docs/desempenho/01-auditoria.md).
 

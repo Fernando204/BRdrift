@@ -26,7 +26,7 @@ export const GRAVITY = 9.81;
  * - WORLD: cenário, desenhado na 1ª passada.
  * - SHADOW_ONLY: objetos que só projetam sombra (nunca aparecem na imagem).
  * - VEHICLE: carro e efeitos transparentes que se misturam com ele (fumaça, rota do GPS), na 2ª passada.
- *   Assim, a "transmission" das lentes do carro reprocessa só o carro, e não a cidade inteira.
+ *   Os faróis de serviço da oficina e a luz da Ilha do Drift só valem nela (core/VehicleLights.js).
  */
 export const RENDER_LAYERS = { WORLD: 0, SHADOW_ONLY: 1, VEHICLE: 2 };
 

@@ -332,14 +332,14 @@ export function createDriftMaterials(hw) {
     steel: litMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.5 }, 0.8),
     concrete: hw.mat.concrete,
     seats: litMaterial({ map: seats, roughness: 0.6, side: DoubleSide }, 0.9),
-    mesh: litMaterial({ map: mesh, transparent: true, side: DoubleSide, depthWrite: false, roughness: 0.6 }, 0.8),
+    mesh: litMaterial({ map: mesh, transparent: true, side: DoubleSide, forceSinglePass: true, depthWrite: false, roughness: 0.6 }, 0.8),
     tires: litMaterial({ map: tires, roughness: 0.95 }, 1.2),
     signs: new MeshStandardMaterial({ map: signs.texture, emissive: 0xffffff, emissiveMap: signs.texture, emissiveIntensity: 0, roughness: 0.5 }),
     decals: litMaterial({ map: decals.texture, transparent: true, depthWrite: false, roughness: 0.8, ...off(-4) }),
     glass: new MeshStandardMaterial({ color: 0x29404f, roughness: 0.08, metalness: 0.5, emissive: 0xffd9a0, emissiveIntensity: 0 }),
     lamp: new MeshStandardMaterial({ color: 0xffffff, emissive: 0xeaf2ff, emissiveIntensity: 0.12, roughness: 0.3 }),
     flood: new MeshBasicMaterial({ color: 0xdfeaff, map: glow, transparent: true, opacity: 0.16, blending: AdditiveBlending, depthWrite: false, ...off(-6) }),
-    halo: new MeshBasicMaterial({ color: 0xdce8ff, map: glow, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false, fog: false, side: DoubleSide }),
+    halo: new MeshBasicMaterial({ color: 0xdce8ff, map: glow, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false, fog: false, side: DoubleSide, forceSinglePass: true }),
     terrain: hw.mat.terrain,
   };
   mat.flood.visible = mat.halo.visible = false;

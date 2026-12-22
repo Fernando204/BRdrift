@@ -591,7 +591,7 @@ export function buildInterior(rest, site, M, sign, style, Y) {
   b.boxAt(M.lamp, '#7fd4ff', C.u0 + 0.7, Y + 1.2, C.v0 + 0.36, 0.34, 0.24, 0.02);
   if (['lanchonete', 'pizzaria', 'japones', 'tradicional'].includes(rest.cat)) {
     const u0 = C.u1 - 2.4, u1 = C.u1 - 0.3, food = { lanchonete: '#d99a3e', pizzaria: '#e8b04a', japones: '#ff8a65', tradicional: '#c26a3a' }[rest.cat];
-    b.box(M.glass, '#d7eef8', u0, Y + 1.06, C.v0 + 0.05, u1, Y + 1.5, C.v1 - 0.05);
+    b.box(M.inGlass, '#d7eef8', u0, Y + 1.06, C.v0 + 0.05, u1, Y + 1.5, C.v1 - 0.05);
     for (let u = u0 + 0.25; u < u1 - 0.1; u += 0.32) b.cyl(M.inPaint, food, u, Y + 1.08, (C.v0 + C.v1) / 2, 0.12, 0.12, 0.05, 10);
   }
   // parede da cozinha com o passa-pratos, o cardápio iluminado e a placa pequena
@@ -612,8 +612,8 @@ export function buildInterior(rest, site, M, sign, style, Y) {
   b.boxAt(M.inMetal, '#2b2d31', ku, Y + 0.92, kj1 - 0.45, 1.4, 0.06, 0.6);
   b.boxAt(M.inMetal, '#e9ecef', i1 - 0.65, Y, kj0 + 0.6, 0.9, 2.0, 0.75);
   if (rest.cat === 'pizzaria') {        // forno a lenha (domo de tijolo com a boca acesa)
-    b.put(M.brick, '#b0583e', new SphereGeometry(1.0, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), i0 + 1.4, Y + 0.95, kj1 - 1.25);
-    b.box(M.brick, '#9c4e38', i0 + 0.4, Y, kj1 - 2.25, i0 + 2.4, Y + 0.95, kj1 - 0.25, 0.6);
+    b.put(M.inBrick, '#b0583e', new SphereGeometry(1.0, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), i0 + 1.4, Y + 0.95, kj1 - 1.25);
+    b.box(M.inBrick, '#9c4e38', i0 + 0.4, Y, kj1 - 2.25, i0 + 2.4, Y + 0.95, kj1 - 0.25, 0.6);
     b.boxAt(M.lamp, '#ff7a2a', i0 + 1.4, Y + 1.0, kj1 - 2.27, 0.5, 0.3, 0.03);
   } else if (rest.cat === 'brasileira' || rest.cat === 'hamburgueria') {
     b.boxAt(M.inMetal, '#3a3b3f', i0 + 1.3, Y, kj1 - 1.0, 1.8, 0.9, 1.0);
@@ -632,7 +632,7 @@ export function buildInterior(rest, site, M, sign, style, Y) {
   for (let u = i0 + 1; u < i1; u += 2.4) b.boxAt(M.lamp, '#f4fbff', u, ceil - 0.06, (kj0 + kj1) / 2, 1.2, 0.05, 0.18);
   b.plane(sign, '#ffffff', 1.1, 1.1, i0 + 0.02, Y + 1.9, (dj0 + dj1) / 2, Math.PI / 2, atlasUV(ATLAS.LOGO));   // quadro
   b.boxAt(M.inPaint, '#7a5235', i1 - 0.4, Y, j0 + 0.45, 0.5, 0.5, 0.5);
-  b.bush(M.plant, '#3f7d3a', i1 - 0.4, Y + 0.45, j0 + 0.45, 0.42);
+  b.bush(M.inPlant, '#3f7d3a', i1 - 0.4, Y + 0.45, j0 + 0.45, 0.42);
   return { batch: b, seats, tables };
 }
 

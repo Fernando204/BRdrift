@@ -56,10 +56,24 @@ const key = (i, j) => i * 100003 + j;
 const EMPTY_LIST = [];
 const BOAT_MODEL = 'assets/models/boats/speedboat.glb';
 
+const BLOCK_MS = 40;         // ms: tempo máximo de montagem sem devolver o controle ao navegador (mais a etapa em andamento)
+let lastBreath = 0;
+/** Entre duas etapas da montagem: deixa o navegador desenhar e atender a rede, se já faz tempo que não faz isso. */
+async function breathe() {
+  if (performance.now() - lastBreath < BLOCK_MS) return;
+  const { port1, port2 } = new MessageChannel();   // e não setTimeout, que o navegador atrasa quando a aba está em segundo plano
+  await new Promise(resolve => { port1.onmessage = resolve; port2.postMessage(0); });
+  port1.close();
+  lastBreath = performance.now();
+}
+
 /**
  * Cidades: Salto de Pirapora (ruas reais do OpenStreetMap; construções/árvores geradas por
  * tools/gerar_cidade.py) e Enseada do Sol (inventada, gerada por tools/gerar_praia.py).
  * Os dados (JSON) só são carregados quando o mapa é escolhido.
+ *
+ * A montagem leva 1 a 3 segundos e é feita em etapas (#build), que devolvem o controle ao navegador entre uma e outra: a
+ * tela de carregamento continua viva e a conexão com a sala é atendida.
  *
  * Extras de cada mapa ("features"): floresta em volta, túnel para o outro mapa e o litoral (mar,
  * areia, pier...). Cada um pode reservar área (construções e árvores geradas não entram), plantar
@@ -77,6 +91,7 @@ export class CityMap {
       : TerrainField.FLAT;
     const loadMs = Math.round(performance.now() - t0);
     const map = new CityMap(data, config, boat, terrain);
+    await map.#build(data, config);
     if (boat) map.assetUrls.push(BOAT_MODEL);
     if (terrain.active) {
       map.assetUrls.push(config.terrain.meta, config.terrain.heights);
@@ -86,10 +101,8 @@ export class CityMap {
   }
 
   constructor(D, config, boatModel = null, terrain = TerrainField.FLAT) {
-    // tempo (ms) de cada etapa da montagem (?debug: window.__game.world.map.buildTimes)
-    const times = this.buildTimes = {};
-    let last = performance.now();
-    const lap = k => { const n = performance.now(); times[k] = Math.round(n - last); last = n; };
+    this.buildTimes = {};                   // tempo (ms) de cada etapa da montagem (?debug: window.__game.world.map.buildTimes)
+    const t0 = performance.now();
     this.assetUrls = [];                    // modelos carregados com o mapa (liberados junto com ele)
     // relevo (TerrainField.FLAT nos mapas planos): altura, gradiente e normal do terreno em qualquer (x, z).
     // As cotas dos lotes só valem se foram geradas para estes mesmos lotes.
@@ -141,27 +154,44 @@ export class CityMap {
     if (config.parking) this.features.push(this.parking = new ParkingStructure(this));          // edifício-garagem VERTICAL PARK (Av. Vicente Leme dos Santos)
     if (RACES.some(r => r.map === config.id)) this.features.push(this.raceStarts = new RaceStarts(this));   // largadas das corridas de rua
     if (restaurantsIn(config.id).length) this.features.push(this.restaurants = new RestaurantDistrict(this, config.id));   // restaurantes (entregas de comida)
-    lap('rede');
+    this.buildTimes.rede = Math.round(performance.now() - t0);
+  }
+
+  /** Monta a cidade, uma etapa de cada vez. */
+  async #build(D, config) {
+    const times = this.buildTimes, terrain = this.terrain, roads = this.network.roads;
+    let last = performance.now();
+    const lap = async k => {                // tempo só da etapa, sem a pausa
+      times[k] = Math.round(performance.now() - last);
+      await breathe();
+      last = performance.now();
+    };
     let postos = D.postos || (config.id === 'salto' ? POSTOS : []);
     // relevo: os terrenos dos extras, dos postos e dos túneis ficam planos na cota da entrada; depois disso, a malha
     // do terreno no lugar do chão plano (recortada nesses terrenos; o Environment esconde o gramado plano)
     if (terrain.active) {
       postos = this.#placeSites(postos);
-      this.terrainMesh = new TerrainMesh(terrain, this.chunks), lap('relevo');
+      this.terrainMesh = new TerrainMesh(terrain, this.chunks);
+      await lap('relevo');
     }
-    if (this.v2) this.#buildStreets(roads, D, postos);
+    if (this.v2) await this.#buildStreets(roads, D, postos);
     else this.#buildRoads(roads, D);
-    lap('ruas');
+    await lap('ruas');
     // antes das construções: o terreno dos postos fica livre
     this.stations = new GasStations(this.group, postos);
     this.buildingGrid = new Map();
     this.treeGrid = new Map();
     this.windowUniform = { value: 0 };     // janelas e letreiros acesos à noite
-    if (this.v2) this.#buildLots(D), lap('lotes'), this.#buildFurniture(D), lap('mobiliario');
+    if (this.v2) {
+      await this.#buildLots(D);
+      await lap('lotes');
+      this.#buildFurniture(D);
+      await lap('mobiliario');
+    }
     this.#buildBuildingsAndTrees(D);
-    lap('construcoes');
-    for (const f of this.features) f.build?.();
-    lap('extras');
+    await lap('construcoes');
+    for (const f of this.features) f.build?.(), await breathe();
+    await lap('extras');
     this.#buildMinimap(roads, D.larguras);
     this.gps = new GpsRoute(this.network, this.names, this.group, this.terrain);
     this.streetLabel = '';
@@ -169,7 +199,7 @@ export class CityMap {
     freezeStatic(this.group);   // ruas, prédios e árvores não se movem (a rota e o marcador do GPS são atualizados à parte)
     this.gps.unfreeze();
     for (const f of this.features) f.unfreeze?.();   // barco, farol...
-    lap('fim');
+    times.fim = Math.round(performance.now() - last);
   }
 
   /**
@@ -236,7 +266,7 @@ export class CityMap {
    * Ruas da cidade planejada: asfalto por tipo de pavimento, "aventais" nas esquinas arredondadas,
    * meios-fios com sarjeta, calçadas elevadas com rampas e rebaixos, pinturas e praças.
    */
-  #buildStreets(roads, D, postos) {
+  async #buildStreets(roads, D, postos) {
     for (const r of roads) {
       const src = D.ruas[r.i], n = r.P.length, m = src.length;
       r.pav = D.vias?.[r.i * 2] ?? 1;
@@ -252,6 +282,7 @@ export class CityMap {
     const T = this.buildTimes, t0 = performance.now();
     this.curbs = new Curbs(D, extra);
     T.meiosfios = Math.round(performance.now() - t0);
+    await breathe();
     this.driveways = extra;            // nada de poste, árvore ou lixeira na frente dessas entradas
     this.plates = new Plates();
     const materials = Object.assign(createGroundMaterials(), createMarkingMaterials());
@@ -263,6 +294,7 @@ export class CityMap {
     let t1 = performance.now();
     streets.buildRoads(buckets);
     T.pistas = Math.round(performance.now() - t1);
+    await breathe();
     const net = this.network;
     // UV de uma via (lateral, ao longo, em metros) num ponto: a mesma da faixa (StreetSurfaces.ribbon)
     const roadUV = seg => (x, z) => {
@@ -280,6 +312,7 @@ export class CityMap {
       return [0.8, 'pav1', null];
     });
     T.calcadas = Math.round(performance.now() - t1);
+    await breathe();
     t1 = performance.now();
     streets.buildMarkings(buckets);
     streets.buildPlazas(buckets, this.plates);
@@ -290,10 +323,14 @@ export class CityMap {
   }
 
   /** Construções dos lotes (biblioteca modular), pisos dos estacionamentos e terrenos, vagas pintadas. */
-  #buildLots(D) {
+  async #buildLots(D) {
     // tempos das partes (?debug: buildTimes.lotes_*): construções, pisos e bordas, malhas do chão (com o drapeamento)
     let tl = performance.now();
-    const part = k => { const n = performance.now(); this.buildTimes['lotes_' + k] = Math.round(n - tl); tl = n; };
+    const part = async k => {
+      this.buildTimes['lotes_' + k] = Math.round(performance.now() - tl);
+      await breathe();
+      tl = performance.now();
+    };
     const kit = new BuildingKit(this);
     const skip = (x, z, r, rect) => this.stations.overlapsLot(x, z, rect[4] * 2, rect[5] * 2, Math.atan2(rect[3], rect[2]))
       || this.features.some(f => f.blocks?.(x, z, r, rect));
@@ -308,7 +345,7 @@ export class CityMap {
       this.curbs.query(x, z, q);
       return q.zone >= 2 ? q.top : ROAD_Y + 0.15;
     }, T.active ? groundAt : null);
-    part('kit');
+    await part('kit');
     if (kit.groundMs) this.buildTimes.lotes_bordas = Math.round(kit.groundMs);   // (dentro de lotes_kit)
     for (const o of kit.obstacles) this.addObstacle(o);
     const buckets = this.groundBuckets;
@@ -343,14 +380,14 @@ export class CityMap {
       calcada: createGroundArrayMaterial(M, ['piso0', 'piso1', 'piso2', 'pav3', 'pracaTerra']),
       pedra: createGroundArrayMaterial(M, ['pav2', 'pracaPiso']),
     };
-    part('pisos');
+    await part('pisos');
     // relevo: drapear o chão da cidade inteira levaria segundos no carregamento; agora só as regiões perto da largada,
     // e as outras durante o jogo (updateView), das mais perto para as mais longe
     const [sx, sz] = this.start || [0, 0];
     const near = c => Math.hypot(Math.max(c.minX - sx, 0, sx - c.maxX), Math.max(c.minZ - sz, 0, sz - c.maxZ)) <= GROUND_NOW;
     buckets.build(M, { paint: { detail: true }, words: { detail: true } }, groups, this.terrain.active ? near : null);
     if (buckets.pending.length) this.groundPending = buckets;
-    part('malhas');
+    await part('malhas');
     this.groundBuckets = null;
     this.kitShadows = kit.createMeshes();
     this.kitCount = kit.count;

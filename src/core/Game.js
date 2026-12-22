@@ -28,7 +28,10 @@ import { VehicleCustomization } from '../vehicles/VehicleCustomization.js';
 import { Vehicle } from '../vehicles/Vehicle.js';
 import { GAME, GRAPHICS_PRESETS } from '../utils/Constants.js';
 import { PerformanceMonitor } from './PerformanceMonitor.js';
+import { sceneCensus, sceneMemory } from './SceneStats.js';
 import { Benchmark } from './Benchmark.js';
+
+const COMPILE_LIMIT_MS = 8000;   // máximo de espera pelos shaders (depois disso o que faltar compila ao aparecer)
 
 /** Espera o próximo quadro (com limite: em aba escondida o rAF não dispara). */
 const nextFrame = () => new Promise(resolve => {
@@ -36,6 +39,7 @@ const nextFrame = () => new Promise(resolve => {
   requestAnimationFrame(() => (clearTimeout(timer), resolve()));
 });
 import { DiagnosticsPanel } from '../ui/DiagnosticsPanel.js';
+import { shaderCast } from '../characters/ShaderCast.js';
 import { $ } from '../utils/Helpers.js';
 import { appBridge } from '../platform/AppBridge.js';
 import { ApiClient } from '../net/ApiClient.js';
@@ -127,10 +131,14 @@ export class Game {
     this.hud = new HUD();
     this.editModeButton = $('editMode');
     this.monitor = new PerformanceMonitor(this.renderer.renderer);
+    this.monitor.passes = this.renderer.passes;
+    this.monitor.census = () => sceneCensus(this);
+    this.monitor.memoryScan = () => sceneMemory(this.scene);
+    this.renderer.monitor = this.monitor;
     this.diagnostics = new DiagnosticsPanel(this.monitor);
     this.diagnostics.setVisible(this.settings.diagnostics);
     this.benchmark = Benchmark.fromUrl();
-    this.loop = new GameLoop((dt, now) => this.frame(dt, now));
+    this.loop = new GameLoop((dt, now) => this.frame(dt, now), () => this.started && !this.traveling && (this.paused || this.gpsMap.open));
     this.netValues = [];                        // estado enviado à sala (reaproveitado)
 
     // jogo online: conta e economia (REST), salas (WebSocket), pontuação de drift e estúdio dos menus
@@ -602,7 +610,9 @@ export class Game {
     if (this.started) this.#endMatch();
     this.iface.loading('Montando o mapa\u2026');
     try {
+      await this.mapJob?.catch(() => {});         // o mapa da abertura ainda pode estar sendo montado
       await this.selectMap(mapId);
+      await this.prewarming;                      // a partida só começa com os shaders prontos
     } finally {
       this.iface.loading(false);
     }
@@ -1077,8 +1087,12 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ mapa
-  async selectMap(id, { initial = false } = {}) {
+  async selectMap(id, options) {
     if (this.world.mapId === id || this.loadingMap) return;
+    return this.mapJob = this.#loadMap(id, options);
+  }
+
+  async #loadMap(id, { initial = false } = {}) {
     if (this.world.mapId) this.race.onMapChanged();
     this.loadingMap = true;
     try {
@@ -1240,27 +1254,56 @@ export class Game {
   }
 
   /**
-   * Compila de antemão as duas variantes dos shaders (faróis acesos e apagados). Os holofotes
-   * ficam invisíveis quando apagados para economizar GPU; sem isso, acender os faróis pela
-   * primeira vez recompilaria todos os materiais e travaria o jogo por um instante.
+   * Compila de antemão as duas variantes dos shaders (faróis acesos e apagados), do cenário, do carro e das pessoas. Os
+   * holofotes ficam invisíveis quando apagados para economizar GPU; sem isso, acender os faróis pela primeira vez
+   * recompilaria todos os materiais e travaria o jogo por um instante. Nada disso aparece: só um pixel é desenhado.
    */
-  async prewarmShaders() {
+  prewarmShaders() {
+    return this.prewarming = this.#prewarm();
+  }
+
+  async #prewarm() {
     const vehicle = this.vehicle;
     if (!vehicle) return;
-    // um quadro completo em cada estado (inclui as variantes da passada de transmission e das sombras,
-    // que renderer.compile() não cobre); a imagem é sobrescrita no quadro seguinte.
-    // Cada etapa roda num quadro diferente: em vez de uma tarefa longa que congela a tela, são várias curtas.
-    const camera = this.cameraController.camera, lights = vehicle.headlights;
-    const visible = lights.map(l => l.visible);
+    const camera = this.cameraController.camera, lights = vehicle.headlights, gl = this.renderer.renderer;
     const token = this.prewarmToken = (this.prewarmToken || 0) + 1;
     const stale = () => token !== this.prewarmToken || this.vehicle !== vehicle;
-    for (const on of [true, false]) {
+    /** Roda fn com os faróis acesos/apagados e com o carro (ele pode estar no estúdio dos menus) e as pessoas na cena; deixa tudo como estava. */
+    const staged = (on, fn) => {
+      const visible = lights.map(l => l.visible), cast = shaderCast(camera, this.world.map?.restaurants?.interiorMaterials);
+      const home = vehicle.root.parent;
       for (const l of lights) l.visible = on;
-      this.renderer.render(this.scene, camera);
-      lights.forEach((l, i) => (l.visible = visible[i]));
-      await nextFrame();
+      if (home !== this.scene) this.scene.add(vehicle.root);
+      if (cast) this.scene.add(cast);
+      try { return fn(); } finally {
+        cast?.removeFromParent();
+        if (home !== this.scene) home ? home.add(vehicle.root) : vehicle.root.removeFromParent();
+        lights.forEach((l, i) => (l.visible = visible[i]));
+      }
+    };
+    await characterLibrary.loading?.catch(() => {});
+    if (stale()) return;
+    // 1. o driver compila tudo o que falta, em paralelo, sem prender a tela de carregamento
+    vehicle.lod.prepare();
+    const jobs = [true, false].map(on => staged(on, () => this.renderer.compile(this.scene, camera)));
+    await Promise.race([Promise.all(jobs), new Promise(r => setTimeout(r, COMPILE_LIMIT_MS))]);
+    // 2. um quadro completo em cada estado: texturas, geometrias e as variantes das sombras, que compile() não cobre.
+    // Cada etapa roda num quadro diferente: em vez de uma tarefa longa que congela a tela, são várias curtas.
+    // o carro completo, o fundido de perto e o de longe (CarLod.js) usam shaders diferentes
+    for (const on of [true, false]) for (const level of [-1, 0, 4]) {
+      await nextFrame();                         // depois da imagem deste quadro, que continua na tela
       if (stale()) return;
+      staged(on, () => {
+        vehicle.lod.forced = level;
+        gl.setScissor(0, 0, 1, 1);
+        gl.setScissorTest(true);
+        this.renderer.render(this.scene, camera);
+        gl.setScissorTest(false);
+        vehicle.lod.forced = null;
+      });
     }
+    await nextFrame();
+    if (stale()) return;
     this.speedFx.prewarm();                      // sem travada ao passar de 125 km/h ou ligar o nitro
     await nextFrame();
     if (stale()) return;
@@ -1653,9 +1696,7 @@ export class Game {
     this.remote.updateLabels(this.playing && !this.gpsMap.open && !indoors);
     if (this.playing && !this.gpsMap.open && !this.panelOpen) monitor.end('world');
     monitor.begin('render');
-    monitor.beginGpu();
     this.renderer.render(inClub ? this.club.scene : inHome ? this.residence.scene : inGarage ? this.garages.scene : this.scene, this.cameraController.camera);
-    monitor.endGpu();
     monitor.end('render');
     monitor.frameEnd();
     bench?.endFrame();

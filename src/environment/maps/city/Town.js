@@ -260,7 +260,7 @@ export class Town {
     this.arcMap = createCanvasTexture(64, 8, (g, w, h) => {
       for (let i = 0; i < 4; i++) { g.fillStyle = `rgba(255,255,255,${i % 2 ? 0.28 : 0.85})`; g.fillRect(i * 16, 0, 14, h); }
     }, 5, 1);
-    this.arcMat = new MeshBasicMaterial({ map: this.arcMap, transparent: true, depthWrite: false, side: DoubleSide });
+    this.arcMat = new MeshBasicMaterial({ map: this.arcMap, transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true });
     this.jetMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.58, depthWrite: false });
     this.wood = createCanvasTexture(64, 64, (g, w, h) => {
       noiseFill(g, w, h, '#9a7448', 600, 0.15);
@@ -1039,7 +1039,7 @@ const BUILDERS = {
     F.cyl(1.25, 1.25, 2.4, 0, 0.9 + h + 0.65, 0, 0xfff3c4, 14, false, 'glow');
     F.cone(1.9, 1.7, 0, 0.9 + h + 3.05, 0, 0xa82024, 14);
     F.box(1.0, 2.0, 0.3, 0, 0.9, 2.45, K.wood);
-    const beam = new Mesh(new ConeGeometry(2.4, 62, 14, 1, true), new MeshBasicMaterial({ color: 0xfff1b8, transparent: true, opacity: 0.2, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
+    const beam = new Mesh(new ConeGeometry(2.4, 62, 14, 1, true), new MeshBasicMaterial({ color: 0xfff1b8, transparent: true, opacity: 0.2, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true }));
     beam.geometry.translate(0, -31, 0), beam.geometry.rotateX(Math.PI / 2);
     const pivot = new Group(), p = F.world(0, 0);
     pivot.position.set(p.x, F.y + 0.9 + h + 1.85, p.z);
