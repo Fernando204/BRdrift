@@ -488,8 +488,9 @@ export class Vehicle {
       scene.add(mesh);
       const name = material.name;
       if (/Vidro/.test(name)) {
-        Object.assign(material, { transparent: true, opacity: 0.3, depthWrite: false, side: DoubleSide, roughness: 0.04, metalness: 0.2 });
-        material.color.set(726560);
+        const { opacity = 0.3, color = 726560, metalness = 0.2 } = this.config.glass || {};
+        Object.assign(material, { transparent: true, opacity, depthWrite: false, side: DoubleSide, roughness: 0.04, metalness });
+        material.color.set(color);
         mesh.renderOrder = 2;
       }
       if (isTail(lights, name)) {   // lanternas (pode haver mais de um material, ex.: a faixa traseira do Porsche)

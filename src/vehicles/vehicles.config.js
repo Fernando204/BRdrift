@@ -9,6 +9,9 @@ export const VEHICLES = {
     name: 'Chevette SL',
     model: 'assets/models/vehicles/chevette/chevette.glb',
 
+    /** Vidro mais claro que o padrão, sem película, como o original. */
+    glass: { opacity: 0.2, color: 0x1f2c28, metalness: 0.1 },
+
     /** Material cuja cor é trocada pela opção "Cor do carro". */
     paintMaterial: 'Pintura_Branca',
     colors: ['#e7e7e3', '#c4161c', '#1f4fb5', '#f2b705', '#1b1b1d', '#2e8b57'],
@@ -34,7 +37,7 @@ export const VEHICLES = {
     bodyKit: {
       aerofolio: { objects: ['Kit_Aerofolio'], paintFrom: 'Tampa_Porta_Malas' },
       aerofolio_classico: { objects: ['Kit_Aerofolio_Classico'], paintFrom: 'Tampa_Porta_Malas' },
-      parachoque_dianteiro: { objects: ['Kit_Para_Choque_Dianteiro'], replaces: ['Para_Choque_Dianteiro', 'Saia_Dianteira'], paintFrom: 'Carroceria' },
+      parachoque_dianteiro: { objects: ['Kit_Para_Choque_Dianteiro'], replaces: ['Para_Choque_Dianteiro', 'Saia_Dianteira', 'Saia_Dianteira_Entradas_Ar'], paintFrom: 'Carroceria' },
       parachoque_traseiro: { objects: ['Kit_Para_Choque_Traseiro'], replaces: ['Para_Choque_Traseiro'], paintFrom: 'Carroceria' },
       // span: base e topo da saia (m); com o carro muito baixo ela encurta por baixo para não entrar no asfalto
       saias: { objects: ['Kit_Saia_Lateral_Esquerda', 'Kit_Saia_Lateral_Direita'], paintFrom: 'Carroceria', span: [0.11, 0.218] },
