@@ -157,8 +157,8 @@ export class Garage {
   }
 
   /**
-   * Instala ou tira uma peça do body-kit (na ordem do catálogo). Peças do mesmo grupo (as duas opções de
-   * aerofólio) são alternativas: instalar uma tira a outra.
+   * Instala ou tira uma peça do body-kit (na ordem do catálogo). Peças do mesmo grupo (os aerofólios, por
+   * exemplo) são alternativas: instalar uma tira a outra. O par de saias tem dois grupos, um por lado.
    */
   #toggleKit(id) {
     const car = this.session.carInfo(this.carId);
@@ -169,9 +169,9 @@ export class Garage {
     } else {
       on.add(id);
       for (const part of this.#replacedBy([id])) delete this.pending[part];   // a peça original some: não pinta
-      const group = car?.bodyKit?.find(k => k.id === id)?.group;
+      const groups = k => k?.group?.split(' ') || [], mine = groups(car?.bodyKit?.find(k => k.id === id));
       for (const other of car?.bodyKit || []) {
-        if (group && other.id !== id && other.group === group && on.delete(other.id)) delete this.pending[other.id];   // a outra opção sai
+        if (other.id !== id && groups(other).some(g => mine.includes(g)) && on.delete(other.id)) delete this.pending[other.id];   // a outra opção sai
       }
     }
     this.kit = (car?.bodyKit || []).map(k => k.id).filter(k => on.has(k));
@@ -231,7 +231,7 @@ export class Garage {
     this.#renderNeon();
     // peças pintáveis: as do carro (menos as originais trocadas pelo kit) e as do body-kit instaladas
     const wanted = this.#wanted(), replaced = this.#replacedBy(this.kit);
-    const paintable = [...car.parts.filter(p => !replaced.has(p.id)), ...(car.bodyKit || []).filter(k => this.kit.includes(k.id))];
+    const paintable = [...car.parts.filter(p => !replaced.has(p.id)), ...(car.bodyKit || []).filter(k => k.paintFrom && this.kit.includes(k.id))];
     const preview = { ...look.colors, ...wanted };   // peça do kit sem cor própria acompanha a de origem
     $('garage-parts').innerHTML = paintable.map(p => {
       const current = s.colorOf(this.carId, p.id, look.colors);

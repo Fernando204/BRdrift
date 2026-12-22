@@ -185,7 +185,8 @@ public class DealerService {
             mods.add("Rebaixado " + cm + " cm");
             Set<String> groups = new HashSet<>();
             for (CarCatalog.KitPart k : car.bodyKit()) {
-                if (rnd.nextDouble() >= 0.5 || (k.group() != null && !groups.add(k.group()))) continue;
+                if (rnd.nextDouble() >= 0.5 || k.groups().stream().anyMatch(groups::contains)) continue;
+                groups.addAll(k.groups());
                 kit.add(k.id());
                 value += k.price();
                 mods.add(k.name());

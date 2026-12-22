@@ -20,11 +20,16 @@ public class CarCatalog {
     public record Part(String id, String name, String defaultColor) {}
     /**
      * Peça do body-kit: comprada uma vez, depois pode ser tirada e recolocada de graça. Pode ser pintada
-     * (a cor fica em colors com o id da peça); sem cor própria, usa a cor da peça paintFrom.
+     * (a cor fica em colors com o id da peça); sem cor própria, usa a cor da peça paintFrom. Sem paintFrom, a peça é toda
+     * preta (a persiana) e não se pinta.
      * group (opcional): peças do mesmo grupo são opções da mesma coisa (dois aerofólios, por exemplo) e só uma
-     * delas fica instalada por vez.
+     * delas fica instalada por vez. Uma peça que ocupa mais de um lugar traz os grupos separados por espaço (o par de saias
+     * ocupa os dois lados e conflita com cada saia avulsa).
      */
-    public record KitPart(String id, String name, int price, String paintFrom, String group) {}
+    public record KitPart(String id, String name, int price, String paintFrom, String group) {
+        public List<String> groups() { return group == null ? List.of() : List.of(group.split(" ")); }
+        public boolean paintable() { return paintFrom != null; }
+    }
     /**
      * starter: pode ser escolhido de graça no primeiro acesso (os outros só na concessionária); tankLiters: tanque do carro real;
      * bodyKit: peças à venda para o carro (os ids são os de bodyKit em vehicles.config.js); engine: id do motor original

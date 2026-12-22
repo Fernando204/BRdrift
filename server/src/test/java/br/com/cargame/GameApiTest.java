@@ -231,7 +231,7 @@ class GameApiTest {
         Cookie c = register("Tunador1");
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cars[0].kit.length()").value(0));
-        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.cars[0].bodyKit.length()").value(5))
+        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.cars[0].bodyKit.length()").value(11))
                 .andExpect(jsonPath("$.cars[1].bodyKit.length()").value(0));
         // sem moedas não instala
         mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
@@ -397,6 +397,45 @@ class GameApiTest {
         mvc.perform(post("/api/garage/neon").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"civic\",\"enabled\":true,\"color\":\"#12ab9f\"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("not_owned"));
+    }
+
+    @Test
+    void kitDriftDoChevetteTemPecasIndependentesEConflitaSoComAsDoMesmoLugar() throws Exception {
+        Cookie c = register("Tunador4");
+        mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
+                .andExpect(status().isOk());
+        giveCoins("Tunador4", 20000);
+        // cada peça sozinha: só ela fica no carro e só ela é cobrada
+        int coins = 20000;
+        var precos = new java.util.LinkedHashMap<String, Integer>();
+        precos.put("aerofolio_drift", 550); precos.put("parachoque_dianteiro_drift", 700); precos.put("parachoque_traseiro_drift", 680);
+        precos.put("saia_esquerda_drift", 240); precos.put("saia_direita_drift", 240); precos.put("persiana_traseira", 320);
+        for (var e : precos.entrySet()) {
+            coins -= e.getValue();
+            mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"carId\":\"chevette\",\"installed\":[\"" + e.getKey() + "\"]}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(e.getValue())).andExpect(jsonPath("$.profile.coins").value(coins))
+                    .andExpect(jsonPath("$.profile.cars[0].kit.length()").value(1)).andExpect(jsonPath("$.profile.cars[0].kit[0]").value(e.getKey()));
+        }
+        // as seis juntas, já compradas: grátis
+        String todas = "\"" + String.join("\",\"", precos.keySet()) + "\"";
+        mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"installed\":[" + todas + "]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0)).andExpect(jsonPath("$.profile.cars[0].kit.length()").value(6));
+        // o par de saias antigo ocupa os dois lados: não vai com nenhuma saia avulsa; os para-choques também são alternativas
+        for (String par : new String[]{"saias\",\"saia_esquerda_drift", "saia_direita_drift\",\"saias", "parachoque_traseiro\",\"parachoque_traseiro_drift", "aerofolio\",\"aerofolio_drift"})
+            mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"carId\":\"chevette\",\"installed\":[\"" + par + "\"]}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("kit_conflict"));
+        // a persiana é preta: não se pinta, e o carro inteiro cobra só as outras cinco: (11 + 5) x 150 - 10% = 2160
+        mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"colors\":{\"persiana_traseira\":\"#151618\"}}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("unknown_part"));
+        mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"fullColor\":\"#1f4fb5\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(2160))
+                .andExpect(jsonPath("$.profile.cars[0].colors.saia_esquerda_drift").value("#1f4fb5"))
+                .andExpect(jsonPath("$.profile.cars[0].colors.persiana_traseira").doesNotExist());
     }
 
     @Test

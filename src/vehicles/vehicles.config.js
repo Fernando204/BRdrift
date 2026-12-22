@@ -41,6 +41,13 @@ export const VEHICLES = {
       parachoque_traseiro: { objects: ['Kit_Para_Choque_Traseiro'], replaces: ['Para_Choque_Traseiro'], paintFrom: 'Carroceria' },
       // span: base e topo da saia (m); com o carro muito baixo ela encurta por baixo para não entrar no asfalto
       saias: { objects: ['Kit_Saia_Lateral_Esquerda', 'Kit_Saia_Lateral_Direita'], paintFrom: 'Carroceria', span: [0.11, 0.218] },
+      // kit "Drift" (blender/scripts/chevette/kit_drift.py): seis peças independentes, instaladas em qualquer combinação
+      aerofolio_drift: { objects: ['Kit_Drift_Aerofolio'], paintFrom: 'Tampa_Porta_Malas' },
+      parachoque_dianteiro_drift: { objects: ['Kit_Drift_Para_Choque_Dianteiro'], replaces: ['Para_Choque_Dianteiro', 'Saia_Dianteira', 'Saia_Dianteira_Entradas_Ar'], paintFrom: 'Carroceria' },
+      parachoque_traseiro_drift: { objects: ['Kit_Drift_Para_Choque_Traseiro'], replaces: ['Para_Choque_Traseiro'], paintFrom: 'Carroceria' },
+      saia_esquerda_drift: { objects: ['Kit_Drift_Saia_Lateral_Esquerda'], paintFrom: 'Carroceria' },
+      saia_direita_drift: { objects: ['Kit_Drift_Saia_Lateral_Direita'], paintFrom: 'Carroceria' },
+      persiana_traseira: { objects: ['Kit_Drift_Persiana_Traseira'] },   // toda preta: não é pintada
     },
 
     /** Objetos do modelo que se movem separadamente do resto (não entram na fusão de malhas). */

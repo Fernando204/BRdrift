@@ -76,7 +76,8 @@ export class Session {
   paintCost(carId, current, wanted, fullColor, kit = []) {
     const car = this.carInfo(carId), price = this.catalog?.paintPartPrice ?? 0;
     if (!car) return 0;
-    if (fullColor) return Math.round((car.parts.length + kit.length) * price * (1 - this.catalog.fullPaintDiscount));
+    const paintable = kit.filter(id => car.bodyKit?.find(k => k.id === id)?.paintFrom);   // a persiana é toda preta: não se pinta
+    if (fullColor) return Math.round((car.parts.length + paintable.length) * price * (1 - this.catalog.fullPaintDiscount));
     let changed = 0;
     for (const [part, hex] of Object.entries(wanted)) if (hex.toLowerCase() !== this.colorOf(carId, part, current).toLowerCase()) changed++;
     return changed * price;

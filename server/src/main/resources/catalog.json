@@ -26,9 +26,15 @@
       "bodyKit": [
         { "id": "aerofolio", "name": "Aerofólio GT", "price": 450, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
         { "id": "aerofolio_classico", "name": "Aerofólio clássico", "price": 350, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
-        { "id": "parachoque_dianteiro", "name": "Para-choque dianteiro esportivo", "price": 600, "paintFrom": "Carroceria" },
-        { "id": "parachoque_traseiro", "name": "Para-choque traseiro com difusor", "price": 550, "paintFrom": "Carroceria" },
-        { "id": "saias", "name": "Saias laterais", "price": 400, "paintFrom": "Carroceria" }
+        { "id": "parachoque_dianteiro", "name": "Para-choque dianteiro esportivo", "price": 600, "paintFrom": "Carroceria", "group": "para_choque_dianteiro" },
+        { "id": "parachoque_traseiro", "name": "Para-choque traseiro com difusor", "price": 550, "paintFrom": "Carroceria", "group": "para_choque_traseiro" },
+        { "id": "saias", "name": "Saias laterais", "price": 400, "paintFrom": "Carroceria", "group": "saia_esquerda saia_direita" },
+        { "id": "aerofolio_drift", "name": "Drift: aerofólio", "price": 550, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "parachoque_dianteiro_drift", "name": "Drift: para-choque dianteiro", "price": 700, "paintFrom": "Carroceria", "group": "para_choque_dianteiro" },
+        { "id": "parachoque_traseiro_drift", "name": "Drift: para-choque traseiro", "price": 680, "paintFrom": "Carroceria", "group": "para_choque_traseiro" },
+        { "id": "saia_esquerda_drift", "name": "Drift: saia esquerda", "price": 240, "paintFrom": "Carroceria", "group": "saia_esquerda" },
+        { "id": "saia_direita_drift", "name": "Drift: saia direita", "price": 240, "paintFrom": "Carroceria", "group": "saia_direita" },
+        { "id": "persiana_traseira", "name": "Drift: persiana do vidro traseiro", "price": 320 }
       ],
       "starter": true
     },

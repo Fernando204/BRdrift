@@ -109,13 +109,17 @@ public class GarageService {
      */
     public long paintCost(CarCatalog.Car car, Map<String, String> current, Map<String, String> requested, String fullColor, List<String> kit) {
         if (fullColor != null) {
-            long sum = (long) (car.parts().size() + kit.size()) * economy.paintPartPrice();
+            long sum = (long) (car.parts().size() + kit.stream().filter(id -> paintable(car, id)).count()) * economy.paintPartPrice();
             return Math.round(sum * (1 - economy.fullPaintDiscount()));
         }
         long changed = requested.entrySet().stream()
                 .filter(e -> !e.getValue().equalsIgnoreCase(car.colorOf(e.getKey(), current)))
                 .count();
         return changed * economy.paintPartPrice();
+    }
+
+    private static boolean paintable(CarCatalog.Car car, String kitId) {
+        return car.kitPart(kitId).map(CarCatalog.KitPart::paintable).orElse(true);
     }
 
     public long paint(String userId, String carKey, Map<String, String> requested, String fullColor) {
@@ -128,7 +132,7 @@ public class GarageService {
         if (fullColor == null && wanted.isEmpty()) throw ApiException.badRequest("nothing_to_paint", "Escolha ao menos uma peça.");
         for (var e : wanted.entrySet()) {
             boolean kitPart = car.kitPart(e.getKey()).isPresent();
-            if (!car.hasPart(e.getKey()) && !kitPart) throw ApiException.badRequest("unknown_part", "Peça desconhecida: " + e.getKey());
+            if (!car.hasPart(e.getKey()) && !(kitPart && paintable(car, e.getKey()))) throw ApiException.badRequest("unknown_part", "Peça desconhecida: " + e.getKey());
             if (kitPart && !owned.getKitOwned().contains(e.getKey()))
                 throw ApiException.badRequest("kit_not_owned", "Compre a peça do body-kit antes de pintar.");
             if (e.getValue() == null || !HEX.matcher(e.getValue()).matches()) throw ApiException.badRequest("invalid_color", "Cor inválida.");
@@ -137,7 +141,7 @@ public class GarageService {
         charge(user, cost);
         if (fullColor != null) {
             car.parts().forEach(p -> colors.put(p.id(), fullColor.toLowerCase()));
-            owned.getKit().forEach(id -> colors.put(id, fullColor.toLowerCase()));
+            owned.getKit().stream().filter(id -> paintable(car, id)).forEach(id -> colors.put(id, fullColor.toLowerCase()));
         } else wanted.forEach((part, hex) -> colors.put(part, hex.toLowerCase()));
         users.save(user);
         return cost;
@@ -162,9 +166,8 @@ public class GarageService {
         Set<String> grupos = new LinkedHashSet<>();
         for (String id : wanted) {
             if (id == null || car.kitPart(id).isEmpty()) throw ApiException.badRequest("unknown_kit_part", "Peça do body-kit desconhecida: " + id);
-            String grupo = car.kitPart(id).get().group();
-            if (grupo != null && !grupos.add(grupo))
-                throw ApiException.badRequest("kit_conflict", "Só uma opção de " + grupo + " pode ficar instalada por vez.");
+            for (String grupo : car.kitPart(id).get().groups()) if (!grupos.add(grupo))
+                throw ApiException.badRequest("kit_conflict", "Só uma opção de " + grupo.replace('_', ' ') + " pode ficar instalada por vez.");
         }
         long cost = bodyKitCost(car, owned.getKitOwned(), wanted);
         charge(user, cost);
