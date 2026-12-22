@@ -1,6 +1,7 @@
 import { WebGLRenderer, PCFSoftShadowMap, ACESFilmicToneMapping, PerspectiveCamera } from 'three';
 import { RENDER_LAYERS, GRAPHICS_PRESETS } from '../utils/Constants.js';
 import { vehicleLights } from './VehicleLights.js';
+import { useCityLight } from '../vehicles/CityLight.js';
 import { updateCarLods } from '../vehicles/CarLod.js';
 
 /**
@@ -87,6 +88,7 @@ export class Renderer {
     const r = this.renderer, monitor = this.monitor, shadows = r.shadowMap;
     const autoClear = r.autoClear, autoUpdate = shadows.autoUpdate, autoMatrix = scene.matrixWorldAutoUpdate;
     r.info.reset();
+    useCityLight(scene);
     updateCarLods(scene, camera, r.domElement.height);
     for (const light of vehicleLights.keys()) vehicleLights.set(light, light.intensity), light.intensity = 0;
     scene.updateMatrixWorld();

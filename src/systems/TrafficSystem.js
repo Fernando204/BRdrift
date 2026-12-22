@@ -3,6 +3,7 @@ import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { CollisionSystem } from './CollisionSystem.js';
 import { bakeCar } from '../vehicles/CarBake.js';
+import { lightCar, polishPaint } from '../vehicles/CityLight.js';
 import { SharedCarLod } from '../vehicles/CarLod.js';
 import { prepareGlass } from '../vehicles/Lens.js';
 import { signalPhaseAt } from '../environment/maps/city/StreetFurniture.js';
@@ -301,7 +302,9 @@ export class TrafficSystem {
       object.receiveShadow = false;
       object.castShadow = false;
     });
+    for (const m of copies.values()) if (m.name === config.paintMaterial) polishPaint(m);
     const glass = prepareGlass(model);
+    lightCar(model);
     model.updateMatrixWorld(true);
     const wheels = Object.values(config.wheels || {}).map(name => model.getObjectByName(name)).filter(Boolean);
     const bake = bakeCar([{ node: model, skip: new Set(wheels) }, ...wheels.map(node => ({ node }))]);

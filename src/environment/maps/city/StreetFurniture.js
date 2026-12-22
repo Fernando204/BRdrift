@@ -198,6 +198,7 @@ export class StreetFurniture {
           if (v === 0) {   // poste ornamental de praça
             this.put('lantern', x, y, z, h, 1, 1, 1);   // a lanterna (acesa à noite) faz parte do molde
             this.pools.push([x, z, y, 7]);
+            this.map.lamps?.add(x, y + 3.6, z, 13);
             this.map.addCircle([x, z, 0.15]);
             break;
           }
@@ -205,6 +206,7 @@ export class StreetFurniture {
           this.put('pole', x, y, z, h, 1, 1, 1);
           const lx = x + Math.sin(h) * 2.15, lz = z + Math.cos(h) * 2.15;
           this.pools.push([lx + Math.sin(h) * 1.2, lz + Math.cos(h) * 1.2, y, 13]);
+          this.map.lamps?.add(lx, y + 7.5, lz, 25);
           this.map.addCircle([x, z, 0.2]);
           const list = chains.get(v);
           list ? list.push([x, y, z, h]) : chains.set(v, [[x, y, z, h]]);

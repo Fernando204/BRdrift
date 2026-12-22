@@ -67,6 +67,7 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
 
     this.night = false;
     this.daylight = 1;
+    this.tint = 0;                     // laranja do nascer/pôr do sol
     this.moonPhase = OFFLINE_MOON_PHASE;
     this.mapFogFar = 700;
     this.renderDistance = null;
@@ -117,6 +118,7 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
    */
   setDaylight(light, tint, sun, glow = sun, moonPhase = this.moonPhase) {
     this.daylight = light;
+    this.tint = tint;
     this.night = light < NIGHT_BELOW;
     this.moonPhase = moonPhase;
     this.sunDirection.set(sun[0] ?? sun.x, sun[1] ?? sun.y, sun[2] ?? sun.z).normalize();

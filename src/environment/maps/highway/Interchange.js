@@ -676,6 +676,7 @@ export class Interchange {
         const mx = (e.x + head.x) / 2, mz = (e.z + head.z) / 2, yaw = Math.atan2(head.x - e.x, head.z - e.z), len = Math.hypot(head.x - e.x, head.z - e.z);
         B.metal.add(this.box, put(mx, base + 7.8, mz, yaw, 0.12, 0.12, len));
         B.lamp.add(this.box, put(head.x, base + 7.7, head.z, yaw, 0.5, 0.2, 1.0));
+        this.hw.lamps?.add(head.x, base + 7.6, head.z, 27);
         void arm;
       }
     }

@@ -8,6 +8,7 @@ import { buildFacilities } from './DriftFacilities.js';
 import { DriftCrowd } from './DriftCrowd.js';
 import { DriftWorkshop } from '../../workshop/DriftWorkshop.js';
 import { DriftCollision } from './DriftCollision.js';
+import { LAMP } from '../../LampField.js';
 import { drawDriftMap, drawDriftLabel } from './DriftMap.js';
 import { DRIFT_EXIT, FLOOR_Y, CENTER, ISLAND_R, PAVED, surfaceKind, inPerimeter, respawnAt, visitRoute, NPC_STALLS, MOUTH, WORKSHOP_SITE, PLINTH } from './DriftLayout.js';
 
@@ -78,6 +79,12 @@ export class DriftComplex {
     addVehicleLight(this.carLight);
     this.hw.group.add(this.group, this.access, this.carLight);
     this.setNight(false);
+  }
+
+  /** Lâmpada (LED) que ilumina os carros, no referencial do complexo. */
+  lampAt(u, y, v, reach) {
+    const p = this.frame.world(u, v);
+    this.hw.lamps.add(p.x, y, p.z, reach, LAMP.LED);
   }
 
   /** Acrescenta uma malha (ignora null) no nível de detalhe `lod`. */

@@ -75,6 +75,7 @@ import { DealerManager } from '../environment/dealer/DealerManager.js';
 import { TrailerSystem } from '../systems/TrailerSystem.js';
 import { residenceWorldPoint, DEBUG_SPOT as RESIDENCE_DEBUG_SPOT, HEADING_TO_BUILDING as RESIDENCE_HEADING } from '../environment/residence/ResidenceLayout.js';
 import { TrafficSystem } from '../systems/TrafficSystem.js';
+import { initCityLight, updateCityLight } from '../vehicles/CityLight.js';
 import { deviceName } from '../input/wheel/deviceId.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora' };
@@ -113,6 +114,7 @@ export class Game {
     this.renderer.speedEffects = this.speedFx;
     this.environment = new Environment(this.renderer.renderer);
     this.scene = this.environment.scene;
+    initCityLight(this.renderer.renderer, this.scene);   // postes e reflexos do lugar nos carros
     this.lighting = new Lighting(this.scene, this.environment.sunDirection);
     this.cameraController = new CameraController(this.renderer.canvas);
     this.applyGraphics();
@@ -1692,6 +1694,7 @@ export class Game {
     const focus = this.focus;
     this.environment.followCamera(this.cameraController.camera, dt);
     if (!indoors) map.updateView?.(this.cameraController.camera, focus);   // na boate e no prédio a cidade não é desenhada
+    updateCityLight(map?.lamps ?? null, focus, this.environment, dt);
     this.lighting.follow(focus.x, focus.z, map?.terrain?.heightAt(focus.x, focus.z) ?? 0);
     this.remote.updateLabels(this.playing && !this.gpsMap.open && !indoors);
     if (this.playing && !this.gpsMap.open && !this.panelOpen) monitor.end('world');

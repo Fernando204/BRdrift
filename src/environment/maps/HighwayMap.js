@@ -16,6 +16,7 @@ import { buildHighwayRoutes } from './highway/HighwayRoutes.js';
 import { ISLAND_TOP, CURB_REACH, circleCurbNormal, pushCapsule } from './highway/Islands.js';
 import { RestComplex } from './highway/RestComplex.js';
 import { EndTunnel, END } from './highway/EndTunnel.js';
+import { LampField } from '../LampField.js';
 import { DriftComplex } from './highway/DriftComplex.js';
 import { S0 as REST_S0, leftStrip, rightStrip, NOSE_A, NOSE_B, DECEL, ACCEL } from './highway/RestLayout.js';
 const DECEL_NOSE = DECEL.nose, ACCEL_NOSE = ACCEL.nose;
@@ -183,6 +184,7 @@ export class HighwayMap {
     this.assetUrls = [];
     this.group = new Group();
     this.rects = [];                    // obstáculos retangulares (paredes e encostas do túnel)
+    this.lamps = new LampField();       // lâmpadas que iluminam os carros (CityLight.js)
     this.viewDistance = 700;
     this.#axis();
     this.#materials();
@@ -458,6 +460,7 @@ export class HighwayMap {
         const arm = P(s, side * 2.3), head = P(s, side * 4.5);
         B.metal.add(box, placed(arm.x, 10.95, arm.z, p.h, 4.6, 0.16, 0.16));
         B.lamp.add(box, placed(head.x, 10.8, head.z, p.h, 1.1, 0.22, 0.5));
+        this.lamps.add(head.x, 10.7, head.z, 36);
         const base = B.pool.count;
         for (const [dl, ds] of [[-6, -7.5], [6, -7.5], [-6, 7.5], [6, 7.5]]) {
           const c = P(s + ds, side * 5.2 + dl);

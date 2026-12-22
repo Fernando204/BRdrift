@@ -1,6 +1,7 @@
 import { AdditiveBlending, MeshBasicMaterial, MeshStandardMaterial } from 'three';
 import { ColorBuf, PanelBuf, Atlas, fitText, litMaterial, lit } from '../highway/DriftKit.js';
 import { ROAD_Y } from './Curbs.js';
+import { LAMP } from '../../LampField.js';
 import { FLOOR_Y } from './Town.js';
 import { seededRandom } from '../../../utils/MathUtils.js';
 
@@ -252,6 +253,8 @@ export class Autodrome {
       B.box(0, y + 4.8, D / 2 + 1.05, W, 1, 0.08, '#9aa1aa');                             // guarda-corpo do terraço
       c.glass.at(u, (v0 + v1) / 2).box(0, y + 5.1, D / 2 - 4.1, W - 0.25, 3, 0.15, '#8fb4c8');
       c.signs.panel(u, y + 4.15, v1 + 0.05, 0.9, 0.5, 0, this.rects['box' + (k + 1)]);
+      const box = this.world(u, v1 - 5);
+      this.map.lamps?.add(box.x, y + 4.2, box.z, 11, LAMP.LED);
       c.lamp.at(u, v1 - 6).box(0, y + 4.28, 0, 3.4, 0.1, 0.3, '#ffffff', 0, true);
     }
     const cu = (u0 + u1) / 2, c = this.#cell(cu, v1);
@@ -317,6 +320,7 @@ export class Autodrome {
         c.solid.at(u, v, yaw).cyl(0, 0, 0, 0.35, 0.16, 19, '#8d949c', 7).box(0, 18.6, 0.2, 4.4, 1.9, 0.25, '#4b525b');
         for (const x of [-1.5, -0.5, 0.5, 1.5]) for (const y of [18.85, 19.7]) c.lamp.at(u, v, yaw).box(x, y, 0.42, 0.75, 0.6, 0.2, '#ffffff');
         this.map.addCircle([w.x, w.z, 0.45]);
+        this.map.lamps?.add(w.x, 19.2, w.z, 62, LAMP.LED);
         break;
       }
     }

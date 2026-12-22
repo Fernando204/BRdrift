@@ -55,6 +55,7 @@ export function buildBuildings(cx) {
     const hb = pos(a, b + dir * 1.3);
     B.metal.add(box, put((p.x + hb.x) / 2, 8.3, (p.z + hb.z) / 2, h, 1.35, 0.12, 0.12));
     B.lamp.add(box, put(hb.x, 8.2, hb.z, h, 0.5, 0.18, 1.0));
+    cx.hw.lamps.add(hb.x, 8.1, hb.z, 27);
     cx.circles.push([p.x, p.z, 0.3]);
     const n = B.pool.count;
     for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B.pool.vert(hb.x + Math.cos(h) * i * 10 + Math.sin(h) * j * 10, 0.07, hb.z - Math.sin(h) * i * 10 + Math.cos(h) * j * 10, i > 0 ? 1 : 0, j > 0 ? 1 : 0);

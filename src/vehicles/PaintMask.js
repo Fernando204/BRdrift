@@ -1,4 +1,5 @@
 import { DataTexture, RGBAFormat, UnsignedByteType, LinearFilter, LinearMipmapLinearFilter, Color } from 'three';
+import { cityLight } from './CityLight.js';
 
 /**
  * Pintura de um modelo sem material de pintura próprio (o caminhão: a cor da cabine vem da textura). A máscara marca os
@@ -47,6 +48,7 @@ export function paintMaskFor(map, spec) {
 /** Liga a máscara num material com textura: uniforms compartilhados (cor, ligada) entre os materiais do mesmo carro. */
 export function applyPaintMask(material, mask, uniforms) {
   material.onBeforeCompile = shader => {
+    cityLight(shader);
     shader.uniforms.uPaint = uniforms.color;
     shader.uniforms.uPaintOn = uniforms.on;
     shader.uniforms.uPaintMask = { value: mask.texture };

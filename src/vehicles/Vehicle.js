@@ -11,6 +11,7 @@ import { DEFAULT_NEON_COLOR, NEON_GRID, NEON_INTENSITY, liftSteps, neonLayout, n
 import { ThrusterPods } from './ThrusterPods.js';
 import { thrusterLevel } from './Thrusters.js';
 import { CarLod } from './CarLod.js';
+import { lightCar, polishPaint } from './CityLight.js';
 import { lodsOf, mapLods, mergeLods, setLods } from './GeometryLods.js';
 
 const KEEP_ATTRIBUTES = ['position', 'normal', 'uv'];
@@ -59,6 +60,8 @@ export class Vehicle {
     this.#prepareBodyKit();
     this.#mergeStaticMeshes();
     for (const g of prepareGlass(this.root)) this.ownedGeometries.add(g);   // vidros e lentes sem a passada de refração do Three.js
+    for (const m of this.paintMaterials) polishPaint(m);
+    lightCar(this.root);
     this.#prepareNeon();   // depois da fusão: o neon fica na raiz, fora das malhas que são fundidas
     this.#setupHeadlights();
     this.root.traverse(o => o.layers.set(RENDER_LAYERS.VEHICLE));

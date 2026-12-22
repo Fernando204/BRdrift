@@ -1,9 +1,10 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Material, Matrix3, Matrix4, Mesh, MeshBasicMaterial,
+  BufferAttribute, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Matrix3, Matrix4, Mesh, MeshBasicMaterial,
   MeshPhysicalMaterial, MeshStandardMaterial, ShaderChunk, SRGBColorSpace, Vector2,
 } from 'three';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { LOD_ERRORS, lodGeometry, lodsOf, shareVertices } from './GeometryLods.js';
+import { cityLight, isPlainShader } from './CityLight.js';
 import { LENS_ORDER, lensDepthMaterial, lensTintMaterial } from './Lens.js';
 
 /**
@@ -72,7 +73,7 @@ const isTextured = m => MAPS.some(k => m[k]);
 /** O material fundido reproduz este igual (sem shader próprio nem efeitos especiais). */
 function canBake(m) {
   if (!m.isMeshStandardMaterial || m.flatShading || m.vertexColors || m.wireframe) return false;
-  if (m.onBeforeCompile !== Material.prototype.onBeforeCompile || OTHER_MAPS.some(k => m[k]) || MAPS.some(k => m[k]?.channel)) return false;
+  if (!isPlainShader(m) || OTHER_MAPS.some(k => m[k]) || MAPS.some(k => m[k]?.channel)) return false;
   return !(m.transmission > 0 || m.iridescence > 0 || m.anisotropy > 0);
 }
 
@@ -104,6 +105,7 @@ function surfaceMaterial(source, ctx, flat = false) {
   Object.assign(m, { name: 'CarroFundido', vertexColors: true, roughness: 1, metalness: 1, forceSinglePass: true });
   const lamps = ctx.uniform;
   m.onBeforeCompile = shader => {
+    cityLight(shader);
     shader.uniforms.uLamps = lamps;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aSurface;\nvarying vec4 vSurface;\n#ifdef CARRO_REFLEXO\nattribute vec4 aSpecular;\nvarying vec4 vSpecular;\n#endif')
@@ -268,7 +270,7 @@ function bakeFar(frames, lists, ctx) {
     for (const item of items) {
       const { mesh, material: m } = item;
       if (mesh.userData.lensLayer) continue;
-      const lamp = m.isMeshStandardMaterial && item.geometry.attributes.normal && m.onBeforeCompile === Material.prototype.onBeforeCompile ? lampOf(m, ctx) : -1;
+      const lamp = m.isMeshStandardMaterial && item.geometry.attributes.normal && isPlainShader(m) ? lampOf(m, ctx) : -1;
       const lens = mesh.userData.lens, cut = m.alphaTest > 0 || (m.transparent && (m.map || m.alphaMap));
       const matrix = new Matrix4().multiplyMatrices(toBody, item.matrix);
       if (lamp < 0 || cut) { own.push({ ...item, matrix }); continue; }

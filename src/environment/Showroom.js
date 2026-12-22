@@ -2,6 +2,7 @@ import {
   Scene, Color, PerspectiveCamera, DirectionalLight, HemisphereLight, Mesh, CircleGeometry,
   MeshBasicMaterial, MeshStandardMaterial, CanvasTexture,
 } from 'three';
+import { useCityLight } from '../vehicles/CityLight.js';
 
 /**
  * Estúdio dos menus: o carro do jogador girando devagar sobre um piso escuro, separado do cenário
@@ -74,6 +75,7 @@ export class Showroom {
 
   render(renderer) {
     renderer.info.reset();
+    useCityLight(this.scene);
     renderer.render(this.scene, this.camera);
   }
 }

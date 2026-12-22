@@ -251,6 +251,7 @@ export class Coast {
     const lampPosts = [], globes = [];
     for (let z = z0 + RAMP + 20; z < end; z += 40) {
       lampPosts.push(new CylinderGeometry(0.06, 0.08, 3.2, 6).translate(x0 - w / 2 + 0.2, DECK_Y + 1.6, z));
+      this.map.lamps?.add(x0 - w / 2 + 0.2, DECK_Y + 3.3, z, 12);
       globes.push(new SphereGeometry(0.22, 10, 8).translate(x0 - w / 2 + 0.2, DECK_Y + 3.3, z));
     }
     // frades na entrada: a pé passa, de carro não

@@ -262,6 +262,7 @@ function lighting(cx, P, fx) {
     fx.lamp.at(t.u, t.v, rot);
     for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) fx.lamp.quad([-2.95 + i * 1.02, t.h - 0.45 + j * 0.95, 0.6], [-2.95 + i * 1.02 + 0.78, t.h - 0.45 + j * 0.95, 0.6], [-2.95 + i * 1.02 + 0.78, t.h + 0.25 + j * 0.95, 0.68], [-2.95 + i * 1.02, t.h + 0.25 + j * 0.95, 0.68], '#ffffff');
     fx.halo.panel(t.u + sin(rot) * 1.3, t.h + 0.9, t.v + cos(rot) * 1.3, 17, 12, rot, [0, 0, 1, 1]);
+    cx.lampAt(t.u + sin(rot), t.h + 0.6, t.v + cos(rot), 85);
     // facho na pista
     const p = polar(t.phi, ring.rc(t.phi) - 4);
     fx.flood.floor(p.u, Y + 0.03, p.v, 84, 62, t.phi, [0, 0, 1, 1]);
@@ -275,6 +276,7 @@ function lighting(cx, P, fx) {
       fx.lamp.at(l.u, l.v, l.rot).box(0, 8.32, s * 2.1, 0.34, 0.1, 0.8, '#ffffff', 0, true);
       const hu = l.u + sin(l.rot) * s * 2.2, hv = l.v + cos(l.rot) * s * 2.2;
       pool(fx, hu, hv, 9.5);
+      cx.lampAt(hu, 8.3, hv, 27);
       fx.halo.panel(hu, 8.3, hv, 1.9, 1.9, l.rot, [0, 0, 1, 1]).panel(hu, 8.3, hv, 1.9, 1.9, l.rot + PI / 2, [0, 0, 1, 1]);
     }
   }

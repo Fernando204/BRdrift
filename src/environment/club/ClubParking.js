@@ -4,6 +4,7 @@ import { VEHICLES } from '../../vehicles/vehicles.config.js';
 import { toFloatGeometry, flipWinding } from '../../vehicles/Vehicle.js';
 import { mergeLods } from '../../vehicles/GeometryLods.js';
 import { ParkedCarsLod } from '../../vehicles/CarLod.js';
+import { lightMaterial } from '../../vehicles/CityLight.js';
 import { CLUB_BAYS, CLUB_LOT_Y, BAY, clubRect, clubWorldPoint, pushOutOfRect, mulberry32 } from './ClubLayout.js';
 
 export const PARKED_MIN = 3;
@@ -114,6 +115,7 @@ function simpleMaterial(m, config) {
     out.roughness = Math.min(out.roughness, 0.32);
     out.metalness = Math.max(out.metalness, 0.25);
   }
+  lightMaterial(out);
   return out;
 }
 

@@ -3,6 +3,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCanvasTexture } from '../../textures.js';
+import { LAMP } from '../../LampField.js';
 import { POSTOS } from './postos.js';
 
 /**
@@ -24,7 +25,7 @@ const BRAND = 0x127c6a;                        // verde-petróleo genérico (sem
 
 export class GasStations {
   /** @param postos lista de postos do mapa (Salto: os reais, de postos.js; a praia traz o seu no JSON) */
-  constructor(parent, postos = POSTOS) {
+  constructor(parent, postos = POSTOS, lamps = null) {
     this.list = postos.map(p => {
       const c = Math.cos(p.a), s = Math.sin(p.a);
       return { ...p, ux: c, uz: s, vx: -s, vz: c };
@@ -32,7 +33,7 @@ export class GasStations {
     this.rects = [];        // obstáculos retangulares [x, z, cos, sin, meia largura (u), meia profundidade (v)]
     this.circles = [];      // obstáculos circulares [x, z, raio]
     this.materials = this.#materials();
-    this.#build(parent);
+    this.#build(parent, lamps);
   }
 
   // ------------------------------------------------------------------ referencial de cada posto
@@ -181,7 +182,7 @@ export class GasStations {
     };
   }
 
-  #build(parent) {
+  #build(parent, lamps) {
     const parts = Object.fromEntries(Object.keys(this.materials).map(k => [k, []]));
     const m = new Matrix4(), q = new Quaternion(), e = new Euler(), pos = new Vector3(), one = new Vector3(1, 1, 1);
     for (const st of this.list) {
@@ -201,6 +202,7 @@ export class GasStations {
       add('fascia', plane(12, 0.9), 8.01, 5.25, 9.5, 0, Math.PI / 2);
       add('fascia', plane(12, 0.9), -8.01, 5.25, 9.5, 0, -Math.PI / 2);
       add('light', plane(14.5, 10.5), 0, 4.79, 9.5, Math.PI / 2);
+      if (lamps) for (const u of [-4, 4]) for (const v of [6.5, 12.5]) { const p = this.toWorld(st, u, v); lamps.add(p.x, (st.y || 0) + 4.8, p.z, 14, LAMP.LED); }
       // ilhas: base amarela, colunas da cobertura e duas bombas
       for (const v of ISLANDS) {
         add('island', box(ISLAND_HALF[0] * 2, 0.2, ISLAND_HALF[1] * 2), 0, 0.1 + LOT_Y, v);

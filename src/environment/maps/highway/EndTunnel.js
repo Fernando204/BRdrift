@@ -52,6 +52,7 @@ export class EndTunnel {
       const p = P(s, side * 11.45), arm = P(s, side * 10.1), head = P(s, side * 8.6), n = B.pool.count;
       B.metal.add(box, placed(p.x, 5.6, p.z, p.h, 0.22, 9.2, 0.22)), B.metal.add(box, placed(arm.x, 10.15, arm.z, p.h, 2.9, 0.14, 0.14));
       B.lamp.add(box, placed(head.x, 10.02, head.z, p.h, 1.1, 0.22, 0.5));
+      hw.lamps.add(head.x, 9.9, head.z, 32);
       for (const [dl, ds] of [[-6, -7.5], [6, -7.5], [-6, 7.5], [6, 7.5]]) { const q = P(s + ds, side * 5.2 + dl); B.pool.vert(q.x, ROAD_Y + 0.01, q.z, dl > 0 ? 1 : 0, ds > 0 ? 1 : 0); }
       B.pool.upTri(n, n + 1, n + 2), B.pool.upTri(n + 1, n + 3, n + 2);
     }

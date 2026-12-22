@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { siteRect } from '../terrain/sites.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { LAMP } from '../../LampField.js';
 import { createCanvasTexture, noiseFill } from '../../textures.js';
 import { seededRandom } from '../../../utils/MathUtils.js';
 
@@ -121,6 +122,10 @@ export class Tunnel {
       lamps.push(new BoxGeometry(0.5, 0.12, 1.4).translate(0, WALL_H + ARCH - 0.2, d));
       if (W > 16) for (const side of [-1, 1]) lamps.push(new BoxGeometry(0.5, 0.12, 1.4).translate(side * W / 4, WALL_H + ARCH * 0.866 - 0.2, d));   // túnel largo: uma fileira sobre cada mão
       for (const side of [-1, 1]) lamps.push(new BoxGeometry(0.08, 0.1, 0.8).translate(side * (W / 2 - 0.05), 3.4, d + 3.5));
+    }
+    for (let d = 7; d < LENGTH; d += 14) for (const l of W > 16 ? [-W / 4, W / 4] : [0]) {
+      const p = this.world(l, d);
+      this.map.lamps?.add(p.x, S + WALL_H + ARCH * 0.9, p.z, 17, LAMP.TUNNEL);
     }
     this.lampMaterial = new MeshStandardMaterial({ color: 0xfff1c4, emissive: 0xffd27a, emissiveIntensity: 2.2 });
     const lampMesh = new Mesh(mergeGeometries(lamps), this.lampMaterial);

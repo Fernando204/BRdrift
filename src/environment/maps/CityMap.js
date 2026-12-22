@@ -42,6 +42,7 @@ import { createGroundMaterials, createMarkingMaterials, createGroundArrayMateria
 import { TerrainField, terrainRequested } from './terrain/TerrainField.js';
 import { TerrainMesh } from './terrain/TerrainMesh.js';
 import { siteRect } from './terrain/sites.js';
+import { LampField } from '../LampField.js';
 
 const WALLS = [
   ['#efe4cf', '#f3d9b8', '#e6ecef', '#f2e6a8', '#d9e8cf', '#f0d0c8', '#e2d4ef', '#fafafa'],   // casas
@@ -111,6 +112,7 @@ export class CityMap {
     this.terrain = terrain;
     if (terrain.active && D.lotes && !terrain.checkLots(D.lotes))
       console.warn('relevo: as cotas dos lotes não conferem com o mapa (rode python tools/gerar_terreno.py)');
+    this.lamps = new LampField();           // lâmpadas que iluminam os carros (CityLight.js)
     this.id = config.id;
     this.dataUrl = config.data;
     this.title = config.title || config.name;
@@ -182,7 +184,7 @@ export class CityMap {
     else this.#buildRoads(roads, D);
     await lap('ruas');
     // antes das construções: o terreno dos postos fica livre
-    this.stations = new GasStations(this.group, postos);
+    this.stations = new GasStations(this.group, postos, this.lamps);
     this.buildingGrid = new Map();
     this.treeGrid = new Map();
     this.windowUniform = { value: 0 };     // janelas e letreiros acesos à noite

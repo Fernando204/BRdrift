@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { bakeCar, fullGeometry, mountBake } from './CarBake.js';
+import { lightCar } from './CityLight.js';
 import { LOD_ERRORS, lodGeometry } from './GeometryLods.js';
 
 /**
@@ -165,6 +166,7 @@ export class CarLod extends LodBase {
   #build() {
     const frames = this.frames();
     this.root.updateMatrixWorld(true);
+    for (const { node } of frames) lightCar(node);   // peças trocadas depois de o carro ser criado (rodas, kit)
     this.bake = bakeCar(frames, this.first);
     this.mounted = mountBake(this.bake, frames.map(f => f.node));
     this.casters = this.bake.frames.flatMap(f => [...f.hide, ...f.own.map(i => i.mesh)]).filter(m => m.castShadow);

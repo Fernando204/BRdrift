@@ -1,3 +1,4 @@
+import { LAMP } from '../../LampField.js';
 import { CANOPY, pumpBays } from './RestLayout.js';
 
 /**
@@ -46,6 +47,7 @@ export function buildCanopy(cx, A) {
   // poças de luz no chão (à noite): uma por quadrante da cobertura
   for (const da of [-24, 0, 24]) for (const dv of [-8, 8]) {
     const p = A.pos(C.a + da, C.b + dv), h = A.H(C.a + da), n = cx.B.pool.count;
+    cx.hw.lamps.add(p.x, Y, p.z, 20, LAMP.LED);
     for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const ox = Math.cos(h) * i * 13 + Math.sin(h) * j * 13, oz = -Math.sin(h) * i * 13 + Math.cos(h) * j * 13;
       cx.B.pool.vert(p.x + ox, 0.07, p.z + oz, i > 0 ? 1 : 0, j > 0 ? 1 : 0);
