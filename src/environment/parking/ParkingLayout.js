@@ -12,7 +12,8 @@
  * Cada andar tem ainda um anel de circulação em volta das rampas, com vagas nas laterais.
  */
 
-export const PARKING_SITE = Object.freeze({
+// (o lugar — x, z, rotation, street, sidewalk — é o do prédio do mapa atual: placeParking, chamado por maps/citySites.js; aqui, o de Salto)
+export const PARKING_SITE = Object.seal({
   id: 'vertical', map: 'salto', name: 'Vertical Park',
   x: -637.85, z: 278.37, rotation: 2.474, street: 'Avenida Vicente Leme dos Santos', sidewalk: 2.6,
 });
@@ -45,7 +46,12 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---------------------------------------------------------------------- referencial do terreno
-const COS = Math.cos(PARKING_SITE.rotation), SIN = Math.sin(PARKING_SITE.rotation);
+let COS = Math.cos(PARKING_SITE.rotation), SIN = Math.sin(PARKING_SITE.rotation);
+/** Muda o prédio de lugar: { x, z, rotation, street, sidewalk, map } (cada cidade tem o seu; ver maps/citySites.js). */
+export function placeParking(site) {
+  Object.assign(PARKING_SITE, site);
+  COS = Math.cos(site.rotation), SIN = Math.sin(site.rotation);
+}
 /** Local (u, v) -> mundo (x, z). */
 export function toWorld(u, v, out = {}) {
   out.x = PARKING_SITE.x + u * COS + v * SIN;

@@ -1,7 +1,7 @@
-import { clubWorldPoint } from '../../club/ClubLayout.js';
+import { CLUB_LAYOUT, clubWorldPoint } from '../../club/ClubLayout.js';
 import { WORKSHOP_LAYOUT, workshopWorldPoint } from '../../workshop/WorkshopLayout.js';
 import { DEALER_LAYOUT, dealerWorldPoint } from '../../dealer/DealerLayout.js';
-import { residenceWorldPoint } from '../../residence/ResidenceLayout.js';
+import { RESIDENCE_LAYOUT, residenceWorldPoint } from '../../residence/ResidenceLayout.js';
 import { PARKING_SITE, toWorld as parkingWorld } from '../../parking/ParkingLayout.js';
 import { HUB, CITY_NAMES } from '../../../freight/FreightSites.js';
 import { CATEGORY_NAMES, levelInfo } from '../../../delivery/DeliveryRules.js';
@@ -36,7 +36,7 @@ export function collectPlaces(map) {
   }
   if (map.club) {
     const c = clubWorldPoint(0, -24), d = clubWorldPoint(0, 2);
-    add({ x: c.x, z: c.z, name: 'Astral Night Club', sub: 'Boate · Rua Sorocaba', dest: d, kind: 'boate' });
+    add({ x: c.x, z: c.z, name: 'Astral Night Club', sub: `Boate · ${CLUB_LAYOUT.street}`, dest: d, kind: 'boate' });
   }
   if (map.workshop) {
     const c = workshopWorldPoint(0, -20), d = workshopWorldPoint(0, 2);
@@ -48,7 +48,7 @@ export function collectPlaces(map) {
   }
   if (map.residence) {
     const c = residenceWorldPoint(-0.8, -8), d = residenceWorldPoint(0, 2);
-    add({ x: c.x, z: c.z, name: 'Sua casa', sub: 'Residência · Rua Mário Antunes dos Santos', dest: d, kind: 'casa' }, { size: scaled(8, 5) });
+    add({ x: c.x, z: c.z, name: 'Sua casa', sub: `Residência · ${RESIDENCE_LAYOUT.street}`, dest: d, kind: 'casa' }, { size: scaled(8, 5) });
   }
   if (map.parking) {
     const c = parkingWorld(0, 0), d = parkingWorld(0, -23);
@@ -72,6 +72,10 @@ export function collectPlaces(map) {
   for (const s of map.raceStarts?.list || []) {
     if (s.indoor) continue;
     add({ x: s.x, z: s.z, name: s.def.name, sub: 'Largada da corrida de rua', dest: { x: s.x, z: s.z }, kind: 'corrida' }, { size: scaled(8, 6) });
+  }
+  if (map.autodrome) {
+    const p = map.autodrome.place;
+    add({ x: p.x, z: p.z, name: map.autodrome.name, sub: `Autódromo · pista de ${(map.autodrome.length / 1000).toFixed(1).replace('.', ',')} km`, dest: p.dest, kind: 'autodromo' }, { size: scaled(14, 9) });
   }
   for (const t of map.tunnels || []) {
     add({ x: t.x, z: t.z, name: t.name, sub: t.destination ? `Túnel para ${t.destination}` : 'Túnel', dest: { x: t.x, z: t.z }, kind: 'tunel' }, { size: s => Math.max(5, 36 * s * t.W / 11) });

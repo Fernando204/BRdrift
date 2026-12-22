@@ -18,7 +18,7 @@ export class Settings {
     this.colorIndex = Number.isInteger(saved.pi) && saved.pi >= 0 && saved.pi < colorCount ? saved.pi : 0;
     this.volume = typeof saved.vol === 'number' ? clamp(saved.vol, 0, 1) : 0.7;
     // a Rodovia do Mar só se alcança pelo túnel de Salto: quem parou lá volta a Salto ao abrir o jogo
-    this.mapId = ['circuito', 'salto', 'praia'].includes(saved.map) ? saved.map : saved.map === 'rodovia' || saved.mapa ? 'salto' : 'circuito';
+    this.mapId = ['circuito', 'salto', 'praia'].includes(saved.map) ? saved.map : saved.map === 'rodovia' || saved.map === 'aurora' || saved.mapa ? 'salto' : 'circuito';
     this.vehicleId = typeof saved.car === 'string' ? saved.car : null;   // validado pelo Game
     // rebaixamento por carro, de 0 (original) a 1 (máximo do carro)
     this.lowering = {};

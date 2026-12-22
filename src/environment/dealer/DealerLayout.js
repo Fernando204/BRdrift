@@ -10,7 +10,8 @@
  * rua; v para a rua (+) e para o fundo (-). O lugar foi escolhido pelo mesmo critério das garagens (ver
  * test/Garage.test.js): nada de rua, calçada, posto ou outro extra no terreno.
  */
-export const DEALER_LAYOUT = Object.freeze({
+// (o lugar — x, z, rotation, street, sidewalk — é o da loja do mapa atual: placeDealer, chamado por maps/citySites.js; aqui, o de Salto)
+export const DEALER_LAYOUT = Object.seal({
   map: 'salto',
   x: 469.935,
   z: 78.211,
@@ -61,7 +62,13 @@ export const ALL_DEALER_SPOTS = Object.freeze([...DEALER_SPOTS, ...DEALER_FIXED_
 /** Raio das plataformas giratórias e das bases do pátio. */
 export const SPOT_RADIUS = 3.05;
 
-const COS = Math.cos(DEALER_LAYOUT.rotation), SIN = Math.sin(DEALER_LAYOUT.rotation);
+let COS = Math.cos(DEALER_LAYOUT.rotation), SIN = Math.sin(DEALER_LAYOUT.rotation);
+
+/** Muda a concessionária de lugar: { x, z, rotation, street, sidewalk } (cada cidade tem a sua; ver maps/citySites.js). */
+export function placeDealer(site) {
+  Object.assign(DEALER_LAYOUT, site);
+  COS = Math.cos(site.rotation), SIN = Math.sin(site.rotation);
+}
 
 export function dealerWorldPoint(u, v) {
   const L = DEALER_LAYOUT;

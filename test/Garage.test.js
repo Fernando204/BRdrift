@@ -18,7 +18,7 @@ import { POSTOS } from '../src/environment/maps/city/postos.js';
 import { offlineStock } from '../src/environment/dealer/DealerStock.js';
 
 const json = path => JSON.parse(readFileSync(new URL(path, import.meta.url)));
-const MAPS = { salto: json('../assets/maps/salto_de_pirapora/salto_de_pirapora.json'), praia: json('../assets/maps/enseada_do_sol/enseada_do_sol.json') };
+const MAPS = { salto: json('../assets/maps/salto_de_pirapora/salto_de_pirapora.json'), praia: json('../assets/maps/enseada_do_sol/enseada_do_sol.json'), aurora: json('../assets/maps/aurora/aurora.json') };
 const CATALOG = json('../server/src/main/resources/catalog.json');
 const CAR_HALF = [0.88, 2.31];   // o maior carro do jogo (meia largura, meio comprimento)
 
@@ -31,7 +31,7 @@ function roadsOf(D) {
   });
   return out;
 }
-const ROADS = { salto: roadsOf(MAPS.salto), praia: roadsOf(MAPS.praia) };
+const ROADS = { salto: roadsOf(MAPS.salto), praia: roadsOf(MAPS.praia), aurora: roadsOf(MAPS.aurora) };
 
 /** Folga (m) do ponto até o fim da calçada da rua mais perto, e o nome dessa rua. */
 function nearestRoad(map, x, z) {
@@ -52,14 +52,15 @@ function insideRect(o, x, z, margin = 0) {
 
 const allSites = Object.entries(GARAGE_SITES).flatMap(([map, list]) => list.map(site => ({ map, site })));
 
-test('as garagens são as do servidor: 3 em cada cidade, 4 carros em cada (24 no máximo)', () => {
+test('as garagens são as do servidor: 3 em cada cidade, 4 carros em cada (36 no máximo)', () => {
   const server = CATALOG.garages;
   assert.equal(server.capacity, GARAGE_CAPACITY);
   assert.deepEqual(server.list.map(g => g.id).sort(), allSites.map(s => s.site.id).sort());
   for (const g of server.list) assert.equal(garageSite(g.id) && allSites.find(s => s.site.id === g.id).map, g.map);
   assert.equal(GARAGE_SITES.salto.length, 3);
   assert.equal(GARAGE_SITES.praia.length, 3);
-  assert.equal(server.list.length * server.capacity, 24);
+  assert.equal(GARAGE_SITES.aurora.length, 3);
+  assert.equal(server.list.length * server.capacity, 36);
   // começa com duas (uma em cada cidade); as outras custam 5000
   assert.deepEqual(server.starting, ['salto-1', 'praia-1']);
   assert.equal(server.price, 5000);
@@ -95,7 +96,7 @@ test('longe dos postos, da boate, da oficina, do prédio do protagonista e uns d
     for (const L of [CLUB_LAYOUT, RESIDENCE_LAYOUT]) assert.ok(Math.hypot(L.x - c.x, L.z - c.z) > 150);
     assert.ok(Math.hypot(WORKSHOP_LAYOUT.x - c.x, WORKSHOP_LAYOUT.z - c.z) > 60, 'colado na oficina');
   }
-  for (const p of MAPS.praia.postos) for (const s of GARAGE_SITES.praia) {
+  for (const city of ['praia', 'aurora']) for (const p of MAPS[city].postos) for (const s of GARAGE_SITES[city]) {
     const c = siteFrame(s).toWorld(0, -10);
     assert.ok(Math.hypot(p.x - c.x, p.z - c.z) > 60);
   }

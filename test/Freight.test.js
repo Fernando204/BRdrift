@@ -12,14 +12,14 @@ import { VEHICLES } from '../src/vehicles/vehicles.config.js';
 import { LogisticsHub } from '../src/freight/LogisticsHub.js';
 
 const json = path => JSON.parse(readFileSync(new URL(path, import.meta.url)));
-const MAPFILE = { salto: 'salto_de_pirapora', praia: 'enseada_do_sol', jua: 'jua', tupi: 'tupi', maraca: 'maraca', pitanga: 'pitanga' };
+const MAPFILE = { salto: 'salto_de_pirapora', praia: 'enseada_do_sol', jua: 'jua', tupi: 'tupi', maraca: 'maraca', pitanga: 'pitanga', aurora: 'aurora' };
 const MAPS = Object.fromEntries(CITIES.map(c => [c, json(`../assets/maps/${MAPFILE[c]}/${MAPFILE[c]}.json`)]));
-const LIMIT = { salto: 3200, praia: 1700, jua: 800, tupi: 800, maraca: 800, pitanga: 800 };
+const LIMIT = { salto: 3200, praia: 1700, jua: 800, tupi: 800, maraca: 800, pitanga: 800, aurora: 3600 };
 
 test('a tabela do jogo e a do servidor são a mesma (gerada por tools/gerar_fretes.mjs)', () => {
   assert.deepEqual(json('../src/freight/freight.rules.json'), json('../server/src/main/resources/freight.json'));
   assert.deepEqual(RULES.cities, CITIES);
-  assert.equal(CITIES.length, 6);
+  assert.equal(CITIES.length, 7);
 });
 
 test('distâncias: toda cidade chega em todas as outras e mais longe custa mais km', () => {
@@ -68,8 +68,8 @@ test('contratos: sempre entre cidades diferentes, quantidades somam, várias par
       stopCounts.add(c.stops.length), cargos.add(c.cargo), variants.add(c.variant), dests.add(c.stops.map(s => s.city).join('>'));
       seen.add(`${c.cargo}|${c.variant}|${c.origin}|${c.stops.map(s => s.city + s.tons).join('>')}`);
     }
-    // as 6 propostas de uma central cobrem as cinco outras cidades como primeira parada e as duas mercadorias
-    assert.equal(new Set(list.map(c => c.stops[0].city)).size, 5);
+    // as 6 propostas de uma central cobrem as seis outras cidades como primeira parada e as duas mercadorias
+    assert.equal(new Set(list.map(c => c.stops[0].city)).size, 6);
     assert.deepEqual([...new Set(list.map(c => c.cargo))].sort(), ['ferro', 'madeira']);
   }
   assert.deepEqual([...stopCounts].sort(), [1, 2, 3, 4], 'contratos de 1, 2, 3 e 4 paradas');
@@ -102,6 +102,8 @@ test('navegação entre mapas: túneis, saídas da rodovia e distância que falt
   assert.deepEqual(nextHop('tupi', 'tupi'), { kind: 'hub' });
   assert.deepEqual(nextHop('tupi', 'jua'), { kind: 'tunnel', to: 'rodovia' });
   assert.deepEqual(nextHop('rodovia', 'jua'), { kind: 'exit', city: 'jua' });
+  assert.deepEqual(nextHop('rodovia', 'aurora'), { kind: 'tunnel', to: 'aurora' });
+  assert.deepEqual(nextHop('aurora', 'jua'), { kind: 'tunnel', to: 'rodovia' });
   assert.deepEqual(nextHop('rodovia', 'praia'), { kind: 'tunnel', to: 'salto' });
   assert.deepEqual(nextHop('salto', 'praia'), { kind: 'tunnel', to: 'praia' });
   assert.deepEqual(nextHop('salto', 'maraca'), { kind: 'tunnel', to: 'rodovia' });
@@ -129,9 +131,9 @@ function networkOf(city) {
   return { net: new RoadNetwork(roads, D.larguras), D };
 }
 
-test('12 centros logísticos: 2 em cada uma das 6 cidades, nomes de rua reais, sem repetir lugar', () => {
+test('14 centros logísticos: 2 em cada uma das 7 cidades, nomes de rua reais, sem repetir lugar', () => {
   const sites = allSites();
-  assert.equal(sites.length, 12);
+  assert.equal(sites.length, 14);
   for (const c of CITIES) {
     assert.ok(FREIGHT_SITES[c].carga && FREIGHT_SITES[c].descarga, c);
     assert.ok(CITY_NAMES[c]);

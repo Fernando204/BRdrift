@@ -74,7 +74,7 @@ export class ResidenceExterior {
   }
 
   driveways() {
-    const p = residenceWorldPoint(-2.35, 2.6);   // meio-fio: frente do lote (v = 0) + calçada (2,6 m)
+    const p = residenceWorldPoint(-2.35, L.sidewalk);   // meio-fio: frente do lote (v = 0) + calçada
     return [[p.x, p.z, 3.0, 0, 100]];
   }
 

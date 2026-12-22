@@ -1,5 +1,7 @@
+import AURORA from '../maps/aurora.sites.json' with { type: 'json' };
+
 /**
- * Garagens dos jogadores (3 em Salto de Pirapora e 3 na Enseada do Sol): lugar de cada galpão, medidas
+ * Garagens dos jogadores (3 em Salto de Pirapora, 3 na Enseada do Sol e 3 em Monte Aurora): lugar de cada galpão, medidas
  * por fora e do interior, zonas dos botões e consultas geométricas (sem Three.js: os testes usam direto).
  *
  * Por fora cada garagem é um galpão com um portão de enrolar largo (carros) e uma porta de pedestre, com um
@@ -28,6 +30,7 @@ export const GARAGE_SITES = Object.freeze({
     Object.freeze({ id: 'praia-2', number: 2, x: -465.55, z: 123, rotation: 1.5708, street: 'Rua da Areia Branca', sidewalk: 2.2 }),
     Object.freeze({ id: 'praia-3', number: 3, x: 810.55, z: 14, rotation: -1.5708, street: 'Rua das Algas', sidewalk: 2.2 }),
   ]),
+  aurora: Object.freeze(AURORA.garages.map(g => Object.freeze(g))),   // escolhidos por tools/gerar_aurora.py
 });
 
 /** Carros que cabem em cada garagem (o mesmo número do servidor: garages.capacity). */

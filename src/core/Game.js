@@ -67,7 +67,7 @@ import { characterManager } from '../characters/CharacterManager.js';
 import { DEFAULT_NEON_COLOR } from '../vehicles/Neon.js';
 import { ClubManager } from '../environment/club/ClubManager.js';
 import { WorkshopManager } from '../environment/workshop/WorkshopManager.js';
-import { PIRAPORA_FRAME } from '../environment/workshop/WorkshopLayout.js';
+import { CITY_FRAME } from '../environment/workshop/WorkshopLayout.js';
 import { CLUB_HEADING_TO_BUILDING, clubWorldPoint } from '../environment/club/ClubLayout.js';
 import { ResidenceManager } from '../environment/residence/ResidenceManager.js';
 import { GarageManager } from '../environment/garage/GarageManager.js';
@@ -77,9 +77,9 @@ import { residenceWorldPoint, DEBUG_SPOT as RESIDENCE_DEBUG_SPOT, HEADING_TO_BUI
 import { TrafficSystem } from '../systems/TrafficSystem.js';
 import { deviceName } from '../input/wheel/deviceId.js';
 
-const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga' };
+const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora' };
 const TRAVEL_MIN_MS = 1800;
-const TUNNEL_MAPS = ['salto', 'praia', 'rodovia', 'jua', 'tupi', 'maraca', 'pitanga'];   // ligados por túneis (dentro de uma sala dá para ir de um ao outro)
+const TUNNEL_MAPS = ['salto', 'praia', 'rodovia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora'];   // ligados por túneis (dentro de uma sala dá para ir de um ao outro)
 const SAVE_POSITION_EVERY = 15;           // s: grava a posição online de tempos em tempos   // a tela do túnel fica pelo menos isso (dá tempo de ver a animação)
 
 /**
@@ -1064,7 +1064,7 @@ export class Game {
       ctrl.state.z = spot.z;
       ctrl.state.h = CLUB_HEADING_TO_BUILDING;
     } else if (debug === 'oficina' && this.world.map.workshop) {
-      const shop = this.world.map.workshop.frame ?? PIRAPORA_FRAME, spot = shop.worldPoint(0, -4);   // ?debug=oficina: larga no pátio da oficina, de frente para o portão
+      const shop = this.world.map.workshop.frame ?? CITY_FRAME, spot = shop.worldPoint(0, -4);   // ?debug=oficina: larga no pátio da oficina, de frente para o portão
       ctrl.state.x = spot.x;
       ctrl.state.z = spot.z;
       ctrl.state.h = shop.headingInto;
@@ -1207,7 +1207,7 @@ export class Game {
 
   /** Tecla P / botão 🎨: troca de cor grátis só no modo offline; online, a pintura é na oficina. */
   #freePaint() {
-    if (this.session.loggedIn) return this.hud.message('Pinte o carro na oficina: Auto Mecânica Pirapora (Salto de Pirapora) ou Drift Garage (Rodovia do Mar), ícone da chave no mapa', 3);
+    if (this.session.loggedIn) return this.hud.message('Pinte o carro na oficina: Auto Mecânica (Salto de Pirapora e Monte Aurora) ou Drift Garage (Rodovia do Mar), ícone da chave no mapa', 3);
     this.setColor(this.settings.colorIndex + 1);
   }
 

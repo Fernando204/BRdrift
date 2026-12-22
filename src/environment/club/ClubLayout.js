@@ -7,10 +7,13 @@
  * rua (+) e para o fundo do terreno (-). O grupo 3D da boate usa rotation.y = rotation, então o (x, z)
  * local do grupo é exatamente (u, v).
  */
-export const CLUB_LAYOUT = Object.freeze({
+// (o lugar — x, z, rotation, street — é o da boate do mapa atual: placeClub, chamado por maps/citySites.js; aqui, o de Salto)
+export const CLUB_LAYOUT = Object.seal({
   x: 232.625,     // recuado 2 m em 2026-12 (calçadas mais largas: a frente fica no fim da calçada)
   z: -992.746,
   rotation: 0.509,
+  street: 'Rua Sorocaba',
+  sidewalk: 3,
   /** Terreno inteiro: casas e árvores geradas pelo mapa não entram aqui. */
   footprint: Object.freeze({ u0: -18.5, u1: 18.5, v0: -40, v1: 0.5 }),
   /** Piso pavimentado: pátio de manobra, vagas e calçada da fachada. */
@@ -41,7 +44,7 @@ export const CLUB_BAYS = Object.freeze(
 /** Onde o jogador precisa estar (a pé) para aparecer o botão ENTRAR: na calçada, em frente à porta. */
 export const EXTERIOR_DOOR_ZONE = Object.freeze({ u0: -2.4, u1: 2.4, v0: -17, v1: -13.4 });
 
-const COS = Math.cos(CLUB_LAYOUT.rotation), SIN = Math.sin(CLUB_LAYOUT.rotation);
+let COS = Math.cos(CLUB_LAYOUT.rotation), SIN = Math.sin(CLUB_LAYOUT.rotation);
 
 /** Ponto do terreno (u, v) no mundo. */
 export function clubWorldPoint(u, v) {
@@ -60,7 +63,14 @@ export function clubHeading(du, dv) {
 }
 
 /** Rumo de quem olha da rua para a fachada. */
-export const CLUB_HEADING_TO_BUILDING = clubHeading(0, -1);
+export let CLUB_HEADING_TO_BUILDING = clubHeading(0, -1);
+
+/** Muda a boate de lugar: { x, z, rotation, street, sidewalk } (cada cidade tem a sua; ver maps/citySites.js). */
+export function placeClub(site) {
+  Object.assign(CLUB_LAYOUT, site);
+  COS = Math.cos(site.rotation), SIN = Math.sin(site.rotation);
+  CLUB_HEADING_TO_BUILDING = clubHeading(0, -1);
+}
 
 /**
  * Obstáculo retangular no formato do CityMap ([x, z, cos, sin, meia largura, meia profundidade])

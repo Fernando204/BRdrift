@@ -56,11 +56,13 @@ class RaceApiTest {
 
     @Test
     void catalogoTemAsCorridasDeRuaEAsProvasDoPredio() {
-        assertEquals(11, catalog.all().size());
-        assertEquals(6, catalog.all().stream().filter(r -> !r.id().startsWith("vertical-")).count());
+        assertEquals(20, catalog.all().size());
+        assertEquals(10, catalog.all().stream().filter(r -> !r.id().contains("vertical-")).count());
         assertEquals("drift", catalog.find("vertical-drift").orElseThrow().mode());
         assertEquals("timeattack", catalog.find("vertical-timeattack").orElseThrow().mode());
         assertFalse(catalog.find("vertical-drift").orElseThrow().npcs());
+        assertEquals("timeattack", catalog.find("aurora-timeattack").orElseThrow().mode());
+        assertEquals("aurora", catalog.find("aurora-gp").orElseThrow().map());
         for (RaceCatalog.Race r : catalog.all()) {
             assertTrue(r.checkpoints().length >= 3, r.id());
             assertTrue(r.length() > 400, r.id());

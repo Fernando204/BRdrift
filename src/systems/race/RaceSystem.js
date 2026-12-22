@@ -497,7 +497,7 @@ export class RaceSystem {
     this.boardTimer = 60;
     const f = g.focus, c = parking.center;
     if (!c || Math.hypot(f.x - c.x, f.z - c.z) > 250) return void (this.boardTimer = 5);
-    const defs = RACES.filter(r => r.indoor);
+    const defs = RACES.filter(r => r.indoor && r.map === g.world.mapId);
     let top = {};
     if (g.session.loggedIn) {
       try { this.records = await g.api.raceRecords(); top = this.records.top || {}; } catch { /* sem servidor */ }

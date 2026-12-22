@@ -101,7 +101,7 @@ export class DealerPanel {
     const free = mine.filter(g => s.carsIn(g).length < cap);
     if (!free.length) {
       el.innerHTML = `<p><b>Suas garagens estão cheias</b> (${mine.length} × ${cap} carros).</p>` +
-        `<p class="muted small">Compre outra garagem por ${n(s.garagePrice)} moedas: são 3 em Salto de Pirapora e 3 na Enseada do Sol (placa À VENDA no pátio).</p>` +
+        `<p class="muted small">Compre outra garagem por ${n(s.garagePrice)} moedas: são 3 em Salto de Pirapora, 3 na Enseada do Sol e 3 em Monte Aurora (placa À VENDA no pátio).</p>` +
         '<div class="garagem-foot"><span></span><button class="btn" data-act="cancel">Voltar</button></div>';
       return;
     }

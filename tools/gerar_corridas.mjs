@@ -10,11 +10,13 @@ import { RoadNetwork } from '../src/environment/maps/city/RoadNetwork.js';
 import { RaceTrack, TRACK } from '../src/systems/race/RaceTrack.js';
 import { accelerationCurve } from '../src/vehicles/PerformanceEstimate.js';
 import { VEHICLES } from '../src/vehicles/vehicles.config.js';
+import { placeCityExtras } from '../src/environment/maps/citySites.js';
 import { parkingCourses, toWorld, levelY } from '../src/environment/parking/ParkingLayout.js';
 
 const MAPS = {
   salto: 'assets/maps/salto_de_pirapora/salto_de_pirapora.json',
   praia: 'assets/maps/enseada_do_sol/enseada_do_sol.json',
+  aurora: 'assets/maps/aurora/aurora.json',
 };
 
 const RACES = [
@@ -49,12 +51,30 @@ const RACES = [
     blurb: 'Da praia até o alto da serra pela Avenida Central e a Estrada da Serra.',
     wp: [[0, 440], [0, 100], [0, -405], [60, -600], [-10, -790], [-55, -880], [-35, -980], [15, -1070]],
   },
+  // autódromo: `track` usa a própria pista (D.autodromo.pista), a partir do ponto dela mais perto de `at` (u, v)
+  {
+    id: 'aurora-gp', map: 'aurora', name: 'GP de Monte Aurora', kind: 'circuit', laps: 2, track: true, at: [-20, -170],
+    blurb: 'Duas voltas no Autódromo de Monte Aurora: 4,2 km de pista, a reta dos boxes e curvas com zebra e brita.',
+  },
+  {
+    id: 'aurora-timeattack', map: 'aurora', name: 'Time Attack do Autódromo', kind: 'circuit', laps: 1, track: true, at: [20, 285],
+    mode: 'timeattack', medals: [1.1, 1.22, 1.38],
+    blurb: 'Uma volta lançada contra o relógio, sem pilotos NPC, largando na reta oposta. Ouro, prata e bronze pelo tempo do seu carro.',
+  },
+  {
+    id: 'aurora-lago', map: 'aurora', name: 'Volta do Lago', kind: 'circuit', laps: 2, ring: 'Avenida do Lago',
+    blurb: 'Duas voltas na avenida que contorna o Parque do Lago: uma curva só, de pé embaixo.',
+  },
+  {
+    id: 'aurora-chegada', map: 'aurora', name: 'Arrancada da Aurora', kind: 'sprint', via: ['Rodovia do Mar', 'Avenida Oeste'],
+    blurb: 'Da boca do túnel até o parque: a rodovia e a Avenida Oeste inteiras, quase tudo em linha reta.',
+  },
 ];
 
 // provas do edifício-garagem VERTICAL PARK (percursos de ParkingLayout, com altura): mode 'race' (com NPCs, prêmio pela
 // colocação), 'timeattack' (sem NPCs, medalha pelo tempo: múltiplos do tempo de referência do carro) e 'drift' (sem
 // NPCs, medalha pelos pontos de drift do percurso)
-const PARKING = [
+const PARKING_BASE = [
   {
     id: 'vertical-circuito', name: 'Circuito Vertical', kind: 'circuit', laps: 3, mode: 'race', course: 'circuit',
     blurb: 'Três voltas pelo Vertical Park: as rampas em tesoura até a cobertura, com uma curva de 180° em cada andar, e a espiral de 6 voltas de volta ao térreo.',
@@ -77,6 +97,11 @@ const PARKING = [
     blurb: 'Desça a espiral de lado. Vale a soma dos pontos de drift do percurso: 4.000 bronze, 9.000 prata, 15.000 ouro. Bateu, perdeu o drift.',
   },
 ];
+// as mesmas provas nos dois edifícios-garagem (Salto de Pirapora e Monte Aurora)
+const PARKING = [
+  ...PARKING_BASE.map(d => ({ ...d, map: 'salto' })),
+  ...PARKING_BASE.map(d => ({ ...d, map: 'aurora', id: 'aurora-' + d.id, name: d.name + ' · Aurora' })),
+];
 
 const r1 = v => Math.round(v * 10) / 10;
 const r3 = v => Math.round(v * 1000) / 1000;
@@ -89,6 +114,29 @@ function network(map) {
   const D = JSON.parse(readFileSync(MAPS[map], 'utf8'));
   const roads = D.ruas.map(r => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10) }));
   return (networks[map] = { D, roads, net: new RoadNetwork(roads, D.larguras) });
+}
+
+/** Pontos de passagem das corridas que seguem uma avenida pelo nome: `ring` (a volta inteira) ou `via` (de fora para o centro). */
+function waypoints(def) {
+  if (def.wp) return def.wp;
+  const { D } = network(def.map), names = def.via || [def.ring], pts = [];
+  for (const r of D.ruas) if (names.includes(D.nomes[r[1]])) for (let k = 2; k < r.length; k += 2) pts.push([r[k] / 10, r[k + 1] / 10]);
+  if (def.via) return pts.filter(p => Math.hypot(...p) < 3440).sort((a, b) => Math.hypot(...b) - Math.hypot(...a)).filter((_, i, l) => i % 12 === 0 || i === l.length - 1);
+  return Array.from({ length: 8 }, (_, i) => {
+    const a = Math.PI + 0.12 + i / 8 * Math.PI * 2, off = p => Math.abs(Math.atan2(Math.sin(Math.atan2(p[1], p[0]) - a), Math.cos(Math.atan2(p[1], p[0]) - a)));
+    return pts.reduce((b, p) => (off(p) < off(b) ? p : b));
+  });
+}
+
+/** A pista do autódromo, começando no ponto mais perto de `def.at` (no referencial dela: ver city/Autodrome.js). */
+function trackPath(def) {
+  const A = network(def.map).D.autodromo, c = Math.cos(A.a), s = Math.sin(A.a), [u, v] = def.at;
+  const x = A.cx + u * c - v * s, z = A.cz + u * s + v * c, P = [];
+  for (let k = 0; k < A.pista.length; k += 2) P.push([A.pista[k] / 10, A.pista[k + 1] / 10]);
+  const i = P.reduce((b, p, k) => (Math.hypot(p[0] - x, p[1] - z) < Math.hypot(P[b][0] - x, P[b][1] - z) ? k : b), 0);
+  const pts = [...P.slice(i), ...P.slice(0, i)].filter((p, k, l) => !k || Math.hypot(p[0] - l[k - 1][0], p[1] - l[k - 1][1]) > 0.5);
+  if (Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 0.5) pts.pop();
+  return { pts: pts.flat(), hw: pts.map(() => A.largura) };
 }
 
 /** Rota mais barata (Dijkstra com o custo por tipo de via). Pontos e meia largura de cada ponto. */
@@ -149,7 +197,7 @@ function route({ D, roads, net }, from, to) {
 
 /** Junta as rotas entre os pontos de passagem e tira pontos repetidos (a menos de 0,5 m). */
 function buildPath(def) {
-  const map = network(def.map), wps = def.kind === 'circuit' ? [...def.wp, def.wp[0]] : def.wp;
+  const map = network(def.map), wp = waypoints(def), wps = def.kind === 'circuit' ? [...wp, wp[0]] : wp;
   const pts = [], hw = [];
   for (let i = 0; i < wps.length - 1; i++) {
     const r = route(map, wps[i], wps[i + 1]);
@@ -166,7 +214,9 @@ function buildPath(def) {
 }
 
 /** Percurso de uma prova do prédio em coordenadas do mundo, com altura e largura de cada ponto. */
-function parkingData(def, courses) {
+function parkingData(def) {
+  placeCityExtras(def.map);                            // o prédio no lugar dele nesta cidade
+  const courses = parkingCourses();
   const c = courses[def.course];
   let pts = c.pts;
   if (def.startOn) {                                  // volta que larga em outro ponto do circuito
@@ -181,7 +231,7 @@ function parkingData(def, courses) {
     out.pts.push(r1(p.x), r1(p.z)), out.hw.push(w), out.y.push(Math.round(y * 100) / 100);
   }
   return {
-    id: def.id, map: 'salto', name: def.name, blurb: def.blurb, kind: def.kind, laps: def.laps || 1, mode: def.mode, indoor: true,
+    id: def.id, map: def.map, name: def.name, blurb: def.blurb, kind: def.kind, laps: def.laps || 1, mode: def.mode, indoor: true,
     ...out, smooth: 1, cpSpacing: 45, cpRadius: 6.5,
     ...(c.startAt !== undefined ? { startAt: r1(c.startAt), endAt: r1(c.endAt) } : {}),
     ...(def.medals ? { medals: def.medals } : {}),
@@ -190,15 +240,14 @@ function parkingData(def, courses) {
 
 const client = [], server = [];
 const curves = Object.fromEntries(Object.entries(VEHICLES).map(([id, config]) => [id, accelerationCurve(config)]));
-const courses = parkingCourses();
 for (const def of [...RACES, ...PARKING]) {
   let data;
-  if (def.course) data = parkingData(def, courses);
+  if (def.course) data = parkingData(def);
   else {
-    const path = buildPath(def);
+    const path = def.track ? trackPath(def) : buildPath(def);
     data = {
-      id: def.id, map: def.map, name: def.name, blurb: def.blurb, kind: def.kind, laps: def.laps || 1, mode: 'race',
-      pts: path.pts, hw: path.hw,
+      id: def.id, map: def.map, name: def.name, blurb: def.blurb, kind: def.kind, laps: def.laps || 1, mode: def.mode || 'race',
+      pts: path.pts, hw: path.hw, ...(def.medals ? { medals: def.medals } : {}),
     };
     if (def.kind === 'sprint') {
       data.startAt = TRACK.PRE + 15;

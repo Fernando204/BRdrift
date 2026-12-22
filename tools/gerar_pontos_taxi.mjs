@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { RoadNetwork } from '../src/environment/maps/city/RoadNetwork.js';
 import { POSTOS } from '../src/environment/maps/city/postos.js';
+import { placeCityExtras } from '../src/environment/maps/citySites.js';
 import { CLUB_LAYOUT, clubWorldPoint, clubHeading } from '../src/environment/club/ClubLayout.js';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -15,6 +16,7 @@ const MAPS = [   // id do mapa no jogo, pasta de assets, raio jogável (m), lado
   { id: 'maraca', dir: 'maraca', limit: 740, block: 45, centro: 200, seed: 20261217 },
   { id: 'pitanga', dir: 'pitanga', limit: 740, block: 45, centro: 200, seed: 20261218 },
   { id: 'praia', dir: 'enseada_do_sol', limit: 0, block: 45, centro: 200, seed: 20261219 },
+  { id: 'aurora', dir: 'aurora', limit: 2650, block: 150, centro: 760, seed: 20261222, extras: true },
 ];
 
 const out = {};
@@ -54,8 +56,9 @@ for (const s of net.segments) {
 }
 
 if (M.extras) {
+placeCityExtras(M.id);
 // postos: dois pontos na calçada da frente de cada um
-for (const p of POSTOS) {
+for (const p of D.postos || POSTOS) {
   const ux = Math.cos(p.a), uz = Math.sin(p.a), vx = -Math.sin(p.a), vz = Math.cos(p.a);
   for (const u of [-9, 9]) {
     const x = p.x + ux * u - vx * 1.0, z = p.z + uz * u - vz * 1.0;
@@ -66,7 +69,7 @@ for (const p of POSTOS) {
 // boate: calçada da fachada (o carro para no pátio, na frente)
 for (const u of [-6, 6]) {
   const a = clubWorldPoint(u, -15.7), b = clubWorldPoint(u, -11);
-  add('boate', a.x, a.z, clubHeading(0, 1), b.x, b.z, 'Rua Sorocaba (Astral Night Club)');
+  add('boate', a.x, a.z, clubHeading(0, 1), b.x, b.z, `${CLUB_LAYOUT.street} (Astral Night Club)`);
 }
 
 }

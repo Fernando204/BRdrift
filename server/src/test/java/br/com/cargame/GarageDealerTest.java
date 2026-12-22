@@ -92,7 +92,7 @@ class GarageDealerTest {
                 .andExpect(jsonPath("$.cars[0].garage").value("salto-1"))
                 .andExpect(jsonPath("$.cars[0].id").isString());
         mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.garages.capacity").value(4)).andExpect(jsonPath("$.garages.price").value(5000))
-                .andExpect(jsonPath("$.garages.list.length()").value(6)).andExpect(jsonPath("$.dealer.slots").value(6))
+                .andExpect(jsonPath("$.garages.list.length()").value(9)).andExpect(jsonPath("$.dealer.slots").value(6))
                 .andExpect(jsonPath("$.dealer.seed").doesNotExist());
     }
 

@@ -10,14 +10,15 @@
  * longo da rua (+u fica à direita de quem olha o prédio da rua); v aponta para a rua (+) e para o
  * fundo do lote (-). O grupo 3D usa rotation.y = rotation, então o (x, z) local do grupo é (u, v).
  *
- * O lugar é uma constante só (x, z, rotation): para mudar o prédio de lugar, troque estes três valores
+ * O lugar (x, z, rotation, street) é o do mapa atual (placeResidence, chamado por maps/citySites.js); aqui, o de Salto
  * (a frente do lote fica a meia pista + calçada da classe da rua do eixo dela; ver test/Residence.test.js).
  */
-export const RESIDENCE_LAYOUT = Object.freeze({
+export const RESIDENCE_LAYOUT = Object.seal({
   x: -1561.242,   // recuado 1,3 m em 2026-12 (calçadas mais largas: a frente fica no fim da calçada)
   z: 2571.305,
   rotation: 0.90785,
   street: 'Rua Mário Antunes dos Santos',
+  sidewalk: 2.6,
   name: 'Residência do protagonista',
   apartment: 4,
   /** Terreno reservado: construções e árvores geradas pelo mapa não entram aqui. */
@@ -70,7 +71,7 @@ export const GARAGE_BAYS = Object.freeze([
 /** Ponto de largada do modo ?debug=casa: na rua, diante do portão, de frente para o prédio. */
 export const DEBUG_SPOT = Object.freeze({ u: -2.35, v: 5.5 });
 
-const COS = Math.cos(RESIDENCE_LAYOUT.rotation), SIN = Math.sin(RESIDENCE_LAYOUT.rotation);
+let COS = Math.cos(RESIDENCE_LAYOUT.rotation), SIN = Math.sin(RESIDENCE_LAYOUT.rotation);
 
 /** Ponto do lote (u, v) no mundo. */
 export function residenceWorldPoint(u, v) {
@@ -90,7 +91,14 @@ export function residenceHeading(du, dv) {
 }
 
 /** Rumo de quem olha da rua para o prédio. */
-export const HEADING_TO_BUILDING = residenceHeading(0, -1);
+export let HEADING_TO_BUILDING = residenceHeading(0, -1);
+
+/** Muda o prédio de lugar: { x, z, rotation, street, sidewalk } (cada cidade tem o seu; ver maps/citySites.js). */
+export function placeResidence(site) {
+  Object.assign(RESIDENCE_LAYOUT, site);
+  COS = Math.cos(site.rotation), SIN = Math.sin(site.rotation);
+  HEADING_TO_BUILDING = residenceHeading(0, -1);
+}
 
 /** Retângulo do lote [u0, v0, u1, v1] no formato de obstáculo do CityMap. */
 export function residenceRect(u0, v0, u1, v1) {

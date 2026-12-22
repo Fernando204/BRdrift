@@ -50,7 +50,7 @@ export class ClubExterior {
   }
 
   driveways() {
-    const p = clubWorldPoint(0, 0.5 + 3.0);   // meio-fio: fim do lote + calçada (3 m na Rua Sorocaba)
+    const p = clubWorldPoint(0, 0.5 + L.sidewalk);   // meio-fio: fim do lote + calçada
     return [[p.x, p.z, 16.5, 0, 100]];
   }
 

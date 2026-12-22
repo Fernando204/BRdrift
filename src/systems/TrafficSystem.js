@@ -101,7 +101,7 @@ export class TrafficSystem {
 
     this.edgesById = map.network.edges.map((edge, id) => {
       const road = map.network.roads[id];
-      return road && road.c !== 7 && edge.L > 25 ? { ...edge, id, road } : null;
+      return road && road.c !== 7 && road.c !== 8 && edge.L > 25 ? { ...edge, id, road } : null;
     });
     this.drivableEdges = this.edgesById.filter(Boolean);
     if (!this.drivableEdges.length) return;

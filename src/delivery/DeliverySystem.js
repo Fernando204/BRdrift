@@ -495,6 +495,6 @@ export class DeliverySystem {
 }
 
 function cityName(city) {
-  return { salto: 'Salto de Pirapora', praia: 'Enseada do Sol', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga' }[city] || city;
+  return { salto: 'Salto de Pirapora', praia: 'Enseada do Sol', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora' }[city] || city;
 }
 

@@ -65,7 +65,7 @@ def poly_dentro(poly, x, z):
 
 def earclip(poly):
     pts = list(poly)
-    if sum(pts[i][0] * pts[i - 1][1] - pts[i - 1][0] * pts[i][1] for i in range(len(pts))) < 0:
+    if sum(pts[i][0] * pts[i - 1][1] - pts[i - 1][0] * pts[i][1] for i in range(len(pts))) > 0:
         pts.reverse()
     idx = list(range(len(pts)))
     tris = []
@@ -118,6 +118,14 @@ class Cidade:
         self.inicio = None
         self.paleta = None
         self.zona_fn = None
+        # medidas (as das quatro cidades pequenas; Monte Aurora, muito maior, troca: ver gerar_aurora.py)
+        self.floresta = FLORESTA
+        self.meia = 1000.0
+        self.raio_livre = 695
+        self.urbano_fn = lambda x, z: math.hypot(x, z) < 660
+        self.rurais = (700, 120, 600)          # árvores do campo: quantas e entre quais raios (mínimo, faixa)
+        self.gerador = "gerar_cidades_mar.py"
+        self.extras = {}                       # outros campos do JSON (ex.: autodromo)
 
     # ---------------------------------------------------------------- ruas
     def nome_idx(self, n):
@@ -288,7 +296,7 @@ class Cidade:
         self.formas.append(Forma(x, z, 60, 60, margem=0))
 
     def livre(self, x, z):
-        if math.hypot(x, z) > 695:
+        if math.hypot(x, z) > self.raio_livre:
             return False
         for f in self.formas:
             if f.dentro(x, z):
@@ -306,8 +314,7 @@ class Cidade:
 
     # ---------------------------------------------------------------- geração
     def gerar(self, log=print):
-        def urbano(x, z):
-            return math.hypot(x, z) < 660
+        urbano = self.urbano_fn
 
         for cod, ni, P in self.vias:
             for a, b in zip(P, P[1:]):
@@ -342,9 +349,10 @@ class Cidade:
             return best
 
         rurais, tent = [], 0
-        while len(rurais) < 700 and tent < 120000:
+        n_rurais, r_min, r_faixa = self.rurais
+        while len(rurais) < n_rurais and tent < 120000:
             tent += 1
-            ang, rr = rnd.uniform(0, 2 * math.pi), 120 + 600 * math.sqrt(rnd.random())
+            ang, rr = rnd.uniform(0, 2 * math.pi), r_min + r_faixa * math.sqrt(rnd.random())
             x, z = rr * math.cos(ang), rr * math.sin(ang)
             if folga_rua(x, z) < 7.0 or not self.livre(x, z):
                 continue
@@ -367,9 +375,9 @@ class Cidade:
         plano["mobiliario"] = plano["mobiliario"] + [v for t, x, z, a, var in self.mobiliario for v in (t, dm(x), dm(z), U.ang10(a), int(var))]
 
         saida = {
-            "fonte": f"Cidade fictícia ({self.nome}) gerada por tools/gerar_cidades_mar.py",
+            "fonte": f"Cidade fictícia ({self.nome}) gerada por tools/{self.gerador}",
             "versao": 2,
-            "meia": 1000.0,
+            "meia": self.meia,
             "calcada": U.CALCADAS[3],
             "nomes": self.nomes,
             "ruas": [[c, n] + [dm(v) for p in r for v in p] for c, n, r in self.vias],
@@ -381,10 +389,11 @@ class Cidade:
             "tunel": self.tunel,
             "marcos": self.marcos,
             "aguas": self.aguas,
-            "floresta": FLORESTA,
+            "floresta": self.floresta,
         }
         if self.paleta:
             saida["paleta"] = self.paleta
+        saida.update(self.extras)
         saida.update(plano)
         return saida
 
@@ -438,8 +447,9 @@ class Cidade:
             ax.plot([self.tunel["x"]], [self.tunel["z"]], "s", color="k", ms=6, zorder=9)
         for p in self.postos:
             ax.plot([p["x"]], [p["z"]], "^", color="#0a8", ms=6, zorder=9)
-        ax.add_patch(plt.Circle((0, 0), FLORESTA["inner"], fc="none", ec="#173", lw=1.2, zorder=6))
-        ax.set_xlim(-820, 820), ax.set_ylim(820, -820)
+        ax.add_patch(plt.Circle((0, 0), self.floresta["inner"], fc="none", ec="#173", lw=1.2, zorder=6))
+        R = self.floresta["limit"] + 20
+        ax.set_xlim(-R, R), ax.set_ylim(R, -R)
         ax.set_aspect("equal")
         fig.savefig(caminho, bbox_inches="tight")
         plt.close(fig)

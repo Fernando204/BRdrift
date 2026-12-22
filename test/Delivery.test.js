@@ -12,8 +12,8 @@ import { lotPieces } from '../src/delivery/RestaurantBuilder.js';
 import { RoadNetwork } from '../src/environment/maps/city/RoadNetwork.js';
 
 const json = p => JSON.parse(readFileSync(new URL(p, import.meta.url)));
-const CITIES = ['salto', 'praia', 'jua', 'tupi', 'maraca', 'pitanga'];
-const MAPFILE = { salto: 'salto_de_pirapora', praia: 'enseada_do_sol', jua: 'jua', tupi: 'tupi', maraca: 'maraca', pitanga: 'pitanga' };
+const CITIES = ['salto', 'praia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora'];
+const MAPFILE = { salto: 'salto_de_pirapora', praia: 'enseada_do_sol', jua: 'jua', tupi: 'tupi', maraca: 'maraca', pitanga: 'pitanga', aurora: 'aurora' };
 const site = r => ({ ...r.site, cat: r.cat });
 
 test('as tabelas do jogo e do servidor são as mesmas', () => {
@@ -21,8 +21,8 @@ test('as tabelas do jogo e do servidor são as mesmas', () => {
   assert.deepEqual(json('../src/delivery/delivery.places.json'), json('../server/src/main/resources/delivery-places.json'));
 });
 
-test('restaurantes nas seis cidades, das oito categorias, com identidade própria', () => {
-  assert.equal(RESTAURANTS.length, 38);
+test('restaurantes nas sete cidades, das oito categorias, com identidade própria', () => {
+  assert.equal(RESTAURANTS.length, 48);
   for (const city of CITIES) assert.ok(RESTAURANTS.filter(r => r.city === city).length >= 6, city);
   const cats = new Set(RESTAURANTS.map(r => r.cat));
   for (const c of ['hamburgueria', 'pizzaria', 'tradicional', 'lanchonete', 'mexicano', 'japones', 'fastfood', 'brasileira']) assert.ok(cats.has(c), c);

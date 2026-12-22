@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class GarageService {
     private static final Pattern HEX = Pattern.compile("^#[0-9a-fA-F]{6}$");
-    private static final Map<String, String> MAP_NAMES = Map.of("salto", "Salto de Pirapora", "praia", "Enseada do Sol");
+    private static final Map<String, String> MAP_NAMES = Map.of("salto", "Salto de Pirapora", "praia", "Enseada do Sol", "aurora", "Monte Aurora");
 
     private final UserAccountRepository users;
     private final CarCatalog catalog;

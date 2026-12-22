@@ -6,7 +6,8 @@
     "jua",
     "tupi",
     "maraca",
-    "pitanga"
+    "pitanga",
+    "aurora"
   ],
   "pay": {
     "perKm": 38,
@@ -58,42 +59,56 @@
         "jua": 11.1,
         "tupi": 15.6,
         "maraca": 24.1,
-        "pitanga": 29
+        "pitanga": 29,
+        "aurora": 39.1
       },
       "praia": {
         "salto": 8.4,
         "jua": 13,
         "tupi": 17.5,
         "maraca": 26,
-        "pitanga": 30.9
+        "pitanga": 30.9,
+        "aurora": 40.9
       },
       "jua": {
         "salto": 4.6,
         "praia": 13,
         "tupi": 6.3,
         "maraca": 14.8,
-        "pitanga": 19.6
+        "pitanga": 19.6,
+        "aurora": 29.7
       },
       "tupi": {
         "salto": 9,
         "praia": 17.4,
         "jua": 6.2,
         "maraca": 10.2,
-        "pitanga": 15
+        "pitanga": 15,
+        "aurora": 25.1
       },
       "maraca": {
         "salto": 17.5,
         "praia": 25.8,
         "jua": 14.6,
         "tupi": 10.1,
-        "pitanga": 6.4
+        "pitanga": 6.4,
+        "aurora": 16.5
       },
       "pitanga": {
         "salto": 22.7,
         "praia": 31,
         "jua": 19.8,
         "tupi": 15.3,
-        "maraca": 6.8
+        "maraca": 6.8,
+        "aurora": 11.7
+      },
+      "aurora": {
+        "salto": 28.6,
+        "praia": 36.9,
+        "jua": 25.7,
+        "tupi": 21.2,
+        "maraca": 12.7,
+        "pitanga": 7.5
       }
     },
     "descarga": {
@@ -102,42 +117,56 @@
         "jua": 4.6,
         "tupi": 9.1,
         "maraca": 17.6,
-        "pitanga": 22.5
+        "pitanga": 22.5,
+        "aurora": 32.6
       },
       "praia": {
         "salto": 8.3,
         "jua": 13,
         "tupi": 17.5,
         "maraca": 26,
-        "pitanga": 30.8
+        "pitanga": 30.8,
+        "aurora": 40.9
       },
       "jua": {
         "salto": 4.6,
         "praia": 13,
         "tupi": 6.3,
         "maraca": 14.8,
-        "pitanga": 19.6
+        "pitanga": 19.6,
+        "aurora": 29.7
       },
       "tupi": {
         "salto": 9.1,
         "praia": 17.5,
         "jua": 6.3,
         "maraca": 10.3,
-        "pitanga": 15.1
+        "pitanga": 15.1,
+        "aurora": 25.2
       },
       "maraca": {
         "salto": 17.6,
         "praia": 26,
         "jua": 14.8,
         "tupi": 10.3,
-        "pitanga": 6.6
+        "pitanga": 6.6,
+        "aurora": 16.7
       },
       "pitanga": {
         "salto": 22.5,
         "praia": 30.8,
         "jua": 19.6,
         "tupi": 15.1,
-        "maraca": 6.6
+        "maraca": 6.6,
+        "aurora": 11.5
+      },
+      "aurora": {
+        "salto": 32.6,
+        "praia": 40.9,
+        "jua": 29.7,
+        "tupi": 25.2,
+        "maraca": 16.7,
+        "pitanga": 11.5
       }
     }
   },
@@ -148,42 +177,56 @@
         "jua": 6.7,
         "tupi": 6.7,
         "maraca": 6.7,
-        "pitanga": 6.7
+        "pitanga": 6.7,
+        "aurora": 6.7
       },
       "praia": {
         "salto": 1.3,
         "jua": 1.3,
         "tupi": 1.3,
         "maraca": 1.3,
-        "pitanga": 1.3
+        "pitanga": 1.3,
+        "aurora": 1.3
       },
       "jua": {
         "salto": 0.4,
         "praia": 0.4,
         "tupi": 0.4,
         "maraca": 0.4,
-        "pitanga": 0.4
+        "pitanga": 0.4,
+        "aurora": 0.4
       },
       "tupi": {
         "salto": 0.3,
         "praia": 0.3,
         "jua": 0.3,
         "maraca": 0.3,
-        "pitanga": 0.3
+        "pitanga": 0.3,
+        "aurora": 0.3
       },
       "maraca": {
         "salto": 0.2,
         "praia": 0.2,
         "jua": 0.2,
         "tupi": 0.2,
-        "pitanga": 0.2
+        "pitanga": 0.2,
+        "aurora": 0.2
       },
       "pitanga": {
         "salto": 0.4,
         "praia": 0.4,
         "jua": 0.4,
         "tupi": 0.4,
-        "maraca": 0.4
+        "maraca": 0.4,
+        "aurora": 0.4
+      },
+      "aurora": {
+        "salto": 2.8,
+        "praia": 2.8,
+        "jua": 2.8,
+        "tupi": 2.8,
+        "maraca": 2.8,
+        "pitanga": 2.8
       }
     },
     "descarga": {
@@ -192,42 +235,56 @@
         "jua": 0.2,
         "tupi": 0.2,
         "maraca": 0.2,
-        "pitanga": 0.2
+        "pitanga": 0.2,
+        "aurora": 0.2
       },
       "praia": {
         "salto": 1.2,
         "jua": 1.2,
         "tupi": 1.2,
         "maraca": 1.2,
-        "pitanga": 1.2
+        "pitanga": 1.2,
+        "aurora": 1.2
       },
       "jua": {
         "salto": 0.4,
         "praia": 0.4,
         "tupi": 0.4,
         "maraca": 0.4,
-        "pitanga": 0.4
+        "pitanga": 0.4,
+        "aurora": 0.4
       },
       "tupi": {
         "salto": 0.4,
         "praia": 0.4,
         "jua": 0.4,
         "maraca": 0.4,
-        "pitanga": 0.4
+        "pitanga": 0.4,
+        "aurora": 0.4
       },
       "maraca": {
         "salto": 0.4,
         "praia": 0.4,
         "jua": 0.4,
         "tupi": 0.4,
-        "pitanga": 0.4
+        "pitanga": 0.4,
+        "aurora": 0.4
       },
       "pitanga": {
         "salto": 0.2,
         "praia": 0.2,
         "jua": 0.2,
         "tupi": 0.2,
-        "maraca": 0.2
+        "maraca": 0.2,
+        "aurora": 0.2
+      },
+      "aurora": {
+        "salto": 6.8,
+        "praia": 6.8,
+        "jua": 6.8,
+        "tupi": 6.8,
+        "maraca": 6.8,
+        "pitanga": 6.8
       }
     }
   },
@@ -237,14 +294,16 @@
     "jua": 0.4,
     "tupi": 0.4,
     "maraca": 0.4,
-    "pitanga": 0.2
+    "pitanga": 0.2,
+    "aurora": 6.8
   },
   "crossKm": 7.4,
   "highwayKm": {
     "jua": 3.5,
     "tupi": 8,
     "maraca": 16.5,
-    "pitanga": 21.5
+    "pitanga": 21.5,
+    "aurora": 25
   },
   "rampKm": 0.5
 }

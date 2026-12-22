@@ -57,6 +57,13 @@ export class WorkshopExterior {
     return [siteRect('oficina', workshopWorldPoint, { ...L.footprint, v1: 0 }, workshopWorldPoint(0, 1.5))];
   }
 
+  /** Rebaixo do meio-fio na frente do pátio (nas ruas com calçada). */
+  driveways() {
+    if (!L.sidewalk) return [];
+    const p = workshopWorldPoint(0, 0.4 + L.sidewalk);
+    return [[p.x, p.z, 11.5, 0, 100]];
+  }
+
   build() {
     const chunk = this.map.chunks.at(L.x, L.z);
     this.root.position.y = this.map.siteY?.(L.x, L.z) ?? 0;   // relevo: na cota do sítio
@@ -188,7 +195,7 @@ export class WorkshopExterior {
       g.font = '900 104px "Arial Black", Arial, sans-serif';
       g.fillText('AUTO MECÂNICA', w / 2, 92);
       g.fillStyle = '#ffd23f', g.font = '900 64px "Arial Black", Arial, sans-serif';
-      g.fillText('PIRAPORA', w / 2, 186);
+      g.fillText(L.name.replace('Auto Mecânica ', '').toUpperCase(), w / 2, 186);
     }, { wrap: false });
     const servicesTex = signTexture('MECÂNICA · PINTURA · RODAS · SUSPENSÃO', { width: 1024, height: 96, background: '#16161a', color: '#ffd23f', font: 'bold 46px Arial' });
     const posterTex = canvasTexture(256, 352, (g, w, h) => {  // cartaz de pneus no escritório

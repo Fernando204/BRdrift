@@ -1,5 +1,7 @@
+import AURORA from '../environment/maps/aurora.sites.json' with { type: 'json' };
+
 /**
- * Centros logísticos do transporte de cargas: dois por cidade (6 cidades = 12 terrenos).
+ * Centros logísticos do transporte de cargas: dois por cidade (7 cidades = 14 terrenos).
  *
  *  - carga:    centro de carregamento (galpão com doca, pátio e pórtico) onde o contrato começa;
  *  - descarga: centro de descarregamento (galpão de recebimento aberto) onde as paradas são entregues.
@@ -12,10 +14,10 @@
  * Referencial do terreno (o da peixaria): origem na frente do terreno, ao fim da calçada; u ao longo da rua
  * (cos a, sin a) e v para dentro do terreno (-sin a, cos a).
  */
-export const CITIES = ['salto', 'praia', 'jua', 'tupi', 'maraca', 'pitanga'];
+export const CITIES = ['salto', 'praia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora'];
 
 export const CITY_NAMES = {
-  salto: 'Salto de Pirapora', praia: 'Enseada do Sol', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga',
+  salto: 'Salto de Pirapora', praia: 'Enseada do Sol', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora',
 };
 
 export const FREIGHT_SITES = Object.freeze({
@@ -25,6 +27,7 @@ export const FREIGHT_SITES = Object.freeze({
   tupi: { carga: { x: -456.9, z: -114.6, a: 0.2606, street: 'Estrada do Mar' }, descarga: { x: -518, z: 95.4, a: 1.3917, street: 'Rua dos Ipês' } },
   maraca: { carga: { x: -535, z: -90.5, a: 2.8578, street: 'Estrada do Mar' }, descarga: { x: -379.1, z: -62.1, a: -0.0075, street: 'Rua do Pescador' } },
   pitanga: { carga: { x: -369.4, z: 7.6, a: 0, street: 'Estrada do Mar' }, descarga: { x: -542.6, z: -67.3, a: 1.6952, street: 'Rua das Margaridas' } },
+  aurora: { carga: AURORA.freight.carga, descarga: AURORA.freight.descarga },   // escolhidos por tools/gerar_aurora.py
 });
 
 /** Terreno (u ao longo da rua, v para dentro) e peças do galpão: iguais nos dois tipos de centro. */

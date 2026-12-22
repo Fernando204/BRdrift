@@ -3,7 +3,7 @@ import { Character } from '../../characters/Character.js';
 import { Appearance } from '../../characters/Appearance.js';
 import { characterLibrary } from '../../characters/CharacterLibrary.js';
 import { RENDER_LAYERS } from '../../utils/Constants.js';
-import { WORKSHOP_FLOOR_Y, LIFT_POINT, PIRAPORA_FRAME } from './WorkshopLayout.js';
+import { WORKSHOP_FLOOR_Y, LIFT_POINT, CITY_FRAME } from './WorkshopLayout.js';
 
 const WALK = 1.15;                  // m/s
 const SPAWN = 130, DESPAWN = 180;   // m do jogador: o mecânico só existe perto da oficina
@@ -31,7 +31,7 @@ const HUBS = { left: { u: -5.5, v: -18.5 }, front: { u: 0, v: -15.2 }, right: { 
 export class WorkshopMechanic {
   constructor(scene) {
     this.scene = scene;
-    this.frame = PIRAPORA_FRAME;
+    this.frame = CITY_FRAME;
     this.char = null;
     this.u = STATIONS.bench.u;
     this.v = STATIONS.bench.v;
@@ -46,7 +46,7 @@ export class WorkshopMechanic {
   /** Cria/remove conforme a distância do jogador e anima o trabalho. */
   update(dt, focus, site) {
     this.siteY = site?.root?.position.y || 0;   // relevo: cota do terreno da oficina (no mapa plano, 0)
-    this.frame = site?.frame ?? PIRAPORA_FRAME;
+    this.frame = site?.frame ?? CITY_FRAME;
     const p = this.frame.worldPoint(0, -20), d = Math.hypot(focus.x - p.x, focus.z - p.z);
     if (!site || d > DESPAWN) return void this.dispose();
     if (!this.char && d < SPAWN && characterLibrary.ready) this.#spawn();

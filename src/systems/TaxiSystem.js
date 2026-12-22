@@ -27,7 +27,7 @@ export const levelTheme = level => LEVEL_THEME[Math.max(1, Math.min(LEVEL_THEME.
 export const levelStars = level => '★'.repeat(levelTheme(level).stars);
 
 /** Cidades onde o táxi trabalha (as do servidor: taxi-spots.json). */
-export const TAXI_MAPS = ['salto', 'jua', 'tupi', 'maraca', 'pitanga', 'praia'];
+export const TAXI_MAPS = ['salto', 'jua', 'tupi', 'maraca', 'pitanga', 'praia', 'aurora'];
 
 const RENDER_RANGE = 170;        // passageiros a menos disso (m) ganham corpo 3D
 const DROP_RANGE = 250;          // e o perdem acima disso (histerese)

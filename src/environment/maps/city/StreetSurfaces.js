@@ -36,7 +36,7 @@ export class StreetSurfaces {
   buildMarkings(buckets) {
     const L = this.D.larguras;
     for (const r of this.roads) {
-      if (r.c === 7 || r.pav === 2 || r.pav === 3) continue;   // terra e paralelepípedo não têm pintura
+      if (r.c >= 7 || r.pav === 2 || r.pav === 3) continue;   // terra e paralelepípedo não têm pintura (a da pista do autódromo é de Autodrome.js)
       const hw = L[r.c], line = polyline(r.P), s0 = r.trim0 + 0.5, s1 = line.total - r.trim1 - 0.5;
       if (s1 - s0 < 6) continue;
       if (r.urban) {

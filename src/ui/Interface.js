@@ -5,7 +5,7 @@ import { Garage } from './Garage.js';
 import { levelStars, levelTheme } from '../systems/TaxiSystem.js';
 import { appBridge } from '../platform/AppBridge.js';
 
-const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora' };
+const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol' };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /**

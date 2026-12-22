@@ -100,4 +100,21 @@ export const MAPS = {
     forest: { inner: 680, outer: 930, limit: 800 },
     create: (assets, config) => CityMap.create(assets, config),
   },
+  // a maior cidade do jogo (plana, raio de 3,6 km): depois do retorno da Rodovia do Mar, pelo Túnel da Aurora. Tem tudo o
+  // que Salto tem (os lugares: maps/citySites.js), o Parque do Lago no centro e o autódromo (city/Autodrome.js).
+  // Gerada por tools/gerar_aurora.py
+  aurora: {
+    id: 'aurora',
+    name: 'Monte Aurora',
+    title: 'Monte Aurora · cidade do autódromo',
+    data: 'assets/maps/aurora/aurora.json',
+    attribution: 'Cidade fictícia',
+    forest: { inner: 3480, outer: 3730, limit: 3600 },
+    club: true,
+    workshop: true,
+    residence: true,
+    dealer: true,
+    parking: true,
+    create: (assets, config) => CityMap.create(assets, config),
+  },
 };

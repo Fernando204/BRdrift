@@ -15,6 +15,7 @@ import { drawStationMap } from './highway/RestMap.js';
 import { buildHighwayRoutes } from './highway/HighwayRoutes.js';
 import { ISLAND_TOP, CURB_REACH, circleCurbNormal, pushCapsule } from './highway/Islands.js';
 import { RestComplex } from './highway/RestComplex.js';
+import { EndTunnel, END } from './highway/EndTunnel.js';
 import { DriftComplex } from './highway/DriftComplex.js';
 import { S0 as REST_S0, leftStrip, rightStrip, NOSE_A, NOSE_B, DECEL, ACCEL } from './highway/RestLayout.js';
 const DECEL_NOSE = DECEL.nose, ACCEL_NOSE = ACCEL.nose;
@@ -24,6 +25,7 @@ const DECEL_NOSE = DECEL.nose, ACCEL_NOSE = ACCEL.nose;
  * sentido) separadas por mureta, acostamentos, postes no canteiro central, marcos de quilômetro,
  * pórticos com placas, um trecho estaiado no meio e, no fim, um retorno (rotatória com farol). As quatro cidades saem
  * por trevos (highway/Interchange.js): a rodovia passa direto, com faixas de desaceleração e aceleração e um viaduto.
+ * Do outro lado do retorno um último trecho de ponte leva ao Túnel da Aurora (highway/EndTunnel.js), para Monte Aurora.
  * No km 1,7 um trevo igual leva à Ilha do Drift (highway/DriftComplex.js).
  * Chega-se a ela pelo Túnel do Mar, que sai de Salto de Pirapora (ver maps.config.js); o túnel daqui,
  * de quatro faixas, leva de volta para lá.
@@ -52,6 +54,7 @@ const MEDIAN_START = 45, MEDIAN_END = L - 14;
 const RING = { r: 40, face: 39.4, island: 13 };        // retorno: anel de asfalto em volta da ilha do farol
 const RING_S = L + 30;                                // centro do retorno, no prolongamento do eixo
 const RING_ENTRY = RING_S - Math.sqrt(RING.face ** 2 - FACE ** 2);   // ~L - 7,8: as muretas laterais encontram a do anel
+const RING_EXIT = 2 * RING_S - RING_ENTRY;             // o mesmo do outro lado: onde começa o trecho até o Túnel da Aurora
 const SEG = 400, PIER_EVERY = 50, LAMP_EVERY = 60;
 const STAY_TOWERS = [12200, 12800], STAY_H = 78, STAY_LEG = 13.8;   // trecho estaiado (vão livre entre as torres)
 const GANTRIES = [400, 5000, 10000, 15000, 20000, 24000];
@@ -168,7 +171,7 @@ export class HighwayMap {
     this.terrain = TerrainField.FLAT;            // sem relevo de DEM: os viadutos e morros das ilhas são geometria própria
     this.title = config.title || config.name;
     this.credit = config.attribution || '';
-    this.welcome = 'Rodovia do Mar: 25 km de ponte, com saídas para a Ilha do Drift (km 1,7), Jua, Tupi, Maracá e Pitanga. O retorno fica no fim';
+    this.welcome = 'Rodovia do Mar: Ilha do Drift no km 1,7 e Monte Aurora no fim, km 25';
     this.returnHint = 'volte para a rodovia';
     this.bodyClass = 'cidade';          // HUD da cidade: nome do lugar e, no lugar do tempo, o quilômetro
     this.fogFar = 1100;
@@ -200,6 +203,8 @@ export class HighwayMap {
     const kit = { hw: this, Buf, extrude, placed, PARAPET, mat: this.mat, FACE, ROAD, DECK, DECK_DEPTH, WATER, ROAD_Y, sign: (t, s) => this.#signMaterial(t, s) };
     this.exits = EXITS.map(def => new Exit(this, def, kit));
     for (const ex of this.exits) ex.build(), this.tunnels.push(ex.tunnel);
+    this.end = new EndTunnel(this, kit, RING_S, RING_EXIT - RING_S).build();   // depois do retorno: Túnel da Aurora (Monte Aurora)
+    this.tunnels.push(this.end.tunnel);
     this.rest = new RestComplex(this, kit);   // posto, restaurante, anéis e viadutos à esquerda da ponte (km 10)
     this.stations = this.rest.stations;
     this.driftway = new DriftComplex(this, kit);   // Ilha do Drift: pista, arquibancadas e oficina (km 1,7, à direita da ida)
@@ -227,7 +232,7 @@ export class HighwayMap {
     const c = this.world(RING_S, 0);
     this.ringCenter = { x: c.x, z: c.z };
     // pontas da mureta do anel, onde ela encontra as muretas da ponte (a abertura do retorno fica entre elas)
-    this.ringPosts = [-1, 1].map(side => ({ ...this.world(RING_ENTRY, side * FACE) }));
+    this.ringPosts = [RING_ENTRY, RING_EXIT].flatMap(s => [-1, 1].map(side => ({ ...this.world(s, side * FACE) })));
   }
 
   #f = { x: 0, z: 0, h: 0 };
@@ -486,8 +491,8 @@ export class HighwayMap {
         B.metal.add(box, placed(q.x, 1.05 + 3.3, q.z, p.h, 0.35, 6.6, 0.35));
       }
       B.metal.add(box, placed(p.x, 7.55, p.z, p.h, 23.2, 0.45, 0.45));
-      const out = s < 1000 ? this.#signMaterial('RODOVIA DO MAR', `Retorno ${toEnd} km`)
-        : s > L - 2000 ? this.#signMaterial('RETORNO', `${toEnd} km  ·  fim da ponte`) : this.#signMaterial(`RETORNO ${toEnd} km`, 'Rodovia do Mar');
+      const out = s < 1000 ? this.#signMaterial('RODOVIA DO MAR', `Monte Aurora ${toEnd} km`)
+        : s > L - 2000 ? this.#signMaterial(`MONTE AURORA ${toEnd} km`, 'Túnel da Aurora  ·  Retorno') : this.#signMaterial(`MONTE AURORA ${toEnd} km`, 'Rodovia do Mar');
       const back = s < 1000 ? this.#signMaterial('TÚNEL DO MAR', 'Salto de Pirapora') : this.#signMaterial('SALTO DE PIRAPORA', `Túnel do Mar ${toTunnel} km`);
       for (const [side, mat] of [[-1, out], [1, back]]) {
         const c = P(s, side * 5), h = side < 0 ? p.h + Math.PI : p.h, f = P(s + side * 0.17, side * 5);
@@ -545,13 +550,16 @@ export class HighwayMap {
         for (let j = 0; j < 2; j++) { const b0 = (k - 1) * 4 + j * 2, b1 = k * 4 + j * 2; paint.upTri(b0, b1, b0 + 1), paint.upTri(b0 + 1, b1, b1 + 1); }
       }
     }
-    // mureta do anel (aberta onde a pista chega), meio-fio e gramado da ilha, fundo do tabuleiro
-    const open = Math.asin(FACE / RING.face), arc = [];
-    for (let a = open; a <= Math.PI * 2 - open + 1e-6; a += (Math.PI * 2 - 2 * open) / 90) {
-      const [sx, cz] = dir(back + a);
-      arc.push({ x: C.x + sx * RING.face, z: C.z + cz * RING.face, nx: sx, nz: cz, u: a * RING.face / 4 });
+    // mureta do anel (aberta onde a pista chega e, do outro lado, onde ela segue para o Túnel da Aurora), meio-fio e gramado da ilha, fundo do tabuleiro
+    const open = Math.asin(FACE / RING.face);
+    for (const from of [0, Math.PI]) {
+      const arc = [];
+      for (let k = 0; k <= 45; k++) {
+        const a = from + open + (Math.PI - 2 * open) * k / 45, [sx, cz] = dir(back + a);
+        arc.push({ x: C.x + sx * RING.face, z: C.z + cz * RING.face, nx: sx, nz: cz, u: a * RING.face / 4 });
+      }
+      extrude(concrete, arc, PARAPET);
     }
-    extrude(concrete, arc, PARAPET);
     const circle = [];
     for (let k = 0; k <= 64; k++) { const a = k / 64 * Math.PI * 2, [sx, cz] = dir(a); circle.push({ x: C.x + sx * RING.island, z: C.z + cz * RING.island, nx: sx, nz: cz, u: a * RING.island / 4 }); }
     extrude(concrete, circle, [[0, 0], [0, ISLAND_TOP], [-0.3, ISLAND_TOP]]);   // meio-fio com altura de calçada
@@ -747,7 +755,7 @@ export class HighwayMap {
   updateView(camera, focus) {
     const cam = camera.position, s = this.project(cam.x, cam.z).s, reach = this.viewDistance + SEG / 2;
     for (const seg of this.segments) seg.group.visible = seg.s1 > s - reach && seg.s0 < s + reach;
-    this.ring.visible = s > L - reach - 100;
+    this.ring.visible = this.end.group.visible = s > L - reach - 100;
     for (const ex of this.exits) ex.update(s);
     this.rest.update(s);
     this.driftway.updateView(camera, s, this.viewDistance);
@@ -781,6 +789,7 @@ export class HighwayMap {
   /** Quem chega por uma das cidades reaparece na pista de volta, em frente à saída; os demais, na boca do túnel. */
   tunnelArrival(from) {
     const ex = this.exits.find(e => e.id === from);
+    if (from === this.end.id) return this.end.tunnel.arrival();
     return ex ? ex.arrival() : this.tunnel.arrival();
   }
 
@@ -797,6 +806,10 @@ export class HighwayMap {
     for (const ex of this.exits) if (Math.abs(p.s - ex.s) < 260 && ex.surface(x, z, y, out)) return out;   // alças, viaduto e entroncamento do trevo
     if (Math.abs(p.s - this.driftway.s) < DRIFT_REACH && this.driftway.surface(x, z, y, out)) return out;   // Ilha do Drift
     let road;
+    if (p.s > RING_EXIT - 1) {                        // trecho até o Túnel da Aurora
+      out.onRoad = this.end.onRoad(p), out.height = ROAD_Y;
+      return out;
+    }
     if (p.s > RING_ENTRY - 2) {
       const d = Math.hypot(x - this.ringCenter.x, z - this.ringCenter.z);
       if (d < RING.island) return out.onRoad = false, out.height = ISLAND_TOP, out;   // ilha do farol
@@ -852,10 +865,10 @@ export class HighwayMap {
     const p = this.project(body.x, body.z), s = p.s, l = p.l;
     if (Math.abs(s - REST_S0) < 560 && this.rest.collide(body, extent, radius, p, (b, nx, nz, d) => this.#pushDir(b, nx, nz, d))) return;   // em cima do viaduto ou na plataforma: valem as muretas do posto
     const onSide = l < -(FACE + 0.2);   // à direita da mureta: só pela alça de uma das saídas
-    if (s < 200 || onSide) for (const o of this.rects) pushOutOfRect(body, o, radius);   // boca e encostas dos túneis
+    if (s < 200 || onSide || s > RING_EXIT) for (const o of this.rects) pushOutOfRect(body, o, radius);   // boca e encostas dos túneis
     for (const ex of this.exits) if (Math.abs(s - ex.s) < 260 && ex.collide(body, extent, this.#pushFn)) return;   // alças, viaduto e entroncamento do trevo
     if (Math.abs(s - this.driftway.s) < DRIFT_REACH && this.driftway.collide(body, extent, radius, this.#pushFn)) return;   // Ilha do Drift
-    if (Math.abs(l) > FACE + 8 && s > 200) return;   // longe da ponte (perto do túnel de uma cidade: só as encostas valem)
+    if (Math.abs(l) > FACE + 8 && s > 200 && !(s > RING_ENTRY && s < RING_EXIT)) return;   // longe da ponte e do anel do retorno (perto do túnel de uma cidade: só as encostas valem)
     if (s < RING_ENTRY) {
       const f = this.frame(s), ext = extent(body.h === undefined ? 0 : body.h - f.h), limL = outerFace(s) - ext, limR = outerFace(s, -1) - ext;
       if (l > limL) this.#push(body, f.h, l - limL, -1);
@@ -866,11 +879,15 @@ export class HighwayMap {
       }
       if (s < RING_ENTRY - 3) return;
     }
+    if (s > RING_EXIT) {                               // trecho até o Túnel da Aurora: as muretas dele
+      const h = this.frame(s).h;
+      return this.end.collide(p, extent(body.h === undefined ? 0 : body.h - h), (depth, side) => this.#push(body, h, depth, side));
+    }
     // retorno: mureta do anel (menos a abertura por onde a ponte chega: lá quem segura são as da ponte),
     // as duas pontas dela e, na ilha do farol (que é calçada), o farol e os postes da placa
     const C = this.ringCenter, dx = body.x - C.x, dz = body.z - C.z, d = Math.hypot(dx, dz) || 1e-3, nx = dx / d, nz = dz / d;
     const r = body.h === undefined ? radius : extent(body.h - Math.atan2(nz, -nx));   // de lado para a mureta: meia largura
-    const opening = s < RING_S && Math.abs(l) < FACE;
+    const opening = Math.abs(l) < FACE;            // dos dois lados: a ponte e o trecho do Túnel da Aurora
     if (s >= RING_ENTRY && !opening && d > RING.face - r) this.#pushDir(body, -nx, -nz, d - (RING.face - r));
     for (const e of this.ringPosts) {
       const ex = body.x - e.x, ez = body.z - e.z, de = Math.hypot(ex, ez);
@@ -908,7 +925,7 @@ export class HighwayMap {
     if (Math.abs(p.s - REST_S0) < 560 && this.rest.contains(p, x, z)) return false;   // plataforma e viadutos do posto
     if (p.s > RING_ENTRY - 1) {
       const d = Math.hypot(x - this.ringCenter.x, z - this.ringCenter.z);
-      return d > RING.r + 1.5 && !(p.s < RING_ENTRY + 1 && Math.abs(p.l) < DECK + 1);
+      return d > RING.r + 1.5 && !this.end.contains(p) && !(p.s < RING_ENTRY + 1 && Math.abs(p.l) < DECK + 1);
     }
     if (this.exits.some(ex => Math.abs(p.s - ex.s) < 260 && ex.contains(x, z))) return false;   // alças, viaduto e entroncamento do trevo
     if (Math.abs(p.s - this.driftway.s) < DRIFT_REACH && this.driftway.contains(x, z)) return false;   // Ilha do Drift
@@ -1002,6 +1019,10 @@ export class HighwayMap {
       g.fillStyle = '#d7dadf', g.beginPath(), g.arc(x, y, RING.r * sc, 0, 7), g.fill();
       g.fillStyle = '#3f7a3a', g.beginPath(), g.arc(x, y, RING.island * sc, 0, 7), g.fill();
     }
+    if (s0 > L - 700) {
+      g.strokeStyle = '#d7dadf', g.lineWidth = Math.max(4, DECK * 2 * sc), this.end.drawMap(g, P);
+      this.end.tunnel.drawMapTop(g, P, sc / 4);
+    }
     if (s0 < 600) this.tunnel.drawMapTop(g, P, sc / 4);
     drawPlayers(g, remote, P, { size: 7, radius: W / 2 - 8 });
     g.restore();
@@ -1021,7 +1042,7 @@ export class HighwayMap {
 
   /** Vista inicial do mapa: a ponte inteira, do túnel ao retorno. */
   fullMapView(W, H) {
-    let x0 = Infinity, x1 = -Infinity, z0 = START_Z - 150, z1 = this.ringCenter.z + RING.r + 50;
+    let x0 = Infinity, x1 = -Infinity, z0 = START_Z - 150, z1 = this.ringCenter.z + END.mouth + 200;
     for (let i = 0; i <= N; i += 10) x0 = Math.min(x0, this.X[i]), x1 = Math.max(x1, this.X[i]);
     x0 -= 300, x1 += 300;
     const s = Math.min(W * 0.85 / (x1 - x0), (H - 150) / (z1 - z0));
@@ -1058,6 +1079,9 @@ export class HighwayMap {
     g.strokeStyle = '#0c2436', g.lineWidth = deckW + 3, line();
     g.strokeStyle = '#e3e5e8', g.lineWidth = deckW, line();
     if (deckW > 8) g.strokeStyle = '#ffd84a', g.lineWidth = Math.max(1, 0.9 * scale), line();
+    // trecho final e o Túnel da Aurora
+    g.strokeStyle = '#0c2436', g.lineWidth = deckW + 3, this.end.drawMap(g, P);
+    g.strokeStyle = '#e3e5e8', g.lineWidth = deckW, this.end.drawMap(g, P);
     // retorno com a ilha do farol
     const [rx, ry] = P(this.ringCenter.x, this.ringCenter.z), rr = Math.max(4, RING.r * scale);
     g.fillStyle = '#0c2436', g.beginPath(), g.arc(rx, ry, rr + 1.5, 0, 7), g.fill();
@@ -1069,6 +1093,7 @@ export class HighwayMap {
       g.strokeStyle = '#5b636b', g.lineWidth = Math.max(2, 3 * scale), g.beginPath(), g.moveTo(...a), g.lineTo(...b), g.stroke();
     }
     this.tunnel.drawMapTop(g, (x, z) => [...P(x, z)], scale);
+    this.end.tunnel.drawMapTop(g, (x, z) => [...P(x, z)], scale);
     drawStationMap(this.rest, g, P, scale, { labels: true });   // Posto Maré Alta
     for (const ex of this.exits) {
       g.strokeStyle = '#0c2436', ex.drawMap(g, P, Math.max(3, 9.4 * scale) + 3);
@@ -1100,7 +1125,8 @@ export class HighwayMap {
     }
     this.driftway.drawLabel(g, P, scale);
     label('Ponte estaiada', (STAY_TOWERS[0] + STAY_TOWERS[1]) / 2, '#ffffff', 40);
-    label('Retorno (farol) · km 25', RING_S, '#ffd84a', rr - deckW / 2);
+    label('Retorno (farol) · km 25', RING_S - 14 / scale, '#ffd84a', rr - deckW / 2);
+    label('Túnel da Aurora → Monte Aurora', RING_S + END.mouth + 8 / scale, '#ffd84a', 6);
     g.restore();
     drawPlayers(g, remote, P, { size: 10, labels: true });
     const [cx, cy] = P(focus.x, focus.z), fx = Math.sin(focus.h), fz = Math.cos(focus.h);

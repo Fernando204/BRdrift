@@ -1,3 +1,5 @@
+import { placeCityExtras } from './citySites.js';
+import { Autodrome } from './city/Autodrome.js';
 import { drawPlayers } from '../../ui/PlayerMarkers.js';
 import {
   Group, Mesh, BufferGeometry, Float32BufferAttribute, BufferAttribute, MeshStandardMaterial, DoubleSide,
@@ -133,7 +135,9 @@ export class CityMap {
     this.roadEnds = [];
     if (this.boundary) roads = clipRoads(roads, this.boundary, this.roadEnds);
     this.network = new RoadNetwork(roads, D.larguras);
+    placeCityExtras(config.id);             // boate, casa, loja, oficina e edifício-garagem no lugar deles nesta cidade
     this.features = [];
+    if (D.autodromo) this.features.push(this.autodrome = new Autodrome(this, D.autodromo));       // autódromo (Monte Aurora)
     if (config.forest) this.features.push(this.forest = new ForestRing(this, config.forest));
     // túneis para outros mapas (Salto tem dois: para a praia e para a Rodovia do Mar)
     this.tunnels = [].concat(D.tunel || config.tunnel || []).map(def => new Tunnel(this, def));
@@ -626,7 +630,7 @@ export class CityMap {
     g.fillStyle = 'rgba(20,32,20,.55)', g.fillRect(0, 0, MS, MS), g.lineCap = g.lineJoin = 'round';
     for (const f of this.features) f.drawMap?.(g, (x, z) => [X(x), X(z)], k);
     for (const r of roads.slice().sort((a, b) => b.c - a.c)) {
-      g.strokeStyle = r.c === 7 ? 'rgba(190,150,100,.8)' : r.c <= 1 ? '#ffd84a' : r.c === 2 ? '#ffffff' : 'rgba(255,255,255,.75)';
+      g.strokeStyle = r.c === 7 ? 'rgba(190,150,100,.8)' : r.c === 8 ? '#ff6a4d' : r.c <= 1 ? '#ffd84a' : r.c === 2 ? '#ffffff' : 'rgba(255,255,255,.75)';
       g.lineWidth = Math.max(1.2, halfWidths[r.c] * 2 * k * 1.6);
       g.beginPath();
       for (let i = 0; i < r.P.length; i += 2) i ? g.lineTo(X(r.P[i]), X(r.P[i + 1])) : g.moveTo(X(r.P[i]), X(r.P[i + 1]));
@@ -874,7 +878,7 @@ export class CityMap {
     g.lineCap = g.lineJoin = 'round';
     for (const f of this.features) f.drawMap?.(g, (x, z) => { const p = project(x, z, out); return [p[0], p[1]]; }, scale);
     for (const r of this.network.roads.slice().sort((a, b) => b.c - a.c)) {
-      g.strokeStyle = r.c === 7 ? '#8a7458' : r.c <= 1 ? '#f2c94c' : r.c === 2 ? '#ffffff' : '#c9cdd2';
+      g.strokeStyle = r.c === 7 ? '#8a7458' : r.c === 8 ? '#ff6a4d' : r.c <= 1 ? '#f2c94c' : r.c === 2 ? '#ffffff' : '#c9cdd2';
       g.lineWidth = Math.max(r.c <= 2 ? 2 : 1, this.network.halfWidths[r.c] * 2 * scale);
       g.beginPath();
       for (let k = 0; k < r.P.length; k += 2) {

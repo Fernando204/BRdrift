@@ -31,7 +31,7 @@ const idle = () => new Promise(resolve => (window.requestIdleCallback ? requestI
 export class ResidenceManager {
   constructor(game) {
     this.game = game;
-    this.site = null;              // ResidenceExterior do mapa atual (só em Salto de Pirapora)
+    this.site = null;              // ResidenceExterior do mapa atual (Salto de Pirapora e Monte Aurora)
     this.stairwell = null;         // escadaria (áreas comuns)
     this.apartment = null;         // apartamento 4
     this.interaction = new ResidenceInteraction();

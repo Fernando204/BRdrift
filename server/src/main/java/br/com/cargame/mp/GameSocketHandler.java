@@ -52,7 +52,10 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private static final int BOAT_PASSENGER_FLAG = 4096;
     private static final int ON_FOOT_FLAG = 128;
     /** Mapas ligados por túneis (Salto ↔ praia, Salto ↔ Rodovia do Mar): dentro de uma sala, dá para ir de um ao outro. */
-    private static final Set<String> TUNNEL_MAPS = Set.of("salto", "praia", "rodovia", "jua", "tupi", "maraca", "pitanga");
+    private static final Set<String> TUNNEL_MAPS = Set.of("salto", "praia", "rodovia", "jua", "tupi", "maraca", "pitanga", "aurora");
+
+    /** Cidades com a boate (o interior é o mesmo: quem entra por uma encontra quem entrou pela outra). */
+    private static final Set<String> CLUB_MAPS = Set.of("salto", "aurora");
 
     private final RoomService rooms;
     private final ProfileService profiles;
@@ -315,8 +318,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
         if (room == null || map.equals(player.map())) return;
         String previousMap = player.map();
         boolean tunnel = TUNNEL_MAPS.contains(map) && TUNNEL_MAPS.contains(previousMap);
-        boolean clubDoor = ("salto".equals(previousMap) && "club".equals(map))
-                || ("club".equals(previousMap) && "salto".equals(map));
+        boolean clubDoor = (CLUB_MAPS.contains(previousMap) && "club".equals(map))
+                || ("club".equals(previousMap) && CLUB_MAPS.contains(map));
         if (!tunnel && !clubDoor)
             throw ApiException.badRequest("invalid_map", "Esse mapa não é ligado pelo túnel.");
         if (!"praia".equals(map) && room.leaveBoat(player.userId())) broadcastBoatInfo(room);

@@ -128,7 +128,7 @@ export class RacePanel {
     const def = this.races.def(this.raceId);
     if (!def) return;
     $('cp-title').textContent = def.name;
-    $('cp-sub').textContent = (def.map === 'praia' ? 'Enseada do Sol' : 'Salto de Pirapora');
+    $('cp-sub').textContent = ({ praia: 'Enseada do Sol', aurora: 'Monte Aurora' }[def.map] || 'Salto de Pirapora');
     $('cp-body').innerHTML = this.mode === 'result' ? this.#resultHtml(def) : this.#infoHtml(def);
   }
 

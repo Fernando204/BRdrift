@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/trailer")
 public class TrailerController {
-    private static final Set<String> MAPS = Set.of("salto", "praia", "rodovia", "jua", "tupi", "maraca", "pitanga");
+    private static final Set<String> MAPS = Set.of("salto", "praia", "rodovia", "jua", "tupi", "maraca", "pitanga", "aurora");
     private static final double MAX_COORD = 15000;
 
     private final UserAccountRepository users;

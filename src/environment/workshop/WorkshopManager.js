@@ -1,7 +1,7 @@
 import { PointLight, HemisphereLight, Vector3 } from 'three';
 import { WorkshopMechanic } from './WorkshopMechanic.js';
 import {
-  WORKSHOP_LAYOUT as L, WORKSHOP_FLOOR_Y, GATE_POINT, LIFT_POINT, EXIT_POINT, PIRAPORA_FRAME,
+  WORKSHOP_LAYOUT as L, WORKSHOP_FLOOR_Y, GATE_POINT, LIFT_POINT, EXIT_POINT, CITY_FRAME,
 } from './WorkshopLayout.js';
 import { CameraMode } from '../../core/Camera.js';
 import { addVehicleLight, removeVehicleLight } from '../../core/VehicleLights.js';
@@ -55,7 +55,7 @@ export class WorkshopManager {
   get active() { return this.phase !== null; }
   get inService() { return this.phase === 'service'; }
   /** Referencial da oficina deste mapa. */
-  get frame() { return this.site?.frame ?? PIRAPORA_FRAME; }
+  get frame() { return this.site?.frame ?? CITY_FRAME; }
 
   setMap(map) {
     this.reset();

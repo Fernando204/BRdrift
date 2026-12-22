@@ -7,12 +7,14 @@
  * ver test/Workshop.test.js). Mesmo referencial da boate: origem na frente do terreno, junto à calçada;
  * u corre ao longo da rua; v aponta para a rua (+) e para o fundo do terreno (-).
  */
-export const WORKSHOP_LAYOUT = Object.freeze({
+// (o lugar — x, z, rotation, street, name — é o da oficina do mapa atual: placeWorkshop, chamado por maps/citySites.js; aqui, o de Salto)
+export const WORKSHOP_LAYOUT = Object.seal({
   x: 437.421,     // recuado 1,1 m em 2026-12 (pista mais larga: a frente fica depois do acostamento)
   z: 173.702,
   rotation: -2.1501,
   street: 'Rua Belarmino Cerqueira César',
   name: 'Auto Mecânica Pirapora',
+  sidewalk: 0,     // largura da calçada em frente (0: a rua tem acostamento, sem meio-fio para rebaixar)
   /** Terreno inteiro (nada gerado pelo mapa pode ficar aqui). */
   footprint: Object.freeze({ u0: -13.3, u1: 13.3, v0: -31.5, v1: 0.4 }),
   /** Piso pavimentado: pátio na frente e o galpão. */
@@ -68,21 +70,30 @@ export function createWorkshopFrame({ x, z, rotation, name }) {
   return Object.freeze(frame);
 }
 
-/** A oficina da cidade: as funções abaixo são as do referencial dela. */
+/** A oficina da cidade: as funções abaixo são as do referencial dela (a do mapa atual; PIRAPORA_FRAME é sempre a de Salto). */
 export const PIRAPORA_FRAME = createWorkshopFrame(WORKSHOP_LAYOUT);
-const COS = Math.cos(WORKSHOP_LAYOUT.rotation), SIN = Math.sin(WORKSHOP_LAYOUT.rotation);
+export let CITY_FRAME = PIRAPORA_FRAME;
+let COS = Math.cos(WORKSHOP_LAYOUT.rotation), SIN = Math.sin(WORKSHOP_LAYOUT.rotation);
 
 /** Ponto do terreno (u, v) no mundo. */
-export function workshopWorldPoint(u, v) { return PIRAPORA_FRAME.worldPoint(u, v); }
+export function workshopWorldPoint(u, v) { return CITY_FRAME.worldPoint(u, v); }
 
 /** Ponto do mundo no referencial do terreno. */
-export function workshopToLocal(x, z) { return PIRAPORA_FRAME.toLocal(x, z); }
+export function workshopToLocal(x, z) { return CITY_FRAME.toLocal(x, z); }
 
 /** Rumo no mundo (como o do carro) de uma direção (du, dv) do terreno. */
-export function workshopHeading(du, dv) { return PIRAPORA_FRAME.heading(du, dv); }
+export function workshopHeading(du, dv) { return CITY_FRAME.heading(du, dv); }
 
 /** Rumo de quem entra pelo portão (para o fundo do galpão). */
-export const HEADING_INTO_SHOP = PIRAPORA_FRAME.headingInto;
+export let HEADING_INTO_SHOP = PIRAPORA_FRAME.headingInto;
+
+/** Muda a oficina de lugar: { x, z, rotation, street, name, sidewalk } (cada cidade tem a sua; ver maps/citySites.js). */
+export function placeWorkshop(site) {
+  Object.assign(WORKSHOP_LAYOUT, site);
+  CITY_FRAME = createWorkshopFrame(WORKSHOP_LAYOUT);
+  COS = Math.cos(site.rotation), SIN = Math.sin(site.rotation);
+  HEADING_INTO_SHOP = CITY_FRAME.headingInto;
+}
 
 /** Obstáculo retangular no formato do CityMap ([x, z, cos, sin, meia largura, meia profundidade]). */
 export function workshopRect(u0, v0, u1, v1) {
@@ -90,7 +101,7 @@ export function workshopRect(u0, v0, u1, v1) {
   return [c.x, c.z, COS, -SIN, Math.abs(u1 - u0) / 2, Math.abs(v1 - v0) / 2];
 }
 
-const near = PIRAPORA_FRAME.near;
+const near = (x, z) => CITY_FRAME.near(x, z);
 function inRect(r, u, v, m = 0) { return u > r.u0 - m && u < r.u1 + m && v > r.v0 - m && v < r.v1 + m; }
 
 /** Terreno inteiro com margem: casas e árvores geradas não podem ficar aqui. */
@@ -112,7 +123,7 @@ export function workshopFloorAt(x, z) {
  * o botão ENTRAR NA OFICINA. (state: x, z, h e velocidade em m/s.)
  */
 export function atWorkshopEntry(state, speed = 0) {
-  return PIRAPORA_FRAME.atEntry(state, speed);
+  return CITY_FRAME.atEntry(state, speed);
 }
 
 /**

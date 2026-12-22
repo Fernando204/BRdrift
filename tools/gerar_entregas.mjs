@@ -1,5 +1,5 @@
 // Gera src/delivery/delivery.places.json (e a cópia do servidor, server/src/main/resources/delivery-places.json):
-// os restaurantes das seis cidades (terrenos escolhidos com tools/achar_restaurantes.mjs), os endereços dos clientes
+// os restaurantes das sete cidades (terrenos escolhidos com tools/achar_restaurantes.mjs), os endereços dos clientes
 // (frente das casas, comércios e prédios, espalhados pela cidade) e a distância pelas ruas de cada restaurante até cada
 // endereço (rota do GPS). O servidor não carrega os mapas: ele confere e paga os pedidos com esta tabela.
 // Uso: node tools/gerar_entregas.mjs
@@ -10,6 +10,7 @@ import { GARAGE_SITES } from '../src/environment/garage/GarageLayout.js';
 import { POSTOS } from '../src/environment/maps/city/postos.js';
 import { inLot, entrancePoint } from '../src/delivery/RestaurantSites.js';
 
+const AURORA = JSON.parse(readFileSync('src/environment/maps/aurora.sites.json', 'utf8'));   // lugares de Monte Aurora (tools/gerar_aurora.py)
 const J = p => JSON.parse(readFileSync(p, 'utf8'));
 const CITY = {
   salto: { dir: 'salto_de_pirapora', name: 'Salto de Pirapora', limit: 2900, cell: 62, max: 300, style: 'urbano', seed: 71 },
@@ -18,14 +19,17 @@ const CITY = {
   tupi: { dir: 'tupi', name: 'Tupi', limit: 690, cell: 30, max: 130, style: 'lago', seed: 74 },
   maraca: { dir: 'maraca', name: 'Maracá', limit: 690, cell: 30, max: 130, style: 'porto', seed: 75 },
   pitanga: { dir: 'pitanga', name: 'Pitanga', limit: 690, cell: 30, max: 130, style: 'jardim', seed: 76 },
+  aurora: { dir: 'aurora', name: 'Monte Aurora', limit: 2750, cell: 84, max: 340, style: 'urbano', seed: 77 },
 };
-const FIXED = { salto: [[469.9, 78.2, 45], [232.6, -992.7, 50], [437.4, 173.7, 40], [-1561, 2571, 40], [-637.9, 278.4, 60]] };
+const FIXED = { salto: [[469.9, 78.2, 45], [232.6, -992.7, 50], [437.4, 173.7, 40], [-1561, 2571, 40], [-637.9, 278.4, 60]],
+  aurora: [[AURORA.dealer, 45], [AURORA.club, 50], [AURORA.workshop, 40], [AURORA.residence, 40], [AURORA.parking, 75]].map(([s, r]) => [s.x, s.z, r]) };
 const MAX_METERS = 8200;
 
 // ------------------------------------------------------------------------------------------------ restaurantes
 // site: frente do lote (x, z), rumo a, frente w e fundo d (m), lado do prédio (side), calçada (walk) e rua.
 // colors: [principal, escura, destaque]; logo: desenho da placa (ver RestaurantSigns.js); min: nível exigido.
 const R = (city, id, cat, name, tagline, colors, logo, site, extra = {}) => ({ id: `${city}-${id}`, city, cat, name, tagline, colors, logo, minLevel: extra.min || 1, signature: extra.sig || null, site });
+const A = (id, cat, name, tagline, colors, logo, side, extra) => R('aurora', id, cat, name, tagline, colors, logo, { ...AURORA.restaurants[id], side }, extra);
 const RESTAURANTS = [
   // Salto de Pirapora: centro comercial, avenidas e a rodovia (urbano: tijolo, concreto, vidro)
   R('salto', 'brasa-burger', 'hamburgueria', 'Brasa Burger', 'Smash na chapa desde 2009', ['#d62828', '#1c1a1a', '#f7b32b'], 'burger',
@@ -114,6 +118,18 @@ const RESTAURANTS = [
     { x: -9.3, z: -214.35, a: 1.5708, w: 32.8, d: 17.2, side: 1, walk: 3.2, street: 'Avenida da Feira' }),
   R('pitanga', 'burger-flores', 'hamburgueria', 'Burger das Flores', 'Hambúrguer com pão de beterraba', ['#7209b7', '#1b1b1b', '#4cc9f0'], 'burger',
     { x: -232.46, z: -242.24, a: -2.3562, w: 30.7, d: 27.8, side: -1, walk: 2.6, street: 'Rua das Camélias' }),
+
+  // Monte Aurora: um em cada canto da cidade (os lotes são reservados pelo gerador da cidade)
+  A('mirante-do-lago', 'tradicional', 'Mirante do Lago', 'Cozinha da serra de frente para o parque', ['#2a6f97', '#13293d', '#f4d35e'], 'leaf', 1, { min: 4, sig: 'Truta na manteiga para 2' }),
+  A('cantina-aurora', 'pizzaria', 'Cantina Aurora', 'Massa fresca e forno a lenha', ['#b23a48', '#3b1f1b', '#fcb97d'], 'pizza', -1),
+  A('box-52', 'fastfood', 'Box 52 Burger Drive', 'O lanche do autódromo: parou, comeu, acelerou', ['#e10600', '#15171c', '#ffd400'], 'flag', 1),
+  A('sushi-kaze', 'japones', 'Sushi Kaze', 'Corte fino, vento da serra', ['#264653', '#111417', '#e76f51'], 'wave', -1, { min: 3 }),
+  A('fornalha', 'brasileira', 'Fornalha Grill', 'Costela no fogo de chão', ['#8a2a14', '#24140d', '#f6aa1c'], 'flame', 1, { sig: 'Costela fogo de chão para 2' }),
+  A('el-camino', 'mexicano', 'El Camino', 'Tacos na saída para a rodovia', ['#f3722c', '#273043', '#43aa8b'], 'chili', -1),
+  A('drive-aurora', 'fastfood', 'Aurora Drive', 'Combo rápido no fim do turno', ['#5a189a', '#10002b', '#ff9e00'], 'bolt', 1),
+  A('padoca-do-bairro', 'lanchonete', 'Padoca do Bairro', 'Pão na chapa e média desde cedo', ['#d4a017', '#4a2c12', '#7fb069'], 'sandwich', -1),
+  A('fogo-de-serra', 'brasileira', 'Fogo de Serra', 'Comida de tropeiro na panela de ferro', ['#7b2d26', '#1f1510', '#e0a458'], 'pot', 1, { min: 5, sig: 'Feijão tropeiro com picanha' }),
+  A('burger-norte', 'hamburgueria', 'Burger Norte', 'Smash duplo com queijo da serra', ['#2b2d42', '#12131c', '#ef233c'], 'burger', -1),
 ];
 for (const r of RESTAURANTS) r.site.cat = r.cat;
 

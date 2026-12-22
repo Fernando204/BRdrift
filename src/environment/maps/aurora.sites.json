@@ -1,0 +1,174 @@
+{
+ "parking": {
+  "x": -1389.209,
+  "z": -631.849,
+  "street": "Rua Amélia Camargo",
+  "sidewalk": 2.6,
+  "rotation": -1.87531
+ },
+ "freight": {
+  "carga": {
+   "x": -1592.896,
+   "z": 1189.85,
+   "a": 0.96007,
+   "street": "Rua Olavo Esteves",
+   "sidewalk": 2.6
+  },
+  "descarga": {
+   "x": 1925.783,
+   "z": -468.314,
+   "a": -2.0259,
+   "street": "Rua Francisco Almeida",
+   "sidewalk": 2.6
+  }
+ },
+ "club": {
+  "x": -128.337,
+  "z": -928.68,
+  "street": "Rua Raul Junqueira",
+  "sidewalk": 2.6,
+  "rotation": 0.11065
+ },
+ "dealer": {
+  "x": 1055.704,
+  "z": 443.875,
+  "street": "Avenida Aurora",
+  "sidewalk": 3.2,
+  "rotation": -2.08499
+ },
+ "workshop": {
+  "x": -540.253,
+  "z": 910.929,
+  "street": "Avenida Aurora",
+  "sidewalk": 3.2,
+  "rotation": 2.55359
+ },
+ "residence": {
+  "x": 871.021,
+  "z": -1239.95,
+  "street": "Rua Olavo Nogueira",
+  "sidewalk": 2.6,
+  "rotation": -0.49769
+ },
+ "garages": [
+  {
+   "id": "aurora-1",
+   "number": 1,
+   "x": 185.349,
+   "z": 696.384,
+   "street": "Rua Sebastião Guimarães",
+   "sidewalk": 2.6,
+   "rotation": 0.26227
+  },
+  {
+   "id": "aurora-2",
+   "number": 2,
+   "x": -1568.925,
+   "z": -16.25,
+   "street": "Avenida Oeste",
+   "sidewalk": 3.2,
+   "rotation": 0.0
+  },
+  {
+   "id": "aurora-3",
+   "number": 3,
+   "x": 539.122,
+   "z": -2012.026,
+   "street": "Rua do Contorno",
+   "sidewalk": 3.0,
+   "rotation": -0.345
+  }
+ ],
+ "restaurants": {
+  "mirante-do-lago": {
+   "x": 9.175,
+   "z": -587.983,
+   "a": -1.57709,
+   "w": 34,
+   "d": 24,
+   "walk": 3.2,
+   "street": "Avenida Norte"
+  },
+  "cantina-aurora": {
+   "x": -621.933,
+   "z": -244.923,
+   "a": -2.71345,
+   "w": 30,
+   "d": 22,
+   "walk": 3.0,
+   "street": "Rua São Miguel"
+  },
+  "box-52": {
+   "x": 852.341,
+   "z": 1466.19,
+   "a": 1.04039,
+   "w": 36,
+   "d": 24,
+   "walk": 2.6,
+   "street": "Rua Lúcia Vasconcelos"
+  },
+  "sushi-kaze": {
+   "x": 832.682,
+   "z": -470.049,
+   "a": -2.17634,
+   "w": 32,
+   "d": 22,
+   "walk": 2.6,
+   "street": "Rua Sebastião Moraes"
+  },
+  "fornalha": {
+   "x": -448.79,
+   "z": 591.727,
+   "a": -0.88709,
+   "w": 32,
+   "d": 22,
+   "walk": 2.6,
+   "street": "Rua Francisco Pacheco"
+  },
+  "el-camino": {
+   "x": -1277.993,
+   "z": 448.654,
+   "a": 2.81361,
+   "w": 30,
+   "d": 22,
+   "walk": 3.0,
+   "street": "Rua Santa Clara"
+  },
+  "drive-aurora": {
+   "x": -341.668,
+   "z": 1730.395,
+   "a": 1.7254,
+   "w": 38,
+   "d": 22,
+   "walk": 2.6,
+   "street": "Rua Tereza Ferraz"
+  },
+  "padoca-do-bairro": {
+   "x": -974.018,
+   "z": -1675.755,
+   "a": 2.7691,
+   "w": 30,
+   "d": 21,
+   "walk": 2.6,
+   "street": "Rua Tereza Camargo"
+  },
+  "fogo-de-serra": {
+   "x": 1670.081,
+   "z": 417.817,
+   "a": -3.03094,
+   "w": 32,
+   "d": 26,
+   "walk": 2.6,
+   "street": "Rua Rosa Pacheco"
+  },
+  "burger-norte": {
+   "x": 651.188,
+   "z": -1699.265,
+   "a": 2.05527,
+   "w": 32,
+   "d": 22,
+   "walk": 2.6,
+   "street": "Rua Matilde Pacheco"
+  }
+ }
+}

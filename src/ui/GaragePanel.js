@@ -3,7 +3,7 @@ import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { GARAGE_CAPACITY } from '../environment/garage/GarageLayout.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const MAP_NAMES = { salto: 'Salto de Pirapora', praia: 'Enseada do Sol' };
+const MAP_NAMES = { salto: 'Salto de Pirapora', praia: 'Enseada do Sol', aurora: 'Monte Aurora' };
 const n = v => Math.round(v).toLocaleString('pt-BR');
 
 /** Nome do modelo (catálogo do servidor ou, offline, o do jogo). */

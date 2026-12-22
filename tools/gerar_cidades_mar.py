@@ -365,9 +365,10 @@ def maraca():
     postes_retangulo(T, cx, cz, 36, 36, a, 24, lambda x, z: T.eh_solido(x, z))
     # ---------------------------------------------------------------- Praça da Rede (jardim de coqueiros)
     cx, cz, a = T.ponto((180, -225))
-    T.piso_rect(cx, cz, 42, 36, a)
+    for lado in (-1, 1):                               # a Rua do Leme (e as calçadas dela) passa no meio: um piso de cada lado
+        T.piso_rect(cx + lado * 24.7, cz, 17.3, 36, a)
     T.reservar(Forma(cx, cz, 42, 36, a=a))
-    T.marco("pergolado", cx, cz - 24, a, w=24, d=4.5, reservar=(13, 3), solido=True)
+    T.marco("pergolado", cx + 24.7, cz - 24, a, w=24, d=4.5, reservar=(13, 3), solido=True)   # do lado leste da rua
     T.marco("jardim", cx - 18, cz + 6, a, w=18, d=12, estilo="canteiro", reservar=(9, 6))
     T.marco("jardim", cx + 18, cz + 6, a, w=18, d=12, estilo="canteiro", reservar=(9, 6))
     arvores_em_anel(T, cx, cz, 30, 8, [COQUEIRO, PALMEIRA], 1.2, 0.3)

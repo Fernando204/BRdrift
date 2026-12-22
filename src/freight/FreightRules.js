@@ -92,7 +92,7 @@ const pick = (rand, list) => list[Math.floor(rand() * list.length)];
 
 /**
  * Contratos que a central de uma cidade oferece no ciclo `cycle` (o mesmo para todos, como a vitrine da loja).
- * Variedade garantida: as primeiras paradas cobrem as 5 outras cidades antes de repetir, e as cargas se alternam.
+ * Variedade garantida: as primeiras paradas cobrem as outras cidades antes de repetir, e as cargas se alternam.
  */
 export function generateContracts(city, cycle, count = CONTRACTS_PER_CITY) {
   const rand = seededRandom((cycle * 7919 + CITIES.indexOf(city) * 104729 + 12345) >>> 0);
@@ -135,11 +135,13 @@ export const cycleEndsAt = cycle => (cycle + 1) * CYCLE_MS;
 /**
  * Próximo passo para chegar na cidade `target` estando no mapa `map` (cidade ou rodovia): { kind: 'hub' } (já é a cidade:
  * o GPS vai ao centro), { kind: 'tunnel', to } (o túnel que leva ao mapa `to`) ou { kind: 'exit', city } (na rodovia: a saída).
- * Topologia: Salto liga à Enseada (túnel leste) e à Rodovia do Mar (túnel noroeste); as outras 4 cidades saem da rodovia.
+ * Topologia: Salto liga à Enseada (túnel leste) e à Rodovia do Mar (túnel noroeste); quatro cidades saem dela pelos
+ * trevos e Monte Aurora fica no fim (Túnel da Aurora, depois do retorno).
  */
 export function nextHop(map, target) {
   if (map === target) return { kind: 'hub' };
-  if (map === 'rodovia') return target === 'salto' || target === 'praia' ? { kind: 'tunnel', to: 'salto' } : { kind: 'exit', city: target };
+  if (map === 'rodovia') return target === 'salto' || target === 'praia' ? { kind: 'tunnel', to: 'salto' }
+    : target === 'aurora' ? { kind: 'tunnel', to: 'aurora' } : { kind: 'exit', city: target };
   if (map === 'salto') return { kind: 'tunnel', to: target === 'praia' ? 'praia' : 'rodovia' };
   return { kind: 'tunnel', to: map === 'praia' ? 'salto' : 'rodovia' };
 }

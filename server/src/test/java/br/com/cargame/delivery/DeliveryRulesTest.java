@@ -21,9 +21,9 @@ class DeliveryRulesTest {
     }
 
     @Test
-    void tabelas_carregadas_com_seis_cidades_e_38_restaurantes() {
-        assertEquals(6, rules.places().cities().size());
-        assertEquals(38, rules.places().restaurants().size());
+    void tabelas_carregadas_com_sete_cidades_e_48_restaurantes() {
+        assertEquals(7, rules.places().cities().size());
+        assertEquals(48, rules.places().restaurants().size());
         assertEquals(5, rules.maxLevel());
         assertEquals(1343, rules.meters("salto-brasa-burger", 5));
         assertNull(rules.meters("salto-brasa-burger", 99999));

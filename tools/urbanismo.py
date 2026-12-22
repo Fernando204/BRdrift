@@ -25,9 +25,10 @@ R_CANTO = 4.5                  # raio do meio-fio nas esquinas (m)
 RAMPA = 1.2                    # comprimento da rampa de acessibilidade, a partir do meio-fio (m)
 
 # por tipo de via: meia largura do asfalto, largura da calçada, altura do meio-fio (m)
-LARGURAS = {0: 7.0, 1: 6.0, 2: 5.0, 3: 4.2, 4: 3.4, 5: 2.9, 6: 4.2, 7: 2.4}
-CALCADAS = {0: 3.4, 1: 3.2, 2: 3.0, 3: 2.6, 4: 2.4, 5: 1.8, 6: 2.4, 7: 0.0}
-MEIO_FIO = {0: 0.18, 1: 0.17, 2: 0.16, 3: 0.15, 4: 0.13, 5: 0.12, 6: 0.16, 7: 0.0}
+# (8: pista do autódromo de Monte Aurora: sem calçada, sem lotes e sem trânsito)
+LARGURAS = {0: 7.0, 1: 6.0, 2: 5.0, 3: 4.2, 4: 3.4, 5: 2.9, 6: 4.2, 7: 2.4, 8: 7.0}
+CALCADAS = {0: 3.4, 1: 3.2, 2: 3.0, 3: 2.6, 4: 2.4, 5: 1.8, 6: 2.4, 7: 0.0, 8: 0.0}
+MEIO_FIO = {0: 0.18, 1: 0.17, 2: 0.16, 3: 0.15, 4: 0.13, 5: 0.12, 6: 0.16, 7: 0.0, 8: 0.0}
 
 # pavimento das vias
 PAV_NOVO, PAV_GASTO, PAV_PARALELEPIPEDO, PAV_TERRA, PAV_CONCRETO = 0, 1, 2, 3, 4
@@ -51,7 +52,7 @@ class Rede:
         # via urbana: maioria dos pontos (amostrados a cada ~20 m) em área urbana
         self.urbana = np.zeros(len(ruas), dtype=bool)
         for ri, (c, _n, P) in enumerate(ruas):
-            if c == 7:
+            if c >= 7:
                 continue
             amostras = []
             for (x0, z0), (x1, z1) in zip(P, P[1:]):
@@ -1090,7 +1091,7 @@ def gerar(ruas, urbano, centro, livre=None, seed=2026, litoral=False, log=print,
     F = distancia_ao_asfalto(asf, g)
     clsmap = np.where(seg >= 0, rede.seg_cls[np.maximum(seg, 0)], 7)
     urbmap = np.where(seg >= 0, rede.urbana[rede.seg_rua[np.maximum(seg, 0)]], False)
-    SWtab = np.array([CALCADAS[c] for c in range(8)], dtype=np.float32)
+    SWtab = np.array([CALCADAS[c] for c in range(9)], dtype=np.float32)
     SW = np.where(urbmap, SWtab[clsmap], 1.5).astype(np.float32)
     del clsmap
     if livre is not None:

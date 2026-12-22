@@ -29,7 +29,7 @@ const idle = () => new Promise(resolve => (window.requestIdleCallback ? requestI
 export class ClubManager {
   constructor(game) {
     this.game = game;
-    this.site = null;              // ClubExterior do mapa atual (só em Salto de Pirapora)
+    this.site = null;              // ClubExterior do mapa atual (Salto de Pirapora e Monte Aurora)
     this.interior = null;          // montado perto da boate, liberado longe dela
     this.interaction = new ClubInteraction();
     this.active = false;           // jogador dentro da boate
@@ -273,7 +273,7 @@ export class ClubManager {
         g.mp.announceMap(g.world.mapId);
         g.remote.setLocalMap(g.world.mapId);
       }
-      g.hud.message('Rua Sorocaba', 2);
+      g.hud.message(CLUB_LAYOUT.street, 2);
     } finally {
       await nextFrame();
       if (epoch === this.epoch) await this.#fade(false);

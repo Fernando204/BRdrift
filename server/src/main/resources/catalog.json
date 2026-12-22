@@ -371,7 +371,10 @@
       { "id": "salto-3", "map": "salto", "name": "Garagem 3" },
       { "id": "praia-1", "map": "praia", "name": "Garagem 1" },
       { "id": "praia-2", "map": "praia", "name": "Garagem 2" },
-      { "id": "praia-3", "map": "praia", "name": "Garagem 3" }
+      { "id": "praia-3", "map": "praia", "name": "Garagem 3" },
+      { "id": "aurora-1", "map": "aurora", "name": "Garagem 1" },
+      { "id": "aurora-2", "map": "aurora", "name": "Garagem 2" },
+      { "id": "aurora-3", "map": "aurora", "name": "Garagem 3" }
     ]
   },
   "dealer": {

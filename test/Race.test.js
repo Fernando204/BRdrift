@@ -9,7 +9,7 @@ import { VEHICLES } from '../src/vehicles/vehicles.config.js';
 import { garageSites } from '../src/environment/garage/GarageLayout.js';
 
 const SERVER = JSON.parse(readFileSync(new URL('../server/src/main/resources/races.json', import.meta.url), 'utf8'));
-const MAPS = { salto: '../assets/maps/salto_de_pirapora/salto_de_pirapora.json', praia: '../assets/maps/enseada_do_sol/enseada_do_sol.json' };
+const MAPS = { salto: '../assets/maps/salto_de_pirapora/salto_de_pirapora.json', praia: '../assets/maps/enseada_do_sol/enseada_do_sol.json', aurora: '../assets/maps/aurora/aurora.json' };
 const networks = {};
 const network = map => networks[map] ||= (() => {
   const D = JSON.parse(readFileSync(new URL(MAPS[map], import.meta.url), 'utf8'));
@@ -18,10 +18,11 @@ const network = map => networks[map] ||= (() => {
 
 const STREET = RACES.filter(r => !r.indoor);
 
-test('corridas: 3 percursos de rua em cada cidade e 5 provas no prédio; o servidor tem a mesma lista', () => {
+test('corridas: percursos de rua em cada cidade e 5 provas em cada edifício-garagem; o servidor tem a mesma lista', () => {
   assert.equal(STREET.filter(r => r.map === 'salto').length, 3);
   assert.equal(STREET.filter(r => r.map === 'praia').length, 3);
-  assert.equal(RACES.filter(r => r.indoor).length, 5);
+  assert.equal(STREET.filter(r => r.map === 'aurora').length, 4);
+  for (const map of ['salto', 'aurora']) assert.equal(RACES.filter(r => r.indoor && r.map === map).length, 5);
   assert.deepEqual(SERVER.map(r => r.id), RACES.map(r => r.id));
   for (const r of RACES) assert.equal(SERVER.find(x => x.id === r.id).mode, r.mode, r.id);
 });

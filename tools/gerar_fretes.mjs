@@ -9,8 +9,9 @@ const TUNNEL = {                      // boca do túnel de cada cidade (x, z); S
   salto: { praia: [3110, -35], rodovia: [-2460, 1900] },
   praia: { salto: [0, -1240] },
   jua: { rodovia: [707, 20] }, tupi: { rodovia: [-684, -183] }, maraca: { rodovia: [-707, -60] }, pitanga: { rodovia: [-708, 0] },
+  aurora: { rodovia: [-3508, 0] },
 };
-const HIGHWAY_S = { jua: 3.5, tupi: 8.0, maraca: 16.5, pitanga: 21.5 };   // km da Rodovia do Mar até a saída (ExitRamps.js)
+const HIGHWAY_S = { jua: 3.5, tupi: 8.0, maraca: 16.5, pitanga: 21.5, aurora: 25 };   // km da Rodovia do Mar até a saída (ExitRamps.js); Aurora: o túnel do fim
 const RAMP = 0.5;                     // km da alça de cada saída
 const SALTO_CROSS = Math.hypot(3110 + 2460, -35 - 1900) / 1000 * DETOUR;
 
