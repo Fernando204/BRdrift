@@ -21,7 +21,7 @@ export class EndTunnel {
     this.s1 = ringS + END.mouth;              // boca do túnel
     this.s = this.s1;                         // (semente da ilha de rocha: ExitRamps.pedestal)
     const p = hw.world(this.s1, 0);
-    this.tunnel = new Tunnel(hw, { x: p.x, z: p.z, h: p.h, width: 24, archHeight: 6, arrivalLane: 6.8, to: 'aurora', name: 'Túnel da Aurora', destination: 'Monte Aurora' });
+    this.tunnel = new Tunnel(hw, { x: p.x, z: p.z, h: p.h, width: 24, archHeight: 6, arrivalLane: 6.8, depth: END.inside, to: 'aurora', name: 'Túnel da Aurora', destination: 'Monte Aurora' });
   }
 
   build() {

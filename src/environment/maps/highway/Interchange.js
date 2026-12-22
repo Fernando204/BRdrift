@@ -2,6 +2,7 @@ import { Mesh, BoxGeometry, CylinderGeometry, PlaneGeometry, MeshStandardMateria
 import { Mapper, put } from './RestKit.js';
 import { ISLAND_TOP, CURB_REACH, inTriangle, triangleCurbNormal, pushCapsule } from './Islands.js';
 import { createCanvasTexture } from '../../textures.js';
+import { TUBE_LENGTH } from '../city/Tunnel.js';
 import { Route } from './HighwayRoutes.js';
 
 /**
@@ -551,6 +552,12 @@ export class Interchange {
     const c = J.reduce((s, p) => ({ x: s.x + p.x / J.length, z: s.z + p.z / J.length }), { x: 0, z: 0 });
     const i0 = B.road.vert(c.x, ROAD_Y, c.z, c.x / 8, c.z / 8), ids = J.map(p => B.road.vert(p.x, ROAD_Y, p.z, p.x / 8, p.z / 8));
     for (let k = 0; k < ids.length; k++) B.road.upTri(i0, ids[k], ids[(k + 1) % ids.length]);
+    // piso dentro do túnel (até o fundo, de parede a parede); o trevo da Ilha do Drift não tem túnel
+    const lineEnd = this.exit.visits ? -MOUTH - 1 : -MOUTH - TUBE_LENGTH;
+    if (!this.exit.visits) {
+      const [p, q, r, t] = [[-5, -MOUTH - 1], [5, -MOUTH - 1], [-5, lineEnd], [5, lineEnd]].map(([a, b]) => { const w = M.xz(a, b); return B.road.vert(w.x, ROAD_Y, w.z, w.x / 8, w.z / 8); });
+      B.road.upTri(p, q, r), B.road.upTri(q, t, r);
+    }
     // muretas do contorno
     const edgePath = (a0, b0, a1, b1, nx) => {
       const n = Math.max(1, Math.ceil(Math.hypot(a1 - a0, b1 - b0) / 4)), out = [];
@@ -602,11 +609,11 @@ export class Interchange {
         Bf.upTri(base, base + 1, base + 2), Bf.upTri(base + 1, base + 3, base + 2);
       }
     };
-    for (const o of [0.14, -0.14]) lineAB(B.yellow, o, -JUNC, o, -MOUTH - 1, 0.12);
+    for (const o of [0.14, -0.14]) lineAB(B.yellow, o, -JUNC, o, lineEnd, 0.12);
     for (const s of [-1, 1]) {
       lineAB(B.paint, s * 14.6, -JUNC, s * 14.6, -170, 0.15);
       lineAB(B.paint, s * 14.6, -170, s * 4.65, -198.6, 0.15);
-      lineAB(B.paint, s * 4.65, -198.6, s * 4.65, -MOUTH - 1, 0.15);
+      lineAB(B.paint, s * 4.65, -198.6, s * 4.65, lineEnd, 0.15);
       lineAB(B.paint, s * 4.8, -168, s * 4.8, -192, 0.15, 3);                     // convergência (P1) e divergência (P2)
     }
     // poste com a placa de direção para quem sai da cidade (à direita, antes da divisão)

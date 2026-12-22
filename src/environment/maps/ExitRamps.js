@@ -1,5 +1,5 @@
 import { Group, Mesh, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, Color } from 'three';
-import { Tunnel } from './city/Tunnel.js';
+import { Tunnel, TUBE_LENGTH } from './city/Tunnel.js';
 import { seededRandom } from '../../utils/MathUtils.js';
 import { Interchange, auxWidth, NOSES, reach, MOUTH, LANE } from './highway/Interchange.js';
 import { DRIFT_EXIT } from './highway/DriftLayout.js';
@@ -46,7 +46,7 @@ export class Exit {
     const H = Math.atan2(rt.x, rt.z);
     const mouth = { x: F.x + rt.x * MOUTH, z: F.z + rt.z * MOUTH };
     this.tunnel = new Tunnel(hw, {
-      x: mouth.x, z: mouth.z, h: H, width: EXIT_W, archHeight: 4.8, arrivalLane: LANE,
+      x: mouth.x, z: mouth.z, h: H, width: EXIT_W, archHeight: 4.8, arrivalLane: LANE, depth: TUBE_LENGTH,
       to: def.id, name: 'Túnel de ' + def.name, destination: def.name,
     });
     this.inter = new Interchange(this, hw, kit);

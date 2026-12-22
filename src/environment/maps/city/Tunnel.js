@@ -19,9 +19,11 @@ import { seededRandom } from '../../../utils/MathUtils.js';
  * Definição: { x, z, h } ou { road, radius, near? } (ponto em que a estrada cruza o raio; `near` escolhe
  * entre vários cruzamentos da mesma estrada), { to, name, destination }, e opcionalmente `width` (11 m:
  * mão dupla; a rodovia usa um túnel largo, de quatro faixas, com a abóbada achatada) e `arrivalLane`
- * (deslocamento lateral de quem chega pelo túnel: na rodovia, a faixa da direita, não o canteiro).
+ * (deslocamento lateral de quem chega pelo túnel: na rodovia, a faixa da direita, não o canteiro) e `depth` (até
+ * onde se enxerga o tubo: nas cidades o fundo escuro fica perto, pois adiante as ruas fazem curva e o relevo sobe).
  */
-const WALL_H = 4.6, LENGTH = 70, TRIGGER = 12;
+export const TUBE_LENGTH = 70;
+const WALL_H = 4.6, LENGTH = TUBE_LENGTH, TRIGGER = 12, CITY_DEPTH = 30;
 const HILL = { peak: 40, rx: 70, rz: 60, z: 60 };
 
 export class Tunnel {
@@ -36,6 +38,7 @@ export class Tunnel {
     this.faceH = WALL_H + this.archH + 4.9;
     this.extra = (this.W - 11) / 2;                             // morro e encostas crescem com a largura
     this.arrivalLane = def.arrivalLane ?? 0;
+    this.depth = def.depth ?? CITY_DEPTH;
     let { x, z, h } = def;
     if (def.road) ({ x, z, h } = findPortal(map, def.road, def.radius, def.near));
     this.x = x, this.z = z, this.h = h;
@@ -123,7 +126,7 @@ export class Tunnel {
     const lampMesh = new Mesh(mergeGeometries(lamps), this.lampMaterial);
     lamps.forEach(g => g.dispose());
     const end = new Mesh(new PlaneGeometry(W, WALL_H + ARCH), new MeshBasicMaterial({ color: 0x050505 }));
-    end.rotation.y = Math.PI, end.position.set(0, (WALL_H + ARCH) / 2, LENGTH);
+    end.rotation.y = Math.PI, end.position.set(0, (WALL_H + ARCH) / 2, this.depth);
 
     // placa sobre a boca: nome do túnel e para onde vai
     const signTex = createCanvasTexture(512, 128, (g, w, h) => {
@@ -138,7 +141,7 @@ export class Tunnel {
     sign.rotation.y = Math.PI, sign.position.set(0, WALL_H + ARCH + 2.4, -0.62);
 
     // morro
-    const hillGeo = hillGeometry(FACE_W, this.extra);
+    const hillGeo = hillGeometry(FACE_W, this.extra, W);
     const T = this.map.terrain;
     if (T?.active) {
       // relevo: as partes baixas do morro (a frente plana e as bordas) ficam logo abaixo do terreno em volta; as
@@ -225,9 +228,10 @@ function findPortal(map, roadName, radius, near) {
 
 /**
  * Relevo do morro no referencial do túnel: x para o lado, z para dentro. Sobe atrás da boca (corte
- * vertical em z = 0 na largura da parede) e desce nos flancos, que avançam um pouco para a frente.
+ * vertical em z = 0 na largura da parede) e desce nos flancos, que avançam um pouco para a frente. O corte
+ * fica aberto na boca (largura W): fechado, ele tampa o tubo; o que sobra do vão fica atrás da parede.
  */
-function hillGeometry(FACE_W, extra) {
+export function hillGeometry(FACE_W, extra, W) {
   const xs = [], zs = [-34, -24, -14, -6, -0.6, -0.55, 6, 14, 24, 36, 50, 66, 84, 104, 126, 150, 172];
   const X = 110 + Math.ceil(extra / 5) * 5, RX = HILL.rx + extra;
   for (let x = -X; x <= X; x += 5) xs.push(x);
@@ -248,6 +252,7 @@ function hillGeometry(FACE_W, extra) {
   }
   const n = xs.length;
   for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < n - 1; i++) {
+    if (zs[j] === -0.6 && xs[i] < W / 2 && xs[i + 1] > -W / 2) continue;   // vão da boca
     const a = j * n + i, b = a + 1, d = a + n, e = d + 1;
     idx.push(a, d, b, b, d, e);
   }

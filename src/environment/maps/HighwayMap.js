@@ -8,7 +8,7 @@ import { disposeObject3D, freezeStatic } from '../../utils/Helpers.js';
 import { seededRandom } from '../../utils/MathUtils.js';
 import { TerrainField } from './terrain/TerrainField.js';
 import { drawPlayers } from '../../ui/PlayerMarkers.js';
-import { Tunnel } from './city/Tunnel.js';
+import { Tunnel, TUBE_LENGTH } from './city/Tunnel.js';
 import { SeaWater, SEA_Y } from './city/SeaWater.js';
 import { EXITS, JUNCTIONS, Exit, exitAuxWidth, exitNoses } from './ExitRamps.js';
 import { drawStationMap } from './highway/RestMap.js';
@@ -190,7 +190,7 @@ export class HighwayMap {
     // túnel de quatro faixas na encosta, de frente para a ponte; quem chega sai na faixa da direita
     const f0 = this.frame(0);
     this.tunnel = new Tunnel(this, {
-      x: f0.x, z: f0.z, h: f0.h + Math.PI, width: 24, archHeight: 6, arrivalLane: -LANES[0],
+      x: f0.x, z: f0.z, h: f0.h + Math.PI, width: 24, archHeight: 6, arrivalLane: -LANES[0], depth: TUBE_LENGTH,
       to: 'salto', name: 'Túnel do Mar', destination: 'Salto de Pirapora',
     });
     this.tunnels = [this.tunnel];
