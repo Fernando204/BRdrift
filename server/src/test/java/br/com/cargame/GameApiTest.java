@@ -283,7 +283,7 @@ class GameApiTest {
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cars[0].kit.length()").value(0));
         mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.cars[0].bodyKit.length()").value(11))
-                .andExpect(jsonPath("$.cars[1].bodyKit.length()").value(0));
+                .andExpect(jsonPath("$.cars[2].bodyKit.length()").value(0));
         // sem moedas não instala
         mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"chevette\",\"installed\":[\"aerofolio\"]}"))
@@ -342,7 +342,7 @@ class GameApiTest {
                 .andExpect(status().isOk());
         // o catálogo traz as peças do kit (4 + a 2ª opção de aerofólio) para os dois carros novos, com preço próprio (o do Chevette não muda)
         mvc.perform(get("/api/catalog"))
-                .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit.length()").value(5))
+                .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit.length()").value(19))
                 .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit[0].id").value("aerofolio"))
                 .andExpect(jsonPath("$.cars[?(@.id=='civic')].bodyKit[0].price").value(500))
                 .andExpect(jsonPath("$.cars[?(@.id=='astra')].bodyKit.length()").value(6))

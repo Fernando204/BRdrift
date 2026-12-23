@@ -5,6 +5,11 @@ import { colorName, FINISHES, swatchOf } from '../vehicles/Finishes.js';
 import { ORIGINAL, rimSizes, tireSize, wheelSetup } from '../vehicles/WheelSize.js';
 
 const PALETTE = ['#e9e9e6', '#151618', '#a7abae', '#6b6e72', '#b01522', '#f28c28', '#f2b705', '#2e8b57', '#1f4fb5', '#5b2a86', '#00a3a3', '#ff4fa3', ...FINISHES.map(f => f.hex)];
+/** Body-kit com mais peças que isto ganha títulos por parte do carro (grupo da peça no catálogo). */
+const KIT_SECTIONS_FROM = 8;
+const KIT_SECTIONS = { para_choque_dianteiro: 'Para-choque dianteiro', splitter: 'Splitter dianteiro', canards: 'Canards', saias: 'Saias laterais', para_choque_traseiro: 'Para-choque traseiro',
+  difusor: 'Difusor traseiro', aerofolio: 'Aerofólio', alargadores: 'Alargadores de para-lama', capo: 'Capô', persiana: 'Persiana', defletor: 'Defletor do vidro traseiro', tomadas_vidro: 'Vidro lateral',
+  santo_antonio: 'Santo antônio', capota: 'Capota' };
 const NO_WHEELS = Object.freeze({ front: { id: null, rim: null, color: null }, rear: { id: null, rim: null, color: null } });
 const sameWheels = (a, b) => ['front', 'rear'].every(axle => a[axle].id === b[axle].id && a[axle].rim === b[axle].rim && a[axle].color === b[axle].color);
 
@@ -312,10 +317,18 @@ export class Garage {
     $('garage-kit-section').hidden = !kit.length;
     $('garage-kit-empty').hidden = !!kit.length;
     if (!kit.length) return;
-    $('garage-kit').innerHTML = kit.map(k => {
+    let section = null;
+    // na oficina com títulos, a ordem é a dos títulos (cada parte do carro aparece uma vez só)
+    const names = Object.keys(KIT_SECTIONS), order = k => names.indexOf(k.group?.split(' ')[0]);
+    const sections = kit.length > KIT_SECTIONS_FROM && kit.every(k => order(k) >= 0);
+    const shown = sections ? [...kit].sort((a, b) => order(a) - order(b)) : kit;
+    $('garage-kit').innerHTML = shown.map(k => {
+      // muitas peças: um título por parte do carro (o primeiro grupo da peça)
+      const title = sections ? KIT_SECTIONS[k.group.split(' ')[0]] : null;
+      const heading = title && title !== section ? `<p class="kit-section">${section = title}</p>` : '';
       const on = this.kit.includes(k.id), changed = on !== paid.includes(k.id);
       const status = owned.includes(k.id) ? '<span class="powned">comprada</span>' : `<span class="pcost">${k.price}</span>`;
-      return `<button type="button" class="part${on ? ' on' : ''}${changed ? ' changed' : ''}" data-kit="${k.id}" aria-pressed="${on}">` +
+      return heading + `<button type="button" class="part${on ? ' on' : ''}${changed ? ' changed' : ''}" data-kit="${k.id}" aria-pressed="${on}">` +
         `<span class="kbox"></span><span class="pname">${k.name}<br><span class="muted small">${on ? 'Instalada' : 'Original'}</span></span>${status}</button>`;
     }).join('');
     $('garage-kit-original').disabled = !this.kit.length;

@@ -62,6 +62,20 @@
         { "id": "Retrovisor_Esquerdo_Carcaca", "name": "Retrovisor esquerdo" },
         { "id": "Retrovisor_Direito_Carcaca", "name": "Retrovisor direito" }
       ],
+      "bodyKit": [
+        { "id": "splitter_street", "name": "Street: spoiler dianteiro", "price": 260, "group": "splitter" },
+        { "id": "splitter_track", "name": "Track: splitter de carbono com degrau", "price": 460, "paintFrom": "Para_Choque_Dianteiro", "group": "splitter" },
+        { "id": "saias_street", "name": "Street: saias pintadas", "price": 300, "paintFrom": "Carroceria", "group": "saias" },
+        { "id": "saias_track", "name": "Track: abas laterais com aleta", "price": 340, "group": "saias" },
+        { "id": "difusor_street", "name": "Street: difusor com aletas", "price": 320, "group": "difusor" },
+        { "id": "aerofolio_teto", "name": "Aerofólio de teto", "price": 280, "paintFrom": "Cabine", "group": "aerofolio" },
+        { "id": "aerofolio_cacamba", "name": "Aerofólio da tampa da caçamba", "price": 320, "paintFrom": "Tampa_Cacamba", "group": "aerofolio" },
+        { "id": "alargadores_cross", "name": "Estilo Cross: molduras pretas", "price": 420, "group": "alargadores" },
+        { "id": "alargadores_widebody", "name": "Widebody parafusado", "price": 980, "paintFrom": "Carroceria", "group": "alargadores" },
+        { "id": "capo_tomada", "name": "Tomada de ar no capô", "price": 300, "paintFrom": "Capo", "group": "capo" },
+        { "id": "santo_antonio", "name": "Santo antônio de aço", "price": 520, "group": "santo_antonio" },
+        { "id": "capota_maritima", "name": "Capota marítima", "price": 380, "group": "capota" }
+      ],
       "starter": true
     },
     {
@@ -100,6 +114,18 @@
         { "id": "Paralama_Esquerdo", "name": "Para-lama dianteiro esquerdo" },
         { "id": "Paralama_Direito", "name": "Para-lama dianteiro direito" },
         { "id": "Tampa_Porta_Malas", "name": "Tampa do porta-malas" }
+      ],
+      "bodyKit": [
+        { "id": "splitter_gt350r", "name": "GT350 R: saia dianteira", "price": 320, "paintFrom": "Carroceria", "group": "splitter" },
+        { "id": "splitter_trans_am", "name": "Trans-Am: splitter plano", "price": 440, "group": "splitter" },
+        { "id": "saias_shelby", "name": "Shelby: saias pintadas", "price": 360, "paintFrom": "Carroceria", "group": "saias" },
+        { "id": "saias_pro_touring", "name": "Pro Touring: abas laterais", "price": 380, "group": "saias" },
+        { "id": "difusor_pro_touring", "name": "Pro Touring: difusor", "price": 420, "group": "difusor" },
+        { "id": "aerofolio_ducktail", "name": "Shelby: ducktail", "price": 380, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "aerofolio_trans_am", "name": "Trans-Am: aerofólio sobre pedestais", "price": 480, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "alargadores_gt350r", "name": "GT350 R: para-lamas abertos", "price": 620, "paintFrom": "Paralama_Esquerdo", "group": "alargadores" },
+        { "id": "alargadores_trans_am", "name": "Trans-Am: widebody parafusado", "price": 1100, "paintFrom": "Paralama_Esquerdo", "group": "alargadores" },
+        { "id": "capo_guelras", "name": "Saídas de ar no capô", "price": 340, "group": "capo" }
       ]
     },
     {
@@ -131,9 +157,23 @@
       "bodyKit": [
         { "id": "aerofolio", "name": "Aerofólio GT", "price": 500, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
         { "id": "aerofolio_classico", "name": "Aerofólio clássico", "price": 400, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
-        { "id": "parachoque_dianteiro", "name": "Para-choque dianteiro esportivo", "price": 650, "paintFrom": "Carroceria" },
-        { "id": "parachoque_traseiro", "name": "Para-choque traseiro com difusor", "price": 600, "paintFrom": "Carroceria" },
-        { "id": "saias", "name": "Saias laterais", "price": 450, "paintFrom": "Carroceria" }
+        { "id": "parachoque_dianteiro", "name": "Para-choque dianteiro esportivo", "price": 650, "paintFrom": "Carroceria", "group": "para_choque_dianteiro" },
+        { "id": "parachoque_traseiro", "name": "Para-choque traseiro com difusor", "price": 600, "paintFrom": "Carroceria", "group": "para_choque_traseiro" },
+        { "id": "saias", "name": "Saias laterais", "price": 450, "paintFrom": "Carroceria", "group": "saias" },
+        { "id": "splitter_spoon", "name": "Estilo Spoon: lábio dianteiro pintado", "price": 320, "paintFrom": "Para_Choque_Dianteiro", "group": "splitter" },
+        { "id": "splitter_track", "name": "Track: splitter de carbono com degrau", "price": 540, "paintFrom": "Para_Choque_Dianteiro", "group": "splitter" },
+        { "id": "canards", "name": "Canards de carbono", "price": 260, "group": "canards" },
+        { "id": "saias_type_r", "name": "Estilo Type R: saias pintadas", "price": 360, "paintFrom": "Carroceria", "group": "saias" },
+        { "id": "saias_track", "name": "Track: abas de carbono com aleta", "price": 480, "group": "saias" },
+        { "id": "difusor_track", "name": "Track: difusor de carbono", "price": 520, "group": "difusor" },
+        { "id": "aerofolio_spoon", "name": "Estilo Spoon: ducktail pintado", "price": 340, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "aerofolio_mugen", "name": "Estilo Mugen: asa pintada", "price": 620, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "aerofolio_gt_3d", "name": "GT 3D: asa de carbono alta", "price": 980, "group": "aerofolio" },
+        { "id": "alargadores_discretos", "name": "Molduras discretas parafusadas", "price": 420, "group": "alargadores" },
+        { "id": "alargadores_hyper_wide", "name": "Hyper Wide: widebody parafusado", "price": 1200, "paintFrom": "Paralama_Esquerdo", "group": "alargadores" },
+        { "id": "capo_guelras", "name": "Saídas de ar de carbono no capô", "price": 360, "group": "capo" },
+        { "id": "capo_tomada", "name": "Tomada de ar no capô", "price": 300, "paintFrom": "Capo", "group": "capo" },
+        { "id": "defletor_vidro", "name": "Defletor do vidro traseiro", "price": 220, "group": "defletor" }
       ]
     },
     {
@@ -158,6 +198,18 @@
         { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro" },
         { "id": "Retrovisor_Esquerdo_Carcaca", "name": "Retrovisor esquerdo" },
         { "id": "Retrovisor_Direito_Carcaca", "name": "Retrovisor direito" }
+      ],
+      "bodyKit": [
+        { "id": "splitter_rsr", "name": "RSR: spoiler dianteiro pintado", "price": 620, "paintFrom": "Para_Choque_Dianteiro", "group": "splitter" },
+        { "id": "splitter_rwb", "name": "Estilo RWB: spoiler com lâmina", "price": 900, "paintFrom": "Para_Choque_Dianteiro", "group": "splitter" },
+        { "id": "canards_rwb", "name": "Estilo RWB: canards", "price": 420, "group": "canards" },
+        { "id": "saias_rsr", "name": "RSR: saias pintadas", "price": 640, "paintFrom": "Carroceria", "group": "saias" },
+        { "id": "saias_hakama", "name": "Estilo RWB: abas largas \"Hakama\"", "price": 820, "group": "saias" },
+        { "id": "difusor_rwb", "name": "Estilo RWB: difusor", "price": 700, "group": "difusor" },
+        { "id": "aerofolio_38_rsr", "name": "Estilo 3.8 RSR: lâmina sobre a cauda", "price": 950, "paintFrom": "Carroceria", "group": "aerofolio" },
+        { "id": "aerofolio_rwb", "name": "Estilo RWB: asa dupla alta", "price": 1400, "paintFrom": "Carroceria", "group": "aerofolio" },
+        { "id": "alargadores_rsr", "name": "RSR: para-lamas alargados", "price": 1300, "paintFrom": "Carroceria", "group": "alargadores" },
+        { "id": "alargadores_rwb", "name": "Estilo RWB: widebody parafusado", "price": 1900, "paintFrom": "Carroceria", "group": "alargadores" }
       ]
     },
     {
@@ -186,6 +238,40 @@
         { "id": "Saias_Laterais", "name": "Saias laterais" },
         { "id": "Retrovisor_Esquerdo_Carcaca", "name": "Retrovisor esquerdo" },
         { "id": "Retrovisor_Direito_Carcaca", "name": "Retrovisor direito" }
+      ],
+      "bodyKit": [
+        { "id": "para_choque_dianteiro_roush", "name": "Roush: para-choque dianteiro", "price": 950, "paintFrom": "Para_Choque_Dianteiro", "group": "para_choque_dianteiro" },
+        { "id": "para_choque_dianteiro_saleen", "name": "Saleen Black Label: para-choque dianteiro", "price": 1050, "paintFrom": "Para_Choque_Dianteiro", "group": "para_choque_dianteiro" },
+        { "id": "para_choque_dianteiro_gt350", "name": "GT350: para-choque dianteiro", "price": 1100, "paintFrom": "Para_Choque_Dianteiro", "group": "para_choque_dianteiro" },
+        { "id": "splitter_rtr", "name": "RTR Spec 5: splitter com tirantes", "price": 420, "group": "splitter" },
+        { "id": "splitter_anderson", "name": "Anderson: splitter de carbono", "price": 520, "group": "splitter" },
+        { "id": "splitter_liberty_walk", "name": "Liberty Walk: splitter em dois níveis", "price": 600, "paintFrom": "Para_Choque_Dianteiro", "group": "splitter" },
+        { "id": "saias_roush", "name": "Roush: saias aerodinâmicas pretas", "price": 420, "group": "saias" },
+        { "id": "saias_anderson", "name": "Anderson: saias de carbono", "price": 560, "group": "saias" },
+        { "id": "saias_liberty_walk", "name": "Liberty Walk: saias com difusor lateral", "price": 640, "paintFrom": "Saias_Laterais", "group": "saias" },
+        { "id": "saias_clinched", "name": "Clinched: saias largas", "price": 580, "paintFrom": "Saias_Laterais", "group": "saias" },
+        { "id": "para_choque_traseiro_saleen", "name": "Saleen: para-choque traseiro com difusor", "price": 980, "paintFrom": "Para_Choque_Traseiro", "group": "para_choque_traseiro difusor" },
+        { "id": "para_choque_traseiro_gt350r", "name": "GT350R: para-choque traseiro com difusor e quatro ponteiras", "price": 1150, "paintFrom": "Para_Choque_Traseiro", "group": "para_choque_traseiro difusor" },
+        { "id": "difusor_anderson", "name": "Anderson: difusor de carbono", "price": 540, "group": "difusor" },
+        { "id": "difusor_gt350r", "name": "GT350R: difusor preto com quatro ponteiras", "price": 600, "group": "difusor" },
+        { "id": "difusor_liberty_walk", "name": "Liberty Walk: difusor com luz central", "price": 680, "group": "difusor" },
+        { "id": "aerofolio_roush", "name": "Roush: aerofólio com pedestais", "price": 450, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "aerofolio_ducktail", "name": "Liberty Walk: ducktail", "price": 520, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "aerofolio_gt350r", "name": "GT350R: aerofólio de carbono", "price": 750, "group": "aerofolio" },
+        { "id": "aerofolio_gt_wing", "name": "GT Wing de carbono, suporte alto", "price": 1100, "group": "aerofolio" },
+        { "id": "alargadores_rtr", "name": "RTR: alargadores discretos", "price": 480, "group": "alargadores" },
+        { "id": "alargadores_liberty_walk", "name": "Liberty Walk: widebody parafusado", "price": 1600, "paintFrom": "Paralama_Esquerdo", "group": "alargadores" },
+        { "id": "alargadores_clinched", "name": "Clinched: widebody liso", "price": 1500, "paintFrom": "Paralama_Esquerdo", "group": "alargadores" },
+        { "id": "capo_roush", "name": "Roush: capô com tomada e extratores", "price": 900, "paintFrom": "Capo", "group": "capo" },
+        { "id": "capo_gt350", "name": "GT350: capô com extrator central", "price": 950, "paintFrom": "Capo", "group": "capo" },
+        { "id": "capo_saleen", "name": "Saleen: capô com domo e fendas", "price": 880, "paintFrom": "Capo", "group": "capo" },
+        { "id": "splitter_apr", "name": "APR: splitter plano com tirantes", "price": 640, "group": "splitter" },
+        { "id": "canards", "name": "Canards de carbono", "price": 300, "group": "canards" },
+        { "id": "aerofolio_apr", "name": "APR: asa de carbono média", "price": 980, "group": "aerofolio" },
+        { "id": "capo_super_snake", "name": "Super Snake: capô com tomada e extratores", "price": 980, "paintFrom": "Capo", "group": "capo" },
+        { "id": "capo_ram_air", "name": "Ram Air: capô com duas tomadas", "price": 900, "paintFrom": "Capo", "group": "capo" },
+        { "id": "persiana_traseira", "name": "Persiana do vidro traseiro", "price": 420, "group": "persiana" },
+        { "id": "tomadas_vidro", "name": "Tomadas do vidro lateral", "price": 340, "paintFrom": "Carroceria", "group": "tomadas_vidro" }
       ]
     },
     {
@@ -212,6 +298,21 @@
         { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro" },
         { "id": "Retrovisor_Esquerdo_Carcaca", "name": "Retrovisor esquerdo" },
         { "id": "Retrovisor_Direito_Carcaca", "name": "Retrovisor direito" }
+      ],
+      "bodyKit": [
+        { "id": "splitter_maxton", "name": "Maxton: splitter preto", "price": 380, "group": "splitter" },
+        { "id": "splitter_racing", "name": "Racing: splitter de carbono com degrau", "price": 560, "paintFrom": "Para_Choque_Dianteiro", "group": "splitter" },
+        { "id": "canards", "name": "Canards de carbono", "price": 260, "group": "canards" },
+        { "id": "saias_maxton", "name": "Maxton: abas laterais com aleta", "price": 340, "group": "saias" },
+        { "id": "saias_clubsport", "name": "Clubsport: saias pintadas", "price": 420, "paintFrom": "Carroceria", "group": "saias" },
+        { "id": "difusor_maxton", "name": "Maxton: difusor com aletas", "price": 400, "group": "difusor" },
+        { "id": "difusor_racing", "name": "Racing: difusor de carbono", "price": 540, "group": "difusor" },
+        { "id": "aerofolio_maxton", "name": "Maxton: extensão do aerofólio de teto", "price": 300, "group": "aerofolio" },
+        { "id": "aerofolio_clubsport", "name": "Clubsport: aerofólio de teto longo", "price": 480, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "aerofolio_tcr", "name": "TCR: asa de carbono", "price": 980, "group": "aerofolio" },
+        { "id": "alargadores_discretos", "name": "Molduras discretas parafusadas", "price": 520, "group": "alargadores" },
+        { "id": "alargadores_widebody", "name": "Widebody parafusado", "price": 1250, "paintFrom": "Carroceria", "group": "alargadores" },
+        { "id": "capo_guelras", "name": "Saídas de ar no capô", "price": 360, "group": "capo" }
       ]
     },
     {
@@ -237,6 +338,18 @@
         { "id": "Tampa_Porta_Malas", "name": "Tampa traseira" },
         { "id": "Para_Choque_Dianteiro", "name": "Para-choque dianteiro" },
         { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro" }
+      ],
+      "bodyKit": [
+        { "id": "splitter_street", "name": "Street: spoiler dianteiro", "price": 240, "group": "splitter" },
+        { "id": "splitter_track", "name": "Track: splitter de carbono com degrau", "price": 460, "paintFrom": "Para_Choque_Dianteiro", "group": "splitter" },
+        { "id": "saias_street", "name": "Street: saias pintadas", "price": 300, "paintFrom": "Carroceria", "group": "saias" },
+        { "id": "saias_track", "name": "Track: abas laterais com aleta", "price": 340, "group": "saias" },
+        { "id": "difusor_street", "name": "Street: difusor com aletas", "price": 320, "group": "difusor" },
+        { "id": "aerofolio_teto", "name": "Aerofólio de teto", "price": 280, "paintFrom": "Teto", "group": "aerofolio" },
+        { "id": "aerofolio_track", "name": "Track: asa de carbono", "price": 760, "group": "aerofolio" },
+        { "id": "alargadores_rallye", "name": "Estilo Rallye: molduras pretas", "price": 420, "group": "alargadores" },
+        { "id": "alargadores_widebody", "name": "Widebody parafusado", "price": 980, "paintFrom": "Carroceria", "group": "alargadores" },
+        { "id": "capo_tomada", "name": "Tomada de ar no capô", "price": 300, "paintFrom": "Capo", "group": "capo" }
       ]
     },
     {
@@ -297,6 +410,18 @@
         { "id": "Tampa_Porta_Malas", "name": "Tampa do porta-malas" },
         { "id": "Para_Choque_Dianteiro", "name": "Faixa do para-choque dianteiro" },
         { "id": "Para_Choque_Traseiro", "name": "Faixa do para-choque traseiro" }
+      ],
+      "bodyKit": [
+        { "id": "splitter_rs", "name": "RS: spoiler dianteiro pintado", "price": 300, "paintFrom": "Para_Choque_Dianteiro", "group": "splitter" },
+        { "id": "splitter_rali", "name": "Rali: spoiler com lâmina", "price": 420, "paintFrom": "Para_Choque_Dianteiro", "group": "splitter" },
+        { "id": "saias_rs_turbo", "name": "RS Turbo: saias pintadas", "price": 360, "paintFrom": "Carroceria", "group": "saias" },
+        { "id": "saias_rali", "name": "Rali: abas laterais", "price": 340, "group": "saias" },
+        { "id": "difusor_track", "name": "Track: difusor com aletas", "price": 380, "group": "difusor" },
+        { "id": "aerofolio_rs", "name": "RS: aerofólio pintado", "price": 320, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "aerofolio_cosworth", "name": "Estilo Cosworth: asa alta", "price": 680, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "alargadores_rs_turbo", "name": "RS Turbo: para-lamas alargados", "price": 620, "paintFrom": "Paralama_Esquerdo", "group": "alargadores" },
+        { "id": "alargadores_rali", "name": "Rali: widebody parafusado", "price": 980, "paintFrom": "Paralama_Esquerdo", "group": "alargadores" },
+        { "id": "capo_rs_turbo", "name": "RS Turbo: saídas de ar no capô", "price": 280, "group": "capo" }
       ]
     },
     {
@@ -324,6 +449,19 @@
         { "id": "Tampa_Porta_Malas", "name": "Tampa do porta-malas" },
         { "id": "Para_Choque_Dianteiro", "name": "Para-choque dianteiro" },
         { "id": "Para_Choque_Traseiro", "name": "Para-choque traseiro" }
+      ],
+      "bodyKit": [
+        { "id": "splitter_mugen", "name": "Mugen: spoiler dianteiro inferior", "price": 520, "group": "splitter" },
+        { "id": "splitter_racing", "name": "Racing: splitter de carbono", "price": 680, "group": "splitter" },
+        { "id": "canards", "name": "Canards de carbono", "price": 300, "group": "canards" },
+        { "id": "saias_mugen", "name": "Mugen: abas laterais", "price": 460, "group": "saias" },
+        { "id": "saias_racing", "name": "Racing: abas largas de carbono", "price": 620, "group": "saias" },
+        { "id": "difusor_mugen", "name": "Mugen: difusor de carbono", "price": 640, "group": "difusor" },
+        { "id": "aerofolio_ducktail", "name": "Ducktail pintado", "price": 520, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "aerofolio_mugen", "name": "Mugen: asa de carbono", "price": 1150, "group": "aerofolio" },
+        { "id": "aerofolio_gt", "name": "GT Wing de carbono, alta", "price": 1300, "group": "aerofolio" },
+        { "id": "alargadores_widebody", "name": "Widebody parafusado", "price": 1450, "paintFrom": "Paralama_Esquerdo", "group": "alargadores" },
+        { "id": "capo_guelras", "name": "Saídas de ar de carbono no capô", "price": 440, "group": "capo" }
       ]
     }
   ],

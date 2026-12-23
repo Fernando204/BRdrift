@@ -364,7 +364,7 @@ export class Vehicle {
           holder.visible = !!this.bodyKitInstalled?.has(id);
         }).catch(error => console.warn(`Não foi possível carregar o aerofólio "${id}"`, error));
       }
-      if (objects.length) this.bodyKit.push({ id, objects, replaces, paintMaterials, paintFrom: def.paintFrom, span: def.span, rest: objects.map(o => [o.position.y, o.scale.y]) });
+      if (objects.length) this.bodyKit.push({ id, objects, replaces, paintMaterials, paintFrom: def.paintFrom, span: def.span, wheelOut: def.wheelOut || 0, rest: objects.map(o => [o.position.y, o.scale.y]) });
       this.paintMaterials.push(...paintMaterials);
     }
   }
@@ -569,9 +569,9 @@ export class Vehicle {
     const k = max > 0 ? this.rideDrop / max : 0;
     const camber = (suspension.camber ?? 0) * Math.PI / 180 * k, tuck = (suspension.tuck ?? 0) * k;
     for (const w of Object.values(this.wheels)) {
-      const side = Math.sign(w.pivot.userData.baseX) || 1, r = w.radius ?? w.fit.radius;
+      const side = Math.sign(w.pivot.userData.baseX) || 1, r = w.radius ?? w.fit.radius, out = this.kitWheelOut || 0;   // alargadores: roda mais para fora
       w.pivot.rotation.z = side * camber;       // topo para dentro (o esterço, em y, é aplicado depois da cambagem)
-      w.pivot.position.x = w.pivot.userData.baseX - side * (r * Math.sin(camber) + tuck);
+      w.pivot.position.x = w.pivot.userData.baseX - side * (r * Math.sin(camber) + tuck - out);
       w.pivot.position.y = w.restY = w.pivot.userData.baseY + r - w.fit.radius - r * (1 - Math.cos(camber));
     }
     // peças do kit com `span` [base, topo]: encurtam a partir do topo para ficar a KIT_CLEARANCE do chão
@@ -772,6 +772,9 @@ export class Vehicle {
       if (hex) for (const m of piece.paintMaterials) paintMaterial(m, hex);
     }
     for (const piece of this.bodyKit) for (const object of piece.replaces) object.visible = !hidden.has(object);
+    // alargadores de para-lama: as rodas acompanham (só na aparência)
+    const out = Math.max(0, ...this.bodyKit.map(piece => (on.has(piece.id) ? piece.wheelOut : 0)));
+    if (out !== (this.kitWheelOut || 0)) this.kitWheelOut = out, this.setRideHeight(this.rideDrop || 0);
   }
 
   /** Cor atual de uma peça personalizável (para a oficina). */

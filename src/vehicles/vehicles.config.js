@@ -1,3 +1,12 @@
+// peças originais do Mustang RTR que saem no lugar das do body-kit
+const MUSTANG_FRENTE = ['Para_Choque_Dianteiro', 'Fixo_FordM_CarPaint_Trim_PlasticSmoothBlack_Max1_1', 'Fixo_RTR_BM_GrilleB_Max_002_1', 'Fixo_RTR_BM_GrilleB_Max_002_2',
+        'Fixo_RTR_BM_CarPaint_Trim_CarbonA_Max1_2', 'Fixo_Luzes_Carcaca_9', 'Fixo_FordM_Badge_Max_006_4', 'Neblina_Dianteira', 'Neblina_Dianteira_Fundo'];
+const MUSTANG_LABIO = ['Labio_Dianteiro', 'Labio_Dianteiro_Fundo', 'Labio_Dianteiro_Suporte'];
+const MUSTANG_DIFUSOR = ['Fixo_RTR_BM_CarPaint_Trim_CarbonA_Max1_1', 'Fixo_FordM_Opaque_PlasticRoughBlack_Max1_10'];
+const MUSTANG_CAPO = ['Capo', 'Fixo_FordM_GrilleA_Max_002_1', 'Fixo_FordM_Opaque_PlasticRoughBlack_Max1_8'];
+/** Molduras de fábrica das caixas de roda da Saveiro, que saem quando entram alargadores. */
+const SAVEIRO_MOLDURAS = ['Alargador_Dianteiro_Esquerdo', 'Alargador_Dianteiro_Direito', 'Alargador_Traseiro_Esquerdo', 'Alargador_Traseiro_Direito'];
+
 /**
  * Registro central de veículos. Para adicionar um carro, inclua uma entrada aqui com o caminho
  * do modelo e os nomes dos objetos (definidos no Blender). Nada mais precisa ser alterado no código.
@@ -213,6 +222,22 @@ export const VEHICLES = {
       { objectName: 'Retrovisor_Direito_Carcaca', name: 'Retrovisor direito', materialName: 'Pintura_Branca', originalColor: '#e9e9e6', categories: ['paint'] },
     ],
 
+    /** Body-kit (blender/scripts/importados/kits_carros.py): peças somadas à lataria, livres para misturar. */
+    bodyKit: {
+      splitter_street: { objects: ['Kit_Splitter_Street'] },
+      splitter_track: { objects: ['Kit_Splitter_Track'], paintFrom: 'Para_Choque_Dianteiro' },
+      saias_street: { objects: ['Kit_Saias_Street'], paintFrom: 'Carroceria' },
+      saias_track: { objects: ['Kit_Saias_Track'] },
+      difusor_street: { objects: ['Kit_Difusor_Street'] },
+      aerofolio_teto: { objects: ['Kit_Aerofolio_Teto'], paintFrom: 'Cabine' },
+      aerofolio_cacamba: { objects: ['Kit_Aerofolio_Cacamba'], paintFrom: 'Tampa_Cacamba' },
+      alargadores_cross: { objects: ['Kit_Alargadores_Cross'], replaces: SAVEIRO_MOLDURAS, wheelOut: 0.024 },
+      alargadores_widebody: { objects: ['Kit_Alargadores_Widebody'], replaces: SAVEIRO_MOLDURAS, paintFrom: 'Carroceria', wheelOut: 0.038 },
+      capo_tomada: { objects: ['Kit_Capo_Tomada'], paintFrom: 'Capo' },
+      santo_antonio: { objects: ['Kit_Santo_Antonio'] },
+      capota_maritima: { objects: ['Kit_Capota_Maritima'] },
+    },
+
     wheelSize: { stock: 14, flange: 0.226, tires: { 14: '175/70', 15: '195/55', 16: '195/50', 17: '205/45', 18: '215/35' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
@@ -233,7 +258,7 @@ export const VEHICLES = {
     },
     hood: { name: 'capô', hinge: [0, 1.0, 0.86], openAngle: -0.95, standPoint: [0, 2.85],
       bay: { z: [0.93, 2.02], w: 0.78, a: 0.56, floor: 0.24, shelf: 0.72, top: [0.97, 0.88], engine: { z: 1.5, dir: -1 }, battery: [0.58, 1.72], airbox: [0.55, 1.36], washer: [-0.62, 1.78], coolant: [-0.62, 1.15], fuses: [0.66, 1.1], booster: 0.4, rod: { x: 0.6, z: 1.95, at: [0.55, 1.55] } },
-      parts: ['Capo'] },
+      parts: ['Capo', 'Kit_Capo_Tomada'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -325,6 +350,20 @@ export const VEHICLES = {
       { objectName: 'Tampa_Porta_Malas', name: 'Tampa do porta-malas', materialName: 'Pintura_Mustang', originalColor: '#6e1923', categories: ['paint'] },
     ],
 
+    /** Body-kit (blender/scripts/importados/kits_carros.py): peças somadas à lataria, livres para misturar. */
+    bodyKit: {
+      splitter_gt350r: { objects: ['Kit_Splitter_GT350R'], paintFrom: 'Carroceria' },
+      splitter_trans_am: { objects: ['Kit_Splitter_Trans_Am'] },
+      saias_shelby: { objects: ['Kit_Saias_Shelby'], paintFrom: 'Carroceria' },
+      saias_pro_touring: { objects: ['Kit_Saias_Pro_Touring'] },
+      difusor_pro_touring: { objects: ['Kit_Difusor_Pro_Touring'] },
+      aerofolio_ducktail: { objects: ['Kit_Aerofolio_Ducktail'], paintFrom: 'Tampa_Porta_Malas' },
+      aerofolio_trans_am: { objects: ['Kit_Aerofolio_Trans_Am'], paintFrom: 'Tampa_Porta_Malas' },
+      alargadores_gt350r: { objects: ['Kit_Alargadores_GT350R'], paintFrom: 'Paralama_Esquerdo', wheelOut: 0.018 },
+      alargadores_trans_am: { objects: ['Kit_Alargadores_Trans_Am'], paintFrom: 'Paralama_Esquerdo', wheelOut: 0.046 },
+      capo_guelras: { objects: ['Kit_Capo_Guelras'] },
+    },
+
     wheelSize: { stock: 14, flange: 0.186, tires: { 14: '195/70', 15: '205/60', 16: '215/55', 17: '225/45', 18: '235/40' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
@@ -344,7 +383,7 @@ export const VEHICLES = {
     },
     hood: { name: 'capô', hinge: [0, 0.945, 0.475], openAngle: -0.8, standPoint: [0, 2.85],
       bay: { z: [0.54, 1.96], corner: 0.02, w: 0.66, a: 0.54, floor: 0.26, shelf: 0.68, top: [0.92, 0.84], engine: { z: 1.2 }, battery: [-0.5, 1.74], washer: [0.52, 1.7], booster: 0.36 },
-      parts: ['Capo'] },
+      parts: ['Capo', 'Kit_Capo_Guelras'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -447,9 +486,24 @@ export const VEHICLES = {
     bodyKit: {
       aerofolio: { objects: ['Kit_Aerofolio'], paintFrom: 'Tampa_Porta_Malas' },
       aerofolio_classico: { objects: ['Kit_Aerofolio_Classico'], paintFrom: 'Tampa_Porta_Malas' },
-      parachoque_dianteiro: { objects: ['Kit_Para_Choque_Dianteiro'], replaces: ['Para_Choque_Dianteiro'], paintFrom: 'Carroceria' },
+      parachoque_dianteiro: { objects: ['Kit_Para_Choque_Dianteiro'], replaces: ['Para_Choque_Dianteiro', 'Travessa_Dianteira'], paintFrom: 'Carroceria' },
       parachoque_traseiro: { objects: ['Kit_Para_Choque_Traseiro'], replaces: ['Para_Choque_Traseiro'], paintFrom: 'Carroceria' },
       saias: { objects: ['Kit_Saia_Lateral_Esquerda', 'Kit_Saia_Lateral_Direita'], paintFrom: 'Carroceria' },
+      // daqui para baixo, e os dois para-choques acima: blender/scripts/importados/kits_carros.py
+      splitter_spoon: { objects: ['Kit_Splitter_Spoon'], paintFrom: 'Para_Choque_Dianteiro' },
+      splitter_track: { objects: ['Kit_Splitter_Track'], paintFrom: 'Para_Choque_Dianteiro' },
+      canards: { objects: ['Kit_Canards'] },
+      saias_type_r: { objects: ['Kit_Saias_Type_R'], paintFrom: 'Carroceria' },
+      saias_track: { objects: ['Kit_Saias_Track'] },
+      difusor_track: { objects: ['Kit_Difusor_Track'] },
+      aerofolio_spoon: { objects: ['Kit_Aerofolio_Spoon'], paintFrom: 'Tampa_Porta_Malas' },
+      aerofolio_mugen: { objects: ['Kit_Aerofolio_Mugen'], paintFrom: 'Tampa_Porta_Malas' },
+      aerofolio_gt_3d: { objects: ['Kit_Aerofolio_GT_3D'] },
+      alargadores_discretos: { objects: ['Kit_Alargadores_Discretos'], wheelOut: 0.014 },
+      alargadores_hyper_wide: { objects: ['Kit_Alargadores_Hyper_Wide'], paintFrom: 'Paralama_Esquerdo', wheelOut: 0.042 },
+      capo_guelras: { objects: ['Kit_Capo_Guelras'] },
+      capo_tomada: { objects: ['Kit_Capo_Tomada'], paintFrom: 'Capo' },
+      defletor_vidro: { objects: ['Kit_Defletor_Vidro'] },
     },
 
     wheelSize: { stock: 14, flange: 0.211, tires: { 13: '175/70', 14: '185/65', 15: '195/55', 16: '205/45', 17: '215/40' } },
@@ -470,7 +524,7 @@ export const VEHICLES = {
     },
     hood: { name: 'capô', hinge: [0, 0.945, 0.975], openAngle: -0.95, standPoint: [0, 2.8],
       bay: { z: [1.0, 1.92], w: 0.69, a: 0.54, floor: 0.22, shelf: 0.66, top: [0.92, 0.79], engine: { z: 1.44, dir: 1 }, battery: [-0.52, 1.2], airbox: [-0.5, 1.6], washer: [0.56, 1.72], coolant: [0.52, 1.5], fuses: [-0.6, 1.42], booster: 0.36, rod: { x: 0.52, z: 1.86, at: [0.5, 1.5] } },
-      parts: ['Capo'] },
+      parts: ['Capo', 'Kit_Capo_Guelras', 'Kit_Capo_Tomada'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -564,6 +618,20 @@ export const VEHICLES = {
       { objectName: 'Retrovisor_Direito_Carcaca', name: 'Retrovisor direito', materialName: 'Pintura_Porsche', originalColor: '#141416', categories: ['paint'] },
     ],
 
+    /** Body-kit (blender/scripts/importados/kits_carros.py): peças somadas à lataria, livres para misturar. */
+    bodyKit: {
+      splitter_rsr: { objects: ['Kit_Splitter_RSR'], paintFrom: 'Para_Choque_Dianteiro' },
+      splitter_rwb: { objects: ['Kit_Splitter_RWB'], paintFrom: 'Para_Choque_Dianteiro' },
+      canards_rwb: { objects: ['Kit_Canards_RWB'] },
+      saias_rsr: { objects: ['Kit_Saias_RSR'], paintFrom: 'Carroceria' },
+      saias_hakama: { objects: ['Kit_Saias_Hakama'] },
+      difusor_rwb: { objects: ['Kit_Difusor_RWB'] },
+      aerofolio_38_rsr: { objects: ['Kit_Aerofolio_38_RSR'], paintFrom: 'Carroceria' },
+      aerofolio_rwb: { objects: ['Kit_Aerofolio_RWB'], paintFrom: 'Carroceria' },
+      alargadores_rsr: { objects: ['Kit_Alargadores_RSR'], paintFrom: 'Carroceria', wheelOut: 0.03 },
+      alargadores_rwb: { objects: ['Kit_Alargadores_RWB'], paintFrom: 'Carroceria', wheelOut: 0.052 },
+    },
+
     wheelSize: { stock: 15, flange: 0.236, tires: { 15: '185/70', 16: '205/55', 17: '225/45', 18: '235/40' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
@@ -583,7 +651,7 @@ export const VEHICLES = {
     hood: {
       name: 'tampa do motor', hinge: [0, 0.955, -1.405], openAngle: 0.95, standPoint: [0, -2.7],
       bay: { rear: true, z: [-2.0, -1.36], w: 0.52, a: 0.5, floor: 0.24, shelf: 0.62, top: [0.62, 0.9] },
-      parts: [],
+      parts: ['Kit_Aerofolio_38_RSR', 'Kit_Aerofolio_RWB'],
       carve: {
         Carroceria: [{ box: [-0.5, 0.48, -2.0, 0.5, 0.98, -1.38] }],
         Fixo_Plastico_Preto_6: [{ box: [-0.7, 0.8, -2.2, 0.7, 1.0, -1.39] }],
@@ -689,6 +757,46 @@ export const VEHICLES = {
       { objectName: 'Retrovisor_Direito_Carcaca', name: 'Retrovisor direito', materialName: 'Pintura_Mustang_RTR', originalColor: '#141517', categories: ['paint'] },
     ],
 
+    /**
+     * Body-kit (blender/scripts/importados/mustang_kits.py): peças no estilo das preparadoras do S550, instaladas em qualquer
+     * combinação. Os para-choques, o splitter, as saias e o difusor encaixam entre si e com os originais. Os alargadores
+     * grandes afastam as rodas (wheelOut, m por lado: só na aparência, a física não muda) para acompanharem os para-lamas.
+     */
+    bodyKit: {
+      para_choque_dianteiro_roush: { objects: ['Kit_Para_Choque_Dianteiro_Roush'], replaces: MUSTANG_FRENTE, paintFrom: 'Para_Choque_Dianteiro' },
+      para_choque_dianteiro_saleen: { objects: ['Kit_Para_Choque_Dianteiro_Saleen'], replaces: MUSTANG_FRENTE, paintFrom: 'Para_Choque_Dianteiro' },
+      para_choque_dianteiro_gt350: { objects: ['Kit_Para_Choque_Dianteiro_GT350'], replaces: MUSTANG_FRENTE, paintFrom: 'Para_Choque_Dianteiro' },
+      splitter_rtr: { objects: ['Kit_Splitter_RTR'], replaces: MUSTANG_LABIO },
+      splitter_anderson: { objects: ['Kit_Splitter_Anderson'], replaces: MUSTANG_LABIO },
+      splitter_liberty_walk: { objects: ['Kit_Splitter_Liberty_Walk'], replaces: MUSTANG_LABIO, paintFrom: 'Para_Choque_Dianteiro' },
+      saias_roush: { objects: ['Kit_Saias_Roush'], replaces: ['Fixo_RTR_BM_CarPaint_Trim_CarbonA_Max1_3'] },
+      saias_anderson: { objects: ['Kit_Saias_Anderson'], replaces: ['Fixo_RTR_BM_CarPaint_Trim_CarbonA_Max1_3'] },
+      saias_liberty_walk: { objects: ['Kit_Saias_Liberty_Walk'], replaces: ['Fixo_RTR_BM_CarPaint_Trim_CarbonA_Max1_3'], paintFrom: 'Saias_Laterais' },
+      saias_clinched: { objects: ['Kit_Saias_Clinched'], replaces: ['Fixo_RTR_BM_CarPaint_Trim_CarbonA_Max1_3'], paintFrom: 'Saias_Laterais' },
+      para_choque_traseiro_saleen: { objects: ['Kit_Para_Choque_Traseiro_Saleen'], replaces: ['Para_Choque_Traseiro', ...MUSTANG_DIFUSOR], paintFrom: 'Para_Choque_Traseiro' },
+      para_choque_traseiro_gt350r: { objects: ['Kit_Para_Choque_Traseiro_GT350R'], replaces: ['Para_Choque_Traseiro', ...MUSTANG_DIFUSOR], paintFrom: 'Para_Choque_Traseiro' },
+      difusor_anderson: { objects: ['Kit_Difusor_Anderson'], replaces: MUSTANG_DIFUSOR },
+      difusor_gt350r: { objects: ['Kit_Difusor_GT350R'], replaces: MUSTANG_DIFUSOR },
+      difusor_liberty_walk: { objects: ['Kit_Difusor_Liberty_Walk'], replaces: MUSTANG_DIFUSOR },
+      aerofolio_roush: { objects: ['Kit_Aerofolio_Roush'], replaces: ['Fixo_RTR_BM_CarPaint_Trim_CarbonA_Max1_4'], paintFrom: 'Tampa_Porta_Malas' },
+      aerofolio_ducktail: { objects: ['Kit_Aerofolio_Ducktail'], replaces: ['Fixo_RTR_BM_CarPaint_Trim_CarbonA_Max1_4'], paintFrom: 'Tampa_Porta_Malas' },
+      aerofolio_gt350r: { objects: ['Kit_Aerofolio_GT350R'], replaces: ['Fixo_RTR_BM_CarPaint_Trim_CarbonA_Max1_4'] },
+      aerofolio_gt_wing: { objects: ['Kit_Aerofolio_GT_Wing'], replaces: ['Fixo_RTR_BM_CarPaint_Trim_CarbonA_Max1_4'] },
+      alargadores_rtr: { objects: ['Kit_Alargadores_RTR'], wheelOut: 0.012 },
+      alargadores_liberty_walk: { objects: ['Kit_Alargadores_Liberty_Walk'], paintFrom: 'Paralama_Esquerdo', wheelOut: 0.055 },
+      alargadores_clinched: { objects: ['Kit_Alargadores_Clinched'], paintFrom: 'Paralama_Esquerdo', wheelOut: 0.058 },
+      capo_roush: { objects: ['Kit_Capo_Roush'], replaces: MUSTANG_CAPO, paintFrom: 'Capo' },
+      capo_gt350: { objects: ['Kit_Capo_GT350'], replaces: MUSTANG_CAPO, paintFrom: 'Capo' },
+      capo_saleen: { objects: ['Kit_Capo_Saleen'], replaces: MUSTANG_CAPO, paintFrom: 'Capo' },
+      splitter_apr: { objects: ['Kit_Splitter_APR'], replaces: MUSTANG_LABIO },
+      canards: { objects: ['Kit_Canards'] },
+      aerofolio_apr: { objects: ['Kit_Aerofolio_APR'], replaces: ['Fixo_RTR_BM_CarPaint_Trim_CarbonA_Max1_4'] },
+      capo_super_snake: { objects: ['Kit_Capo_Super_Snake'], replaces: MUSTANG_CAPO, paintFrom: 'Capo' },
+      capo_ram_air: { objects: ['Kit_Capo_Ram_Air'], replaces: MUSTANG_CAPO, paintFrom: 'Capo' },
+      persiana_traseira: { objects: ['Kit_Persiana_Traseira'] },
+      tomadas_vidro: { objects: ['Kit_Tomadas_Vidro'], paintFrom: 'Carroceria' },
+    },
+
     wheelSize: { stock: 19, flange: 0.283, tires: { 17: '255/50', 18: '265/45', 19: '275/40', 20: '275/35' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
@@ -716,7 +824,8 @@ export const VEHICLES = {
       /** O modelo já traz o Coyote e o cofre; com outro motor instalado, eles dão lugar ao montado (EngineBay.js). */
       modelEngine: { Fixo_FordM_Engine_Max1_1: [{ box: [-1, 0.4, 0.6, 1, 1.1, 2.4] }] },
       bay: { z: [0.86, 2.12], w: 0.78, a: 0.58, floor: 0.24, shelf: 0.72, top: [0.97, 0.84], engine: { z: 1.45 }, battery: [-0.6, 1.2], airbox: [-0.55, 1.75], washer: [0.62, 1.8], coolant: [0.6, 1.5], booster: 0.42 },
-      parts: ['Capo', 'Fixo_FordM_Opaque_PlasticRoughBlack_Max1_8', 'Fixo_FordM_GrilleA_Max_002_1'] },
+      parts: ['Capo', 'Fixo_FordM_Opaque_PlasticRoughBlack_Max1_8', 'Fixo_FordM_GrilleA_Max_002_1',
+        'Kit_Capo_Roush', 'Kit_Capo_GT350', 'Kit_Capo_Saleen', 'Kit_Capo_Super_Snake', 'Kit_Capo_Ram_Air'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -812,6 +921,23 @@ export const VEHICLES = {
       { objectName: 'Retrovisor_Direito_Carcaca', name: 'Retrovisor direito', materialName: 'Pintura_Golf_GTI', originalColor: '#ecebe7', categories: ['paint'] },
     ],
 
+    /** Body-kit (blender/scripts/importados/kits_carros.py): peças somadas à lataria, livres para misturar. */
+    bodyKit: {
+      splitter_maxton: { objects: ['Kit_Splitter_Maxton'] },
+      splitter_racing: { objects: ['Kit_Splitter_Racing'], paintFrom: 'Para_Choque_Dianteiro' },
+      canards: { objects: ['Kit_Canards'] },
+      saias_maxton: { objects: ['Kit_Saias_Maxton'] },
+      saias_clubsport: { objects: ['Kit_Saias_Clubsport'], paintFrom: 'Carroceria' },
+      difusor_maxton: { objects: ['Kit_Difusor_Maxton'] },
+      difusor_racing: { objects: ['Kit_Difusor_Racing'] },
+      aerofolio_maxton: { objects: ['Kit_Aerofolio_Maxton'] },
+      aerofolio_clubsport: { objects: ['Kit_Aerofolio_Clubsport'], paintFrom: 'Tampa_Porta_Malas' },
+      aerofolio_tcr: { objects: ['Kit_Aerofolio_TCR'] },
+      alargadores_discretos: { objects: ['Kit_Alargadores_Discretos'], wheelOut: 0.012 },
+      alargadores_widebody: { objects: ['Kit_Alargadores_Widebody'], paintFrom: 'Carroceria', wheelOut: 0.035 },
+      capo_guelras: { objects: ['Kit_Capo_Guelras'] },
+    },
+
     wheelSize: { stock: 18, flange: 0.26, tires: { 16: '205/55', 17: '225/45', 18: '225/40', 19: '235/35' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
@@ -846,7 +972,7 @@ export const VEHICLES = {
      
       fixed: { Capo: [{ box: [-0.8, 0.5, 0.9, 0.8, 0.985, 1.8] }] },     // a peça do capô inclui as chapas de dentro do cofre
       fill: { Fixo_Fill_geo: [{ box: [-0.8, 0.45, 0.85, 0.8, 1.1, 1.96], tri: true }] },     // enchimento escuro do modelo onde fica o motor
-      parts: ['Capo'] },
+      parts: ['Capo', 'Kit_Capo_Guelras'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -942,6 +1068,20 @@ export const VEHICLES = {
       { objectName: 'Para_Choque_Traseiro', name: 'Para-choque traseiro', materialName: 'Pintura_Gol', originalColor: '#a5161d', categories: ['paint'] },
     ],
 
+    /** Body-kit (blender/scripts/importados/kits_carros.py): peças somadas à lataria, livres para misturar. */
+    bodyKit: {
+      splitter_street: { objects: ['Kit_Splitter_Street'] },
+      splitter_track: { objects: ['Kit_Splitter_Track'], paintFrom: 'Para_Choque_Dianteiro' },
+      saias_street: { objects: ['Kit_Saias_Street'], paintFrom: 'Carroceria' },
+      saias_track: { objects: ['Kit_Saias_Track'] },
+      difusor_street: { objects: ['Kit_Difusor_Street'] },
+      aerofolio_teto: { objects: ['Kit_Aerofolio_Teto'], paintFrom: 'Teto' },
+      aerofolio_track: { objects: ['Kit_Aerofolio_Track'] },
+      alargadores_rallye: { objects: ['Kit_Alargadores_Rallye'], wheelOut: 0.014 },
+      alargadores_widebody: { objects: ['Kit_Alargadores_Widebody'], paintFrom: 'Carroceria', wheelOut: 0.036 },
+      capo_tomada: { objects: ['Kit_Capo_Tomada'], paintFrom: 'Capo' },
+    },
+
     wheelSize: { stock: 14, flange: 0.221, tires: { 14: '175/70', 15: '195/55', 16: '195/50', 17: '205/40', 18: '215/35' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
@@ -969,7 +1109,7 @@ export const VEHICLES = {
     },
     hood: { name: 'capô', hinge: [0, 1.0, 0.93], openAngle: -0.95, standPoint: [0, 2.5],
       bay: { z: [1.04, 1.78], corner: 0.2, w: 0.7, a: 0.5, floor: 0.24, shelf: 0.7, top: [0.97, 0.78], engine: { z: 1.44, dir: -1 }, battery: [0.54, 1.46], airbox: [0.52, 1.2], washer: [-0.56, 1.5], coolant: [-0.6, 1.2], booster: 0.36, rod: { x: 0.46, z: 1.71, at: [0.5, 1.5] } },
-      parts: ['Capo'] },
+      parts: ['Capo', 'Kit_Capo_Tomada'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -1214,6 +1354,20 @@ export const VEHICLES = {
       { objectName: 'Para_Choque_Traseiro', name: 'Faixa do para-choque traseiro', materialName: 'Pintura_Escort', originalColor: '#b3161a', categories: ['paint'] },
     ],
 
+    /** Body-kit (blender/scripts/importados/kits_carros.py): peças somadas à lataria, livres para misturar. */
+    bodyKit: {
+      splitter_rs: { objects: ['Kit_Splitter_RS'], paintFrom: 'Para_Choque_Dianteiro' },
+      splitter_rali: { objects: ['Kit_Splitter_Rali'], paintFrom: 'Para_Choque_Dianteiro' },
+      saias_rs_turbo: { objects: ['Kit_Saias_RS_Turbo'], paintFrom: 'Carroceria' },
+      saias_rali: { objects: ['Kit_Saias_Rali'] },
+      difusor_track: { objects: ['Kit_Difusor_Track'] },
+      aerofolio_rs: { objects: ['Kit_Aerofolio_RS'], replaces: ['Aerofolio_Original'], paintFrom: 'Tampa_Porta_Malas' },
+      aerofolio_cosworth: { objects: ['Kit_Aerofolio_Cosworth'], replaces: ['Aerofolio_Original'], paintFrom: 'Tampa_Porta_Malas' },
+      alargadores_rs_turbo: { objects: ['Kit_Alargadores_RS_Turbo'], paintFrom: 'Paralama_Esquerdo', wheelOut: 0.026 },
+      alargadores_rali: { objects: ['Kit_Alargadores_Rali'], paintFrom: 'Paralama_Esquerdo', wheelOut: 0.046 },
+      capo_rs_turbo: { objects: ['Kit_Capo_RS_Turbo'] },
+    },
+
     wheelSize: { stock: 14, flange: 0.199, tires: { 13: '175/70', 14: '185/60', 15: '195/50', 16: '195/45', 17: '205/40' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
@@ -1230,7 +1384,7 @@ export const VEHICLES = {
     },
     hood: { name: 'capô', hinge: [0, 0.9, 0.88], openAngle: -0.95, standPoint: [0, 2.6],
       bay: { z: [0.9, 1.74], w: 0.64, a: 0.53, floor: 0.24, shelf: 0.67, top: [0.87, 0.745], engine: { z: 1.32, dir: 1 }, battery: [-0.5, 1.02], airbox: [0.5, 1.6], washer: [0.55, 1.12], coolant: [-0.53, 1.6], booster: 0.34, rod: { x: 0.48, z: 1.7, at: [0.46, 1.42] } },
-      parts: ['Capo', 'Capo_Frestas'] },
+      parts: ['Capo', 'Capo_Frestas', 'Kit_Capo_RS_Turbo'] },
 
     lights: {
       head: 'Lente_Farol',
@@ -1324,6 +1478,21 @@ export const VEHICLES = {
       { objectName: 'Para_Choque_Traseiro', name: 'Para-choque traseiro', materialName: 'Pintura_Type_R', originalColor: '#ecebe4', categories: ['paint'] },
     ],
 
+    /** Body-kit (blender/scripts/importados/kits_carros.py): peças somadas à lataria, livres para misturar. */
+    bodyKit: {
+      splitter_mugen: { objects: ['Kit_Splitter_Mugen'] },
+      splitter_racing: { objects: ['Kit_Splitter_Racing'] },
+      canards: { objects: ['Kit_Canards'] },
+      saias_mugen: { objects: ['Kit_Saias_Mugen'] },
+      saias_racing: { objects: ['Kit_Saias_Racing'] },
+      difusor_mugen: { objects: ['Kit_Difusor_Mugen'] },
+      aerofolio_ducktail: { objects: ['Kit_Aerofolio_Ducktail'], replaces: ['Aerofolio_Original', 'Aerofolio_Original_Emblemas'], paintFrom: 'Tampa_Porta_Malas' },
+      aerofolio_mugen: { objects: ['Kit_Aerofolio_Mugen'], replaces: ['Aerofolio_Original', 'Aerofolio_Original_Emblemas'] },
+      aerofolio_gt: { objects: ['Kit_Aerofolio_GT'], replaces: ['Aerofolio_Original', 'Aerofolio_Original_Emblemas'] },
+      alargadores_widebody: { objects: ['Kit_Alargadores_Widebody'], paintFrom: 'Paralama_Esquerdo', wheelOut: 0.032 },
+      capo_guelras: { objects: ['Kit_Capo_Guelras'] },
+    },
+
     wheelSize: { stock: 19, flange: 0.249, tires: { 17: '235/50', 18: '255/40', 19: '265/30', 20: '265/25' } },
     wheels: {
       fl: 'Roda_Dianteira_Esquerda',
@@ -1355,7 +1524,7 @@ export const VEHICLES = {
       /** O modelo já traz o K20C1 e o cofre; com outro motor instalado, eles dão lugar ao montado (EngineBay.js). */
       modelEngine: { Fixo_EngineA: [{ box: [-1, 0.3, 0.9, 1, 1.1, 2.2] }] },
       bay: { z: [1.02, 1.98], w: 0.74, a: 0.56, floor: 0.24, shelf: 0.70, top: [0.90, 0.80], engine: { z: 1.5, dir: 1 }, battery: [-0.56, 1.3], airbox: [-0.52, 1.72], washer: [0.6, 1.75], coolant: [0.6, 1.5], booster: 0.4 },
-      parts: ['Capo'] },
+      parts: ['Capo', 'Kit_Capo_Guelras'] },
 
     lights: {
       head: 'Lente_Farol',

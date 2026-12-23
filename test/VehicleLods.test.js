@@ -22,6 +22,12 @@ function primitivesOf(glb) {
   return out;
 }
 
+/** Malhas de peças do body-kit (Kit_*): ficam escondidas até serem instaladas, no lugar das originais. */
+function kitMeshes(glb) {
+  const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'));
+  return new Set(json.nodes.filter(n => n.name?.startsWith('Kit_') && n.mesh !== undefined).map(n => n.mesh));
+}
+
 function headerOf(file) {
   assert.equal(file.toString('latin1', 0, 4), 'BRLD');
   return JSON.parse(file.subarray(8, 8 + file.readUInt32LE(4)).toString('utf8'));
@@ -32,17 +38,20 @@ test('os níveis de detalhe de cada modelo conferem com o .glb (senão: npm run 
   for (const model of new Set(models)) {
     const sidecar = model.replace(/\.glb$/, '.lod.bin');
     assert.ok(existsSync(sidecar), `falta ${sidecar}`);
-    const { errors, prims } = headerOf(readFileSync(sidecar)), found = primitivesOf(readFileSync(model));
+    const { errors, prims } = headerOf(readFileSync(sidecar)), found = primitivesOf(readFileSync(model)), kit = kitMeshes(readFileSync(model));
     assert.deepEqual(errors, LOD_ERRORS, sidecar);
     const totals = LOD_ERRORS.map(() => 0);
+    let farKit = 0;
     for (const [mesh, primitive, vertices, count, levels] of prims) {
       assert.deepEqual([vertices, count], found[mesh + '/' + primitive], `${sidecar}: malha ${mesh}`);
       levels.forEach(([n], k) => { totals[k] += n; });
+      if (kit.has(mesh)) farKit += levels[FAR][0];
     }
     for (let k = 1; k < totals.length; k++) assert.ok(totals[k] <= totals[k - 1], `${sidecar}: nível ${k} maior que o anterior`);
     // a biblioteca de rodas tem um modelo por desenho (um carro usa um ou dois): o limite é por roda
     const far = /rodas/.test(model) ? 500 * wheelsIn(readFileSync(model)) : 5000;
-    assert.ok(totals[FAR] / 3 < far, `${sidecar}: nível de longe com ${totals[FAR] / 3} triângulos`);
+    const shown = (totals[FAR] - farKit) / 3;
+    assert.ok(shown < far, `${sidecar}: nível de longe com ${shown} triângulos`);
   }
 });
 
