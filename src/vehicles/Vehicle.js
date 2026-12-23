@@ -357,7 +357,7 @@ export class Vehicle {
           });
           const host = this.customizableParts.find(part => part.objectName === def.paintFrom);
           const hex = this.bodyKitColors?.[id] || this.bodyKitColors?.[def.paintFrom] || host?.originalColor;
-          if (hex) for (const material of paintMaterials) material.color.set(hex);
+          if (hex) for (const material of paintMaterials) paintMaterial(material, hex);
           holder.traverse(object => { object.layers.set(RENDER_LAYERS.VEHICLE); });
           this.root.updateMatrixWorld(true);
           this.paintMaterials.push(...paintMaterials);
@@ -671,7 +671,7 @@ export class Vehicle {
 
   /**
    * Aparência vinda do servidor: pintura, body-kit, altura, rodas e neon.
-   * @param look { colors: {peça: '#rrggbb'}, kit: ['aerofolio', ...], lowering: 0..1, neonEnabled: boolean, neonColor: '#rrggbb' }
+   * @param look { colors: {peça: '#rrggbb' ou '#rrggbb:tipo' (Finishes.js)}, kit: ['aerofolio', ...], lowering: 0..1, neonEnabled: boolean, neonColor: '#rrggbb' }
    */
   applyLook(look) {
     const colors = look?.colors || {};

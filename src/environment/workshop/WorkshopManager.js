@@ -10,6 +10,7 @@ import { $ } from '../../utils/Helpers.js';
 import { PerformanceShop } from '../../ui/PerformanceShop.js';
 import { DEFAULT_NEON_COLOR, NEON_PALETTE } from '../../vehicles/Neon.js';
 import { colorName, swatchOf } from '../../vehicles/Finishes.js';
+import { renderPaintTypes } from '../../ui/PaintTypes.js';
 
 const FADE_MS = 280;
 const DRIVE_IN = 3.4;        // s do portão até o elevador
@@ -288,6 +289,14 @@ export class WorkshopManager {
       this.game.saveSettings();
       this.#renderOffline();
     });
+    $('workshop-paint-type')?.addEventListener('click', e => {
+      const b = e.target.closest('button[data-type]');
+      if (!b) return;
+      this.game.settings.paintType = b.dataset.type;
+      this.game.setColor(this.game.settings.colorIndex);
+      this.game.saveSettings();
+      this.#renderOffline();
+    });
     $('workshop-lowering')?.addEventListener('input', e => {
       this.game.setLowering(+e.target.value / 100);
       this.game.saveSettings();
@@ -346,6 +355,7 @@ export class WorkshopManager {
     const g = this.game, colors = g.vehicleColors, current = g.settings.colorIndex;
     $('workshop-colors').innerHTML = colors.map((c, i) =>
       `<button type="button" data-color="${i}" class="${i === current ? 'on' : ''}" style="background:${swatchOf(c)}" title="${colorName(c)}"></button>`).join('');
+    renderPaintTypes($('workshop-paint-type'), g.settings.paintType, colors[current]);
     const pct = Math.round((g.settings.lowering[g.vehicleId] ?? 0) * 100);
     $('workshop-lowering').value = pct;
     $('workshop-lowering-value').value = g.loweringCm ? `−${g.loweringCm} cm` : 'Original';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BoxGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial } from 'three';
-import { FINISHES, colorName, finishOf, paintMaterial } from '../src/vehicles/Finishes.js';
+import { FINISHES, PAINT_TYPES, colorName, finishOf, paintMaterial, swatchOf, typeOf, typeOn, withType } from '../src/vehicles/Finishes.js';
 import { paintWheel, rimMaterial } from '../src/vehicles/WheelSwap.js';
 import { wheelColors, wheelSetup } from '../src/vehicles/WheelSize.js';
 import { VEHICLES } from '../src/vehicles/vehicles.config.js';
@@ -20,6 +20,28 @@ test('prateado, cromado e dourado são metal; outra cor devolve o brilho da pint
   assert.equal(colorName('#c4161c'), '#c4161c');
   // nenhum carro já existente muda de brilho sozinho
   for (const v of Object.values(VEHICLES)) for (const c of v.colors) assert.equal(finishOf(c), null);
+});
+
+test('tipo de pintura: vai com a cor, muda só o brilho e a normal devolve o de antes', () => {
+  assert.deepEqual(PAINT_TYPES.map(t => t.id), ['normal', 'brilhante', 'fosca', 'metalica']);
+  const m = new MeshPhysicalMaterial({ metalness: 0.18, roughness: 0.3, clearcoat: 1 }), version = m.version;
+  const seen = new Set();
+  for (const { id } of PAINT_TYPES) {
+    const paint = withType('#b01522', id);
+    assert.match(paint, id === 'normal' ? /^#b01522$/ : /^#b01522:[a-z]+$/);
+    paintMaterial(m, paint);
+    assert.equal(m.color.getHexString(), 'b01522');
+    assert.equal(typeOf(paint).id, id);
+    assert.equal(typeOn(m), id);
+    assert.ok(!swatchOf(paint).includes(':'), 'amostra é CSS válido');
+    seen.add([m.metalness, m.roughness, m.clearcoat].join());
+  }
+  assert.equal(seen.size, 4);
+  paintMaterial(m, '#b01522');
+  assert.deepEqual([m.metalness, m.roughness, m.clearcoat], [0.18, 0.3, 1]);
+  assert.equal(m.version, version, 'trocar o tipo não recompila o shader');
+  assert.equal(withType('#e8ebee', 'fosca'), '#e8ebee', 'cromado não tem tipo');
+  assert.equal(withType('#b01522:fosca', 'normal'), '#b01522');
 });
 
 test('cor das rodas por eixo: a traseira segue a dianteira se não tiver a dela', () => {

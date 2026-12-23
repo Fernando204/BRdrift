@@ -208,9 +208,11 @@
       <div data-sub="paint">
         <div class="section-title">Pintura <span class="muted small" id="paint-note"></span></div>
         <div class="palette" id="garage-palette"></div>
-        <p class="muted small">Escolha a cor e clique nas peças. Cada peça custa <b id="part-price">0</b> moedas.</p>
+        <div class="paint-types" id="garage-paint-type" role="group" aria-label="Tipo de pintura"></div>
+        <button class="btn paint-type-only" id="garage-type-only" type="button">Aplicar só o tipo, mantendo as cores</button>
+        <p class="muted small">Escolha a cor e o tipo de pintura e clique nas peças. Cada peça custa <b id="part-price">0</b> moedas.</p>
         <div class="parts" id="garage-parts"></div>
-        <label class="check"><input type="checkbox" id="full-paint"><span>Pintar o carro inteiro com esta cor <b class="discount">−10%</b></span></label>
+        <label class="check"><input type="checkbox" id="full-paint"><span>Pintar o carro inteiro com esta cor e tipo <b class="discount">−10%</b></span></label>
         <div class="section-title">Efeitos · neon</div>
         <label class="check"><input type="checkbox" id="garage-neon-enabled"><span>Ativar neon inferior</span></label>
         <div class="palette garage-neon-row" id="garage-neon-palette" aria-label="Cores do neon"></div>
@@ -270,6 +272,7 @@
       <div data-sub="paint">
         <div class="section-title">Cor</div>
         <div class="palette" id="workshop-colors"></div>
+        <div class="paint-types" id="workshop-paint-type" role="group" aria-label="Tipo de pintura"></div>
         <div class="section-title">Efeitos · neon</div>
         <label class="check"><input type="checkbox" id="workshop-neon-enabled"><span>Ativar neon inferior</span></label>
         <div class="palette garage-neon-row" id="workshop-neon-palette" aria-label="Cores do neon"></div>

@@ -79,7 +79,7 @@ import { residenceWorldPoint, DEBUG_SPOT as RESIDENCE_DEBUG_SPOT, HEADING_TO_BUI
 import { TrafficSystem } from '../systems/TrafficSystem.js';
 import { initCityLight, updateCityLight } from '../vehicles/CityLight.js';
 import { updateCabinLight } from '../vehicles/CabinLight.js';
-import { FINISHES } from '../vehicles/Finishes.js';
+import { FINISHES, withType } from '../vehicles/Finishes.js';
 import { deviceName } from '../input/wheel/deviceId.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora' };
@@ -1307,7 +1307,7 @@ export class Game {
   setColor(index) {
     const n = this.vehicleColors.length;
     this.settings.colorIndex = ((index % n) + n) % n;
-    this.vehicle?.setColor(this.vehicleColors[this.settings.colorIndex]);
+    this.vehicle?.setColor(withType(this.vehicleColors[this.settings.colorIndex], this.settings.paintType));
   }
 
   /** Predefinição Baixa/Média/Alta: ajusta todos os itens gráficos (cada um pode ser mudado depois). */

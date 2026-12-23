@@ -24,6 +24,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class GarageService {
     private static final Pattern HEX = Pattern.compile("^#[0-9a-fA-F]{6}$");
+    /** Pintura da carroceria: a cor e, se não for a normal, o tipo (ids de PAINT_TYPES em src/vehicles/Finishes.js). */
+    private static final Pattern PAINT = Pattern.compile("^#[0-9a-fA-F]{6}(:(brilhante|fosca|metalica))?$");
     private static final Map<String, String> MAP_NAMES = Map.of("salto", "Salto de Pirapora", "praia", "Enseada do Sol", "aurora", "Monte Aurora");
 
     private final UserAccountRepository users;
@@ -131,14 +133,14 @@ public class GarageService {
         CarCatalog.Car car = catalog.get(owned.getCarId());
         Map<String, String> colors = owned.getColors();
         Map<String, String> wanted = requested == null ? Map.of() : requested;
-        if (fullColor != null && !HEX.matcher(fullColor).matches()) throw ApiException.badRequest("invalid_color", "Cor inválida.");
+        if (fullColor != null && !PAINT.matcher(fullColor).matches()) throw ApiException.badRequest("invalid_color", "Cor inválida.");
         if (fullColor == null && wanted.isEmpty()) throw ApiException.badRequest("nothing_to_paint", "Escolha ao menos uma peça.");
         for (var e : wanted.entrySet()) {
             boolean kitPart = car.kitPart(e.getKey()).isPresent();
             if (!car.hasPart(e.getKey()) && !(kitPart && paintable(car, e.getKey()))) throw ApiException.badRequest("unknown_part", "Peça desconhecida: " + e.getKey());
             if (kitPart && !owned.getKitOwned().contains(e.getKey()))
                 throw ApiException.badRequest("kit_not_owned", "Compre a peça do body-kit antes de pintar.");
-            if (e.getValue() == null || !HEX.matcher(e.getValue()).matches()) throw ApiException.badRequest("invalid_color", "Cor inválida.");
+            if (e.getValue() == null || !PAINT.matcher(e.getValue()).matches()) throw ApiException.badRequest("invalid_color", "Cor inválida.");
         }
         long cost = paintCost(car, colors, wanted, fullColor, owned.getKit());
         charge(user, cost);

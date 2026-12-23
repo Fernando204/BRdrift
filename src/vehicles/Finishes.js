@@ -9,18 +9,45 @@ export const FINISHES = Object.freeze([
 ]);
 const byHex = new Map(FINISHES.map(f => [f.hex, f]));
 
-export const finishOf = hex => byHex.get(String(hex).toLowerCase()) || null;
-/** Fundo CSS de uma amostra de cor. */
-export const swatchOf = hex => finishOf(hex)?.swatch || hex;
-export const colorName = hex => finishOf(hex)?.name || hex;
+/**
+ * Tipos de pintura da carroceria. O tipo vai junto com a cor ("#b01522:fosca"; sem nada, normal), então a conta, a rede e a
+ * concessionária o guardam como parte dela. As cores de FINISHES já são um acabamento e não têm tipo. Os ids valem também no
+ * servidor (GarageService.PAINT). clearcoat da fosca: zero na prática, sem trocar de shader (e sem separar as malhas fundidas).
+ */
+export const PAINT_TYPES = Object.freeze([
+  { id: 'normal', name: 'Normal' },
+  { id: 'brilhante', name: 'Brilhante', surface: { metalness: 0.62, roughness: 0.03, clearcoat: 1 } },
+  { id: 'fosca', name: 'Fosca', surface: { metalness: 0, roughness: 0.82, clearcoat: 0.001 } },
+  { id: 'metalica', name: 'Metálica', surface: { metalness: 0.85, roughness: 0.42, clearcoat: 1 } },
+]);
+const byType = new Map(PAINT_TYPES.map(t => [t.id, t]));
+const SHEEN = {   // brilho da amostra de cada tipo, por cima da cor
+  brilhante: 'radial-gradient(circle at 32% 28%,#fff 0 10%,rgba(255,255,255,.35) 18%,transparent 42%)',
+  metalica: 'linear-gradient(135deg,rgba(0,0,0,.45),rgba(255,255,255,.5) 45%,rgba(0,0,0,.1) 62%,rgba(0,0,0,.4))',
+};
 
-/** Pinta um material com a cor (e o acabamento dela); outra cor devolve o brilho que o material tinha. */
-export function paintMaterial(m, hex) {
-  m.color.set(hex);
-  const finish = finishOf(hex);
-  if (m.color.setFinish) return void m.color.setFinish(finish);   // pintura por máscara na textura (PaintMask.js)
+export const hexOf = paint => String(paint).split(':')[0];
+export const typeOf = paint => byType.get(String(paint).split(':')[1]) || PAINT_TYPES[0];
+export const finishOf = paint => byHex.get(hexOf(paint).toLowerCase()) || null;
+/** A cor com o tipo de pintura (id de PAINT_TYPES); prateado, cromado e dourado ficam como são. */
+export const withType = (paint, type) => (type && type !== 'normal' && byType.has(type) && !finishOf(paint) ? `${hexOf(paint)}:${type}` : hexOf(paint));
+/** Fundo CSS de uma amostra de cor. */
+export const swatchOf = paint => finishOf(paint)?.swatch || (SHEEN[typeOf(paint).id] ? `${SHEEN[typeOf(paint).id]},${hexOf(paint)}` : hexOf(paint));
+export const colorName = paint => finishOf(paint)?.name || (typeOf(paint).surface ? `${hexOf(paint)} (${typeOf(paint).name.toLowerCase()})` : hexOf(paint));
+
+const painted = new WeakMap();   // material -> última pintura
+/** Tipo da pintura que está no material. */
+export const typeOn = m => typeOf(painted.get(m)).id;
+
+/** Pinta um material com a cor (e o acabamento ou tipo dela); a pintura normal devolve o brilho que o material tinha. */
+export function paintMaterial(m, paint) {
+  m.color.set(hexOf(paint));
+  painted.set(m, paint);
+  const surface = finishOf(paint) || typeOf(paint).surface;
+  if (m.color.setFinish) return void m.color.setFinish(surface);   // pintura por máscara na textura (PaintMask.js)
   if (m.metalness === undefined) return;
-  const base = m.userData.stockFinish ||= { metalness: m.metalness, roughness: m.roughness };
-  m.metalness = finish ? finish.metalness : base.metalness;
-  m.roughness = finish ? finish.roughness : base.roughness;
+  const base = m.userData.stockFinish ||= { metalness: m.metalness, roughness: m.roughness, clearcoat: m.clearcoat };
+  m.metalness = surface ? surface.metalness : base.metalness;
+  m.roughness = surface ? surface.roughness : base.roughness;
+  if (base.clearcoat !== undefined) m.clearcoat = surface?.clearcoat ?? base.clearcoat;
 }

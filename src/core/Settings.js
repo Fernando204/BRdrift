@@ -1,3 +1,4 @@
+import { PAINT_TYPES } from '../vehicles/Finishes.js';
 import { storage } from '../utils/Helpers.js';
 import { STORAGE_KEYS } from '../utils/Constants.js';
 import { clamp } from '../utils/MathUtils.js';
@@ -16,6 +17,7 @@ export class Settings {
     this.manualGearbox = !!saved.manual;
     this.night = !!saved.night;
     this.colorIndex = Number.isInteger(saved.pi) && saved.pi >= 0 && saved.pi < colorCount ? saved.pi : 0;
+    this.paintType = PAINT_TYPES.some(t => t.id === saved.ptype) ? saved.ptype : 'normal';   // tipo de pintura (jogo offline)
     this.volume = typeof saved.vol === 'number' ? clamp(saved.vol, 0, 1) : 0.7;
     // a Rodovia do Mar só se alcança pelo túnel de Salto: quem parou lá volta a Salto ao abrir o jogo
     this.mapId = ['circuito', 'salto', 'praia'].includes(saved.map) ? saved.map : saved.map === 'rodovia' || saved.map === 'aurora' || saved.mapa ? 'salto' : 'circuito';
@@ -93,6 +95,7 @@ export class Settings {
       manual: this.manualGearbox,
       night: this.night,
       pi: this.colorIndex,
+      ptype: this.paintType,
       vol: this.volume,
       mapa: this.mapId === 'circuito' ? 0 : 1,
       map: this.mapId,

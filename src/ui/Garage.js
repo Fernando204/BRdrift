@@ -1,7 +1,8 @@
 import { $ } from '../utils/Helpers.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { DEFAULT_NEON_COLOR, NEON_PALETTE } from '../vehicles/Neon.js';
-import { colorName, FINISHES, swatchOf } from '../vehicles/Finishes.js';
+import { colorName, FINISHES, swatchOf, typeOf, withType } from '../vehicles/Finishes.js';
+import { renderPaintTypes } from './PaintTypes.js';
 import { ORIGINAL, rimSizes, tireSize, wheelSetup } from '../vehicles/WheelSize.js';
 
 const PALETTE = ['#e9e9e6', '#151618', '#a7abae', '#6b6e72', '#b01522', '#f28c28', '#f2b705', '#2e8b57', '#1f4fb5', '#5b2a86', '#00a3a3', '#ff4fa3', ...FINISHES.map(f => f.hex)];
@@ -24,6 +25,7 @@ export class Garage {
     this.game = game;
     this.iface = iface;
     this.color = PALETTE[4];
+    this.paintType = 'normal';  // tipo de pintura que vai com a cor (PAINT_TYPES)
     this.pending = {};          // peça -> cor escolhida (ainda não paga)
     this.full = false;
     this.lowering = 0;
@@ -52,6 +54,14 @@ export class Garage {
       if (b) this.#pickColor(b.dataset.color);
     });
     custom.addEventListener('input', () => this.#pickColor(custom.value));
+    $('garage-paint-type').addEventListener('click', e => {
+      const b = e.target.closest('button[data-type]');
+      if (!b) return;
+      this.paintType = b.dataset.type;
+      if (this.full) this.#preview();
+      this.#renderPalette();
+    });
+    $('garage-type-only').addEventListener('click', () => this.#applyTypeOnly());
 
     const wheelPalette = $('garage-wheel-palette');
     wheelPalette.innerHTML = '<button type="button" class="stock" data-color="" title="Cor do modelo" aria-label="Cor do modelo">↺</button>' + PALETTE.map(c =>
@@ -78,8 +88,8 @@ export class Garage {
       const b = e.target.closest('.part');
       if (!b) return;
       const id = b.dataset.part;
-      if (this.pending[id]?.toLowerCase() === this.color.toLowerCase()) delete this.pending[id];   // clicar de novo desfaz
-      else this.pending[id] = this.color;
+      if (this.pending[id]?.toLowerCase() === this.paint.toLowerCase()) delete this.pending[id];   // clicar de novo desfaz
+      else this.pending[id] = this.paint;
       this.full = false;
       this.#preview();
     });
@@ -140,10 +150,14 @@ export class Garage {
   /** O carro em uso na conta (pelo id: pode haver dois do mesmo modelo). */
   get look() { return this.session.look(this.game.carKey); }
 
+  /** Cor escolhida com o tipo de pintura. */
+  get paint() { return withType(this.color, this.paintType); }
+
   /** Abre a oficina para o carro ativo, sem alterações pendentes. */
   open() {
     this.pending = {};
     this.full = false;
+    this.paintType = typeOf(this.#bodyColor()).id;
     this.lowering = this.look.lowering || 0;
     this.kit = [...(this.look.kit || [])];
     this.wheels = this.#paidWheels();
@@ -164,11 +178,35 @@ export class Garage {
     this.#renderPalette();
   }
 
+  #bodyColor() {
+    const parts = this.session.carInfo(this.carId)?.parts || [], body = parts.find(p => p.id === 'Carroceria') || parts[0];
+    return body ? this.session.colorOf(this.carId, body.id, this.look.colors) : '';
+  }
+
+  /** Peças que se pintam agora: as do carro (menos as originais trocadas pelo kit) e as do body-kit instaladas. */
+  #paintable(car) {
+    const replaced = this.#replacedBy(this.kit);
+    return [...car.parts.filter(p => !replaced.has(p.id)), ...(car.bodyKit || []).filter(k => k.paintFrom && this.kit.includes(k.id))];
+  }
+
+  /** Aplica só o tipo de pintura, cada peça com a cor que tem; carro de uma cor só vira pintura completa (com desconto). */
+  #applyTypeOnly() {
+    const car = this.session.carInfo(this.carId);
+    if (!car) return;
+    const now = { ...this.look.colors, ...this.#wanted() };
+    const next = this.#paintable(car).map(p => [p.id, withType(this.session.colorOf(this.carId, p.id, now), this.paintType)]);
+    const paid = next.filter(([id, paint]) => paint.toLowerCase() !== this.session.colorOf(this.carId, id, this.look.colors).toLowerCase());
+    this.full = paid.length === next.length && new Set(next.map(([, paint]) => paint.toLowerCase())).size === 1;
+    if (this.full) this.color = next[0][1].split(':')[0], this.pending = {};
+    else this.pending = Object.fromEntries(paid);
+    this.#preview();
+  }
+
   /** Cores finais das peças (pagas + pendentes) para a prévia e o carrinho. */
   #wanted() {
     const car = this.session.carInfo(this.carId);
     if (!car) return {};
-    if (this.full) return Object.fromEntries([...car.parts.map(p => p.id), ...this.kit].map(id => [id, this.color]));
+    if (this.full) return Object.fromEntries([...car.parts.map(p => p.id), ...this.kit].map(id => [id, this.paint]));
     return this.pending;
   }
 
@@ -247,7 +285,7 @@ export class Garage {
 
   #costs() {
     const s = this.session, look = this.look;
-    const paint = s.paintCost(this.carId, look.colors, this.full ? {} : this.pending, this.full ? this.color : null, this.kit);
+    const paint = s.paintCost(this.carId, look.colors, this.full ? {} : this.pending, this.full ? this.paint : null, this.kit);
     const height = s.suspensionCost(this.carId, look.lowering || 0, this.lowering);
     const kit = s.kitCost(this.carId, look.kitOwned || [], this.kit);
     const wheels = s.wheelItems(look, this.wheels).reduce((sum, [, price]) => sum + price, 0);
@@ -256,6 +294,7 @@ export class Garage {
 
   #renderPalette() {
     for (const b of $('garage-palette').querySelectorAll('button')) b.classList.toggle('on', b.dataset.color.toLowerCase() === this.color.toLowerCase());
+    renderPaintTypes($('garage-paint-type'), this.paintType, this.color);
   }
 
   #renderNeon() {
@@ -276,16 +315,14 @@ export class Garage {
     $('full-paint').checked = this.full;
     this.#renderPalette();
     this.#renderNeon();
-    // peças pintáveis: as do carro (menos as originais trocadas pelo kit) e as do body-kit instaladas
-    const wanted = this.#wanted(), replaced = this.#replacedBy(this.kit);
-    const paintable = [...car.parts.filter(p => !replaced.has(p.id)), ...(car.bodyKit || []).filter(k => k.paintFrom && this.kit.includes(k.id))];
+    const wanted = this.#wanted(), paintable = this.#paintable(car);
     const preview = { ...look.colors, ...wanted };   // peça do kit sem cor própria acompanha a de origem
     $('garage-parts').innerHTML = paintable.map(p => {
       const current = s.colorOf(this.carId, p.id, look.colors);
       const next = wanted[p.id];
-      const changed = next && next.toLowerCase() !== current.toLowerCase();
+      const changed = next && next.toLowerCase() !== current.toLowerCase(), shown = s.colorOf(this.carId, p.id, preview);
       return `<button type="button" class="part${changed ? ' changed' : ''}" data-part="${p.id}">` +
-        `<span class="dot" style="background:${swatchOf(s.colorOf(this.carId, p.id, preview))}"></span><span class="pname">${p.name}</span>` +
+        `<span class="dot" style="background:${swatchOf(shown)}"></span><span class="pname">${p.name}${typeOf(shown).surface ? `<br><span class="muted small">${typeOf(shown).name}</span>` : ''}</span>` +
         (changed && !this.full ? `<span class="pcost">${price}</span>` : '') + '</button>';
     }).join('');
 
@@ -413,7 +450,7 @@ export class Garage {
         spent += r.cost;
       }
       if (paint) {
-        const r = this.full ? await api.paint(carId, null, this.color) : await api.paint(carId, this.pending, null);
+        const r = this.full ? await api.paint(carId, null, this.paint) : await api.paint(carId, this.pending, null);
         this.session.set(r.profile);
         spent += r.cost;
       }

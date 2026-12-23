@@ -59,8 +59,8 @@ export function applyPaintMask(material, mask, uniforms) {
       .replace('#include <map_fragment>', `#include <map_fragment>
 #ifdef USE_MAP
   {
-    float pm = texture2D(uPaintMask, vMapUv).r * uPaintOn;
-    paintedPart = pm;
+    paintedPart = texture2D(uPaintMask, vMapUv).r;
+    float pm = paintedPart * uPaintOn;
     if (pm > 0.002) {
       float lum = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b) / uPaintRef;
       diffuseColor.rgb = mix(diffuseColor.rgb, uPaint * lum, pm);
@@ -68,7 +68,7 @@ export function applyPaintMask(material, mask, uniforms) {
   }
 #endif`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-  if (uPaintFinish.x > 0.0) metalnessFactor = mix(metalnessFactor, uPaintFinish.x, paintedPart), roughnessFactor = mix(roughnessFactor, uPaintFinish.y, paintedPart);`);
+  if (uPaintFinish.y > 0.0) metalnessFactor = mix(metalnessFactor, uPaintFinish.x, paintedPart), roughnessFactor = mix(roughnessFactor, uPaintFinish.y, paintedPart);`);
   };
   material.customProgramCacheKey = () => 'paintMask';
   material.needsUpdate = true;
@@ -82,7 +82,7 @@ export class MaskPaintColor extends Color {
     this.uniforms = { color: { value: this }, on: { value: 0 }, finish: { value: new Vector2() } };
   }
 
-  /** Acabamento metálico (Finishes.js), ou null. */
+  /** Acabamento ou tipo da pintura (Finishes.js: metalness, roughness), ou nada para o brilho da textura. */
   setFinish(finish) { this.uniforms.finish.value.set(finish?.metalness ?? 0, finish?.roughness ?? 0); }
 
   set(...args) {

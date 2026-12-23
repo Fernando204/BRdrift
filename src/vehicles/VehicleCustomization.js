@@ -1,6 +1,6 @@
 import { Raycaster, Vector2 } from 'three';
 import { $ } from '../utils/Helpers.js';
-import { colorName, FINISHES, paintMaterial, swatchOf } from './Finishes.js';
+import { colorName, FINISHES, paintMaterial, swatchOf, typeOn, withType } from './Finishes.js';
 
 const CENTER = new Vector2(0, 0);
 const MAX_DISTANCE = 7;
@@ -179,7 +179,7 @@ export class VehicleCustomization {
 
   #applyColor(hex) {
     if (!this.selected || !/^#[\da-f]{6}$/i.test(hex)) return;
-    for (const material of this.selected.paintMaterials) paintMaterial(material, hex);
+    for (const material of this.selected.paintMaterials) paintMaterial(material, withType(hex, typeOn(material)));
     this.colorInput.value = hex;
     this.hexInput.value = hex.toUpperCase();
     this.hexInput.setCustomValidity('');

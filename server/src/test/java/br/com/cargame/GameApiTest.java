@@ -129,6 +129,15 @@ class GameApiTest {
         mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"saveiro\",\"fullColor\":\"#1f4fb5\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(1350)).andExpect(jsonPath("$.profile.coins").value(500));
+        // tipo de pintura: vai com a cor e conta como mudança; tipo desconhecido é recusado
+        mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"saveiro\",\"colors\":{\"Capo\":\"#1f4fb5:perolada\"}}"))
+                .andExpect(status().isBadRequest());
+        giveCoins("Piloto4", 650);
+        mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"saveiro\",\"colors\":{\"Capo\":\"#1F4FB5:fosca\"}}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(150)).andExpect(jsonPath("$.profile.coins").value(500))
+                .andExpect(jsonPath("$.profile.cars[?(@.carId=='saveiro')].colors.Capo").value("#1f4fb5:fosca"));
         // rebaixar metade (17 cm x 0,5 = 8,5 -> 9 cm x 30) = 270
         mvc.perform(post("/api/garage/suspension").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"saveiro\",\"lowering\":0.5}"))
