@@ -148,6 +148,43 @@ class GarageDealerTest {
     }
 
     @Test
+    void transporteLevaCarrosParaOutraGaragemECobraPorDistancia() throws Exception {
+        String nome = "Transporte1", url = "/api/garage/transport";
+        Cookie c = player(nome, "chevette");
+        String chevette = user(nome).getSelectedCar(), gol = giveCar(nome, "gol_g5", "salto-1"), astra = giveCar(nome, "astra", "salto-1");
+        String dois = "{\"cars\":[\"" + gol + "\",\"" + astra + "\"],\"garage\":\"praia-1\"}";
+        // sem moedas para os dois: nenhum vai
+        giveCoins(nome, 799);
+        postJson(c, url, dois).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("insufficient_coins"));
+        assertEquals(0, user(nome).carsIn("praia-1"));
+        assertEquals(799, user(nome).getCoins());
+        // outra cidade: 400 por carro, cada um na sua vaga
+        giveCoins(nome, 1500);
+        postJson(c, url, dois).andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(800)).andExpect(jsonPath("$.profile.coins").value(700));
+        assertEquals("praia-1", user(nome).car(gol).orElseThrow().getGarage());
+        assertNotEquals(user(nome).car(gol).orElseThrow().getBay(), user(nome).car(astra).orElseThrow().getBay());
+        // já está lá, garagem de outro, lista vazia, carro que não é dele
+        postJson(c, url, dois).andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("already_here"));
+        postJson(c, url, "{\"cars\":[\"" + gol + "\"],\"garage\":\"salto-2\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("garage_not_owned"));
+        postJson(c, url, "{\"cars\":[],\"garage\":\"salto-1\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("no_car"));
+        postJson(c, url, "{\"garage\":\"salto-1\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("no_car"));
+        postJson(c, url, "{\"cars\":[\"xyz\"],\"garage\":\"salto-1\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("not_owned"));
+        // mesma cidade: 150; o carro repetido na lista é cobrado uma vez; o carro em uso (guardado) também vai
+        UserAccount u = user(nome);
+        u.getGarages().add("salto-2");
+        users.save(u);
+        postJson(c, url, "{\"cars\":[\"" + chevette + "\",\"" + chevette + "\"],\"garage\":\"salto-2\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.cost").value(150)).andExpect(jsonPath("$.profile.selectedCar").value(chevette));
+        // não cabem todos: nenhum vai e nada é cobrado
+        String a = giveCar(nome, "civic", "salto-1"), b = giveCar(nome, "saveiro", "salto-1");
+        giveCar(nome, "mustang", "praia-1");
+        giveCoins(nome, 5000);
+        postJson(c, url, "{\"cars\":[\"" + a + "\",\"" + b + "\"],\"garage\":\"praia-1\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("garage_full"));
+        assertEquals("salto-1", user(nome).car(a).orElseThrow().getGarage());
+        assertEquals(5000, user(nome).getCoins());
+    }
+
+    @Test
     void concessionariaVendeOCarroDaVitrineUmaVezENaGaragemEscolhida() throws Exception {
         Cookie c = player("Comprador1", "saveiro");
         JsonNode s = stock(c);

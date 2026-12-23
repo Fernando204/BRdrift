@@ -581,6 +581,7 @@
   "garages": {
     "capacity": 4,
     "price": 5000,
+    "transport": { "sameCity": 150, "otherCity": 400 },
     "starting": ["salto-1", "praia-1"],
     "list": [
       { "id": "salto-1", "map": "salto", "name": "Garagem 1" },

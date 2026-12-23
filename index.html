@@ -390,6 +390,18 @@
       <p id="garagem-error" class="form-error" role="alert"></p>
     </div>
   </div>
+  <!-- Transporte de carros entre as garagens do jogador -->
+  <div id="transporte" class="ui painel-cidade" hidden>
+    <div class="caixa-card transporte-card" role="dialog" aria-labelledby="transporte-title">
+      <div class="caixa-head"><b id="transporte-title">Transporte de carros</b><span class="muted small">chega na hora, sem dirigir</span><button id="transporte-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>
+      <div class="transporte-cols">
+        <section><h3>Levar para</h3><div id="transporte-dest" class="loja-garagens"></div></section>
+        <section><h3>Carros</h3><div id="transporte-cars" class="loja-garagens"></div></section>
+      </div>
+      <p id="transporte-error" class="form-error" role="alert"></p>
+      <div id="transporte-foot" class="garagem-foot"></div>
+    </div>
+  </div>
   <!-- Concessionária DRIFT BR MOTORS (falando com o vendedor) -->
   <div id="concessionaria" class="ui painel-cidade" hidden>
     <div class="caixa-card loja-card" role="dialog" aria-labelledby="loja-title">

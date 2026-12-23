@@ -61,6 +61,11 @@ export class Session {
   carsIn(garage) { return (this.profile?.cars || []).filter(c => c.garage === garage); }
   /** Garagens do jogador com vaga, na ordem em que foram conseguidas. */
   freeGarages() { return (this.profile?.garages || []).filter(id => this.carsIn(id).length < this.garageCapacity); }
+  /** Preço de transportar um carro entre duas garagens (mesma regra do servidor: na mesma cidade é mais barato). */
+  transportPrice(from, to) {
+    const t = this.catalog?.garages?.transport, a = this.garageInfo(from)?.map;
+    return (a && a === this.garageInfo(to)?.map ? t?.sameCity : t?.otherCity) ?? 0;
+  }
   /** "Garagem 2 · Salto de Pirapora" */
   garageLabel(id) {
     const g = this.garageInfo(id);

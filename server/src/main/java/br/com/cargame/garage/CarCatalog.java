@@ -168,12 +168,17 @@ public class CarCatalog {
     /** Garagem da cidade: id, mapa e nome (o prédio e o lugar ficam no jogo: src/environment/garage/GarageLayout.js). */
     public record GarageSpec(String id, String map, String name) {}
 
+    /** Transporte entre garagens: preço por carro, na mesma cidade e para outra. */
+    public record Transport(int sameCity, int otherCity) {}
+
     /**
      * Garagens: quantos carros cabem em cada uma, preço das que não vêm com a conta e as que todo jogador ganha.
      * O máximo de carros de um jogador é capacity × número de garagens.
      */
-    public record Garages(int capacity, int price, List<String> starting, List<GarageSpec> list) {
+    public record Garages(int capacity, int price, Transport transport, List<String> starting, List<GarageSpec> list) {
         public Garages {
+            if (transport == null || transport.sameCity() < 0 || transport.otherCity() < 0)
+                throw new IllegalStateException("catalog.json sem o preço do transporte entre garagens.");
             starting = starting == null ? List.of() : List.copyOf(starting);
             list = list == null ? List.of() : List.copyOf(list);
             for (String id : starting)
@@ -181,6 +186,11 @@ public class CarCatalog {
         }
         public Optional<GarageSpec> get(String id) {
             return list.stream().filter(g -> g.id().equals(id)).findFirst();
+        }
+        /** Preço de levar um carro de uma garagem para outra. */
+        public int transportPrice(String from, String to) {
+            String a = get(from).map(GarageSpec::map).orElse(null), b = get(to).map(GarageSpec::map).orElse(null);
+            return a != null && a.equals(b) ? transport.sameCity() : transport.otherCity();
         }
     }
 

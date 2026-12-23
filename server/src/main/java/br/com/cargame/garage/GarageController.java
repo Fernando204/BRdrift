@@ -49,6 +49,7 @@ public class GarageController {
     public record CarRequest(String carId) {}
     public record SelectRequest(String carId, String garage) {}
     public record GarageRequest(String garage) {}
+    public record TransportRequest(List<String> cars, String garage) {}
     public record DealerBuyRequest(long cycle, int slot, String garage) {}
     public record DealerResult(Profile profile, long cost, String carId) {}
     public record PaintRequest(String carId, Map<String, String> colors, String fullColor) {}
@@ -85,6 +86,13 @@ public class GarageController {
     public Profile store(@CurrentUser String userId, @RequestBody GarageRequest body) {
         garage.store(userId, body.garage());
         return profiles.profile(userId);
+    }
+
+    /** Leva carros guardados para outra garagem do jogador, sem dirigir até lá. */
+    @PostMapping("/garage/transport")
+    public Result transport(@CurrentUser String userId, @RequestBody TransportRequest body) {
+        long cost = garage.transport(userId, body.cars(), body.garage());
+        return new Result(profiles.profile(userId), cost);
     }
 
     /** Compra uma garagem. */

@@ -75,6 +75,9 @@ export const BAY_WIDTH = 4.4;
 export const INTERIOR_SPAWN = Object.freeze({ x: 7.0, z: 5.7, h: Math.PI });
 /** Diante da porta, por dentro: aqui aparece SAIR A PÉ. */
 export const EXIT_ZONE = Object.freeze({ x0: 5.9, x1: 8.4, z0: 4.6, z1: 7.2 });
+/** Quadro do transporte de carros, na parede da frente (entre o portão e a porta), e onde aparece o botão dele. */
+export const TRANSPORT_BOARD = Object.freeze({ x: 4.85, y: 1.85, width: 2.3, height: 1.15 });
+export const TRANSPORT_ZONE = Object.freeze({ x0: 3.6, x1: 5.85, z0: 4.6, z1: 7.2 });
 /** Estantes, armário, pneus e tambores encostados nas paredes (sólidos): [x0, z0, x1, z1]. */
 export const INTERIOR_FURNITURE = Object.freeze([
   Object.freeze([-9.35, -6.2, -8.55, 3.6]),     // estantes da parede esquerda
@@ -173,6 +176,12 @@ export function interiorWalls() {
 export function atInteriorExit(x, z) {
   const E = EXIT_ZONE;
   return x > E.x0 && x < E.x1 && z > E.z0 && z < E.z1;
+}
+
+/** Diante do quadro do transporte (botão TRANSPORTAR CARROS)? */
+export function atTransportBoard(x, z) {
+  const T = TRANSPORT_ZONE;
+  return x > T.x0 && x < T.x1 && z > T.z0 && z < T.z1;
 }
 
 /**

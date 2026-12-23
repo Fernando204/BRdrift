@@ -4,7 +4,7 @@ import {
 import { MeshBatcher, canvasTexture, noise } from '../club/ClubGeometry.js';
 import { pushOutOfRect } from '../club/ClubLayout.js';
 import {
-  INTERIOR as I, INTERIOR_CAR_DOOR as CD, INTERIOR_WALK_DOOR as WD, INTERIOR_BAYS, BAY_WIDTH, INTERIOR_FURNITURE, interiorWalls,
+  INTERIOR as I, INTERIOR_CAR_DOOR as CD, INTERIOR_WALK_DOOR as WD, INTERIOR_BAYS, BAY_WIDTH, INTERIOR_FURNITURE, TRANSPORT_BOARD as TB, interiorWalls,
 } from './GarageLayout.js';
 
 export const INTERIOR_FLOOR_Y = 0.02;
@@ -160,6 +160,18 @@ export class GarageInterior {
       noise(g, w, h, '#b08a5a', 1500, 0.08);
       g.fillStyle = 'rgba(60,40,20,.5)', g.fillRect(0, h / 2 - 4, w, 8);
     });
+    const transport = canvasTexture(512, 256, (g, w, h) => {  // quadro do transporte: um guincho plataforma levando um carro
+      g.fillStyle = '#12304f', g.fillRect(0, 0, w, h);
+      g.fillStyle = '#ffd23f', g.fillRect(0, 0, w, 8), g.fillRect(0, h - 8, w, 8);
+      g.textAlign = 'center', g.textBaseline = 'middle';
+      g.font = '900 46px "Arial Black", Arial, sans-serif', g.fillText('TRANSPORTE', w / 2, 44);
+      g.fillStyle = '#ffffff', g.font = 'bold 24px Arial, sans-serif', g.fillText('SEU CARRO EM OUTRA GARAGEM', w / 2, 84);
+      g.fillStyle = '#e8ebee', g.fillRect(110, 186, 220, 12);                             // plataforma
+      g.beginPath(), g.moveTo(338, 198), g.lineTo(338, 140), g.lineTo(378, 140), g.lineTo(400, 168), g.lineTo(412, 172), g.lineTo(412, 198), g.closePath(), g.fill();
+      g.fillStyle = '#12304f', g.fillRect(352, 148, 24, 20);
+      g.fillStyle = '#e0312c', g.beginPath(), g.moveTo(130, 178), g.lineTo(134, 158), g.lineTo(168, 152), g.lineTo(192, 132), g.lineTo(246, 132), g.lineTo(272, 154), g.lineTo(302, 160), g.lineTo(304, 178), g.closePath(), g.fill();
+      for (const [x, y, r, c] of [[162, 178, 11, '#0b0d10'], [272, 178, 11, '#0b0d10'], [150, 206, 15, '#c9ced4'], [186, 206, 15, '#c9ced4'], [376, 206, 15, '#c9ced4']]) g.fillStyle = c, g.beginPath(), g.arc(x, y, r, 0, 7), g.fill();
+    }, { wrap: false });
     this.signCanvas = document.createElement('canvas');
     this.signCanvas.width = 1024, this.signCanvas.height = 192;
     this.signTexture = canvasTexture(4, 4, () => {}, { wrap: false });
@@ -180,6 +192,7 @@ export class GarageInterior {
       door: lit(0x2d4f3c, null, 0.15, { roughness: 0.5, metalness: 0.4 }),
       handle: lit(0xc9ced4, null, 0.2, { roughness: 0.3, metalness: 0.8 }),
       exit: this.#mat(new MeshBasicMaterial({ map: exit })),
+      transport: this.#mat(new MeshStandardMaterial({ map: transport, emissive: new Color(0.6, 0.6, 0.6), emissiveMap: transport, roughness: 0.4 })),
       sign: this.#mat(new MeshStandardMaterial({ map: this.signTexture, emissive: new Color(0.55, 0.55, 0.55), emissiveMap: this.signTexture, roughness: 0.4 })),
       steel: lit(0x8d949c, null, 0.15, { roughness: 0.4, metalness: 0.75 }),
       cardboard: lit(0xffffff, boxes, 0.2, { roughness: 0.95 }),
@@ -233,6 +246,9 @@ export class GarageInterior {
     for (const x of [WD.x0, WD.x1]) deco.span(m.truss, x - 0.05, 0, fz - 0.08, x + 0.05, WD.height + 0.05, fz);
     deco.span(m.truss, WD.x0 - 0.05, WD.height, fz - 0.08, WD.x1 + 0.05, WD.height + 0.08, fz);
     deco.plane(m.exit, 0.9, 0.34, (WD.x0 + WD.x1) / 2, WD.height + 0.45, fz - 0.03, 0, Math.PI, 0);
+    // quadro do transporte de carros, entre o portão e a porta
+    deco.span(m.truss, TB.x - TB.width / 2 - 0.06, TB.y - TB.height / 2 - 0.06, fz - 0.06, TB.x + TB.width / 2 + 0.06, TB.y + TB.height / 2 + 0.06, fz - 0.01);
+    deco.plane(m.transport, TB.width, TB.height, TB.x, TB.y, fz - 0.07, 0, Math.PI, 0);
     // letreiro do fundo e plaquinhas com o número em cada vaga
     deco.span(m.truss, -3.6, 3.05, I.z0 + W, 3.6, 4.15, I.z0 + W + 0.1);
     deco.plane(m.sign, 7.0, 1.0, 0, 3.6, I.z0 + W + 0.11);

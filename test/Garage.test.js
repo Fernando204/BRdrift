@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   GARAGE_SITES, GARAGE_CAPACITY, GARAGE, CAR_ZONE, FOOT_ZONE, CAR_EXIT, WALK_EXIT, STORE_SPOT, INTERIOR, INTERIOR_BAYS, BAY_WIDTH,
   INTERIOR_SPAWN, INTERIOR_FURNITURE, INTERIOR_WALK_DOOR, INTERIOR_CAR_DOOR, EXIT_ZONE, siteFrame, garageSite, garageBlocks,
-  garageFloorAt, inCarZone, inFootZone, insideGarageBuilding, garageSolids, interiorWalls, atInteriorExit, bayPoint,
+  garageFloorAt, inCarZone, inFootZone, insideGarageBuilding, garageSolids, interiorWalls, atInteriorExit, bayPoint, atTransportBoard, TRANSPORT_BOARD, TRANSPORT_ZONE,
 } from '../src/environment/garage/GarageLayout.js';
 import { VEHICLES } from '../src/vehicles/vehicles.config.js';
 import {
@@ -15,6 +15,7 @@ import { CLUB_LAYOUT } from '../src/environment/club/ClubLayout.js';
 import { WORKSHOP_LAYOUT } from '../src/environment/workshop/WorkshopLayout.js';
 import { RESIDENCE_LAYOUT } from '../src/environment/residence/ResidenceLayout.js';
 import { POSTOS } from '../src/environment/maps/city/postos.js';
+import { Session } from '../src/net/Session.js';
 import { offlineStock } from '../src/environment/dealer/DealerStock.js';
 
 const json = path => JSON.parse(readFileSync(new URL(path, import.meta.url)));
@@ -217,4 +218,21 @@ test('vitrine offline (enfeite sem servidor): 6 carros sorteados + o caminhão f
   assert.equal(a.at(-1).carId, 'actros', 'o caminhão está sempre na vitrine');
   assert.deepEqual(a, b);
   assert.notDeepEqual(a, c);
+});
+
+test('transporte: quadro livre entre o portão e a porta, com zona própria', () => {
+  const B = TRANSPORT_BOARD, Z = TRANSPORT_ZONE;
+  assert.ok(B.x - B.width / 2 > INTERIOR_CAR_DOOR.x1 && B.x + B.width / 2 < INTERIOR_WALK_DOOR.x0, 'o quadro encosta numa porta');
+  assert.ok(atTransportBoard(B.x, INTERIOR.z1 - INTERIOR.wall - 0.6));
+  assert.ok(Z.x1 <= EXIT_ZONE.x0, 'a zona do quadro entra na da saída');
+  assert.ok(!atTransportBoard(INTERIOR_SPAWN.x, INTERIOR_SPAWN.z) && !INTERIOR_BAYS.some(b => atTransportBoard(b.x, b.z)));
+});
+
+test('transporte: o preço do jogo é o do catálogo (mesma cidade ou outra)', () => {
+  const s = new Session(null), t = CATALOG.garages.transport;
+  s.catalog = { garages: CATALOG.garages, cars: [] };
+  assert.equal(s.transportPrice('salto-1', 'salto-3'), t.sameCity);
+  assert.equal(s.transportPrice('salto-1', 'praia-1'), t.otherCity);
+  assert.equal(s.transportPrice('aurora-2', 'aurora-1'), t.sameCity);
+  assert.ok(t.sameCity > 0 && t.otherCity > t.sameCity);
 });

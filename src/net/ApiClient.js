@@ -56,6 +56,8 @@ export class ApiClient {
   selectCar(carId, garage) { return this.request('POST', '/garage/select', { carId, garage }); }
   /** Guarda o carro em uso nesta garagem. */
   storeCar(garage) { return this.request('POST', '/garage/store', { garage }); }
+  /** Transporte: leva os carros (ids) para outra garagem do jogador. */
+  transportCars(cars, garage) { return this.request('POST', '/garage/transport', { cars, garage }); }
   buyGarage(garage) { return this.request('POST', '/garages/buy', { garage }); }
   /** Vitrine da concessionária hoje (igual para todos) e o que você já comprou nela. */
   dealer() { return this.request('GET', '/dealer'); }

@@ -1002,7 +1002,7 @@ export class Game {
         return true;
       }
       if (this.garages.open || this.dealer.open || this.race.panel.open) {   // garagem, concessionária e corrida: o mesmo
-        if (code === 'Escape') e.preventDefault(), this.garages.panel.close(), this.dealer.panel.close(), this.race.panel.close(), this.freight.panel.close();
+        if (code === 'Escape') e.preventDefault(), this.garages.closePanels(), this.dealer.panel.close(), this.race.panel.close(), this.freight.panel.close();
         return true;
       }
       if (this.gpsMap.open) {
@@ -1631,7 +1631,7 @@ export class Game {
     for (const a of this.race.actions()) a[0] === 'corrida-painel' ? list.unshift([a[0], a[1], key]) : list.push([a[0], a[1], '']);
     const garage = this.garages.outsideAction(), dealer = this.dealer.availableAction();
     if (dealer) list.unshift(dealer);
-    if (garage) list.unshift(garage);
+    if (garage) list.unshift(garage), list.push(...this.garages.transportAction(garage));
     if (this.refuel.filling) list.push(['parar', 'Parar de abastecer', '']);
     if (this.#needsTow()) list.push(['guincho', 'Chamar guincho', '']);
     const hitch = this.trailer.action();   // caminhão: engatar / desengatar a carreta

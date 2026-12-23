@@ -231,6 +231,14 @@ body.cidade #mini{border-radius:50%}
 .loja-garagens label.cheia{opacity:.5;cursor:default}
 .loja-garagens span{flex:1}
 .loja-garagens input{accent-color:#4aa8ff;width:16px;height:16px}
+.transporte-card{width:min(780px,95vw);max-height:88vh}
+.transporte-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;margin-top:10px}
+.transporte-cols h3{margin:0 0 6px;font-size:13px;color:var(--ui-muted)}
+.transporte-cols h4{margin:6px 0 0;font-size:12px;font-weight:600;color:var(--ui-muted)}
+#transporte-cars{max-height:50vh;overflow:auto;padding-right:4px}
+#transporte-cars .cor{width:16px;height:16px;flex:none;border-radius:50%;border:2px solid rgba(255,255,255,.65)}
+#transporte .coins{color:var(--ui-gold)}
+@media (max-width:640px){.transporte-cols{grid-template-columns:1fr}#transporte-cars{max-height:none}}
 .caixa-foot span{flex:1;font-size:15px}
 .caixa-foot b{color:var(--ui-gold);font-size:18px;margin-left:4px}
 
@@ -389,7 +397,7 @@ body.app *{-webkit-tap-highlight-color:transparent}
 /* tecla 9: tela limpa, só o jogo. Some tudo o que fica por cima da cena durante a partida (HUD, botões,
    controles de toque, nomes dos jogadores, avisos e o painel F3); o que o jogador abre de propósito
    (pausa, oficina, mapa do GPS, peixaria, resultado da corrida de táxi, personalização) continua. */
-body.ui-hidden #hud > :not(#caixa):not(#taxi-result):not(#garagem):not(#concessionaria),
+body.ui-hidden #hud > :not(#caixa):not(#taxi-result):not(#garagem):not(#transporte):not(#concessionaria),
 body.ui-hidden #dest,
 body.ui-hidden #tags,
 body.ui-hidden #touch,

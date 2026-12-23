@@ -86,6 +86,31 @@ public class GarageService {
         users.save(user);
     }
 
+    /**
+     * Transporte: leva os carros pedidos (de quaisquer garagens do jogador) para a garagem garage, todos ou nenhum.
+     * O carro em uso também pode ir: muda a garagem em que ele conta (o jogo só oferece se ele estiver guardado).
+     * Devolve o que custou.
+     */
+    public long transport(String userId, List<String> carKeys, String garage) {
+        CarCatalog.Garages g = catalog.garages();
+        UserAccount user = profiles.user(userId);
+        ownedGarage(user, garage);
+        if (carKeys == null || carKeys.isEmpty()) throw ApiException.badRequest("no_car", "Escolha pelo menos um carro.");
+        Set<OwnedCar> cars = new LinkedHashSet<>();
+        for (String key : carKeys) cars.add(owned(user, key));
+        long cost = 0;
+        for (OwnedCar car : cars) {
+            if (garage.equals(car.getGarage())) throw ApiException.conflict("already_here", "Esse carro já está na " + garageName(garage) + ".");
+            cost += g.transportPrice(car.getGarage(), garage);
+        }
+        if (user.carsIn(garage) + cars.size() > g.capacity())
+            throw ApiException.badRequest("garage_full", "Não cabem mais " + cars.size() + " carro(s) na " + garageName(garage) + ".");
+        charge(user, cost);
+        for (OwnedCar car : cars) user.park(car, garage, g.capacity());
+        users.save(user);
+        return cost;
+    }
+
     /** Compra uma garagem (as iniciais vêm com a conta). */
     public void buyGarage(String userId, String garage) {
         CarCatalog.Garages g = catalog.garages();

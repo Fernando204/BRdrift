@@ -3,9 +3,10 @@ import { $ } from '../../utils/Helpers.js';
 import { VEHICLES } from '../../vehicles/vehicles.config.js';
 import { DisplayCars } from '../DisplayCars.js';
 import { GaragePanel, carName } from '../../ui/GaragePanel.js';
+import { TransportPanel } from '../../ui/TransportPanel.js';
 import {
   CAR_EXIT, WALK_EXIT, STORE_SPOT, INTERIOR_BAYS, INTERIOR_SPAWN, GARAGE_FLOOR_Y, GARAGE_CAPACITY,
-  inCarZone, inFootZone, insideGarageBuilding, atInteriorExit, bayPoint,
+  inCarZone, inFootZone, insideGarageBuilding, atInteriorExit, atTransportBoard, bayPoint,
 } from './GarageLayout.js';
 
 const MAX_SPEED = 3;           // m/s: de carro, o botão só aparece devagar
@@ -36,6 +37,7 @@ const idle = () => new Promise(resolve => (window.requestIdleCallback ? requestI
  *   de carro (no pátio)     ──ENTRAR COM O CARRO──▶ o carro fica guardado aqui e o jogador desce ao lado dele
  *                                                    (só se couber: garagem cheia, só a pé)
  *   interior: SAIR A PÉ (porta) ──▶ pátio, a pé (o carro guardado continua guardado: o jogador fica sem carro)
+ *   interior: TRANSPORTAR CARROS (quadro) ──▶ TransportPanel: leva carros para outra garagem sem dirigir (também no pátio)
  *   interior: ENTRAR NO carro, DAR PARTIDA ──▶ pátio, ao volante desse carro, com o motor ligado
  *
  * Com o carro guardado, o carro do jogador não está no mundo: fica escondido dentro do galpão (sólido), sem
@@ -49,6 +51,7 @@ export class GarageManager {
     this.interior = null;          // GarageInterior (montado sob demanda, o mesmo para todas as garagens)
     this.display = new DisplayCars(game, () => this.interior?.scene);
     this.panel = new GaragePanel(game, this);
+    this.transport = new TransportPanel(game, this);
     this.place = 'street';         // 'street' | 'inside'
     this.site = null;              // garagem em que o jogador está (dentro)
     this.seat = null;              // { car, vehicle, bay }: sentado num carro do interior
@@ -62,7 +65,7 @@ export class GarageManager {
   }
 
   get session() { return this.game.session; }
-  get open() { return this.panel.open; }
+  get open() { return this.panel.open || this.transport.open; }
   get active() { return this.place === 'inside'; }
   get seated() { return !!this.seat; }
   get scene() { return this.interior?.scene ?? null; }
@@ -87,7 +90,7 @@ export class GarageManager {
    */
   reset() {
     this.epoch++;
-    this.panel.close();
+    this.closePanels();
     if (this.active) this.#leave();
     this.busy = false;
     this.#unstore();
@@ -97,6 +100,21 @@ export class GarageManager {
     if (el) el.style.transition = el.style.opacity = '';
   }
 
+  closePanels() {
+    this.panel.close();
+    this.transport.close();
+  }
+
+  /**
+   * O transporte levou estes carros (o perfil já é o novo). O carro guardado do jogador passa a estar na garagem
+   * nova, e dentro do galpão os carros das vagas mudam na hora.
+   */
+  carsMoved(ids) {
+    const active = this.session.selected;
+    if (this.stored && active && ids.includes(active.id)) this.stored = active.garage;
+    if (this.active) this.#showCars();
+  }
+
   /**
    * Voltou numa sala online com o carro guardado (a posição salva do carro fica dentro de um galpão): continua
    * guardado e o jogador, a pé.
@@ -104,7 +122,7 @@ export class GarageManager {
   restoreStored() {
     const st = this.game.controller?.state, s = st && this.exterior?.sites.find(x => insideGarageBuilding(x.site, st.x, st.z));
     if (!s) return false;
-    this.stored = s.site.id;
+    this.stored = this.session.selected?.garage || s.site.id;   // o transporte pode ter levado o carro para outra garagem
     if (this.game.vehicle) this.game.vehicle.root.visible = false;
     return true;
   }
@@ -136,11 +154,17 @@ export class GarageManager {
       if (this.seat) return [['partida', 'DAR PARTIDA', g.input.label('partida')], ['garagem-levantar', 'SAIR DO CARRO', key]];
       const list = [], b = g.player.body, near = this.#nearestCar(b.x, b.z);
       if (near) list.push(['garagem-sentar', 'ENTRAR: ' + carName(this.session, near.car.carId).toUpperCase(), key]);
+      if (atTransportBoard(b.x, b.z)) list.push(['garagem-transporte', 'TRANSPORTAR CARROS', key]);
       if (atInteriorExit(b.x, b.z)) list.push(['garagem-sair', 'SAIR A PÉ', key]);
       return list;
     }
     const a = this.outsideAction();
-    return a ? [a] : [];
+    return a ? [a, ...this.transportAction(a)] : [];
+  }
+
+  /** No pátio de uma garagem do jogador, junto com o botão de entrar (outside: o de outsideAction). */
+  transportAction(outside) {
+    return outside && outside[0] !== 'garagem-painel' ? [['garagem-transporte', 'TRANSPORTAR CARROS', '']] : [];
   }
 
   /** No pátio: ENTRAR NA GARAGEM (a pé), ENTRAR COM O CARRO (cabe), GARAGEM CHEIA ou a garagem à venda. */
@@ -164,6 +188,9 @@ export class GarageManager {
     if (id === 'garagem-painel') {
       const s = this.#siteAt(p.x, p.z, g.player.inVehicle);
       if (s) this.panel.show(s.site);
+    } else if (id === 'garagem-transporte') {
+      const s = this.active ? this.site : this.#siteAt(p.x, p.z, g.player.inVehicle);
+      if (s && !this.busy) this.transport.show(s.site.id);
     } else if (id === 'garagem-entrar') this.enter(false);
     else if (id === 'garagem-entrar-carro') this.enter(true);
     else if (id === 'garagem-cheia') g.hud.message('Garagem cheia: não cabe mais um carro. Desça e entre a pé.', 3.5);
@@ -305,7 +332,7 @@ export class GarageManager {
       g.player.firstPerson.reset(h);
       g.player.character.standIn(g.scene, b.x, b.z, h, b.y);
       g.cameraController.reset(h);
-      g.hud.message(this.stored ? 'Seu carro ficou guardado na garagem' : s.site.street, 2.5);
+      g.hud.message(this.stored ? 'Seu carro está guardado: ' + this.session.garageLabel(this.stored) : s.site.street, 2.5);
     });
   }
 
