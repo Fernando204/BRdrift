@@ -135,7 +135,9 @@ test('motor modelado: com a preparação de suporte, cada turbo maior dá mais p
     for (let i = 1; i < 4; i++) assert.ok(power[i] > power[i - 1] + 5, `${id}: ${power.map(Math.round)} cv`);
     const stock = estimatePerformance(VEHICLES[id], {}), big = estimatePerformance(VEHICLES[id], { turbo: 3, parts: SUPPORT });
     assert.ok(big.topSpeed > stock.topSpeed + 10 || VEHICLES[id].engine.speedLimit, `${id}: máx ${stock.topSpeed} → ${big.topSpeed}`);
-    assert.ok(big.zeroTo100 < stock.zeroTo100 - 0.2, `${id}: 0–100 ${stock.zeroTo100} → ${big.zeroTo100}`);
+    // tração dianteira com mais de 300 cv de fábrica: até 100 km/h quem manda é o pneu; o ganho aparece no quarto de milha
+    const gripLimited = VEHICLES[id].tuning.drivetrain === 'FWD' && VEHICLES[id].tuning.powerCv > 300, by = gripLimited ? 'quarterMile' : 'zeroTo100';
+    assert.ok(big[by] < stock[by] - 0.2, `${id}: ${by} ${stock[by]} → ${big[by]}`);
   }
 });
 

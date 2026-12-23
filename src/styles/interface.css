@@ -199,6 +199,20 @@
 .toast.ok{border-left-color:var(--ui-ok)}
 .toast.gold{border-left-color:var(--ui-gold)}
 .toast.out{opacity:0;transform:translateX(20px);transition:opacity .3s,transform .3s}
+/* conexão perdida: por cima do jogo e da pausa, sem travar a direção */
+.conexao{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:14px;width:max-content;max-width:min(560px,calc(100vw - 24px));box-sizing:border-box;padding:14px 18px;border-radius:14px;background:rgba(16,21,32,.95);border:1px solid var(--ui-line);border-left:4px solid var(--ui-gold);box-shadow:var(--ui-shadow);color:var(--ui-text);font:14px/1.35 "Segoe UI",system-ui,sans-serif}
+.conexao[hidden]{display:none}
+.conexao .spinner{flex:none;width:28px;height:28px;border-top-color:var(--ui-gold)}
+.conexao-corpo{display:flex;flex-direction:column;min-width:0}
+.conexao-corpo b{font-size:16px}
+.conexao-corpo small{color:var(--ui-muted);font-variant-numeric:tabular-nums}
+.conexao-botoes{display:flex;gap:8px;flex:none}
+.conexao-botoes .btn{padding:9px 12px;font-size:13px;white-space:nowrap;min-height:0}
+.conexao-botoes .btn[hidden]{display:none}
+.conexao.ok{border-left-color:var(--ui-ok)}
+.conexao.falhou{border-left-color:var(--ui-accent)}
+.conexao.ok .spinner,.conexao.falhou .spinner,.conexao.ok .conexao-botoes{display:none}
+@media (max-width:620px){.conexao{flex-wrap:wrap;width:calc(100vw - 24px)}.conexao-corpo{flex:1}.conexao-botoes{width:100%}.conexao-botoes .btn{flex:1}}
 @keyframes toast-in{from{opacity:0;transform:translateX(20px)}}
 
 .gamepad-focus,.gamepad-focus:focus-visible{

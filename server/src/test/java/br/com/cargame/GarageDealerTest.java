@@ -233,11 +233,11 @@ class GarageDealerTest {
         double tunedShare = tuned / (double) total;
         assertTrue(tunedShare > 0.06 && tunedShare < 0.14, "tunados: " + tunedShare);
         int gol = count.getOrDefault("gol_g5", 0);
-        for (String rare : new String[] {"mustang", "porsche", "mustang_rtr"}) {
+        for (String rare : new String[] {"mustang", "porsche", "mustang_rtr", "civic_type_r"}) {
             int n = count.getOrDefault(rare, 0);
             assertTrue(n > 0, rare + " nunca apareceu");
             assertTrue(n * 5 < gol, rare + " aparece demais: " + n + " vs Gol " + gol);
-            for (String common : new String[] {"chevette", "saveiro", "astra", "civic", "golf_gti"})
+            for (String common : new String[] {"chevette", "saveiro", "astra", "civic", "golf_gti", "escort_xr3"})
                 assertTrue(n < count.getOrDefault(common, 0), rare + " mais comum que " + common);
         }
         // o dia vira às 6 h do jogo (5 min depois da meia-noite de um ciclo de 20 min)

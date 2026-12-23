@@ -22,6 +22,8 @@ const LOOKS = {
   vw_ea888_20_tsi: { block: C.iron, head: C.alu, cover: 'plastic', coverColor: 0x151617, accent: C.red, intake: 'plastic', spark: 'coils' },
   vw_ea111_16_gol: { block: C.iron, head: C.alu, cover: 'steel', coverColor: 0x202224, intake: 'plastic', plenumTop: true, spark: 'distributor' },
   gm_20_familia2: { block: 0x2a2c2e, head: C.alu, cover: 'ribbed', coverColor: C.alu, intake: 'runners', spark: 'distributor' },
+  ford_cht_16: { block: 0x23262a, head: C.iron, cover: 'steel', coverColor: 0x26292c, intake: 'carb', filter: 0x1c1d1f, filterR: 0.15, spark: 'distributor' },
+  honda_k20c1: { block: C.alu, head: C.alu, cover: 'plastic', coverColor: 0xa81418, accent: C.steel, intake: 'plastic', spark: 'coils' },
   om471: { block: 0x5f666b, head: 0x5f666b, cover: 'plastic', coverColor: 0x202326, accent: C.steel, intake: 'runners', spark: 'none', fan: 'belt', diesel: true },
 };
 

@@ -73,6 +73,8 @@ import { ResidenceManager } from '../environment/residence/ResidenceManager.js';
 import { GarageManager } from '../environment/garage/GarageManager.js';
 import { DealerManager } from '../environment/dealer/DealerManager.js';
 import { TrailerSystem } from '../systems/TrailerSystem.js';
+import { Reconnector } from '../net/Reconnector.js';
+import { ConnectionBanner } from '../ui/ConnectionBanner.js';
 import { residenceWorldPoint, DEBUG_SPOT as RESIDENCE_DEBUG_SPOT, HEADING_TO_BUILDING as RESIDENCE_HEADING } from '../environment/residence/ResidenceLayout.js';
 import { TrafficSystem } from '../systems/TrafficSystem.js';
 import { initCityLight, updateCityLight } from '../vehicles/CityLight.js';
@@ -86,6 +88,7 @@ const TRAVEL_MIN_MS = 1800;
 const TUNNEL_MAPS = ['salto', 'praia', 'rodovia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora'];   // ligados por túneis (dentro de uma sala dá para ir de um ao outro)
 const SAVE_POSITION_EVERY = 15;           // s: grava a posição online de tempos em tempos   // a tela do túnel fica pelo menos isso (dá tempo de ver a animação)
 
+const LOGIN_AGAIN = 'Entrar de novo';      // botão do aviso de conexão quando a sessão expirou
 /**
  * Orquestra o jogo: cria os sistemas, liga a interface às ações e define a ordem de atualização por quadro.
  * A lógica específica fica nos módulos (física, mapa, veículo, jogador, interface).
@@ -247,15 +250,24 @@ export class Game {
     };
     // qualquer mudança de saldo (oficina, loja de desempenho, peixaria, táxi, combustível, drift) chega ao contador do HUD
     this.session.onChange(p => { if (p) this.hud.setCoins(p.coins); });
-    this.mp.onDisconnect = message => {
-      this.taxi.stop();
-      this.race.reset();
-      this.club.setSharedInfo(null);
-      if (this.player.inPassengerSeat) this.player.exitPassenger(this.world.map, false);
-      if (this.vehicle) this.vehicle.root.visible = true;
-      this.iface.toast(message);
-      if (this.started) this.exitToMenu();
+    this.connection = new ConnectionBanner({
+      retry: () => this.reconnector.retryNow(),
+      leave: state => (state?.action === LOGIN_AGAIN ? this.logout() : this.exitToMenu()),
+    });
+    this.reconnector = new Reconnector({
+      onState: state => this.connection.show(state, !!this.matchRoom),
+      onDone: () => this.connection.success(),
+    });
+    this.mp.onDisconnect = (message, kicked) => {
+      if (kicked) {                               // a conta entrou em outra janela: aqui não adianta insistir
+        this.iface.toast(message);
+        if (this.started) this.exitToMenu();
+      } else if (this.started) this.#connectionLost();   // (ainda carregando o mapa: playRoom confere no fim)
     };
+    this.api.onNetworkError = () => this.#networkTrouble();
+    addEventListener('offline', () => this.#networkTrouble());
+    addEventListener('online', () => this.reconnector.retryNow());
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.reconnector.retryNow(); });
 
     const message = (text, seconds) => this.hud.message(text, seconds);
     this.player.onMessage = message;
@@ -556,13 +568,80 @@ export class Game {
       this.club.setSharedInfo(null);
       throw err;
     }
-    if (map !== welcome.room.map) this.mp.announceMap(map);
+    this.roomKey = { id: roomId, password };      // para voltar sozinho se a conexão cair
     if (saved?.map === map) this.#restorePosition(saved);
+    if (!this.mp.inRoom) return void this.#connectionLost();   // caiu enquanto o mapa carregava
+    this.#syncRoom(welcome, map);
+  }
+
+  /** Acabou de entrar (ou voltar) na sala com o mapa já montado: diz onde está e recebe barco, jogadores e táxi. */
+  #syncRoom(welcome, map) {
+    if (map !== welcome.room.map) this.mp.announceMap(map);
     this.remote.setBoat(this.boating.boat);
     this.boating.setSharedInfo(welcome.boat);
     this.remote.setBoatSeats(welcome.boat);
     for (const p of welcome.players) this.remote.add(p);
     this.taxi.start();                          // botões do Modo Táxi (o servidor manda o estado compartilhado)
+  }
+
+  // ------------------------------------------------------------------ conexão perdida
+  /** A sala caiu: a partida continua no mesmo lugar, só com o jogador, enquanto o jogo tenta voltar. */
+  #connectionLost() {
+    if (!this.matchRoom || this.reconnector.state?.status === 'failed') return;
+    const ended = this.taxi.busy ? 'A corrida de táxi foi cancelada: a conexão caiu' : this.race.my ? 'Você saiu da corrida: a conexão caiu' : null;
+    this.nitro.stop();
+    this.taxi.stop();
+    this.race.onMapChanged();                     // sem a sala, a corrida e os pilotos somem
+    if (this.player.inPassengerSeat) this.player.exitPassenger(this.world.map, false);
+    if (this.vehicle) this.vehicle.root.visible = true;
+    this.boating.setSharedInfo(null);
+    this.remote.clear();
+    if (ended) this.iface.toast(ended);
+    this.reconnector.stop();                      // (podia estar só conferindo a internet)
+    this.reconnector.start(current => this.#rejoin(current));
+  }
+
+  /** Um pedido falhou ou o navegador ficou sem rede: numa sala, confere o WebSocket; no treino, espera a internet voltar. */
+  #networkTrouble() {
+    if (!this.started || !this.session.loggedIn || this.reconnector.active) return;
+    if (this.matchRoom) this.mp.check();
+    else this.reconnector.start(() => this.#probe());
+  }
+
+  /** O servidor responde e a sessão vale? */
+  async #probe() {
+    try {
+      const profile = await this.api.me(8000);
+      this.session.setCoins(profile.coins);
+    } catch (err) {
+      if (err.status === 401) throw Object.assign(new Error('Sua sessão expirou. Entre na sua conta de novo.'), { fatal: true, action: LOGIN_AGAIN });
+      throw err;
+    }
+  }
+
+  /** Uma tentativa de voltar para a mesma sala, sem remontar o mapa nem mexer no carro. */
+  async #rejoin(current) {
+    await this.#probe();
+    if (!current()) return;
+    let welcome;
+    try {
+      welcome = await this.mp.join(this.roomKey.id, this.roomKey.password);
+    } catch (err) {
+      if (err.code === 'room_not_found' || err.code === 'wrong_password')
+        throw Object.assign(new Error('A sala foi encerrada enquanto você estava sem conexão.'), { fatal: true });
+      if (err.code === 'room_full') err.reason = 'A sala está cheia: esperando uma vaga…';
+      throw err;
+    }
+    if (!current()) return void this.mp.leave();  // saiu da partida nesse meio-tempo
+    const map = this.world.mapId;
+    this.matchRoom = welcome.room;
+    this.remote.clear();
+    this.club.setSharedInfo(welcome.club);
+    this.#syncRoom(welcome, map);
+    if (this.club.active) this.mp.announceMap('club');
+    this.remote.setLocalMap(this.club.active ? 'club' : map);
+    this.#savePosition();
+    this.fuel.flush();
   }
 
   /** Mapa para voltar numa sala: o salvo, se for o da sala ou estiver ligado a ele pelo túnel. */
@@ -645,6 +724,8 @@ export class Game {
   }
 
   #endMatch() {
+    this.reconnector.stop();
+    this.roomKey = null;
     this.freight.reset();                         // o contrato fica guardado no servidor (volta ao entrar de novo)
     this.delivery.endMatch();                     // o pedido continua (servidor ou navegador); só some da tela
     if (this.matchRoom) this.#savePosition();   // online: guarda onde parou
@@ -694,7 +775,9 @@ export class Game {
    * você passa a ver quem está do outro lado). O táxi com passageiro precisa terminar a corrida antes.
    */
   #enterTunnel(tunnel) {
-    const reason = this.taxi.busy ? 'Termine a corrida antes de pegar o túnel' : null;
+    // sem internet o mapa do outro lado não carregaria
+    const reason = this.reconnector.active ? 'Sem conexão: o túnel abre quando a internet voltar'
+      : this.taxi.busy ? 'Termine a corrida antes de pegar o túnel' : null;
     if (!reason) return void this.travelTo(tunnel.to, tunnel);
     const s = this.controller.state, p = tunnel.world(0, 8);   // volta para a boca do túnel
     s.x = p.x, s.z = p.z;

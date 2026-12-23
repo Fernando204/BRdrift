@@ -304,6 +304,11 @@
   <aside class="ws-stats" id="ws-stats" aria-live="polite" aria-label="Ficha do carro"></aside>
 </div>
 <div id="toasts" aria-live="polite"></div>
+<div id="conexao" class="conexao" role="status" aria-live="polite" hidden>
+  <span class="spinner" aria-hidden="true"></span>
+  <div class="conexao-corpo"><b id="conexao-titulo"></b><span id="conexao-texto"></span><small id="conexao-detalhe" aria-live="off"></small></div>
+  <div class="conexao-botoes"><button class="btn" id="conexao-tentar" type="button">Tentar agora</button><button class="btn" id="conexao-sair" type="button">Sair para o menu</button></div>
+</div>
 <div id="controller-status" class="controller-status" hidden></div>
 <div id="fade" aria-hidden="true"></div>
 <div id="travel" hidden aria-live="polite">

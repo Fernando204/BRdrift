@@ -397,3 +397,15 @@ def so_uv0():
             me.uv_layers.remove(me.uv_layers[-1])
         for a in list(me.color_attributes):
             me.color_attributes.remove(a)
+
+
+def uv_unico(me):
+    """Um só mapa UV, sempre com o mesmo nome (criado vazio se faltar), e nenhuma cor por vértice: malhas de origens
+    diferentes podem ser juntadas sem que uma perca o mapa da outra."""
+    while len(me.uv_layers) > 1:
+        me.uv_layers.remove(me.uv_layers[-1])
+    if not me.uv_layers:
+        me.uv_layers.new(name='UVMap')
+    me.uv_layers[0].name = 'UVMap'
+    for a in list(me.color_attributes):
+        me.color_attributes.remove(a)

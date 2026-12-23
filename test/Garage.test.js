@@ -205,7 +205,7 @@ test('concessionária: 6 vagas da vitrine (as do servidor), plataformas sem enco
 test('raridade do servidor: todos os carros do jogo têm peso; Mustangs e Porsche são os mais raros', () => {
   const weights = Object.assign({}, ...CATALOG.dealer.rarities.map(r => r.cars));
   for (const c of CATALOG.cars.filter(c => !CATALOG.dealer.permanent.includes(c.id))) assert.ok(weights[c.id] > 0, `${c.id} nunca aparece na concessionária`);
-  const rare = ['mustang', 'porsche', 'mustang_rtr'], others = Object.keys(weights).filter(id => !rare.includes(id));
+  const rare = ['mustang', 'porsche', 'mustang_rtr', 'civic_type_r'], others = Object.keys(weights).filter(id => !rare.includes(id));
   for (const r of rare) for (const o of others) assert.ok(weights[r] < weights[o], `${r} não é mais raro que ${o}`);
   assert.ok(weights.gol_g5 === Math.max(...Object.values(weights)), 'o Gol é o mais comum');
   assert.ok(CATALOG.dealer.tunedChance > 0 && CATALOG.dealer.tunedChance <= 0.15, 'tunados: chance pequena');

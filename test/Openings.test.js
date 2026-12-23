@@ -10,7 +10,7 @@ import { EngineBay } from '../src/vehicles/engine/EngineBay.js';
 import { engineSpecFor, SWAP_ENGINES } from '../src/vehicles/engine/Engines.js';
 import { STATE_FLAGS } from '../src/multiplayer/RemotePlayers.js';
 
-const FOUR_DOORS = new Set(['golf_gti', 'gol_g5', 'astra']);
+const FOUR_DOORS = new Set(['golf_gti', 'gol_g5', 'astra', 'civic_type_r']);
 
 function nodeNames(model) {
   const glb = readFileSync(new URL('../' + model, import.meta.url));
@@ -111,7 +111,7 @@ test('cofre: cada carro mostra um motor próprio, dentro do vão e abaixo do cap
     const setups = [{}, { turbo: 3 }, ...Object.keys(SWAP_ENGINES).map(engine => ({ engine, turbo: 1 }))];
     for (const setup of setups) {
       const bay = new EngineBay(cfg, setup, null, 1.2);
-      if (bay.modelEngine) { assert.equal(id, 'mustang_rtr'); continue; }
+      if (bay.modelEngine) { assert.ok(['mustang_rtr', 'civic_type_r'].includes(id), id); continue; }
       const { box } = bay, b = cfg.hood.bay, label = `${id} ${JSON.stringify(setup)}`;
       assert.ok([...box.min.toArray(), ...box.max.toArray()].every(Number.isFinite), label);
       assert.ok(box.max.y < Math.max(...b.top) - 0.02, `${label}: alto demais ${box.max.y.toFixed(2)}`);
@@ -127,6 +127,6 @@ test('cofre: cada carro mostra um motor próprio, dentro do vão e abaixo do cap
       bay.dispose();
     }
   }
-  assert.equal(shapes.size, Object.keys(VEHICLES).length - 1, 'nenhum cofre igual a outro');
+  assert.equal(shapes.size, Object.values(VEHICLES).filter(c => !c.hood.modelEngine).length, 'nenhum cofre igual a outro');
   assert.ok(engineSpecFor(VEHICLES.chevette, null));
 });

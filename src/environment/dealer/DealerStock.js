@@ -3,7 +3,7 @@ import { mulberry32 } from '../club/ClubLayout.js';
 import { DEALER_SPOTS, DEALER_FIXED_SPOTS } from './DealerLayout.js';
 
 /** Pesos da vitrine offline (os do servidor ficam em catalog.json): só para a loja não ficar vazia sem conta. */
-const OFFLINE_WEIGHTS = { gol_g5: 30, chevette: 26, saveiro: 24, astra: 14, civic: 11, golf_gti: 9, mustang: 3, porsche: 2.5, mustang_rtr: 2 };
+const OFFLINE_WEIGHTS = { gol_g5: 30, chevette: 26, saveiro: 24, astra: 14, civic: 11, escort_xr3: 11, golf_gti: 9, mustang: 3, porsche: 2.5, mustang_rtr: 2, civic_type_r: 2 };
 /** Carros sempre à venda (iguais ao dealer.permanent do servidor), nas vagas fixas depois das sorteadas. */
 const OFFLINE_FIXED = ['actros'];
 

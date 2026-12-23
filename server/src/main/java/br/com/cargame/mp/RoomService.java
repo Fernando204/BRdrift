@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class RoomService {
     public static final String GLOBAL_ID = "global";
+    private static final Duration EMPTY_ROOM_KEPT = Duration.ofMinutes(5);
     private static final Set<String> MAPS = Set.of("circuito", "salto", "praia");
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -73,15 +74,18 @@ public class RoomService {
         return room;
     }
 
-    /** Ao sair o último jogador, a sala privada é removida. */
-    public void afterLeave(Room room) {
-        if (room.isPrivate() && room.size() == 0) rooms.remove(room.id());
+    /**
+     * Ao sair o último jogador, a sala privada é removida. Se ele caiu (lost), ela fica guardada vazia por
+     * alguns minutos (cleanup), para ele voltar sozinho quando a internet voltar.
+     */
+    public void afterLeave(Room room, boolean lost) {
+        if (!lost && room.isPrivate() && room.size() == 0) rooms.remove(room.id());
     }
 
-    /** Remove salas privadas criadas e nunca usadas (vazias por mais de 2 minutos). */
+    /** Remove salas privadas vazias há mais de 5 minutos: nunca usadas, ou de quem perdeu a conexão e não voltou. */
     @Scheduled(fixedDelay = 30_000)
     public void cleanup() {
-        Instant limit = Instant.now().minus(Duration.ofMinutes(2));
+        Instant limit = Instant.now().minus(EMPTY_ROOM_KEPT);
         rooms.values().removeIf(r -> r.isPrivate() && r.size() == 0 && r.emptySince() != null && r.emptySince().isBefore(limit));
     }
 

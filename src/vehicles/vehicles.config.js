@@ -1191,6 +1191,242 @@ export const VEHICLES = {
         source: 'Chevrolet Astra Sedã 2.0 8V Flexpower (gasolina): 121 cv a 5.200 rpm, 18,3 kgfm a 2.600 rpm, 9,8 s, 198 km/h' },
     },
   },
+  escort_xr3: {
+    name: 'Escort XR3 1986',
+    // modelo "1986 Ford Escort XR3" (Ezo, CC-BY-4.0), preparado por blender/scripts/importados/escort_xr3.py;
+    // o interior (painel, bancos, volante, forros) é nosso: escort_interior.py
+    model: 'assets/models/vehicles/escort_xr3/escort_xr3.glb',
+
+    // a textura da pintura é branca com as faixas laterais pretas: elas continuam pretas em qualquer cor
+    paintMaterial: 'Pintura_Escort',
+    // vermelho (como no modelo), branco, preto, prata, azul, cinza
+    colors: ['#b3161a', '#ecebe6', '#151617', '#b4b7ba', '#1f3f7a', '#55595d'],
+    customizableParts: [
+      { objectName: 'Capo', name: 'Capô', materialName: 'Pintura_Escort', originalColor: '#b3161a', categories: ['paint'] },
+      { objectName: 'Teto', name: 'Teto', materialName: 'Pintura_Escort', originalColor: '#b3161a', categories: ['paint'] },
+      { objectName: 'Carroceria', name: 'Carroceria', materialName: 'Pintura_Escort', originalColor: '#b3161a', categories: ['paint'] },
+      { objectName: 'Porta_Esquerda', name: 'Porta do motorista', materialName: 'Pintura_Escort', originalColor: '#b3161a', categories: ['paint'] },
+      { objectName: 'Porta_Direita', name: 'Porta do passageiro', materialName: 'Pintura_Escort', originalColor: '#b3161a', categories: ['paint'] },
+      { objectName: 'Paralama_Esquerdo', name: 'Para-lama dianteiro esquerdo', materialName: 'Pintura_Escort', originalColor: '#b3161a', categories: ['paint'] },
+      { objectName: 'Paralama_Direito', name: 'Para-lama dianteiro direito', materialName: 'Pintura_Escort', originalColor: '#b3161a', categories: ['paint'] },
+      { objectName: 'Tampa_Porta_Malas', name: 'Tampa do porta-malas', materialName: 'Pintura_Escort', originalColor: '#b3161a', categories: ['paint'] },
+      { objectName: 'Para_Choque_Dianteiro', name: 'Faixa do para-choque dianteiro', materialName: 'Pintura_Escort', originalColor: '#b3161a', categories: ['paint'] },
+      { objectName: 'Para_Choque_Traseiro', name: 'Faixa do para-choque traseiro', materialName: 'Pintura_Escort', originalColor: '#b3161a', categories: ['paint'] },
+    ],
+
+    wheelSize: { stock: 14, flange: 0.199, tires: { 13: '175/70', 14: '185/60', 15: '195/50', 16: '195/45', 17: '205/40' } },
+    wheels: {
+      fl: 'Roda_Dianteira_Esquerda',
+      fr: 'Roda_Dianteira_Direita',
+      rl: 'Roda_Traseira_Esquerda',
+      rr: 'Roda_Traseira_Direita',
+    },
+    steeringWheel: 'Volante',
+    door: {
+      hinge: [0.764, 0, 0.69],
+      openAngle: -1.1,
+      standPoint: [1.3, 0.1],
+      parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Porta_Esquerda_Borracha', 'Forro_Porta_Esquerda', 'Retrovisor_Esquerdo'],
+    },
+    hood: { name: 'capô', hinge: [0, 0.9, 0.88], openAngle: -0.95, standPoint: [0, 2.6],
+      bay: { z: [0.9, 1.74], w: 0.64, a: 0.53, floor: 0.24, shelf: 0.67, top: [0.87, 0.745], engine: { z: 1.32, dir: 1 }, battery: [-0.5, 1.02], airbox: [0.5, 1.6], washer: [0.55, 1.12], coolant: [-0.53, 1.6], booster: 0.34, rod: { x: 0.48, z: 1.7, at: [0.46, 1.42] } },
+      parts: ['Capo', 'Capo_Frestas'] },
+
+    lights: {
+      head: 'Lente_Farol',
+      tail: 'Lente_Vermelha',
+      reverse: 'Lente_Re_Branca',
+      indicator: 'Lente_Ambar',
+      headlightOffset: [0.516, 0.60, 1.883],
+    },
+
+    cockpitCamera: [0.335, 1.10, -0.13],
+    driverSeat: { position: [0.335, -0.389, -0.012], tilt: -0.2, scale: 0.92 },
+    bodyHalfSize: [0.82, 2.06],
+    /** Neon inferior (ver neonLayout em Neon.js). */
+    neon: { halfWidth: 0.58, front: 1.66, rear: -1.62, y: 0.060, radius: 0.88, corner: 0.14 },
+    tireContacts: [[0.738, 1.226, 0], [-0.738, 1.226, 0], [0.738, -1.157, 1], [-0.738, -1.157, 1]],
+
+    engineBay: { z: 1.1, y: 0.5, size: 2, transverse: true },
+    brakes: { force: 9800, bias: 0.7, text: 'discos ventilados na frente, tambor atrás' },
+
+    physics: {
+      mass: 960,             // kg (as fichas vão de 934 a 990 kg)
+      yawInertia: 1230,      // kg·m²
+      wheelbase: 2.383,      // m (medido no modelo; o real tem 2,402)
+      cgToFront: 0.929,      // m (61% do peso na frente: motor e tração dianteiros)
+      cgToRear: 1.454,       // m
+      cgHeight: 0.52,        // m
+      trackWidth: 1.476,     // m
+      wheelRadius: 0.293,    // m (185/60 R14)
+      /** Câmbio manual de 5 marchas; relações totais aproximadas (diferencial 3,84): 1ª 3,15; 2ª 1,91; 3ª 1,28; 4ª 0,95; 5ª 0,76. */
+      gearRatios: [-12.1, 0, 12.1, 7.33, 4.92, 3.65, 2.92],
+      maxTorque: 126,        // N·m (CHT 1.6 a álcool)
+      idleRpm: 900,
+      redlineRpm: 6000,
+    },
+
+    sound: { baseFrequency: 39, frequencyRange: 122 },
+
+    /** Rebaixamento máximo (m); a cambagem recolhe o topo do pneu para dentro do para-lama. */
+    suspension: { maxDrop: 0.08, camber: 3.5 },
+
+    /** Combustível: tanque de 48 L; ~8,5 km/l na cidade e ~12 km/l na estrada. */
+    fuel: { tankLiters: 48, cityKmL: 8.5, highwayKmL: 12.0, idleLph: 1.0 },
+
+    tuning: {
+      powerCv: 83,
+      drivetrain: 'FWD',
+      turbo: { stockBar: 0, bar: [0.35, 0.6, 0.85], gainPerBar: 0.55, spoolRpm: 2600 },
+      maxTorqueMul: 1.8,
+      nitro: { tankKg: 2.3, flowKgS: 0.092, gain: 0.5 },
+      exhaust: [[0.41, 0.21, -2.02]],
+    },
+
+    // CHT 1.6 a álcool: comando no bloco, carburador de corpo duplo e taxa alta
+    engine: {
+      id: 'ford_cht_16', weight: 120, size: 2,
+      name: 'CHT 1.6 OHV 8V a álcool (carburador)',
+      layout: 'I4', cylinders: 4, bore: 77, stroke: 83.5, compression: 12,
+      fuelSystem: 'carb', idle: 900, limiter: 6200,
+      cam: { rpm: 4780, ve: 0.983, low: 5670, high: 3890 },
+      flow: { intake: 0.08, head: 0.09, exhaust: 0.07 },
+      eff: 0.774, friction: 1, knockLimit: 14,
+      limits: { pistons: 200, rods: 190, crank: 235, valvetrainRpm: 6400, rodsRpm: 6700, crankRpm: 7000 },
+      inertia: 0.12, wheelInertia: 0.8, driveline: 0.85, shiftTime: 0.45,
+      aero: { cda: 0.8, crr: 0.013 },
+      nitroShotCv: 40,
+      ref: { powerCv: 82.9, powerRpm: 5600, torque: 125.5, torqueRpm: 4000, zeroTo100: 13.4, topSpeed: 163.6,
+        source: 'Ficha do Ford Escort XR3 1.6 1986 (álcool): 82,9 cv a 5.600 rpm, 12,8 kgfm a 4.000 rpm, taxa 12:1, 13,4 s, 163,6 km/h' },
+    },
+  },
+  civic_type_r: {
+    name: 'Civic Type R 2023',
+    // modelo "2023 Honda Civic Type R" (Ddiaz Design, CC-BY-NC-SA-4.0: uso não comercial),
+    // preparado por blender/scripts/importados/civic_type_r.py
+    model: 'assets/models/vehicles/civic_type_r/civic_type_r.glb',
+
+    paintMaterial: 'Pintura_Type_R',
+    // Championship White, Rallye Red, Crystal Black, Boost Blue, Sonic Gray
+    colors: ['#ecebe4', '#b5121b', '#131416', '#1f63b8', '#7d8489'],
+    customizableParts: [
+      { objectName: 'Capo', name: 'Capô', materialName: 'Pintura_Type_R', originalColor: '#ecebe4', categories: ['paint'] },
+      { objectName: 'Teto', name: 'Teto', materialName: 'Pintura_Type_R', originalColor: '#ecebe4', categories: ['paint'] },
+      { objectName: 'Carroceria', name: 'Carroceria', materialName: 'Pintura_Type_R', originalColor: '#ecebe4', categories: ['paint'] },
+      { objectName: 'Porta_Esquerda', name: 'Porta do motorista', materialName: 'Pintura_Type_R', originalColor: '#ecebe4', categories: ['paint'] },
+      { objectName: 'Porta_Direita', name: 'Porta do passageiro', materialName: 'Pintura_Type_R', originalColor: '#ecebe4', categories: ['paint'] },
+      { objectName: 'Porta_Traseira_Esquerda', name: 'Porta traseira esquerda', materialName: 'Pintura_Type_R', originalColor: '#ecebe4', categories: ['paint'] },
+      { objectName: 'Porta_Traseira_Direita', name: 'Porta traseira direita', materialName: 'Pintura_Type_R', originalColor: '#ecebe4', categories: ['paint'] },
+      { objectName: 'Paralama_Esquerdo', name: 'Para-lama dianteiro esquerdo', materialName: 'Pintura_Type_R', originalColor: '#ecebe4', categories: ['paint'] },
+      { objectName: 'Paralama_Direito', name: 'Para-lama dianteiro direito', materialName: 'Pintura_Type_R', originalColor: '#ecebe4', categories: ['paint'] },
+      { objectName: 'Tampa_Porta_Malas', name: 'Tampa do porta-malas', materialName: 'Pintura_Type_R', originalColor: '#ecebe4', categories: ['paint'] },
+      { objectName: 'Para_Choque_Dianteiro', name: 'Para-choque dianteiro', materialName: 'Pintura_Type_R', originalColor: '#ecebe4', categories: ['paint'] },
+      { objectName: 'Para_Choque_Traseiro', name: 'Para-choque traseiro', materialName: 'Pintura_Type_R', originalColor: '#ecebe4', categories: ['paint'] },
+    ],
+
+    wheelSize: { stock: 19, flange: 0.249, tires: { 17: '235/50', 18: '255/40', 19: '265/30', 20: '265/25' } },
+    wheels: {
+      fl: 'Roda_Dianteira_Esquerda',
+      fr: 'Roda_Dianteira_Direita',
+      rl: 'Roda_Traseira_Esquerda',
+      rr: 'Roda_Traseira_Direita',
+    },
+    /** Pinças de freio: esterçam com a roda, mas não giram. */
+    calipers: {
+      fl: 'Pinca_Dianteira_Esquerda',
+      fr: 'Pinca_Dianteira_Direita',
+      rl: 'Pinca_Traseira_Esquerda',
+      rr: 'Pinca_Traseira_Direita',
+    },
+    steeringWheel: 'Volante',
+    door: {
+      hinge: [0.80, 0, 0.87],
+      openAngle: -1.1,
+      standPoint: [1.4, 0.25],
+      parts: ['Porta_Esquerda', 'Vidro_Porta_Esquerda', 'Forro_Porta_Esquerda', 'Retrovisor_Esquerdo'],
+    },
+    rearDoor: {
+      hinge: [0.84, 0, -0.27],
+      openAngle: -1.05,
+      standPoint: [1.4, -0.85],
+      parts: ['Porta_Traseira_Esquerda', 'Vidro_Porta_Traseira_Esquerda', 'Forro_Porta_Traseira_Esquerda'],
+    },
+    hood: { name: 'capô', hinge: [0, 0.94, 1.0], openAngle: -0.85, standPoint: [0, 2.9],
+      /** O modelo já traz o K20C1 e o cofre; com outro motor instalado, eles dão lugar ao montado (EngineBay.js). */
+      modelEngine: { Fixo_EngineA: [{ box: [-1, 0.3, 0.9, 1, 1.1, 2.2] }] },
+      bay: { z: [1.02, 1.98], w: 0.74, a: 0.56, floor: 0.24, shelf: 0.70, top: [0.90, 0.80], engine: { z: 1.5, dir: 1 }, battery: [-0.56, 1.3], airbox: [-0.52, 1.72], washer: [0.6, 1.75], coolant: [0.6, 1.5], booster: 0.4 },
+      parts: ['Capo'] },
+
+    lights: {
+      head: 'Lente_Farol',
+      tail: 'Lente_Vermelha',
+      reverse: 'Lente_Re_Branca',
+      indicator: 'Lente_Ambar',
+      headlightOffset: [0.625, 0.667, 1.892],
+    },
+
+    cockpitCamera: [0.36, 1.13, -0.08],
+    driverSeat: { position: [0.36, -0.359, 0.038], tilt: -0.2, scale: 0.92 },
+    bodyHalfSize: [0.95, 2.29],
+    /** Neon inferior (ver neonLayout em Neon.js). */
+    neon: { halfWidth: 0.68, front: 1.84, rear: -1.86, y: 0.050, radius: 0.85, corner: 0.16 },
+    tireContacts: [[0.812, 1.352, 0], [-0.812, 1.352, 0], [0.808, -1.387, 1], [-0.808, -1.387, 1]],
+
+    engineBay: { z: 1.2, y: 0.5, size: 3, transverse: true },
+    brakes: { force: 17500, bias: 0.68, text: 'Brembo de 4 pistões e discos bipartidos na frente, sólidos atrás' },
+
+    physics: {
+      mass: 1429,            // kg
+      yawInertia: 2250,      // kg·m²
+      wheelbase: 2.739,      // m (o real tem 2,735)
+      cgToFront: 1.041,      // m (62% do peso na frente: motor e tração dianteiros)
+      cgToRear: 1.698,       // m
+      cgHeight: 0.49,        // m
+      trackWidth: 1.62,      // m
+      wheelRadius: 0.323,    // m (265/30 R19)
+      /** Câmbio manual de 6 marchas; relações totais aproximadas (diferencial 3,84): 1ª 3,63; 2ª 2,12; 3ª 1,53; 4ª 1,13; 5ª 0,91; 6ª 0,74. */
+      gearRatios: [-14.4, 0, 13.93, 8.13, 5.87, 4.32, 3.5, 2.82],
+      maxTorque: 420,        // N·m (2.0 VTEC Turbo K20C1)
+      idleRpm: 800,
+      redlineRpm: 7000,
+    },
+
+    sound: { baseFrequency: 42, frequencyRange: 140 },
+
+    /** Rebaixamento máximo (m): já sai baixo de fábrica, com o pneu rente ao para-lama. */
+    suspension: { maxDrop: 0.03, camber: 2.5 },
+
+    /** Combustível (gasolina): tanque de 47 L; 22 mpg (9,4 km/l) na cidade e 28 mpg (11,9 km/l) na estrada. */
+    fuel: { tankLiters: 47, cityKmL: 9.4, highwayKmL: 11.9, idleLph: 0.9 },
+
+    // 2.0 já é turbo de fábrica, com pressão alta (1,6 bar): o kit é turbina maior + remapeamento e soma pouca pressão
+    tuning: {
+      powerCv: 329,
+      drivetrain: 'FWD',
+      turbo: { stockBar: 1.6, bar: [0.1, 0.22, 0.35], gainPerBar: 0.45, spoolRpm: 2200 },
+      maxTorqueMul: 1.6,
+      nitro: { tankKg: 3.2, flowKgS: 0.128, gain: 0.32 },
+      exhaust: [[0, 0.30, -2.2], [0.12, 0.30, -2.2], [-0.12, 0.30, -2.2]],
+    },
+
+    // K20C1: injeção direta, VTEC no escape, turbo de uma voluta e torque limitado pela ECU (platô de 420 N·m)
+    engine: {
+      id: 'honda_k20c1', weight: 150, size: 2,
+      name: 'Honda K20C1 2.0 16V VTEC Turbo',
+      layout: 'I4', cylinders: 4, bore: 86, stroke: 85.9, compression: 9.8,
+      fuelSystem: 'di', idle: 800, limiter: 7000,
+      cam: { rpm: 3880, ve: 0.994, low: 12910, high: 6970 },
+      turbo: { bar: 1.6, ic: 0.75, kitScale: 1.2, kit: { level: 0, size: 'MHI TD04 de fábrica', wastegate: 'eletrônica', choke: 3.4, full: 0.36, onset: 0.42, eta: 0.75, turbine: 1.2, maxBar: 1.95, lag: 0.34, ic: 0.75 } },
+      flow: { intake: 0.035, head: 0.03, exhaust: 0.045 },
+      eff: 0.793, friction: 0.9, knockLimit: 21, ecuTorque: 420,
+      limits: { pistons: 640, rods: 600, crank: 760, valvetrainRpm: 7500, rodsRpm: 7800, crankRpm: 8200 },
+      inertia: 0.1, wheelInertia: 1.15, driveline: 0.92,
+      aero: { cda: 0.74, crr: 0.012 },
+      nitroShotCv: 90,
+      ref: { powerCv: 329, powerRpm: 6500, torque: 420, torqueRpm: 2600, zeroTo100: 5.4, topSpeed: 275,
+        source: 'Honda Civic Type R FL5: 329 cv (330 PS) a 6.500 rpm, 420 N·m a 2.600–4.000 rpm, 0–100 em 5,4 s, 275 km/h' },
+    },
+  },
   /**
    * Caminhão: cavalo mecânico Mercedes-Benz Actros 6x4 e semirreboque prancha (Mercedes Actros com Semi Reboque Prancha
    * Carrega, LuizZed36, CC-BY-4.0), preparados por tools/build_caminhao.mjs. O cavalo é o veículo que se dirige; a

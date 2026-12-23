@@ -84,7 +84,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         Player player = new Player(userId, profiles.username(userId), session, profiles.selectedLook(userId));
         Player previous = online.put(userId, player);
         if (previous != null) {   // a mesma conta entrou de outro lugar: derruba a conexão antiga
-            leave(previous);
+            leave(previous, true);
             previous.send(obj("kicked").put("message", "Sua conta entrou em outra janela.").toString());
             closeQuietly(previous.session());
         }
@@ -143,7 +143,9 @@ public class GameSocketHandler extends TextWebSocketHandler {
         Player player = online.get(userId);
         if (player != null && sameSession(player, session)) {
             online.remove(userId);
-            leave(player);
+            // aba fechada (1001) ou saída normal (1000): foi embora; qualquer outra coisa é queda, e a sala dele espera
+            boolean lost = status.getCode() != CloseStatus.NORMAL.getCode() && status.getCode() != CloseStatus.GOING_AWAY.getCode();
+            leave(player, lost);
             nitro.stop(userId, System.currentTimeMillis());
         }
     }
@@ -418,6 +420,10 @@ public class GameSocketHandler extends TextWebSocketHandler {
     }
 
     private void leave(Player player) {
+        leave(player, false);
+    }
+
+    private void leave(Player player, boolean lost) {
         nitro.stop(player.userId(), System.currentTimeMillis());
         Room room = player.room();
         if (room == null) return;
@@ -432,7 +438,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         broadcast(room, player, obj("leave").put("id", player.userId()).toString());
         room.electClubHost();
         broadcastClubInfo(room);
-        rooms.afterLeave(room);
+        rooms.afterLeave(room, lost);
         if (room.isPrivate() && room.size() == 0) {
             taxiHub.drop(room);
             raceHub.drop(room);

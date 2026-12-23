@@ -12,7 +12,7 @@ import { buildEngine, CV } from '../src/vehicles/engine/EngineModel.js';
 import { SWAP_ENGINES } from '../src/vehicles/engine/Engines.js';
 import { VEHICLES } from '../src/vehicles/vehicles.config.js';
 
-const NEW_ORIGINALS = ['gol_g5', 'saveiro', 'golf_gti'];
+const NEW_ORIGINALS = ['gol_g5', 'saveiro', 'golf_gti', 'escort_xr3', 'civic_type_r'];
 /**
  * Torque a 2.000 rpm como fração do torque máximo (curvas de dinamômetro publicadas, aproximadas): evita que a
  * calibração acerte os picos com uma curva sem sentido (motor sem força nenhuma embaixo).
@@ -22,6 +22,7 @@ const LOW_END = {
   audi_25_tfsi: 1, nissan_rb25det: 0.65, bmw_m54b30: 0.88, toyota_2jzgte: 0.7, gm_250s_opala: 0.93, gm_38_v6: 0.87,
   nissan_vq35de: 0.82, porsche_m64_36: 0.8, gm_ls3_62: 0.84, mb_m156_63: 0.8, bmw_s65_40: 0.84, audi_52_v10: 0.76,
   vw_w12_60: 0.9, bugatti_w16_80: 0.78, vw_ea111_16_gol: 0.97, vw_ea211_16_saveiro: 0.86, vw_ea888_20_tsi: 1,
+  ford_cht_16: 0.9, honda_k20c1: 0.8,
 };
 const all = { ...SWAP_ENGINES };
 for (const car of NEW_ORIGINALS) all[VEHICLES[car].engine.id] = VEHICLES[car].engine;

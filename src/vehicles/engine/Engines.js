@@ -267,7 +267,7 @@ export const SWAP_ENGINES = {
 
 for (const [id, e] of Object.entries(SWAP_ENGINES)) e.id = id;
 
-const BRANDS = { chevette: 'Chevrolet', saveiro: 'Volkswagen', mustang: 'Ford', civic: 'Honda', porsche: 'Porsche', mustang_rtr: 'Ford', golf_gti: 'Volkswagen', gol_g5: 'Volkswagen', astra: 'Chevrolet' };
+const BRANDS = { chevette: 'Chevrolet', saveiro: 'Volkswagen', mustang: 'Ford', civic: 'Honda', porsche: 'Porsche', mustang_rtr: 'Ford', golf_gti: 'Volkswagen', gol_g5: 'Volkswagen', astra: 'Chevrolet', escort_xr3: 'Ford', civic_type_r: 'Honda' };
 
 /** Motor original de cada carro (o config.engine dele, com id e a pressão dos kits de turbo pensada para ele). */
 function originals() {

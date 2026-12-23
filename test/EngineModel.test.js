@@ -15,7 +15,7 @@ const cv = (e, rpm) => at(e, rpm) * rpm / CV;
 const SUPPORT = { injectors: 2, fuelPump: 1, ecu: 2, intercooler: 2, pistons: 2, rods: 1, crank: 1, exhaust: 2, intake: 1, head: 1 };
 
 test('todos os carros usam o motor modelado, menos o caminhão com o diesel original (que aceita troca de motor)', () => {
-  assert.deepEqual(MODELED.sort(), ['astra', 'chevette', 'civic', 'gol_g5', 'golf_gti', 'mustang', 'mustang_rtr', 'porsche', 'saveiro']);
+  assert.deepEqual(MODELED.sort(), ['astra', 'chevette', 'civic', 'civic_type_r', 'escort_xr3', 'gol_g5', 'golf_gti', 'mustang', 'mustang_rtr', 'porsche', 'saveiro']);
   assert.equal(engineFor(VEHICLES.actros, { turbo: 3 }), null);
   assert.ok(engineFor(VEHICLES.actros, { engine: 'gm_ls3_62' }), 'o caminhão recebe um motor trocado');
 });

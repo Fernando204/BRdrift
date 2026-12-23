@@ -14,6 +14,9 @@ export class ApiError extends Error {
 
 /** Os pedidos de um carro (oficina, combustível, nitro) levam o id dele na conta (carId; ver Game.carKey). */
 export class ApiClient {
+  /** () => void: um pedido não chegou ao servidor (sem internet ou servidor fora do ar). */
+  onNetworkError = null;
+
   /**
    * O jogo só fala com o servidor quando é servido por ele (http/https, não file://). A cópia local
    * do app Android também é https, mas não tem servidor por trás.
@@ -22,17 +25,19 @@ export class ApiClient {
     return (location.protocol === 'http:' || location.protocol === 'https:') && !appBridge.offlineBundle;
   }
 
-  async request(method, path, body, keepalive = false) {
+  async request(method, path, body, keepalive = false, timeout = 0) {
     let res;
     try {
       res = await fetch('api' + path, {
         method,
+        signal: timeout ? AbortSignal.timeout(timeout) : undefined,
         keepalive,                        // continua mesmo se a página estiver fechando (nível do tanque)
         credentials: 'same-origin',
         headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
+      if (!keepalive) this.onNetworkError?.();
       throw new ApiError(0, 'offline', 'Servidor indisponível.');
     }
     if (res.status === 204) return null;
@@ -41,7 +46,7 @@ export class ApiClient {
     return data;
   }
 
-  me() { return this.request('GET', '/me'); }
+  me(timeout = 0) { return this.request('GET', '/me', undefined, false, timeout); }
   register(username, password) { return this.request('POST', '/auth/register', { username, password }); }
   login(username, password) { return this.request('POST', '/auth/login', { username, password }); }
   logout() { return this.request('POST', '/auth/logout'); }

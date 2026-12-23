@@ -7,6 +7,9 @@
 const SEND_INTERVAL = 1000 / 12;
 const IDLE_INTERVAL = 500;
 const BOAT_SEND_INTERVAL = 1000 / 12;
+/** Sem internet o navegador demora minutos para fechar o WebSocket: o jogo pergunta a cada 5 s e desiste sem resposta. */
+export const HEARTBEAT = { every: 5000, timeout: 9000, tick: 1000 };
+const CONNECT_TIMEOUT = 10000, JOIN_TIMEOUT = 10000;
 
 export class MultiplayerClient {
   constructor() {
@@ -37,7 +40,9 @@ export class MultiplayerClient {
     this.onTaxi = null;          // (mensagem taxi_*) estado compartilhado do táxi: passageiros, pedidos, corridas
     this.onRace = null;          // (mensagem race_*) corridas de rua: largadas abertas, corridas em andamento, resultados
     this.onNitro = null;         // ({carId, charge, tank, active, empty}) o servidor desligou ou recusou o nitro
-    this.onDisconnect = null;    // (motivo)
+    this.onDisconnect = null;    // (motivo, kicked) kicked: o servidor derrubou esta janela (conta aberta em outra)
+    this.askedAt = 0;            // ping sem resposta desde quando (0: nada pendente)
+    this.deadline = 0;
   }
 
   get connected() { return this.ws?.readyState === WebSocket.OPEN; }
@@ -48,35 +53,74 @@ export class MultiplayerClient {
 
   connect() {
     if (this.connected) return Promise.resolve();
+    this.#drop(null);
     return new Promise((resolve, reject) => {
       const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/[^/]*$/, '') + 'ws';
       const ws = new WebSocket(url);
       this.ws = ws;
+      const fail = () => reject(new Error('Não foi possível conectar ao servidor multiplayer.'));
+      const limit = setTimeout(() => { if (this.ws === ws) this.#drop(null); fail(); }, CONNECT_TIMEOUT);
       ws.onopen = () => {
-        this.ping = setInterval(() => this.#send({ t: 'ping' }), 20000);
+        clearTimeout(limit);
+        this.#startHeartbeat();
         resolve();
       };
-      ws.onerror = () => reject(new Error('Não foi possível conectar ao servidor multiplayer.'));
-      ws.onclose = () => {
-        clearInterval(this.ping);
-        const wasInRoom = !!this.room;
-        this.room = null;
-        this.clubInfo = null;
-        this.ws = null;
-        this.pending?.reject(new Error('Conexão encerrada.'));
-        this.pending = null;
-        if (wasInRoom) this.onDisconnect?.(this.kickedMessage || 'Conexão com o servidor perdida.');
-        this.kickedMessage = null;
-      };
-      ws.onmessage = e => this.#receive(e.data);
+      ws.onerror = () => { clearTimeout(limit); fail(); };
+      ws.onclose = () => { clearTimeout(limit); fail(); this.#drop('Conexão com o servidor perdida.'); };
+      ws.onmessage = e => { this.askedAt = 0; this.#receive(e.data); };
     });
+  }
+
+  /** Larga a conexão atual na hora (sem esperar o navegador fechar); message: avisa o jogo, se estava numa sala. */
+  #drop(message) {
+    const ws = this.ws, wasInRoom = !!this.room, kicked = this.kickedMessage;
+    clearInterval(this.beat);
+    this.ws = null;
+    this.room = null;
+    this.clubInfo = null;
+    this.askedAt = 0;
+    this.kickedMessage = null;
+    if (ws) {
+      ws.onopen = ws.onerror = ws.onclose = ws.onmessage = null;
+      ws.close();
+    }
+    const pending = this.pending;
+    this.pending = null;
+    pending?.reject(new Error('Conexão encerrada.'));
+    if (wasInRoom && message) this.onDisconnect?.(kicked || message, !!kicked);
+  }
+
+  #startHeartbeat() {
+    let last = performance.now(), lastPing = last;
+    this.askedAt = 0;
+    clearInterval(this.beat);
+    this.beat = setInterval(() => {
+      const now = performance.now(), late = now - last > HEARTBEAT.tick * 3;
+      last = now;
+      // o jogo ficou parado (mapa carregando, aba em segundo plano): a resposta pode estar na fila, conta de novo
+      if (late && this.askedAt) this.askedAt = now;
+      if (this.askedAt && now - this.askedAt > this.deadline) return this.#drop('Conexão com o servidor perdida.');
+      if (!this.askedAt && now - lastPing >= HEARTBEAT.every) lastPing = now, this.#ask(HEARTBEAT.timeout);
+    }, HEARTBEAT.tick);
+  }
+
+  #ask(timeout) {
+    if (!this.askedAt) this.askedAt = performance.now();
+    this.deadline = timeout;
+    this.#send({ t: 'ping' });
+  }
+
+  /** O navegador avisou que a rede caiu, ou um pedido à API falhou: confere já, com prazo curto. */
+  check() {
+    if (this.connected) this.#ask(2500);
   }
 
   /** Entra numa sala; resolve com os jogadores já presentes. */
   async join(roomId, password) {
     await this.connect();
     return new Promise((resolve, reject) => {
-      this.pending = { resolve, reject };
+      const limit = setTimeout(() => this.#drop(null), JOIN_TIMEOUT);
+      this.pending = { resolve: m => { clearTimeout(limit); resolve(m); }, reject: err => { clearTimeout(limit); reject(err); } };
       this.#send({ t: 'join', room: roomId, password });
     });
   }
@@ -89,7 +133,7 @@ export class MultiplayerClient {
 
   disconnect() {
     this.leave();
-    this.ws?.close();
+    this.#drop(null);
   }
 
   /** Aparência mudou (oficina, troca de carro): o servidor relê do banco e avisa a sala. */
@@ -175,6 +219,8 @@ export class MultiplayerClient {
         if (m.time) this.clockOffset = m.time - Date.now();
         this.room = m.room;
         this.you = m.you;
+        this.lastFlags = -1;               // manda o estado inteiro já no próximo quadro
+        this.state.length = 0;
         this.clubInfo = m.club || null;
         if (this.clubInfo) this.onClubInfo?.(this.clubInfo);
         if (m.boat) this.onBoatSeats?.(m.boat);
@@ -182,7 +228,7 @@ export class MultiplayerClient {
         this.pending = null;
         break;
       case 'error':
-        if (this.pending) { this.pending.reject(new Error(m.message)); this.pending = null; }
+        if (this.pending) { this.pending.reject(Object.assign(new Error(m.message), { code: m.code })); this.pending = null; }
         break;
       case 'join': this.onPlayerJoin?.(m.player); break;
       case 'leave': this.onPlayerLeave?.(m.id); break;

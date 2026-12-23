@@ -115,6 +115,42 @@ class MultiplayerMapTest {
         assertNull(a.next("s", 600));
     }
 
+    private JsonNode joinPrivate(Client c, String room) throws Exception {
+        c.send("{\"t\":\"join\",\"room\":\"" + room + "\",\"password\":\"abc123\"}");
+        for (int i = 0; i < 20; i++) {
+            JsonNode m = c.inbox.poll(5, TimeUnit.SECONDS);
+            if (m == null || m.path("t").asText().matches("welcome|error")) return m;
+        }
+        return null;
+    }
+
+    /** Quem cai sozinho numa sala privada consegue voltar para ela; quem sai de propósito encerra a sala. */
+    @Test
+    void salaPrivadaEsperaQuemPerdeuAConexao() throws Exception {
+        String cookie = register("Caiu1");
+        String body = "{\"name\":\"Sala do teste\",\"password\":\"abc123\",\"map\":\"salto\"}";
+        HttpResponse<String> res = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/rooms"))
+                .header("Content-Type", "application/json").header("Cookie", cookie).POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, res.statusCode());
+        String room = json.readTree(res.body()).path("id").asText();
+        a = connect(cookie);
+        assertEquals("welcome", joinPrivate(a, room).path("t").asText());
+
+        // a conexão antiga ainda nem fechou no servidor: a nova assume o lugar
+        b = connect(cookie);
+        assertEquals("welcome", joinPrivate(b, room).path("t").asText());
+
+        // queda percebida pelo servidor
+        b.session.close(org.springframework.web.socket.CloseStatus.SERVER_ERROR);
+        Thread.sleep(400);
+        c = connect(cookie);
+        assertEquals("welcome", joinPrivate(c, room).path("t").asText());
+
+        // saiu de propósito: a sala acaba
+        c.send("{\"t\":\"leave\"}");
+        assertEquals("room_not_found", joinPrivate(c, room).path("code").asText());
+    }
+
     @Test
     void tunelLevaParaOutroMapaSemSairDaSala() throws Exception {
         a = connect(register("Viajante1"));
