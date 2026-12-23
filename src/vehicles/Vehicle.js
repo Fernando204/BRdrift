@@ -15,7 +15,7 @@ import { CarLod } from './CarLod.js';
 import { Openings } from './Openings.js';
 import { EngineBay } from './engine/EngineBay.js';
 import { electricalState } from './VehicleElectrics.js';
-import { lightCar, polishPaint } from './CityLight.js';
+import { copyMaterial, lightCar, polishPaint } from './CityLight.js';
 import { paintMaterial } from './Finishes.js';
 import { lodsOf, mapLods, mergeLods, setLods } from './GeometryLods.js';
 
@@ -54,11 +54,12 @@ export class Vehicle {
     this.model = gltf.scene.clone(true);   // inclinação da carroceria (rolagem/arfagem)
     this.ownedGeometries = new Set();
     const materialCopies = new Map();
+    const copy = m => materialCopies.get(m) || materialCopies.set(m, copyMaterial(m, config.paintMaterial)).get(m);
     this.model.traverse(o => {
       if (!o.isMesh) return;
       o.material = Array.isArray(o.material)
-        ? o.material.map(m => materialCopies.get(m) || materialCopies.set(m, m.clone()).get(m))
-        : materialCopies.get(o.material) || materialCopies.set(o.material, o.material.clone()).get(o.material);
+        ? o.material.map(copy)
+        : copy(o.material);
     });
     this.root.add(this.model);
 
@@ -357,7 +358,7 @@ export class Vehicle {
           });
           const host = this.customizableParts.find(part => part.objectName === def.paintFrom);
           const hex = this.bodyKitColors?.[id] || this.bodyKitColors?.[def.paintFrom] || host?.originalColor;
-          if (hex) for (const material of paintMaterials) paintMaterial(material, hex);
+          if (hex) for (const material of paintMaterials) polishPaint(material), paintMaterial(material, hex);
           holder.traverse(object => { object.layers.set(RENDER_LAYERS.VEHICLE); });
           this.root.updateMatrixWorld(true);
           this.paintMaterials.push(...paintMaterials);

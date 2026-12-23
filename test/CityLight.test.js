@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ShaderLib, MeshPhysicalMaterial, MeshBasicMaterial } from 'three';
+import { ShaderLib, MeshPhysicalMaterial, MeshStandardMaterial, MeshBasicMaterial } from 'three';
 import { LAMP, LAMP_CELL, LAMPS_PER_CELL, LampField } from '../src/environment/LampField.js';
-import { cityLight, isPlainShader, lightMaterial, polishPaint } from '../src/vehicles/CityLight.js';
+import { cityLight, copyMaterial, isPaint, isPlainShader, lightMaterial, polishPaint } from '../src/vehicles/CityLight.js';
 
 test('cada célula guarda as lâmpadas mais fortes, com o tipo e o alcance', () => {
   const f = new LampField();
@@ -47,5 +47,24 @@ test('materiais do carro: com a luz continuam podendo ser fundidos; o pneu perde
   assert.notEqual(basic.onBeforeCompile, cityLight);
   const paint = new MeshPhysicalMaterial({ roughness: 0.6 });
   polishPaint(paint);
-  assert.ok(paint.roughness <= 0.3 && paint.clearcoat === 1);
+  assert.ok(paint.clearcoat === 1 && paint.clearcoatRoughness > 0.03 && paint.clearcoatRoughness < 0.15, 'verniz: nem espelho, nem acetinado');
+  assert.ok(isPaint(paint) && !isPaint(tire));
+});
+
+test('a pintura reflete um ambiente próprio, com o mesmo shader; os outros materiais ficam como eram', () => {
+  const build = paint => { const s = { uniforms: {}, fragmentShader: ShaderLib.physical.fragmentShader }; cityLight(s, paint); return s; };
+  const car = build(true), other = build(false);
+  assert.equal(car.fragmentShader, other.fragmentShader);
+  assert.notEqual(car.uniforms.uCarEnv, other.uniforms.uCarEnv);
+  assert.equal(car.uniforms.uLampGrid, other.uniforms.uLampGrid);
+  assert.equal(other.uniforms.uCoatF0.value, 0.085);
+  assert.equal(other.uniforms.uUnderCoat.value, 0);
+});
+
+test('pintura de modelo sem verniz ganha verniz na cópia; os outros materiais são copiados como são', () => {
+  const plain = new MeshStandardMaterial({ name: 'Pintura', color: 0x123456 }), copy = copyMaterial(plain, 'Pintura');
+  assert.ok(copy.isMeshPhysicalMaterial && copy.color.getHex() === 0x123456 && copy.name === 'Pintura');
+  polishPaint(copy);
+  assert.equal(copy.clearcoat, 1);
+  assert.ok(!copyMaterial(plain, 'Outro').isMeshPhysicalMaterial);
 });

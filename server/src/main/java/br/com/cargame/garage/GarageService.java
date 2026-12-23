@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
 public class GarageService {
     private static final Pattern HEX = Pattern.compile("^#[0-9a-fA-F]{6}$");
     /** Pintura da carroceria: a cor e, se não for a normal, o tipo (ids de PAINT_TYPES em src/vehicles/Finishes.js). */
-    private static final Pattern PAINT = Pattern.compile("^#[0-9a-fA-F]{6}(:(brilhante|fosca|metalica))?$");
+    private static final Pattern PAINT = Pattern.compile("^#[0-9a-fA-F]{6}(:(brilhante|fosca|metalica|perolizada))?$");
     private static final Map<String, String> MAP_NAMES = Map.of("salto", "Salto de Pirapora", "praia", "Enseada do Sol", "aurora", "Monte Aurora");
 
     private final UserAccountRepository users;

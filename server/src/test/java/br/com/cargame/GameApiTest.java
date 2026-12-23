@@ -133,7 +133,10 @@ class GameApiTest {
         mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"saveiro\",\"colors\":{\"Capo\":\"#1f4fb5:perolada\"}}"))
                 .andExpect(status().isBadRequest());
-        giveCoins("Piloto4", 650);
+        giveCoins("Piloto4", 800);
+        mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"saveiro\",\"colors\":{\"Capo\":\"#1f4fb5:perolizada\"}}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(150));
         mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"carId\":\"saveiro\",\"colors\":{\"Capo\":\"#1F4FB5:fosca\"}}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(150)).andExpect(jsonPath("$.profile.coins").value(500))

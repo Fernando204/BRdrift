@@ -1,3 +1,5 @@
+import { PEARL_COAT } from './CityLight.js';
+
 /**
  * Acabamentos metálicos da pintura (carroceria, peças e rodas). Cada um é uma cor reservada da paleta: o que se guarda na conta,
  * viaja na rede e aparece na lista de peças continua sendo só a cor, e quem pinta reconhece o acabamento por ela.
@@ -16,13 +18,15 @@ const byHex = new Map(FINISHES.map(f => [f.hex, f]));
  */
 export const PAINT_TYPES = Object.freeze([
   { id: 'normal', name: 'Normal' },
-  { id: 'brilhante', name: 'Brilhante', surface: { metalness: 0.62, roughness: 0.03, clearcoat: 1 } },
+  { id: 'brilhante', name: 'Brilhante', surface: { metalness: 0.28, roughness: 0.12, clearcoat: 1 } },
   { id: 'fosca', name: 'Fosca', surface: { metalness: 0, roughness: 0.82, clearcoat: 0.001 } },
-  { id: 'metalica', name: 'Metálica', surface: { metalness: 0.85, roughness: 0.42, clearcoat: 1 } },
+  { id: 'metalica', name: 'Metálica', surface: { metalness: 0.72, roughness: 0.4, clearcoat: 1 } },
+  { id: 'perolizada', name: 'Perolizada', surface: { metalness: 0.3, roughness: 0.36, clearcoat: PEARL_COAT } },
 ]);
 const byType = new Map(PAINT_TYPES.map(t => [t.id, t]));
 const SHEEN = {   // brilho da amostra de cada tipo, por cima da cor
   brilhante: 'radial-gradient(circle at 32% 28%,#fff 0 10%,rgba(255,255,255,.35) 18%,transparent 42%)',
+  perolizada: 'linear-gradient(135deg,rgba(255,120,220,.45),rgba(255,255,255,.55) 40%,rgba(90,220,255,.45) 75%,rgba(120,90,255,.4))',
   metalica: 'linear-gradient(135deg,rgba(0,0,0,.45),rgba(255,255,255,.5) 45%,rgba(0,0,0,.1) 62%,rgba(0,0,0,.4))',
 };
 

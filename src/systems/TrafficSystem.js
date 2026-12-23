@@ -3,7 +3,7 @@ import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { CollisionSystem } from './CollisionSystem.js';
 import { bakeCar } from '../vehicles/CarBake.js';
-import { lightCar, polishPaint } from '../vehicles/CityLight.js';
+import { copyMaterial, lightCar, polishPaint } from '../vehicles/CityLight.js';
 import { SharedCarLod } from '../vehicles/CarLod.js';
 import { prepareGlass } from '../vehicles/Lens.js';
 import { signalPhaseAt } from '../environment/maps/city/StreetFurniture.js';
@@ -297,7 +297,7 @@ export class TrafficSystem {
     const model = gltf.scene.clone(true), copies = new Map();
     model.traverse(object => {
       if (!object.isMesh || Array.isArray(object.material)) return;
-      if (!copies.has(object.material)) copies.set(object.material, object.material.clone());
+      if (!copies.has(object.material)) copies.set(object.material, copyMaterial(object.material, config.paintMaterial));
       object.material = copies.get(object.material);
       object.receiveShadow = false;
       object.castShadow = false;

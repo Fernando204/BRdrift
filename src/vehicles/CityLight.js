@@ -1,5 +1,5 @@
 import {
-  BackSide, Camera, Color, DataTexture, FloatType, HalfFloatType, LinearFilter, Material, Mesh, NearestFilter, PlaneGeometry, PMREMGenerator,
+  BackSide, Camera, Color, DataTexture, FloatType, HalfFloatType, LinearFilter, Material, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, NearestFilter, PlaneGeometry, PMREMGenerator,
   RGBAFormat, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderTarget,
 } from 'three';
 import { LAMP, LAMPS_PER_CELL, LAMP_CELL } from '../environment/LampField.js';
@@ -15,6 +15,9 @@ import { bindCabinLight, CABIN_LIGHT, CABIN_PARS } from './CabinLight.js';
  * Os reflexos são dois ambientes feitos uma vez, um de dia e um de noite. A mistura dos dois só é refeita quando a hora muda, e
  * os carros leem uma textura só (escolher entre elas no shader custava 1 ms por quadro). Nos interiores (boate, garagens,
  * menus) vale o ambiente da própria cena.
+ *
+ * A pintura (polishPaint) reflete uma versão própria e macia desses ambientes: sem nuvens recortadas, horizonte em degraus nem
+ * janelas acesas, que no capô e no teto viravam manchas. É só outra textura no mesmo uniform: mesmo shader, mesmo custo.
  */
 const SIDE = 64;                       // células de lado da grade (768 m); potência de dois: o shader usa & no lugar da divisão
 const RECENTRE = 4;                    // células andadas antes de refazer a grade
@@ -28,14 +31,23 @@ grid.minFilter = grid.magFilter = NearestFilter;
 grid.generateMipmaps = false;
 grid.needsUpdate = true;
 
+/** Verniz (F0): o da pintura é o de um verniz automotivo; o dos outros materiais envernizados (rodas, emblemas), um pouco mais forte. */
+const COAT_F0 = 0.085, PAINT_F0 = 0.075;
+/** Quanto a base perde do reflexo próprio debaixo do verniz (quem reflete ali é ele): sem isso as cores escuras ficam acinzentadas. */
+const UNDER_COAT = 0.75;
+
 const uniforms = {
+  uCoatF0: { value: COAT_F0 }, uUnderCoat: { value: 0 },
   uLampsOn: { value: 0 },                                    // cena do mundo, com lâmpada acesa por perto
   uCarEnv: { value: null }, uCarEnvPower: { value: new Vector3() },   // o que os carros refletem na cena que está sendo desenhada
   uLampGrid: { value: grid }, uLampCentre: { value: new Vector2(1e6, 1e6) },
   uLampColors: { value: LAMP_COLORS.map(() => new Color(0)) },
 };
+/** Os mesmos, com o ambiente e o verniz da pintura. */
+const paintUniforms = { ...uniforms, uCarEnv: { value: null }, uCoatF0: { value: PAINT_F0 }, uUnderCoat: { value: UNDER_COAT } };
 
 const PARS = `
+uniform float uCoatF0, uUnderCoat;
 uniform float uLampsOn;
 uniform vec3 uLampColors[${LAMP_COLORS.length}];
 uniform vec2 uLampCentre;
@@ -53,7 +65,7 @@ const ENV_CHUNK = ShaderChunk.envmap_physical_pars_fragment
 // A lâmpada tem tamanho: o brilho dela no verniz é uma mancha alongada, não um ponto (que piscaria com o carro andando).
 const LAMPS = `
 #ifdef USE_CLEARCOAT
-material.clearcoatF0 = vec3(0.085);   // verniz polido: reflete um pouco mais que o vidro comum (0,04)
+material.clearcoatF0 = vec3(uCoatF0);
 #endif
 if (uLampsOn > 0.5) {
   vec3 lampAt = geometryPosition * mat3(viewMatrix) + cameraPosition;
@@ -97,22 +109,43 @@ if (uLampsOn > 0.5) {
 }
 `;
 
-/** onBeforeCompile dos materiais dos carros (CarBake.js e PaintMask.js o chamam de dentro dos deles). */
-export function cityLight(shader) {
-  Object.assign(shader.uniforms, uniforms);
+/** Pintura perolizada: a cor muda com o ângulo. O tipo chega ao shader (também nas malhas fundidas) pela força do verniz. */
+export const PEARL_COAT = 0.9;
+const PAINT = `
+#ifdef USE_CLEARCOAT
+float covered = uUnderCoat * material.clearcoat * (1.0 - metalnessFactor);
+material.specularColor *= 1.0 - covered, material.specularF90 *= 1.0 - covered;
+if (abs(material.clearcoat - ${PEARL_COAT.toFixed(2)}) < 0.012) {
+  float turn = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+  vec3 mica = 0.5 + 0.5 * cos(6.2832 * (turn * 0.75 + vec3(0.02, 0.36, 0.62)));
+  float body = dot(material.diffuseColor, vec3(0.3, 0.6, 0.1));
+  material.diffuseColor = mix(material.diffuseColor, mica * (body + 0.12), 0.04 + 0.20 * smoothstep(0.1, 0.8, turn));
+  material.specularColor += mica * 0.05;
+}
+#endif
+`;
+
+/** Luz do lugar no shader de um material de carro (CarBake.js e PaintMask.js a chamam de dentro dos deles). paint: pintura da carroceria. */
+export function cityLight(shader, paint = false) {
+  Object.assign(shader.uniforms, paint ? paintUniforms : uniforms);
   bindCabinLight(shader);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <envmap_physical_pars_fragment>', PARS + CABIN_PARS + ENV_CHUNK)
-    .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + LAMPS + CABIN_LIGHT);
+    .replace('#include <lights_fragment_begin>', PAINT + '#include <lights_fragment_begin>\n' + LAMPS + CABIN_LIGHT);
 }
 
+/** onBeforeCompile dos materiais dos carros: um só para todos, para dividirem o programa. */
+export function cityMaterial(shader) { cityLight(shader, isPaint(this)); }
+
+export const isPaint = m => !!m.userData?.paint;
+
 /** O material não tem shader próprio (além desta luz)? */
-export const isPlainShader = m => m.onBeforeCompile === Material.prototype.onBeforeCompile || m.onBeforeCompile === cityLight;
+export const isPlainShader = m => m.onBeforeCompile === Material.prototype.onBeforeCompile || m.onBeforeCompile === cityMaterial;
 
 export function lightMaterial(m) {
   if (m?.sheen > 0 && /Borracha|Pneu/i.test(m.name)) m.sheen = 0, m.needsUpdate = true;   // o "veludo" branco do modelo deixava o pneu cinza-claro
   if (!m?.isMeshStandardMaterial || m.onBeforeCompile !== Material.prototype.onBeforeCompile) return;
-  m.onBeforeCompile = cityLight;
+  m.onBeforeCompile = cityMaterial;
   m.needsUpdate = true;
 }
 
@@ -125,7 +158,7 @@ export function lightCar(root) {
 
 // ------------------------------------------------------------------ por quadro
 
-let world = null, mixer = null, lampsOn = 0, field = null, night = 0, density = 0, always = false;   // always: há lâmpadas de túnel na grade
+let world = null, mixer = null, paintMixer = null, lampsOn = 0, field = null, night = 0, density = 0, always = false;   // always: há lâmpadas de túnel na grade
 const _day = new Vector3(), centre = { i: Infinity, j: Infinity };
 
 /** Prepara os reflexos; scene é a cena do mundo (a única com a luz da cidade). */
@@ -133,6 +166,7 @@ export function initCityLight(renderer, scene) {
   world = scene;
   const pmrem = new PMREMGenerator(renderer);
   mixer = new Mixer(renderer, surroundings(pmrem, DAY_SKY), surroundings(pmrem, NIGHT_SKY, 0.03));
+  paintMixer = new Mixer(renderer, surroundings(pmrem, DAY_PAINT, 0.03), surroundings(pmrem, NIGHT_PAINT, 0.03));
   pmrem.dispose();
 }
 
@@ -171,6 +205,7 @@ export function useCityLight(scene) {
   const city = scene === world && mixer;
   uniforms.uLampsOn.value = city ? lampsOn : 0;
   uniforms.uCarEnv.value = city ? mixer.target.texture : scene.environment;
+  paintUniforms.uCarEnv.value = city ? paintMixer.target.texture : scene.environment;
   uniforms.uCarEnvPower.value.setScalar(city ? 1 : scene.environmentIntensity);
 }
 
@@ -191,7 +226,8 @@ export function updateCityLight(lamps, focus, env, dt) {
   lampsOn = night > 0 || always ? 1 : 0;
   uniforms.uLampColors.value.forEach((c, k) => c.copy(LAMP_COLORS[k]).multiplyScalar(k === LAMP.TUNNEL ? 1 : night));
   const tint = (env.tint || 0) * 0.8, day = DAY_STRENGTH * env.daylight, dark = NIGHT_STRENGTH * (1 - env.daylight) * (0.4 + 0.6 * density);
-  mixer?.set(_day.set(1 + (DAWN.r - 1) * tint, 1 + (DAWN.g - 1) * tint, 1 + (DAWN.b - 1) * tint).multiplyScalar(day), dark);
+  _day.set(1 + (DAWN.r - 1) * tint, 1 + (DAWN.g - 1) * tint, 1 + (DAWN.b - 1) * tint).multiplyScalar(day);
+  mixer?.set(_day, dark), paintMixer?.set(_day, dark);
 }
 
 /** Refaz a grade em volta da célula (ci, cj). O endereço na textura é o resto da divisão, igual ao do shader. */
@@ -252,6 +288,33 @@ const NIGHT_SKY = `
   colour = h < 0.0 ? ground : h < top ? wall : sky;
 `;
 
+/**
+ * O que a pintura reflete de dia: o mesmo céu, com nuvens largas e de pouco contraste, e a cidade como uma faixa macia. A linha do
+ * horizonte continua lá (é ela que mostra a curva da lataria), só que sem recortes.
+ */
+const DAY_PAINT = `
+  float up = max(h, 0.0), veil = noise(d.xz / (up + 0.55) * 1.3) * 0.65 + noise(d.xz / (up + 0.55) * 2.7 + 5.0) * 0.35;
+  vec3 sky = mix(vec3(1.00, 1.08, 1.18), vec3(0.07, 0.17, 0.42), pow(up, 0.5));
+  sky = mix(sky, vec3(1.10, 1.11, 1.13), smoothstep(0.3, 0.95, veil) * 0.42 * smoothstep(0.05, 0.45, h));
+  sky += vec3(0.42, 0.39, 0.34) * exp(-up * 7.0);
+  float around = noise(vec2(cos(a * 6.2832), sin(a * 6.2832)) * 2.2 + 9.0), top = 0.05 + 0.13 * around;
+  // claridade larga a meia altura: o brilho comprido que corre pelos vincos e pela linha de cintura
+  float band = (h - 0.36 - 0.10 * around) / 0.13;
+  sky += vec3(0.46, 0.45, 0.43) * exp(-band * band);
+  vec3 wall = mix(vec3(0.13, 0.14, 0.14), vec3(0.26, 0.25, 0.23), around);
+  vec3 ground = mix(vec3(0.24, 0.235, 0.225), vec3(0.045, 0.047, 0.053), smoothstep(0.0, 0.55, -h));
+  colour = mix(ground, mix(wall, sky, smoothstep(top - 0.025, top + 0.035, h)), smoothstep(-0.02, 0.012, h));
+`;
+/** E de noite: o clarão da cidade no horizonte e a luz dos postes no asfalto; cada poste já brilha no verniz pelo shader (LAMPS). */
+const NIGHT_PAINT = `
+  float up = max(h, 0.0), around = noise(vec2(cos(a * 6.2832), sin(a * 6.2832)) * 2.6 + 4.0);
+  vec3 sky = mix(vec3(0.050, 0.046, 0.058), vec3(0.010, 0.016, 0.036), pow(up, 0.45)) + vec3(0.20, 0.125, 0.065) * exp(-up * 7.0);
+  vec3 street = mix(vec3(0.34, 0.23, 0.13), vec3(0.24, 0.26, 0.30), smoothstep(0.35, 0.75, around)) * (0.35 + 0.9 * around);
+  sky = mix(street, sky, smoothstep(0.03, 0.26, h));
+  vec3 ground = mix(vec3(0.10, 0.075, 0.05), vec3(0.03, 0.025, 0.023), smoothstep(0.05, 0.6, -h));
+  colour = mix(ground, sky, smoothstep(-0.05, 0.03, h));
+`;
+
 /** blur (rad): à noite as janelas acesas viram manchas macias, e não quadradinhos na lataria. */
 function surroundings(pmrem, body, blur = 0) {
   const material = new ShaderMaterial({
@@ -274,11 +337,26 @@ void main() {
 
 // ------------------------------------------------------------------ pintura
 
-/** Pintura automotiva: base que brilha um pouco como metal, sob um verniz liso. */
+/**
+ * Verniz e base da pintura normal (sólida), iguais em todos os carros: os modelos vinham com valores soltos (um sem verniz, outro
+ * com índice de refração 1000). Os outros tipos (Finishes.js) partem daqui. A rugosidade do verniz é pequena, mas não zero: o
+ * reflexo acompanha a curva da chapa sem virar espelho, e o do sol é uma mancha macia em vez de um ponto estourado.
+ */
+export const PAINT_SURFACE = Object.freeze({ metalness: 0.08, roughness: 0.42, clearcoat: 1 });
+const PAINT_COAT_ROUGHNESS = 0.05;
+
 export function polishPaint(m) {
   if (!m?.isMeshPhysicalMaterial) return;
-  m.roughness = Math.min(m.roughness, 0.3);
-  m.metalness = Math.max(m.metalness, 0.18);
-  m.clearcoat = 1;
-  m.clearcoatRoughness = 0.02;
+  Object.assign(m, PAINT_SURFACE);
+  m.clearcoatRoughness = PAINT_COAT_ROUGHNESS;
+  m.ior = 1.5, m.specularIntensity = 1, m.specularColor.setRGB(1, 1, 1);
+  m.userData.paint = true;
+}
+
+/** Cópia de um material do modelo para um carro; a pintura sai sempre com verniz, mesmo que o modelo não o tenha. */
+export function copyMaterial(m, paintName) {
+  if (m.name !== paintName || m.isMeshPhysicalMaterial || !m.isMeshStandardMaterial) return m.clone();
+  const copy = MeshStandardMaterial.prototype.copy.call(new MeshPhysicalMaterial(), m);
+  copy.defines = { STANDARD: '', PHYSICAL: '' };
+  return copy;
 }

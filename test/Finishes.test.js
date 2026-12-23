@@ -23,7 +23,7 @@ test('prateado, cromado e dourado são metal; outra cor devolve o brilho da pint
 });
 
 test('tipo de pintura: vai com a cor, muda só o brilho e a normal devolve o de antes', () => {
-  assert.deepEqual(PAINT_TYPES.map(t => t.id), ['normal', 'brilhante', 'fosca', 'metalica']);
+  assert.deepEqual(PAINT_TYPES.map(t => t.id), ['normal', 'brilhante', 'fosca', 'metalica', 'perolizada']);
   const m = new MeshPhysicalMaterial({ metalness: 0.18, roughness: 0.3, clearcoat: 1 }), version = m.version;
   const seen = new Set();
   for (const { id } of PAINT_TYPES) {
@@ -36,7 +36,7 @@ test('tipo de pintura: vai com a cor, muda só o brilho e a normal devolve o de 
     assert.ok(!swatchOf(paint).includes(':'), 'amostra é CSS válido');
     seen.add([m.metalness, m.roughness, m.clearcoat].join());
   }
-  assert.equal(seen.size, 4);
+  assert.equal(seen.size, 5);
   paintMaterial(m, '#b01522');
   assert.deepEqual([m.metalness, m.roughness, m.clearcoat], [0.18, 0.3, 1]);
   assert.equal(m.version, version, 'trocar o tipo não recompila o shader');

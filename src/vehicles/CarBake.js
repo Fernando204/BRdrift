@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { LOD_ERRORS, lodGeometry, lodsOf, shareVertices } from './GeometryLods.js';
-import { cityLight, isPlainShader } from './CityLight.js';
+import { cityLight, isPaint, isPlainShader } from './CityLight.js';
 import { LENS_ORDER, lensDepthMaterial, lensTintMaterial } from './Lens.js';
 
 /**
@@ -93,7 +93,8 @@ const STATE = ['side', 'shadowSide', 'transparent', 'blending', 'blendSrc', 'ble
 
 function surfaceMaterial(source, ctx, flat = false) {
   const coat = source.clearcoat > 0, sheen = source.sheen > 0, specular = hasSpecular(source), maps = flat ? [] : MAPS.filter(k => source[k]);
-  const key = [...STATE.map(k => source[k]), specular, sheen && [source.sheen, source.sheenRoughness, source.sheenColor.getHex()], coat && source.clearcoatRoughness.toFixed(3), ...maps.map(k => k + source[k].uuid),
+  const paint = isPaint(source);
+  const key = [...STATE.map(k => source[k]), paint, specular, sheen && [source.sheen, source.sheenRoughness, source.sheenColor.getHex()], coat && source.clearcoatRoughness.toFixed(3), ...maps.map(k => k + source[k].uuid),
     maps.length && [source.normalScale.x, source.normalScale.y, source.normalMapType, source.aoMapIntensity]].join();
   if (ctx.materials.has(key)) return ctx.materials.get(key);
   const m = coat || sheen || specular ? new MeshPhysicalMaterial() : new MeshStandardMaterial();
@@ -105,7 +106,7 @@ function surfaceMaterial(source, ctx, flat = false) {
   Object.assign(m, { name: 'CarroFundido', vertexColors: true, roughness: 1, metalness: 1, forceSinglePass: true });
   const lamps = ctx.uniform;
   m.onBeforeCompile = shader => {
-    cityLight(shader);
+    cityLight(shader, paint);
     shader.uniforms.uLamps = lamps;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aSurface;\nvarying vec4 vSurface;\n#ifdef CARRO_REFLEXO\nattribute vec4 aSpecular;\nvarying vec4 vSpecular;\n#endif')
@@ -287,6 +288,7 @@ function bakeFar(frames, lists, ctx) {
   };
   const template = new MeshPhysicalMaterial({ side: DoubleSide, clearcoat: 1, clearcoatRoughness: 0.05 });
   template.specularIntensity = 0;   // com o dado de reflexo por vértice
+  template.userData.paint = true;   // quase tudo o que se vê de longe é lataria
   add(solid, template, 0);
   return { near, own };
 }
