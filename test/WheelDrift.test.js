@@ -91,6 +91,64 @@ test('teste 4: contra-esterço de menos deixa rodar; na medida segura; demais jo
   assert.ok(at(small, 0.5) > at(mid, 0.5) && at(mid, 0.5) > at(more, 0.5) - 0.5, `${at(small, 0.5)} ${at(mid, 0.5)} ${at(more, 0.5)}`);
 });
 
+// ---- contra-esterço e inércia: a mão controla a rotação, mas o carro continua indo para onde a massa dele vai
+const STEER_KIT = ['chevette', { ...PREP, parts: { ...PREP.parts, steering: 2 } }, 60, 2];
+/** Drift assentado para a esquerda; depois a mão vai (a 800°/s) para a média dela + `extra(t)` graus de volante. */
+function counter(car, extra, secs = 1, press = null, gas = 0.7) {
+  const d = new Driver(car, { kp: 0.02, kd: 0.008 }), s = d.car.state, hands = [], feet = [], out = [];
+  d.run(5, () => { d.aim(25, gas); hands.push(d.hand), feet.push(d.foot); });
+  const hand = mean(hands.slice(360)), foot = mean(feet.slice(360)), h = HAND * DT;
+  let was = Math.atan2(s.vx, s.vz);
+  d.run(secs, t => {
+    const want = Math.max(-1, Math.min(1, hand + extra(t) / 450));
+    d.drive(d.hand + Math.max(-h, Math.min(h, want - d.hand)), press ?? foot);
+    const now = Math.atan2(s.vx, s.vz), turn = Math.atan2(Math.sin(now - was), Math.cos(now - was)) / DT, b = slide(d.car);
+    was = now;
+    out.push({ b, r: deg(s.r), turn: deg(turn), side: -s.vx * Math.cos(s.h) + s.vz * Math.sin(s.h), front: s.fyFront, wheels: deg(s.steer) });
+  });
+  return out;
+}
+const at = (o, t) => o[Math.round(t / DT)];
+const show = o => o.filter((_, i) => i % 12 === 0).map(x => `β${x.b.toFixed(0)} r${x.r.toFixed(0)} curso${x.turn.toFixed(0)}`).join(' | ');
+
+test('contra-esterço: a trajetória continua para a esquerda e muda aos poucos, conforme a mão', () => {
+  for (const car of [CHEVETTE, STEER_KIT, RTR]) {
+    const [none, light, mid, full] = [0, 45, 90, 180].map(e => counter(car, () => e));
+    // leve e moderado: 0,4 s depois o carro ainda faz a curva para a esquerda, sem ser jogado para a direita
+    for (const o of [light, mid]) assert.ok(o.slice(0, 48).every(x => x.turn > 15), `${car[0]}: ${show(o)}`);
+    // o movimento de lado não some na hora, nem com a mão toda
+    for (const o of [light, mid, full]) assert.ok(at(o, 0.2).side > at(o, 0).side * 0.75, `${car[0]}: ${show(o)}`);
+    // mais mão, mais efeito, sem degrau: rotação e força da frente em ordem
+    for (const k of ['r', 'front']) assert.ok(at(none, 0.3)[k] > at(light, 0.3)[k] && at(light, 0.3)[k] > at(mid, 0.3)[k] && at(mid, 0.3)[k] > at(full, 0.3)[k], `${car[0]} ${k}`);
+  }
+});
+
+test('contra-esterço: a força da frente se inverte ao longo do volante, sem zona morta nem salto', () => {
+  // estado congelado: 50 km/h, 25° de ângulo, girando 30°/s; só a mão muda
+  const front = hand => {
+    const d = new Driver(CHEVETTE), s = d.car.state;
+    for (let i = 0; i < 70; i++) { s.h = 0, s.r = 30 / 57.3, s.vx = s.lastVx = -Math.sin(25 / 57.3) * 13.9, s.vz = s.lastVz = Math.cos(25 / 57.3) * 13.9; d.drive(hand / 450, 0.6); }
+    return { f: s.fyFront, w: deg(s.steer) };
+  };
+  const o = []; for (let h = -90; h <= 360; h += 30) o.push(front(h));
+  const top = Math.max(...o.map(x => Math.abs(x.f)));
+  for (let i = 1; i < o.length; i++) {
+    assert.ok(Math.abs(o[i].f - o[i - 1].f) < top * 0.28, `30° de volante mudam ${((o[i].f - o[i - 1].f) / top * 100).toFixed(0)}% da força`);
+    assert.ok(o[i].w - o[i - 1].w > 0.6, 'cada grau da mão chega às rodas');
+  }
+  assert.ok(o.at(-1).f < -0.9 * top, 'e com a mão toda o pneu entrega tudo o que tem');
+});
+
+test('contra-esterço: tirar a mão devolve o ângulo, e correções rápidas não jogam o carro', () => {
+  for (const car of [CHEVETTE, RTR]) {
+    const back = counter(car, t => (t < 0.2 ? 60 : -90), 1.3, 1);      // tira a mão e pisa
+    assert.ok(at(back, 1.25).b > at(back, 0.4).b + 5, `${car[0]}: ${show(back)}`);
+    const quick = counter(car, t => (Math.sin(t * 2 * Math.PI * 3) > 0 ? 45 : -45), 1);
+    assert.ok(quick.every(x => x.turn > 15 && x.b > 5 && x.b < 50), `${car[0]}: ${show(quick)}`);
+    for (const o of [back, quick]) for (let i = 1; i < o.length; i++) assert.ok(Math.abs(o[i].r - o[i - 1].r) < 8, 'a guinada muda sem tranco');
+  }
+});
+
 test('teste 5: transição para o outro lado e de volta, sem rodar', () => {
   for (const car of [RTR, ['mustang_rtr', {}, 85, 3]]) {
     const d = drifting(car, { kp: 0.008, kd: 0.006 }), a = d.run(5, t => d.aim(t < 2.5 ? -25 : 25, 0.7));

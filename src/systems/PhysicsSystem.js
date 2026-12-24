@@ -81,6 +81,12 @@ const DRIFT_LOCK = 39;
 const CASTER = 0.5, CASTER_NORMAL = 0.3;
 /** 1/s: com volante, em quanto tempo as rodas acompanham a derrapada (~25 ms: são leves e nada as segura). */
 const CASTER_RATE_WHEEL = 40;
+/**
+ * Volante, modo drift: o quanto o cáster resiste (rad) quando a mão leva as rodas para além da direção em que a dianteira
+ * anda, onde essa resistência chega à metade (rad depois dessa direção) e em que largura ela cresce (rad). A mão nunca
+ * perde mais que HOLD / (2 · HOLD_WIDTH) da sensibilidade (~60%): não há zona morta nem atraso.
+ */
+const HOLD = 0.175, HOLD_AT = 0.087, HOLD_WIDTH = 0.14;
 /** Fração do corte de giro a partir da qual a borboleta meio aberta começa a faltar ar. */
 const CHOKE_FROM = 0.45;
 const MU_LAT = 1.05;             // aderência lateral de pico sobre a do piso (a transferência de carga em curva come o resto)
@@ -260,7 +266,18 @@ export class PhysicsSystem {
     // (10 a 25 km/h) que as rodas mais precisam acompanhar a frente do carro
     const pull = vLong > (drift ? 0.5 : 3) ? follow * clamp(travel, -0.8, 0.8) * Math.min(1, vLong / (drift ? 3 : 8)) : 0;
     K.caster = (K.caster || 0) + (pull - (K.caster || 0)) * (1 - Math.exp(-dt * (direct ? CASTER_RATE_WHEEL : 14)));
-    const steer = clamp(-ctrl.steerInput * steerLimit * (hbOn && !drift ? 0.65 : 1) + K.caster, -lockLimit, lockLimit);
+    let steer = -ctrl.steerInput * steerLimit * (hbOn && !drift ? 0.65 : 1) + K.caster;
+    // o cáster puxa as rodas PARA a direção do movimento, então também resiste a quem as leva para além dela. Sem isso ele só
+    // somava à mão: o contra-esterço contava em dobro, as rodas passavam da direção do movimento e a dianteira, que segurava a
+    // curva, virava força total para o outro lado em poucos graus de volante. A resistência satura com o pneu (a força que
+    // alinha a roda para de crescer quando ele desliza), então o curso todo continua ao alcance. Devagar (zerinho)
+    // ou com o cáster desligado pelo jogador (só a mão) não entra
+    if (direct && drift && vLong > 0) {
+      const out = travel < 0 ? -1 : 1, past = (steer - travel) * out;
+      const w = Math.min(1, 2 * help) * clamp((Math.abs(travel) - 0.05) / 0.15, 0, 1) * clamp((speed - 8) / 5, 0, 1);
+      steer -= out * w * HOLD / 2 * (1 + Math.tanh((past - HOLD_AT) / HOLD_WIDTH));
+    }
+    steer = clamp(steer, -lockLimit, lockLimit);
     K.steer = -steer;
 
     // cargas por eixo (a transferência depende da altura do centro de gravidade e da suspensão), motor e forças
