@@ -1,4 +1,5 @@
 import { $ } from '../utils/Helpers.js';
+import { carBadge } from './ClassBadge.js';
 import { TURBO_LEVELS, tuningFor, peakFigures } from '../vehicles/Tuning.js';
 import { estimatePerformance, estimateBraking, estimateGrip } from '../vehicles/PerformanceEstimate.js';
 import { estimateConsumption } from '../vehicles/FuelModel.js';
@@ -398,16 +399,18 @@ export class PerformanceShop {
     const cmp = this.#compareSetup(config, setup);
     const hint = cmp ? '' : '<p class="ws-stats-hint">Escolha uma peça ou um motor para comparar antes e depois.</p>';
     return `<div class="ws-stats-head"><small>FICHA DO CARRO</small><b>${config.name}</b></div>`
-      + `<div class="ws-sheet">${this.#sheet(config, setup)}</div>` + this.#bars(config, setup, cmp) + hint;
+      + `<div class="ws-sheet">${this.#sheet(config, setup, cmp)}</div>` + this.#bars(config, setup, cmp) + hint;
   }
 
-  /** Resumo do carro: motor, potência, peso e distribuição, tração. */
-  #sheet(config, setup) {
+  /** Resumo do carro: motor, classe nas corridas (com a peça escolhida, antes e depois), potência, peso e distribuição, tração. */
+  #sheet(config, setup, cmp) {
+    const id = this.game.vehicleId, now = carBadge(id, setup), after = cmp ? carBadge(id, cmp) : now;
+    const badge = `<span title="Classe e nota nas corridas">${now}${after === now ? '' : ' → ' + after}</span>`;
     const t = tuningFor(config, setup), c = t.chassis, E = t.engine, fig = peakFigures(config, t);
     const name = E ? E.spec.name : originalEngineInfo(config).name;
     const drive = config.tuning.drivetrain === 'FWD' ? 'tração dianteira' : 'tração traseira';
     const swapped = swapId(config, setup.engine) ? '<span class="perf-tag info">motor trocado</span>' : '';
-    return `<div class="ws-sheet-row"><span class="ws-ico">${icon('engine')}</span><b>${name}</b>${swapped}</div>`
+    return `<div class="ws-sheet-row"><span class="ws-ico">${icon('engine')}</span><b>${name}</b>${swapped}${badge}</div>`
       + `<div class="ws-sheet-row muted small"><span>${int(fig.powerCv)} cv · ${int(fig.torque)} N·m</span><span>${int(c.mass.total)} kg · ${fmt(c.mass.frontPct * 100, 0)}% na frente · ${drive}</span></div>`;
   }
 

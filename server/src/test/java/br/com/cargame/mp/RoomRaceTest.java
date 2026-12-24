@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import br.com.cargame.common.ApiException;
 import br.com.cargame.config.GameProperties;
 import br.com.cargame.garage.ProfileService;
+import br.com.cargame.race.CarClasses;
 import br.com.cargame.race.RaceCatalog;
 import br.com.cargame.race.RaceService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -45,6 +46,8 @@ class RoomRaceTest {
             new int[] {1200, 600, 300}, new double[] {0, 0},
             new double[][] {{300, 0, 12}, {300, 300, 12}, {0, 0, 12}},
             Map.of("chevette", 50.0, "porsche", 40.0), new double[] {1.1, 1.22, 1.38});
+
+    static final CarClasses CLASSES = CarClasses.load(RoomTaxiTest.JSON);
 
     Room room;
     RoomRace race;
@@ -101,7 +104,7 @@ class RoomRaceTest {
 
     @Test
     void largadaComNpcsEVagasDiferentes() throws Exception {
-        RoomTaxiTest.Client a = client("a", "chevette"), b = client("b", "porsche");
+        RoomTaxiTest.Client a = client("a", "porsche"), b = client("b", "chevette");
         race.open(a.player, "teste");
         race.open(b.player, "teste");
         assertEquals("race_host", assertThrows(ApiException.class, () -> race.go(b.player)).code());
@@ -116,12 +119,35 @@ class RoomRaceTest {
         ev.path("npcs").forEach(n -> {
             slots.add(n.path("slot").asInt());
             long f = n.path("finishMs").asLong();
-            assertTrue(f >= 80_000 * 1.04 - 1 && f <= 80_000 * 1.24 + 1, "tempo do NPC no intervalo do ritmo: " + f);
+            assertTrue(f >= 80_000 * 1.04 - 1 && f <= 100_000 * 1.24 + 1, "do ritmo do mais rápido ao do mais lento: " + f);
         });
+        assertEquals("A", ev.path("class").asText(), "a classe é a do carro de quem abriu");
+        Set<String> cars = Set.copyOf(CLASSES.rivalCars(3));
+        ev.path("npcs").forEach(n -> assertTrue(cars.contains(n.path("carId").asText()), "NPC com carro da classe"));
         assertEquals(6, slots.size(), "cada carro numa vaga");
         // ninguém mais entra depois da largada
         RoomTaxiTest.Client c = client("c", "chevette");
         assertEquals("race_running", assertThrows(ApiException.class, () -> race.open(c.player, "teste")).code());
+    }
+
+    @Test
+    void carroDeClasseMaiorNaoEntra() throws Exception {
+        RoomTaxiTest.Client a = client("a", "chevette"), b = client("b", "porsche"), c = client("c", "chevette");
+        race.open(a.player, "teste");
+        assertEquals("race_class", assertThrows(ApiException.class, () -> race.open(b.player, "teste")).code());
+        // entrou com o Chevette e trocou pelo Porsche na espera: fica de fora na largada
+        race.open(c.player, "teste");
+        c.player.look(b.player.look());
+        race.go(a.player);
+        assertNotNull(c.last("race_error"));
+        JsonNode ev = a.last("race_event").path("event");
+        assertEquals("D", ev.path("class").asText());
+        assertEquals(1, ev.path("entrants").size());
+        assertEquals(5, ev.path("npcs").size());
+        assertFalse(race.inRace("c"));
+        // desafio de drift: sem classe
+        race.open(b.player, "drift");
+        assertFalse(b.last("race_event").path("event").has("class"));
     }
 
     @Test

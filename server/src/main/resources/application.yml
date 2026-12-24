@@ -72,8 +72,8 @@ game:
   race:                        # corridas de rua (percursos em races.json, gerado por tools/gerar_corridas.mjs)
     lobby-seconds: 25          # depois que alguém abre a corrida, tempo para os outros chegarem à largada
     countdown-ms: 6000         # do aviso de largada ao "VAI": todos vão para o grid e o semáforo conta 3, 2, 1
-    npc-pace-min: 1.04         # NPC mais rápido: 4% acima do tempo de referência do carro mais rápido do grid
-    npc-pace-max: 1.24         # NPC mais lento: 24% acima
+    npc-pace-min: 1.04         # NPC mais rápido: 4% acima do tempo de referência da classe (CarClasses) para o carro mais rápido do grid
+    npc-pace-max: 1.24         # NPC mais lento: 24% acima do tempo do carro mais lento do grid
     join-radius: 45            # m da linha de largada para entrar na corrida
     on-foot-seconds: 20        # fora do carro por mais que isso: abandona
     stall-seconds: 150         # sem passar por um checkpoint por mais que isso: abandona

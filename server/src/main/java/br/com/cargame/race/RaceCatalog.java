@@ -58,9 +58,11 @@ public class RaceCatalog {
     }
 
     private final Map<String, Race> races = new LinkedHashMap<>();
+    private final CarClasses classes;
 
     @Autowired
     public RaceCatalog(ObjectMapper json) throws IOException {
+        classes = CarClasses.load(json);
         try (InputStream in = new ClassPathResource("races.json").getInputStream()) {
             for (Race r : json.readValue(in, Race[].class)) races.put(r.id(), r);
         }
@@ -68,8 +70,12 @@ public class RaceCatalog {
 
     /** Para testes: percursos fornecidos. */
     public RaceCatalog(List<Race> list) {
+        classes = CarClasses.load(new ObjectMapper());
         for (Race r : list) races.put(r.id(), r);
     }
+
+    /** Classificação dos carros (nota e classe). */
+    public CarClasses classes() { return classes; }
 
     public Optional<Race> find(String id) { return Optional.ofNullable(id == null ? null : races.get(id)); }
 

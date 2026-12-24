@@ -3,6 +3,7 @@ import { RaceMarkers } from './RaceMarkers.js';
 import { RaceRivals } from './RaceRivals.js';
 import { TRACK } from './RaceTrack.js';
 import { accelerationCurve } from '../../vehicles/PerformanceEstimate.js';
+import { carNote, classOf, rivalCars, rivalPar } from './CarClass.js';
 import { VEHICLES } from '../../vehicles/vehicles.config.js';
 import { formatLapTime } from '../../utils/MathUtils.js';
 import { RacePanel } from '../../ui/RacePanel.js';
@@ -70,7 +71,7 @@ export function medalFor(def, track, carId, ms, score) {
  * NPCs e o resultado. No treino solo e offline a corrida é local (mesmas regras, sem moedas).
  *
  * Evento (do servidor ou local): { id, race, map, phase: 'lobby'|'run', host, hostName, startsAt, goAt,
- * entrants: [{ id, name, carId, slot, cp, finishMs, place, out }], npcs: [{ slot, name, carId, color, finishMs }] }
+ * class: 'D'..'S' (só nas corridas com NPCs), entrants: [{ id, name, carId, note, slot, cp, finishMs, place, out }], npcs: [{ slot, name, carId, color, finishMs }] }
  */
 export class RaceSystem {
   constructor(game) {
@@ -96,6 +97,15 @@ export class RaceSystem {
   get me() { return this.online ? this.mp.you : 'me'; }
   /** Hora do servidor (online) ou a local, em ms. */
   now() { return Date.now() + (this.online ? this.mp.clockOffset || 0 : 0); }
+  /**
+   * Relógio dos NPCs: anda com o tempo de cada quadro (como a física do seu carro) e corrige aos poucos a diferença para
+   * a hora do servidor. Com a hora crua, cada acerto do relógio e cada quadro irregular viraria um pulo dos carros.
+   */
+  #rivalClock(dt, now) {
+    const next = (this.clock ?? now) + dt * 1000, error = now - next;
+    this.clock = Math.abs(error) > 500 ? now : next + error * Math.min(1, dt * 2);
+    return this.clock;
+  }
   get starts() { return this.game.world.map?.raceStarts || null; }
   def(raceId) { return RACES.find(r => r.id === raceId) || null; }
   track(raceId) { return this.starts?.get(raceId)?.track || null; }
@@ -171,7 +181,7 @@ export class RaceSystem {
     if (e.phase === 'lobby' && !old && !mine && e.map === this.game.world.mapId && !this.announced.has(e.id)) {
       this.announced.add(e.id);
       const left = Math.max(0, Math.round((e.startsAt - this.now()) / 1000));
-      this.game.hud.message(`${e.hostName || 'Alguém'} abriu a corrida ${this.def(e.race)?.name || ''}: vá até a largada (${left} s)`, 5);
+      this.game.hud.message(`${e.hostName || 'Alguém'} abriu a corrida ${this.def(e.race)?.name || ''}${e.class ? ` (classe ${e.class})` : ''}: vá até a largada (${left} s)`, 5);
     }
     this.pending = null;
   }
@@ -259,17 +269,12 @@ export class RaceSystem {
     this.panel.close();
     this.markers.setRoute(track);
     this.markers.setGates(null, null);
-    if (this.my.mode === 'race') this.rivals.preload(this.#candidateCars(track));
+    if (this.my.mode === 'race') this.rivals.preload(rivalCars(e.class || this.myClass).slice(0, 4));
   }
 
-  /** Carros que podem aparecer como NPC: o mesmo critério do servidor (tempo de referência entre 0,9 e 1,25 do seu). */
-  #candidateCars(track) {
-    const par = track.parTime(accelerationCurve(VEHICLES[this.game.vehicleId] || VEHICLES.chevette));
-    return Object.keys(VEHICLES).filter(id => {
-      const p = track.parTime(accelerationCurve(VEHICLES[id]));
-      return p >= par * 0.9 && p <= par * 1.25;
-    }).slice(0, 4);
-  }
+  /** Nota e classe do seu carro, com o que está instalado nele. */
+  get myNote() { return carNote(this.game.vehicleId, this.game.tuningSetup?.() || {}); }
+  get myClass() { return classOf(this.myNote); }
 
   #clearMine() {
     this.my = null;
@@ -305,15 +310,13 @@ export class RaceSystem {
   // ------------------------------------------------------------------ corrida local (treino solo e offline)
   #localEvent(raceId) {
     const g = this.game, track = this.track(raceId), carId = g.vehicleId, now = this.now();
-    const par = track.parTime(accelerationCurve(VEHICLES[carId]));
+    const note = this.myNote, classId = classOf(note);
+    const par = rivalPar(raceId, carId, track.parTime(accelerationCurve(VEHICLES[carId])), note);
     let seed = (Date.now() ^ 0x5bd1e995) >>> 0;
     const rand = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
     const slots = [0, 1, 2, 3, 4, 5].sort(() => rand() - 0.5);
     const names = NPC_NAMES.slice().sort(() => rand() - 0.5);
-    const cars = Object.keys(VEHICLES).filter(id => {
-      const p = track.parTime(accelerationCurve(VEHICLES[id]));
-      return p >= par * 0.9 && p <= par * 1.25;
-    });
+    const cars = rivalCars(classId);
     const npcs = [], withNpcs = raceMode(this.def(raceId)) === 'race';
     for (let j = 0; withNpcs && j < TRACK.SLOTS - 1; j++) {
       const frac = (j + 0.15 + 0.7 * rand()) / (TRACK.SLOTS - 1);
@@ -326,7 +329,8 @@ export class RaceSystem {
     const name = g.session.profile?.username || 'Você';
     const e = {
       id: 'local-' + (++this.localSeq), race: raceId, map: g.world.mapId, phase: 'lobby', local: true, host: 'me', hostName: name, mode: raceMode(this.def(raceId)),
-      startsAt: now, entrants: [{ id: 'me', name, carId, slot: slots[0], cp: 0 }], npcs: [],
+      ...(withNpcs ? { class: classId } : {}),
+      startsAt: now, entrants: [{ id: 'me', name, carId, note, slot: slots[0], cp: 0 }], npcs: [],
     };
     this.#upsert(e);
     this.#upsert({ ...e, phase: 'run', goAt: now + LOCAL_LEAD_MS, npcs, entrants: e.entrants.map(x => ({ ...x })) });
@@ -474,7 +478,8 @@ export class RaceSystem {
     }
     for (const s of this.starts?.list || []) s.state !== (states.get(s.def.id) || 'idle') && this.starts.setState(s.def.id, states.get(s.def.id) || 'idle');
     const ctrl = g.controller, avoid = ctrl && g.player.inVehicle ? [ctrl.state] : [];
-    this.rivals.update(dt, id => (now - (this.event(id)?.goAt ?? now)) / 1000, avoid, night);
+    const clock = this.#rivalClock(dt, now);
+    this.rivals.update(dt, id => (clock - (this.event(id)?.goAt ?? clock)) / 1000, avoid, night);
     if (this.rivals.list.length) this.rivals.pushTraffic(g.traffic);
     this.markers.update(dt);
     this.#scoreboard(dt);
@@ -570,7 +575,7 @@ export class RaceSystem {
   #hud(e, now, dt) {
     const my = this.my, def = this.def(e.race);
     this.#showBox(true);
-    view('corrida-nome').textContent = def?.name || '';
+    view('corrida-nome').textContent = (def?.name || '') + (e.class ? ` · classe ${e.class}` : '');
     if (e.phase === 'lobby') {
       const left = Math.max(0, Math.ceil((e.startsAt - now) / 1000));
       view('corrida-espera').hidden = false;

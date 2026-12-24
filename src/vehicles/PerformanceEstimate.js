@@ -55,12 +55,13 @@ export function estimatePerformance(config, setup = {}, { nitro = false, thruste
  * de cada carro num percurso (RaceTrack.profile) e para o ritmo dos pilotos NPC.
  * @returns { accel: Float32Array, top: m/s }
  */
-export function accelerationCurve(config, setup = {}) {
-  const key = `curve|${config.name}|${setupKey(setup)}`;
+export function accelerationCurve(config, setup = {}, { thrusters = false } = {}) {
+  const key = `curve|${config.name}|${setupKey(setup)}|${thrusters ? setup.thrusters | 0 : 0}`;
   if (cache.has(key)) return cache.get(key);
   const ctrl = new VehicleController(config), dt = GAME.physicsStep;
   ctrl.tuning = tuningFor(config, setup);
   ctrl.engineOn = true;
+  ctrl.thrustersOn = thrusters;
   const input = { accel: 1, brake: 0, handbrake: false, steer: 0 };
   const bins = [];
   let t = 0, top = 0, flat = 0, lastBin = 0, lastT = 0;

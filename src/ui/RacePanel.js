@@ -3,6 +3,8 @@ import { formatLapTime, formatDistance } from '../utils/MathUtils.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { carName } from './GaragePanel.js';
 import { raceMode } from '../systems/race/RaceSystem.js';
+import { classBadge } from './ClassBadge.js';
+import { classOf, classRank } from '../systems/race/CarClass.js';
 import { accelerationCurve } from '../vehicles/PerformanceEstimate.js';
 
 const MEDAL = ['', 'Ouro', 'Prata', 'Bronze'];
@@ -148,6 +150,13 @@ export class RacePanel {
       (mode === 'race' ? `<div><b>6 carros</b><span>${online ? 'jogadores da sala + NPCs' : 'você + 5 pilotos NPC'}</span></div>`
         : `<div><b>Sem NPCs</b><span>${online ? 'só os jogadores da sala' : 'só você'}</span></div>`) +
       '</div>';
+    const note = races.myNote, mineClass = classOf(note), raceClass = open?.class || mineClass;
+    const tooFast = mode === 'race' && classRank(mineClass) > classRank(raceClass);
+    if (mode === 'race') {
+      html += `<p class="cp-classe">${classBadge(raceClass)}<span><b>Corrida classe ${raceClass}</b>` +
+        `<small>Seu carro: ${esc(carName(g.session, g.vehicleId))} ${classBadge(mineClass, note)} ${tooFast ? 'é de classe maior: venha com outro carro ou espere a próxima.'
+          : raceClass === mineClass ? 'Os rivais são da mesma classe.' : 'A corrida é de classe maior: vai ser difícil.'}</small></span></p>`;
+    }
     if (def.medals) {
       const par = mode === 'timeattack' ? track.parTime(accelerationCurve(VEHICLES[g.vehicleId] || VEHICLES.chevette)) : 0;
       html += '<div class="cp-prizes"><span>Medalhas</span>' + def.medals.map((v, i) =>
@@ -173,7 +182,7 @@ export class RacePanel {
     } else if (online) {
       html += '<p class="muted small">Ao abrir, os outros jogadores da sala têm alguns segundos para chegar à largada; os pilotos NPC completam o grid.</p>';
     }
-    const busy = races.busy || open?.phase === 'run';
+    const busy = races.busy || open?.phase === 'run' || (tooFast && open?.phase === 'lobby');
     html += `<div class="garagem-foot"><span></span><button class="btn" data-act="close">Agora não</button>` +
       `<button class="btn-primary" data-act="race" ${busy ? 'disabled' : ''}>${label}</button></div>`;
     return html;
@@ -203,6 +212,9 @@ export class RacePanel {
       html += `<div class="cp-podium"><b>Fora da corrida</b><span>${esc(my.out)}</span></div>`;
     }
     const rows = this.final || this.#liveRows();
+    this.raceClass = races.event(this.eventId)?.class ?? (this.classEvent === this.eventId ? this.raceClass : null);
+    this.classEvent = this.eventId;
+    if (this.raceClass) html += `<p class="cp-classe">${classBadge(this.raceClass)}<span><b>Corrida classe ${this.raceClass}</b></span></p>`;
     if (rows.length) {
       html += '<ol class="cp-class">' + rows.map(x => `<li class="${x.user === races.me ? 'eu' : ''}${x.kind === 'npc' ? ' npc' : ''}">` +
         `<b>${x.place ? ord(x.place) : '–'}</b><span>${esc(x.name)}${x.kind === 'npc' ? ' <em>NPC</em>' : ''}</span>` +

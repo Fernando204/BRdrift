@@ -1,10 +1,12 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Group, Scene } from 'three';
 import { RACES } from '../src/systems/race/races.data.js';
 import { RaceTrack } from '../src/systems/race/RaceTrack.js';
 import { RaceRivals, KEEP_MS } from '../src/systems/race/RaceRivals.js';
 
+const SERVER = JSON.parse(readFileSync(new URL('../server/src/main/resources/races.json', import.meta.url)));
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function createRivals() {
@@ -86,5 +88,34 @@ test('flush solta os modelos guardados na hora e cancela os temporizadores', asy
     assert.equal(log.released.length, 1);         // sem liberação em dobro
   } finally {
     mock.timers.reset();
+  }
+});
+
+test('NPCs andam sem pulos: velocidade contínua, desvio suave e chegada no tempo certo', () => {
+  for (const id of ['praia-serra', 'salto-rodovia', 'vertical-subida']) {
+    const t0 = new RaceTrack(RACES.find(r => r.id === id)), { rivals } = createRivals();
+    const par = SERVER.find(r => r.id === id).par.golf_gti, pace = t0.total / par, npcs = [1, 2, 3, 4, 5].map(slot => ({ slot, name: 'N' + slot, carId: 'golf_gti', color: '#fff', finishMs: par * 1000 * (1.02 + slot * 0.04) }));
+    rivals.ensure({ id, npcs }, t0);
+    const dt = 1 / 60, me = { x: 0, z: 0, vx: 0, vz: 0 }, p = {}, arrived = new Map();
+    let last = null;
+    for (let t = -0.5; t < par * 1.3; t += dt) {
+      // um jogador no meio do grid, ziguezagueando no ritmo dos rivais
+      t0.point(Math.max(0, t) * pace, Math.sin(t * 0.6) * 1.5, p);
+      me.x = p.x, me.z = p.z, me.vx = Math.sin(p.h) * pace, me.vz = Math.cos(p.h) * pace;
+      rivals.update(dt, () => t, [me], false);
+      const now = rivals.list.map(r => ({ s: r.s, lat: r.lat, latV: r.latV, vf: r.vf, x: r.proxy.state.x, z: r.proxy.state.z }));
+      if (last) {
+        now.forEach((c, i) => {
+          const q = last[i], where = `${id} NPC ${i} em ${t.toFixed(1)} s`;
+          assert.ok(c.s >= q.s - 1e-6, where + ': andou para trás');
+          assert.ok(Math.abs(c.latV - q.latV) <= 5 * dt + 1e-6 || t <= dt, where + ': desvio brusco');
+          assert.ok(Math.hypot(c.x - q.x, c.z - q.z) <= (Math.max(c.vf, q.vf) * 1.7 + 3) * dt, where + ': pulou');
+          assert.ok(Math.abs(c.vf - q.vf) / dt < 20, `${where}: tranco de ${(Math.abs(c.vf - q.vf) / dt).toFixed(0)} m/s²`);
+          if (c.s >= t0.total && !arrived.has(i)) arrived.set(i, t);
+        });
+      }
+      last = now;
+    }
+    npcs.forEach((n, i) => assert.ok(Math.abs(arrived.get(i) - n.finishMs / 1000) < 0.05, `${id} NPC ${i} chegou em ${arrived.get(i)}, era ${n.finishMs / 1000}`));
   }
 });

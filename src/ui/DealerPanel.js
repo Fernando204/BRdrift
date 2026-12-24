@@ -1,3 +1,4 @@
+import { carBadge } from './ClassBadge.js';
 import { $ } from '../utils/Helpers.js';
 import { carName } from './GaragePanel.js';
 
@@ -87,7 +88,7 @@ export class DealerPanel {
       const action = !online ? '<span class="muted small">só online</span>'
         : sold ? '<span class="tag-uso">COMPRADO</span>'
           : `<button class="btn-primary" data-buy="${o.slot}" ${this.busy || s.coins < o.price ? 'disabled' : ''}>${s.coins < o.price ? 'Sem moedas' : 'Comprar'}</button>`;
-      return `<div class="${cls}"><div class="o-top"><span class="cor" style="background:${o.color}"></span><b>${esc(o.name || carName(s, o.carId))}</b></div>` +
+      return `<div class="${cls}"><div class="o-top"><span class="cor" style="background:${o.color}"></span><b>${esc(o.name || carName(s, o.carId))}</b>${carBadge(o.carId, o.look || {})}</div>` +
         `<div class="o-tags">${tags}</div>${mods}<div class="o-foot">${online ? `<span class="coins">${n(o.price)}</span>` : '<span></span>'}${action}</div></div>`;
     }).join('');
     this.#renderChooser();

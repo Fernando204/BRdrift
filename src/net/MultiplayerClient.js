@@ -22,6 +22,8 @@ export class MultiplayerClient {
     this.pending = null;         // { resolve, reject } do join em andamento
     this.state = [];             // último estado enviado (reaproveitado)
     this.lastFlags = -1;
+    this.clockSamples = [];      // medidas do ping: { rtt, offset }
+    this.pingSentAt = 0;
     this.clockOffset = 0;        // relógio do servidor − relógio local (welcome e pong trazem a hora do servidor)
     // eventos (o Game/RemotePlayers preenchem)
     this.onPlayerJoin = null;    // ({id, name, look})
@@ -107,6 +109,7 @@ export class MultiplayerClient {
   #ask(timeout) {
     if (!this.askedAt) this.askedAt = performance.now();
     this.deadline = timeout;
+    this.pingSentAt = performance.now();
     this.#send({ t: 'ping' });
   }
 
@@ -200,6 +203,17 @@ export class MultiplayerClient {
     this.ws.send(JSON.stringify({ t: 's', p, f: flags }));
   }
 
+  /**
+   * Hora do servidor pela resposta do ping: conta metade da ida e volta e, entre as últimas medidas, vale a de menor
+   * atraso (uma resposta que demorou na rede não desloca o relógio).
+   */
+  #syncClock(time) {
+    const rtt = Math.max(0, performance.now() - this.pingSentAt);
+    this.clockSamples.push({ rtt, offset: time + rtt / 2 - Date.now() });
+    if (this.clockSamples.length > 8) this.clockSamples.shift();
+    this.clockOffset = this.clockSamples.reduce((a, b) => (b.rtt < a.rtt ? b : a)).offset;
+  }
+
   #changed(values) {
     const p = this.state;
     if (p.length !== values.length) return true;
@@ -216,7 +230,7 @@ export class MultiplayerClient {
     try { m = JSON.parse(text); } catch { return; }
     switch (m.t) {
       case 'welcome':
-        if (m.time) this.clockOffset = m.time - Date.now();
+        if (m.time) this.clockOffset = m.time - Date.now(), this.clockSamples = [];
         this.room = m.room;
         this.you = m.you;
         this.lastFlags = -1;               // manda o estado inteiro já no próximo quadro
@@ -252,7 +266,7 @@ export class MultiplayerClient {
         break;
       case 'nitro': this.onNitro?.(m); break;
       case 'kicked': this.kickedMessage = m.message; break;
-      case 'pong': if (m.time) this.clockOffset = m.time - Date.now(); break;
+      case 'pong': if (m.time) this.#syncClock(m.time); break;
       default:
         if (m.t?.startsWith('taxi_')) this.onTaxi?.(m);
         else if (m.t?.startsWith('race_')) this.onRace?.(m);

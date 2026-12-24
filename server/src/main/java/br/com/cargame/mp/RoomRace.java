@@ -2,6 +2,7 @@ package br.com.cargame.mp;
 
 import br.com.cargame.common.ApiException;
 import br.com.cargame.config.GameProperties;
+import br.com.cargame.race.CarClasses;
 import br.com.cargame.race.RaceCatalog;
 import br.com.cargame.race.RaceService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,8 +25,12 @@ import java.util.function.Predicate;
  * Corridas de rua de uma sala: o estado compartilhado e autoritativo. Alguém chega de carro à largada de um percurso e
  * abre a corrida; durante a espera (lobby) os outros jogadores da sala que estão no mesmo mapa entram pela largada;
  * depois todos vão para o grid, o servidor sorteia as vagas e os pilotos NPC que completam o grid (carro, cor, nome e o
- * tempo exato de chegada de cada um: um múltiplo do tempo de referência do carro mais rápido do grid) e marca a hora do
- * "VAI". Os clientes desenham os NPCs pelo mesmo tempo, então todos os veem no mesmo lugar.
+ * tempo exato de chegada de cada um: um múltiplo do tempo de referência da classe) e marca a hora do "VAI".
+ *
+ * Classes (CarClasses): quem abre a corrida define a classe dela, pela nota do carro com o que está instalado. Carros de
+ * classe maior não entram; os de classe menor podem. Time attack e drift não têm classe (a medalha é de cada um).
+ *
+ * Os clientes desenham os NPCs pelo mesmo tempo, então todos os veem no mesmo lugar.
  *
  * O servidor mede a corrida de cada jogador pelos estados do carro que ele já recebe: checkpoints em ordem, tempo de
  * chegada pelo relógio do servidor, velocidade possível entre checkpoints e tempo mínimo para o carro; e só então paga
@@ -54,15 +59,17 @@ public class RoomRace {
     static final class Entrant {
         final String id, name;
         String carId;
+        int note;                                       // nota do carro ao entrar (classe)
         int slot = -1, cp, place;
         long lastCpAt, finishMs = -1, onFootSince, finishAt, score = -1;
         String out;
         boolean valid = true, awaitScore, settled;
 
-        Entrant(String id, String name, String carId) {
+        Entrant(String id, String name, String carId, int note) {
             this.id = id;
             this.name = name;
             this.carId = carId;
+            this.note = note;
         }
 
         boolean done() { return finishMs >= 0 || out != null; }
@@ -79,7 +86,7 @@ public class RoomRace {
         RaceCatalog.Race race;
         Phase phase = Phase.LOBBY;
         long startsAt, goAt, endAt, hardLimit;
-        int seed;
+        int seed, rank;                                 // rank: classe da corrida (0 = D)
         long parMs;
         final Map<String, Entrant> entrants = new LinkedHashMap<>();
         final List<Npc> npcs = new ArrayList<>();
@@ -143,6 +150,8 @@ public class RoomRace {
             throw ApiException.badRequest("race_car", "Entre no carro para correr.");
         if (Math.hypot(s[0] - race.start()[0], s[1] - race.start()[1]) > cfg.joinRadius())
             throw ApiException.badRequest("race_far", "Vá até a linha de largada para entrar.");
+        CarClasses classes = catalog.classes();
+        int note = classes.note(p.look());
         Event e = events.get(raceId);
         long now = clock.getAsLong();
         if (e == null) {
@@ -150,14 +159,18 @@ public class RoomRace {
             e.id = UUID.randomUUID().toString().substring(0, 13);
             e.race = race;
             e.hostId = id;
+            e.rank = classes.rankOf(note);
             e.startsAt = now + cfg.lobbySeconds() * 1000L;
             events.put(raceId, e);
         } else if (e.phase != Phase.LOBBY) {
             throw ApiException.badRequest("race_running", "Essa corrida já começou: espere ela terminar.");
         } else if (e.entrants.size() >= Math.min(SLOTS, cfg.maxPlayers())) {
             throw ApiException.badRequest("race_full", "O grid está completo.");
+        } else if (race.npcs() && classes.rankOf(note) > e.rank) {
+            throw ApiException.badRequest("race_class", "Corrida classe " + classes.classId(e.rank) + ": seu carro é classe "
+                    + classes.classOf(note) + ". Venha com um carro até a classe " + classes.classId(e.rank) + " ou espere a próxima.");
         }
-        e.entrants.put(id, new Entrant(id, p.username(), carOf(p)));
+        e.entrants.put(id, new Entrant(id, p.username(), carOf(p), note));
         byPlayer.put(id, e);
         broadcast(eventMsg(e));
     }
@@ -177,6 +190,7 @@ public class RoomRace {
 
     // ------------------------------------------------------------------ largada
     private void start(Event e) {
+        recheckClasses(e);
         long now = clock.getAsLong();
         e.phase = Phase.RUN;
         e.goAt = now + cfg.countdownMs();
@@ -184,7 +198,10 @@ public class RoomRace {
         Random r = new Random(e.seed);
         List<Entrant> list = new ArrayList<>(e.entrants.values());
         RaceCatalog.Race race = e.race;
-        double par = list.stream().mapToDouble(x -> race.parFor(x.carId)).min().orElse(race.parFor(null));
+        CarClasses classes = catalog.classes();
+        // ritmo dos rivais: do carro mais rápido ao mais lento do grid, para todo mundo ter com quem disputar
+        double[] pars = list.stream().mapToDouble(x -> classes.rivalPar(race, x.carId, x.note)).sorted().toArray();
+        double par = pars.length == 0 ? race.parFor(null) : pars[0], slowest = pars.length == 0 ? par : pars[pars.length - 1];
         e.parMs = Math.round(par * 1000);
         List<Integer> slots = new ArrayList<>();
         for (int i = 0; i < SLOTS; i++) slots.add(i);
@@ -198,10 +215,7 @@ public class RoomRace {
         int count = race.npcs() ? SLOTS - list.size() : 0;          // time attack e drift: só os jogadores
         List<String> names = new ArrayList<>(List.of(NPC_NAMES));
         Collections.shuffle(names, r);
-        List<String> cars = race.par().entrySet().stream()
-                .filter(c -> c.getValue() >= par * 0.9 && c.getValue() <= par * 1.25)
-                .map(Map.Entry::getKey).sorted().toList();
-        if (cars.isEmpty()) cars = race.par().keySet().stream().sorted().toList();
+        List<String> cars = classes.rivalCars(e.rank);
         long lastNpc = 0;
         for (int j = 0; j < count; j++) {
             Npc n = new Npc();
@@ -210,13 +224,34 @@ public class RoomRace {
             n.carId = cars.get(r.nextInt(cars.size()));
             n.color = NPC_COLORS[r.nextInt(NPC_COLORS.length)];
             double frac = count == 1 ? r.nextDouble() : (j + 0.15 + 0.7 * r.nextDouble()) / count;
-            n.finishMs = Math.round(par * 1000 * (cfg.npcPaceMin() + (cfg.npcPaceMax() - cfg.npcPaceMin()) * frac));
+            n.finishMs = Math.round((par + (slowest - par) * frac) * 1000 * (cfg.npcPaceMin() + (cfg.npcPaceMax() - cfg.npcPaceMin()) * frac));
             lastNpc = Math.max(lastNpc, n.finishMs);
             e.npcs.add(n);
         }
         e.endAt = e.goAt + lastNpc + END_DELAY_MS;
-        e.hardLimit = e.goAt + Math.max(Math.round(par * 2500), lastNpc + 120_000);
+        e.hardLimit = e.goAt + Math.max(Math.round(slowest * 2500), lastNpc + 120_000);
         broadcast(eventMsg(e));
+    }
+
+    /** Na largada, o carro pode não ser mais o da entrada (trocou ou preparou na espera): confere a classe de novo. */
+    private void recheckClasses(Event e) {
+        CarClasses classes = catalog.classes();
+        for (Player p : room.players()) {
+            Entrant en = e.entrants.get(p.userId());
+            if (en == null || p.look() == null) continue;
+            en.carId = carOf(p);
+            en.note = classes.note(p.look());
+        }
+        if (!e.race.npcs()) return;
+        Entrant host = e.entrants.get(e.hostId);
+        if (host != null) e.rank = Math.max(e.rank, classes.rankOf(host.note));   // o anfitrião leva a corrida com ele
+        for (Entrant en : new ArrayList<>(e.entrants.values())) {
+            if (classes.rankOf(en.note) <= e.rank) continue;
+            e.entrants.remove(en.id);
+            byPlayer.remove(en.id, e);
+            sendTo(en.id, obj("race_error").put("message", "Seu carro passou para a classe " + classes.classOf(en.note)
+                    + ": fora da corrida classe " + classes.classId(e.rank) + "."));
+        }
     }
 
     // ------------------------------------------------------------------ medição
@@ -442,10 +477,11 @@ public class RoomRace {
         Entrant host = e.entrants.get(e.hostId);
         if (host != null) o.put("hostName", host.name);
         o.put("mode", e.race.mode());
+        if (e.race.npcs()) o.put("class", catalog.classes().classId(e.rank));
         if (e.phase == Phase.RUN) o.put("goAt", e.goAt).put("seed", e.seed).put("par", e.parMs);
         ArrayNode list = o.putArray("entrants");
         for (Entrant en : e.entrants.values()) {
-            ObjectNode x = list.addObject().put("id", en.id).put("name", en.name).put("carId", en.carId).put("slot", en.slot).put("cp", en.cp);
+            ObjectNode x = list.addObject().put("id", en.id).put("name", en.name).put("carId", en.carId).put("note", en.note).put("slot", en.slot).put("cp", en.cp);
             if (en.finishMs >= 0) x.put("finishMs", en.finishMs).put("place", en.place);
             if (en.out != null) x.put("out", en.out);
         }

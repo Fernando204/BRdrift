@@ -22,6 +22,9 @@ export const TRACK = {
   RUNOFF: 100,         // m depois da chegada na arrancada
 };
 
+const SMOOTH = 9, SMOOTH_N = 5;   // m e amostras para cada lado na trajetória dos NPCs
+const WOBBLE = 0.06;     // variação máxima do ritmo de um NPC ao longo da prova
+const PACE_STEP = 0.1;    // s entre amostras do andamento dos NPCs
 const WRAP = a => Math.atan2(Math.sin(a), Math.cos(a));
 // faixa de cada vaga do grid depois da largada (fração da meia largura útil da rua)
 const LANES = [-0.5, 0.5, -0.15, 0.2, -0.4, 0.4];
@@ -92,6 +95,25 @@ export class RaceTrack {
     this.sample(s, out);
     out.x += Math.cos(out.h) * -lat;
     out.z += Math.sin(out.h) * lat;
+    return out;
+  }
+
+  /**
+   * Ponto da trajetória de um NPC: a linha arredondada (média de ±SMOOTH m) e o rumo dela. Nas esquinas fechadas, o
+   * ponto deslocado de point() varre a curva muito mais rápido que o carro anda, e o NPC parecia pular.
+   */
+  drivePoint(s, lat = 0, out = {}) {
+    const p = this.sample(s, this.tmp ||= {}), h0 = p.h, w = p.w, k0 = p.k, y0 = p.y;
+    let x = 0, z = 0, h = 0, k = 0, y = 0, sum = 0;
+    for (let i = -SMOOTH_N; i <= SMOOTH_N; i++) {
+      const u = i / (SMOOTH_N + 1), g = (1 - u * u) ** 2;
+      this.sample(s + u * SMOOTH, p);
+      x += p.x * g, z += p.z * g, h += WRAP(p.h - h0) * g, k += p.k * g, y += (p.y - y0) * g, sum += g;
+    }
+    out.h = h0 + h / sum;
+    out.x = x / sum - Math.cos(out.h) * lat;
+    out.z = z / sum + Math.sin(out.h) * lat;
+    out.w = w, out.k = Number.isFinite(k) ? k / sum : k0, out.y = y0 + y / sum;
     return out;
   }
 
@@ -237,38 +259,74 @@ export class RivalPace {
     const tEnd = track.timeAt(prof, track.total), scale = finish / tEnd, span = track.total - this.grid.s;
     let r = seed >>> 0;
     const rand = () => (r = (r * 1664525 + 1013904223) >>> 0) / 4294967296;
-    const amp = 0.6 + rand() * 1.2, waves = 2 + Math.floor(rand() * 3), phase = rand() * Math.PI * 2;
-    const n = prof.t.length, T = this.T = new Float64Array(n);
+    // a variação do ritmo é um atraso que vai e vem; o tamanho sai da duração da prova, para a velocidade nunca mudar
+    // mais que WOBBLE (com um valor fixo em segundos, nas provas curtas os NPCs disparavam e quase paravam)
+    const want = 0.6 + rand() * 1.2, waves = 2 + Math.floor(rand() * 3), phase = rand() * Math.PI * 2;
+    const amp = Math.min(want, WOBBLE * tEnd / (2 * Math.PI * waves + Math.PI));
+    const n = prof.t.length, T = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       const u = Math.max(0, Math.min(1, (base + i * d - this.grid.s) / span));
       const wobble = amp * Math.sin(Math.PI * u) ** 2 * Math.sin(2 * Math.PI * waves * u + phase);
       T[i] = (prof.t[i] + wobble) * scale;
       if (i && T[i] <= T[i - 1]) T[i] = T[i - 1] + 1e-4;
     }
-    this.base = base;
-    this.d = d;
     this.finish = finish;
     this.endS = track.total;
-    // velocidade na chegada (para frear depois dela)
-    const iEnd = Math.min(n - 1, Math.round((track.total - base) / d));
-    this.vEnd = iEnd > 0 ? d / Math.max(1e-3, T[iEnd] - T[iEnd - 1]) : 20;
-    this.cursor = 0;
+    this.#smoothTable(T, base, d);
+    this.stop = 90 - (slot % TRACK.SLOTS) * 7;   // cada um para num ponto: ninguém estaciona em cima de ninguém
+  }
+
+  /**
+   * Do tempo por distância (amostras a cada 2 m, com a velocidade em degraus) para a distância por tempo, com a
+   * velocidade suavizada: o carro anda sem trancos. A soma é ajustada para a chegada cair exatamente em `finish`.
+   */
+  #smoothTable(T, base, d) {
+    const N = Math.max(8, Math.ceil(this.finish / PACE_STEP)), h = this.h = this.finish / N, R = 3, pad = 2 * R + 1;
+    let k = 0;
+    const where = t => {
+      if (t <= 0) return this.grid.s;
+      while (k < T.length - 2 && T[k + 1] < t) k++;
+      return base + (k + Math.min(1.5, (t - T[k]) / Math.max(1e-6, T[k + 1] - T[k]))) * d;
+    };
+    let raw = [], prev = where(-(pad + 0.5) * h);
+    for (let i = -pad; i <= N + pad; i++) {
+      const next = Math.max(prev, where((i + 0.5) * h));
+      raw.push((next - prev) / h);
+      prev = next;
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      raw = raw.map((_, i) => {
+        let sum = 0, m = 0;
+        for (let j = Math.max(0, i - R); j <= Math.min(raw.length - 1, i + R); j++) sum += raw[j], m++;
+        return sum / m;
+      });
+    }
+    const v = this.v = Float64Array.from(raw.slice(pad, pad + N + 1)), s = this.s = new Float64Array(N + 1);
+    for (let i = 0; i * h < 1; i++) v[i] *= i * h;      // arranca do zero, sem soco (a suavização espalhou a largada)
+    for (let i = 1; i <= N; i++) s[i] = s[i - 1] + (v[i - 1] + v[i]) * h / 2;
+    const fit = (this.endS - this.grid.s) / s[N];
+    for (let i = 0; i <= N; i++) v[i] *= fit, s[i] = this.grid.s + s[i] * fit;
   }
 
   /** Distância de corrida no instante `time` (s desde a largada). */
   at(time) {
-    const T = this.T;
     if (time <= 0) return this.grid.s;
+    const { h, v, s } = this, N = s.length - 1;
     if (time >= this.finish) {
-      const v = this.vEnd, dec = Math.max(5, v * v / (2 * 90)), dt = Math.min(time - this.finish, v / dec);
-      return this.endS + v * dt - 0.5 * dec * dt * dt;
+      const v0 = v[N], dec = Math.max(0.5, v0 * v0 / (2 * this.stop)), dt = Math.min(time - this.finish, v0 / dec);
+      return this.endS + v0 * dt - 0.5 * dec * dt * dt;
     }
-    let i = this.cursor;
-    if (T[i] > time) i = 0;                      // voltou no tempo (raro): procura de novo
-    while (i < T.length - 2 && T[i + 1] < time) i++;
-    this.cursor = i;
-    const k = (time - T[i]) / Math.max(1e-6, T[i + 1] - T[i]);
-    return this.base + (i + Math.max(0, Math.min(1, k))) * this.d;
+    const i = Math.min(N - 1, Math.floor(time / h)), f = time / h - i;
+    return s[i] + h * (v[i] * f + (v[i + 1] - v[i]) * f * f / 2);
+  }
+
+  /** Velocidade (m/s) no instante `time`. */
+  speedAt(time) {
+    if (time <= 0) return 0;
+    const { h, v } = this, N = v.length - 1;
+    if (time >= this.finish) return Math.max(0, v[N] - Math.max(0.5, v[N] * v[N] / (2 * this.stop)) * (time - this.finish));
+    const i = Math.min(N - 1, Math.floor(time / h)), f = time / h - i;
+    return v[i] + (v[i + 1] - v[i]) * f;
   }
 }
 
