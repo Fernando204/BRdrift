@@ -8,6 +8,7 @@ import { Lighting } from '../environment/Lighting.js';
 import { World } from '../environment/World.js';
 import { SkidMarks } from '../environment/effects/SkidMarks.js';
 import { TireSmoke } from '../environment/effects/TireSmoke.js';
+import { TireHeat, smokeBits } from '../vehicles/TireHeat.js';
 import { NitroFlames } from '../environment/effects/NitroFlames.js';
 import { SpeedEffects } from './SpeedEffects.js';
 import { NitroSystem } from '../systems/NitroSystem.js';
@@ -133,9 +134,11 @@ export class Game {
     this.club = new ClubManager(this);          // Astral Night Club: exterior no mapa, interior em cena própria
     this.workshop = new WorkshopManager(this);  // Auto Mecânica Pirapora: oficina física (personalização do carro)
     this.residence = new ResidenceManager(this); // casa do protagonista: prédio na rua, escadaria e apartamento 4
-    this.smoke = new TireSmoke(this.scene);
+    this.smoke = new TireSmoke(this.scene);     // fumaça dos pneus (seu carro e os da sala)
+    this.tireHeat = new TireHeat();             // quanto cada pneu seu está queimando
+    this.pavedAt = (x, z, y) => { const map = this.world.map; return map.pavedAt ? map.pavedAt(x, z, y) : map.isOnRoad(x, z); };
     this.flames = new NitroFlames(this.scene);   // chama do nitro (seu carro e os da sala)
-    this.skidMarks = new SkidMarks(this.scene, VEHICLES[this.vehicleId].tireContacts, this.smoke);
+    this.skidMarks = new SkidMarks(this.scene, VEHICLES[this.vehicleId].tireContacts);
     this.input = new InputSystem(this.settings);
     this.audio = new AudioSystem(this.settings.volume);
     this.hud = new HUD();
@@ -165,6 +168,8 @@ export class Game {
     Vehicle.groundAt = (x, z, y) => this.world.map?.surfaceHeight?.(x, z, y) ?? 0;    // suspensão por roda (meio-fio, rampas)
     Vehicle.stepNormal = (x, z, out) => !!this.world.map?.curbNormal?.(x, z, out);
     this.remote.flames = this.flames;
+    this.remote.smoke = this.smoke;
+    this.remote.pavedAt = this.pavedAt;
     const hear = p => { const c = this.cameraController.camera.position; return this.remote.loudnessAt(p, c.x, c.z) * 0.8; };
     this.remote.onNitroStart = p => this.audio.playNitroStart(hear(p));
     this.remote.onBlowOff = (p, bar) => this.audio.playBlowOff(bar, hear(p));
@@ -828,6 +833,7 @@ export class Game {
       this.freight.onMapChanged();
       this.delivery.onMapChanged();
       this.skidMarks.clear();
+      this.smoke.clear();
       if (this.matchRoom) this.mp.announceMap(mapId), this.remote.setLocalMap(mapId);   // sala: avisa os outros
       await new Promise(r => setTimeout(r, Math.max(0, TRAVEL_MIN_MS - (performance.now() - t0))));
     } catch (err) {
@@ -896,7 +902,8 @@ export class Game {
       | (this.vehicle?.openings.flags || 0) | (this.boating.active || this.garages.active ? STATE_FLAGS.HIDDEN : 0)
       | (this.garages.stored ? STATE_FLAGS.NO_CAR : 0)
       | (!onFoot && this.nitro.roomFlag ? STATE_FLAGS.NITRO : 0) | (!onFoot && ctrl.throttle > 0.05 ? STATE_FLAGS.THROTTLE : 0)
-      | (!onFoot && this.thrusters.armed ? STATE_FLAGS.JET_ON : 0) | (!onFoot && this.thrusters.firing ? STATE_FLAGS.JET : 0);
+      | (!onFoot && this.thrusters.armed ? STATE_FLAGS.JET_ON : 0) | (!onFoot && this.thrusters.firing ? STATE_FLAGS.JET : 0)
+      | (this.garages.stored ? 0 : smokeBits(this.tireHeat.level));
   }
 
   /**
@@ -946,6 +953,7 @@ export class Game {
     }
     this.vehicle?.setNeonNight(!!this.environment.night);
     this.skidMarks.setWheelPoints(cfg.tireContacts);
+    this.tireHeat.reset();
     this.applyTuning();
     if (keep) {
       Object.assign(ctrl.state, keep);
@@ -1221,6 +1229,7 @@ export class Game {
       this.hud.setDestination(map.gps);   // some ao sair da cidade
       this.hud.setBest(map.best);
       this.skidMarks.clear();
+      this.smoke.clear();
       this.#resetLaps(map.gps ? '' : '0:00.000');
       this.#spawnVehicle(false, true);
       this.updateHelp();
@@ -1411,6 +1420,7 @@ export class Game {
     await nextFrame();
     if (stale()) return;
     this.flames.prewarm(this.renderer.renderer, camera);
+    this.smoke.prewarm(this.renderer.renderer, camera, this.scene);
   }
 
   /**
@@ -1763,6 +1773,11 @@ export class Game {
       this.refuel.update(dt);
       map.updateLife?.(dt, this, focus);
       this.skidMarks.update(ctrl.state, map);
+      if (this.workshop.active || this.garages.stored) this.tireHeat.reset();
+      else {
+        this.tireHeat.update(ctrl, dt);
+        this.smoke.emitCar(ctrl, this.vehicles.config.tireContacts, ctrl.state, this.tireHeat, this.pavedAt, dt);
+      }
       this.hud.setTimerText(map.timerText(now, focus));
       if (map.currentLap !== undefined && map.currentLap !== this.shownLap) this.shownLap = map.currentLap, this.hud.setLap(this.shownLap);
       this.hud.draw(ctrl, map, focus, this.remote, this.fuel, this.nitro);
@@ -1801,8 +1816,8 @@ export class Game {
       this.dealer.update(dt);
       this.guru.update(dt);
     }
-    this.smoke.update(dt);
     this.remote.update(dt);
+    this.smoke.update(dt, this.cameraController.camera, this.environment.daylight, this.environment.tint);
     this.player.syncPassengerBody();
     // mapa do GPS aberto: redesenha 10x por segundo para os outros jogadores andarem nele
     if (this.gpsMap.open && this.remote.count && (this.gpsRedraw = (this.gpsRedraw || 0) - dt) <= 0) this.gpsRedraw = 0.1, this.gpsMap.draw();

@@ -43,7 +43,7 @@ export class Session {
   look(key) {
     const cars = this.profile?.cars || [];
     return cars.find(c => c.id === key) || cars.find(c => c.carId === key)
-      || { id: null, carId: key, garage: null, colors: {}, lowering: 0, kit: [], kitOwned: [], wheels: null, wheelsRear: null, rimFront: null, rimRear: null, wheelColor: null, wheelColorRear: null, wheelsOwned: [], rimsOwned: [], neonEnabled: false, neonColor: DEFAULT_NEON_COLOR };
+      || { id: null, carId: key, garage: null, colors: {}, lowering: 0, kit: [], kitOwned: [], wheels: null, wheelsRear: null, rimFront: null, rimRear: null, wheelColor: null, wheelColorRear: null, tireLook: null, tireLookRear: null, tireLooksOwned: [], wheelsOwned: [], rimsOwned: [], neonEnabled: false, neonColor: DEFAULT_NEON_COLOR };
   }
 
   /** Carro em uso (aparência completa) ou null. */
@@ -110,11 +110,16 @@ export class Session {
     return (this.catalog?.wheels || []).filter(w => w.fromCar !== carId);
   }
 
+  /** Modelos de pneu para o carro: os que trocam de aro (o caminhão, não). */
+  tiresFor(carId) {
+    return this.carInfo(carId)?.rims?.length ? this.catalog?.tireLooks || [] : [];
+  }
+
   /**
-   * Mesma regra do servidor: cada modelo e cada aro são cobrados uma vez por carro (valem para os dois eixos); os comprados, a
+   * Mesma regra do servidor: cada modelo de roda ou de pneu e cada aro são cobrados uma vez por carro (valem para os dois eixos); os comprados, a
    * roda original e o aro de fábrica são de graça.
    * Pintar o aro custa uma peça por eixo que muda de cor; voltar à cor do modelo é de graça.
-   * @param setup { front: { id, rim, color }, rear: { id, rim, color } } (wheelSetup)
+   * @param setup { front: { id, rim, color, tire }, rear: { id, rim, color, tire } } (wheelSetup)
    * @returns [[nome, preço]] do que falta comprar
    */
   wheelItems(look, setup) {
@@ -123,6 +128,7 @@ export class Session {
     return [
       ...both('id').filter(id => !look.wheelsOwned?.includes(id)).map(id => list.find(w => w.id === id)).filter(Boolean).map(w => [`Rodas: ${w.name}`, w.price]),
       ...both('rim').filter(rim => !look.rimsOwned?.includes(rim)).map(rim => [`Aro ${rim} com pneus`, price]),
+      ...both('tire').filter(id => !look.tireLooksOwned?.includes(id)).map(id => this.catalog?.tireLooks?.find(t => t.id === id)).filter(Boolean).map(t => [`Pneus: ${t.name}`, t.price]),
       ...['front', 'rear'].filter(axle => setup[axle].color && setup[axle].color.toLowerCase() !== paid[axle]?.toLowerCase())
         .map(axle => [`Pintar as rodas ${axle === 'front' ? 'dianteiras' : 'traseiras'}: ${colorName(setup[axle].color)}`, this.catalog?.paintPartPrice ?? 0]),
     ];

@@ -214,8 +214,10 @@ public class GarageService {
      * Rodas de cada eixo: o modelo (front null: o original; rear null: igual à dianteira) e o aro em polegadas (null: o de
      * fábrica). Cada modelo e cada aro são cobrados uma vez por carro e valem para os dois eixos; trocar entre os comprados e
      * voltar ao original é de graça. A cor do aro custa uma peça de pintura por eixo que muda; voltar à do modelo é de graça.
+     * O modelo do pneu (tire e tireRear) é só visual e segue a regra dos modelos de roda.
      */
-    public long wheels(String userId, String carKey, String front, String rear, Integer rimFront, Integer rimRear, String color, String colorRear) {
+    public long wheels(String userId, String carKey, String front, String rear, Integer rimFront, Integer rimRear, String color, String colorRear,
+                       String tire, String tireRear) {
         UserAccount user = profiles.user(userId);
         OwnedCar owned = owned(user, carKey);
         CarCatalog.Car car = catalog.get(owned.getCarId());
@@ -235,6 +237,13 @@ public class GarageService {
             newRims.add(rim);
             cost += catalog.rimPrice();
         }
+        CarCatalog.TireLook tf = tireLookFor(car, tire), tr = tireRear == null || tireRear.isBlank() ? tf : tireLookFor(car, tireRear);
+        List<String> newTires = new ArrayList<>();
+        for (CarCatalog.TireLook t : Arrays.asList(tf, tr)) {
+            if (t == null || owned.getTireLooksOwned().contains(t.id()) || newTires.contains(t.id())) continue;
+            newTires.add(t.id());
+            cost += t.price();
+        }
         String cf = wheelColor(color), cr = colorRear == null || colorRear.isBlank() ? cf : wheelColor(colorRear);
         String paidFront = owned.getWheelColor(), paidRear = owned.getWheelColorRear() == null ? paidFront : wheelColor(owned.getWheelColorRear());
         if (cf != null && !cf.equals(paidFront)) cost += economy.paintPartPrice();
@@ -242,6 +251,8 @@ public class GarageService {
         charge(user, cost);
         owned.getWheelsOwned().addAll(newWheels);
         owned.getRimsOwned().addAll(newRims);
+        owned.getTireLooksOwned().addAll(newTires);
+        owned.setTireLooks(tf == null ? null : tf.id(), tr == tf ? null : tr == null ? ORIGINAL_WHEEL : tr.id());
         owned.setWheels(f == null ? null : f.id());
         owned.setWheelsRear(r == f ? null : r == null ? ORIGINAL_WHEEL : r.id());
         owned.setRimFront(rimFront);
@@ -263,6 +274,14 @@ public class GarageService {
         if (id == null || id.isBlank() || id.equals(ORIGINAL_WHEEL)) return null;
         CarCatalog.Wheel wheel = catalog.wheel(id).orElseThrow(() -> ApiException.badRequest("unknown_wheel", "Roda desconhecida: " + id));
         return car.id().equals(wheel.fromCar()) ? null : wheel;
+    }
+
+    /** Modelo de pneu do catálogo, ou null para o que vem com a roda. */
+    private CarCatalog.TireLook tireLookFor(CarCatalog.Car car, String id) {
+        if (id == null || id.isBlank() || id.equals(ORIGINAL_WHEEL)) return null;
+        if (car.rims().isEmpty()) throw ApiException.badRequest("unknown_tire", "Este veículo não troca de modelo de pneu.");
+        return catalog.tireLooks().stream().filter(t -> t.id().equals(id)).findFirst()
+                .orElseThrow(() -> ApiException.badRequest("unknown_tire", "Pneu desconhecido: " + id));
     }
 
     /** Custo de mudar a altura: por centímetro alterado (baixar ou erguer). */

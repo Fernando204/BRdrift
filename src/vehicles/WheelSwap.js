@@ -1,15 +1,17 @@
-import { Group, Box3, Matrix4, Mesh, Vector3 } from 'three';
+import { BufferAttribute, Group, Box3, Matrix4, Mesh, Vector3 } from 'three';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { tireSize } from './WheelSize.js';
 import { toFloatGeometry } from './Vehicle.js';
 import { lightMaterial } from './CityLight.js';
 import { paintMaterial } from './Finishes.js';
+import { releaseTire, tireGeometry, tireMaterial } from './TireDesigns.js';
 
 /**
  * Troca de rodas, comum ao carro (Vehicle), aos eixos extras do caminhão e à carreta (TrailerRig).
  * Cada roda fica num pivô (Group no centro dela): a roda original é filha do pivô e gira em x; a roda da
  * biblioteca é redimensionada para o raio e a largura do pneu original e espelhada no lado direito (x negativo).
  * Com um aro escolhido (WheelSize.js), a original ou a da biblioteca é refeita com o diâmetro e o pneu daquela medida.
+ * Com um modelo de pneu (TireDesigns.js), a borracha da roda montada dá lugar a ele, na mesma medida.
  */
 const _size = new Vector3(), _center = new Vector3();
 
@@ -38,54 +40,117 @@ export function measureWheel(w) {
 /**
  * Monta o desenho da biblioteca (ou volta à original com design null) numa roda já medida.
  * @param rim aro em polegadas (null: o conjunto com o diâmetro de fábrica, na proporção do próprio desenho)
+ * @param tire modelo de pneu (TIRE_DESIGNS) ou null: o que vem com a roda. Só o desenho: raio e largura não mudam
  */
-export function swapWheel(w, design, rim = null, config = null) {
+export function swapWheel(w, design, rim = null, config = null, tire = null) {
   unpaint(w);
   if (w.custom) {
+    dropTire(w);
     w.custom.traverse(o => { if (o.isMesh) o.material.dispose(), w.resized && o.geometry.dispose(); });
+    for (const g of w.cut || []) g.dispose();
     w.custom.removeFromParent();
     w.custom = null;
   }
   w.resized = false;
+  w.cut = null;
   w.radius = w.fit.radius;
-  w.original.visible = !design && !rim;
+  w.original.visible = !design && !rim && !tire;
   const spin = w.wheel.rotation.x;
   w.wheel = w.original;
-  if (!design && !rim) return;
+  if (w.original.visible) return;
   const side = w.pivot.position.x >= 0 ? 1 : -1, fit = w.fit;
   const mirror = design ? side : 1;   // modelo da biblioteca = roda esquerda (+x), espelhada no lado direito; a original já é a do lado dela
-  const tire = tireSize(config, rim);
+  const size = tireSize(config, rim);
   let node, c, radius, width, grow = 1, cx = fit.cx;
   if (design) {
-    const size = design.box.getSize(_size);
-    node = design.node, c = design.box.getCenter(new Vector3()), radius = Math.max(size.y, size.z) / 2, width = size.x;
+    design.box.getSize(_size);
+    node = design.node, c = design.box.getCenter(new Vector3()), radius = Math.max(_size.y, _size.z) / 2, width = _size.x;
   } else node = w.original, c = new Vector3(fit.cx, 0, 0), radius = fit.radius, width = fit.width;
+  let flange = design ? design.flange : config.wheelSize.flange;
   if (rim) {
-    w.radius = fit.radius * tire.ratio, grow = tire.widthRatio;
+    w.radius = fit.radius * size.ratio, grow = size.widthRatio;
     cx -= side * fit.width * (grow - 1) / 2;         // o pneu mais largo cresce para dentro: a face não passa do para-lama
     // a original guarda a proporção do modelo dela; a da biblioteca vai para o diâmetro do aro escolhido
-    const flange = design ? design.flange : config.wheelSize.flange;
-    const to = design ? radius * tire.flange / w.radius : radius - (radius - flange) * tire.sidewall / tire.ratio;
+    const to = design ? radius * size.flange / w.radius : radius - (radius - flange) * size.sidewall / size.ratio;
     node = design ? resizedDesign(design, radius, to) : resizeOriginal(w, radius, flange, to);
     w.resized = !design;                             // só as geometrias da original são desta roda
+    flange = to;
+  } else if (!design) {
+    node = new Group();                              // a original de fábrica, sem o giro: só a borracha muda
+    const copy = w.original.clone(true);
+    copy.visible = true, copy.rotation.x = 0;
+    node.add(copy);
   }
   const sr = w.radius / radius, sx = fit.width * grow / width;
   const model = design ? node.clone(true) : node;
+  for (const o of model.getObjectsByProperty('isMesh', true)) if (o.userData.baked) o.removeFromParent();   // malhas da versão fundida (CarBake.js)
   model.position.set(cx - c.x * sx * mirror, -c.y * sr, -c.z * sr);
   model.rotation.set(0, 0, 0);
   model.scale.set(sx * mirror, sr, sr);
   const holder = new Group();
   holder.add(model);
+  if (tire) mountTire(w, holder, tire, flange * sr);
   holder.rotation.x = spin;
   holder.traverse(o => {
     o.layers.set(RENDER_LAYERS.VEHICLE);
     if (o.isMesh) {
-      o.material = o.material.clone();   // materiais próprios (o dispose do carro não afeta a biblioteca)
+      if (o !== w.tire) o.material = o.material.clone();   // materiais próprios (o dispose do carro não afeta a biblioteca)
+      lightMaterial(o.material);
       o.castShadow = o.receiveShadow = true;
     }
   });
   w.pivot.add(holder);
   w.custom = w.wheel = holder;
+}
+
+// ------------------------------------------------------------------ modelo de pneu
+
+const RUBBER = /Pneu|Borracha|tyre|TireBlur/i;
+
+/**
+ * Tira a borracha da roda (o material dela ou, quando ele também cobre o aro, os triângulos fora da aba) e põe o modelo escolhido
+ * com a mesma medida: raio e largura do pneu que saiu, assentado onde ele encontrava o aro.
+ */
+function mountTire(w, holder, id, flange) {
+  holder.updateMatrixWorld(true);
+  const meshes = holder.getObjectsByProperty('isMesh', true), box = { min: Infinity, max: -Infinity }, near = { min: Infinity, max: -Infinity };
+  const measure = (geometry, matrix, list) => {
+    for (const i of list) {
+      _p.fromBufferAttribute(geometry.attributes.position, i).applyMatrix4(matrix);
+      const r = Math.hypot(_p.y, _p.z), at = Math.abs(r - flange) < 0.012 ? near : null;
+      box.min = Math.min(box.min, _p.x), box.max = Math.max(box.max, _p.x);
+      if (at) at.min = Math.min(at.min, _p.x), at.max = Math.max(at.max, _p.x);
+    }
+  };
+  w.cut = [];
+  for (const mesh of meshes) {
+    const { geometry } = mesh, P = geometry.attributes.position, list = geometry.index?.array ?? Uint32Array.from({ length: P.count }, (_, i) => i);
+    if (RUBBER.test(mesh.material.name)) { measure(geometry, mesh.matrixWorld, list), mesh.removeFromParent(); continue; }
+    const r = Float32Array.from({ length: P.count }, (_, i) => (_p.fromBufferAttribute(P, i).applyMatrix4(mesh.matrixWorld), Math.hypot(_p.y, _p.z)));
+    if (!list.some(i => r[i] > w.radius * 0.95)) continue;
+    const keep = [], out = [];
+    for (let i = 0; i < list.length; i += 3) (Math.min(r[list[i]], r[list[i + 1]], r[list[i + 2]]) > flange * 0.985 ? out : keep).push(list[i], list[i + 1], list[i + 2]);
+    measure(geometry, mesh.matrixWorld, out);
+    if (w.resized) geometry.dispose();
+    mesh.geometry = geometry.clone().setIndex(new BufferAttribute(Uint32Array.from(keep), 1));
+    w.cut.push(mesh.geometry);
+  }
+  const half = (box.max - box.min) / 2, seat = near.max > near.min ? (near.max - near.min) / 2 : half * 0.86;
+  const fit = { radius: w.radius, bead: flange, seat: Math.min(Math.max(seat, half * 0.84), half * 0.97), half };
+  const tire = new Mesh(tireGeometry(id, fit), tireMaterial(id, fit));
+  tire.name = 'Pneu';
+  tire.position.x = (box.min + box.max) / 2;
+  holder.add(tire);
+  w.tire = tire;
+}
+
+/** Solta o pneu escolhido (a malha é dividida entre as rodas; a textura sai da memória com a última). */
+export function dropTire(w) {
+  if (!w.tire) return;
+  releaseTire(w.tire.material);
+  w.tire.material.dispose();
+  w.tire.removeFromParent();
+  w.tire = null;
 }
 
 // ------------------------------------------------------------------ cor
@@ -156,7 +221,7 @@ function resizeWheel(node, frame, radius, flange, to) {
   frame.updateMatrixWorld(true);
   const inv = frame.matrixWorld.clone().invert();
   node.traverse(o => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.userData.baked) return;
     const geometry = toFloatGeometry(o.geometry), { position, normal } = geometry.attributes;
     geometry.applyMatrix4(_m.multiplyMatrices(inv, o.matrixWorld));
     for (let i = 0; i < position.count; i++) {

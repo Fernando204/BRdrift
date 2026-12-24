@@ -24,12 +24,18 @@ export function wheelColors(look) {
   return { front, rear: look?.wheelColorRear === ORIGINAL ? null : look?.wheelColorRear || front };
 }
 
-/** Aparência ou configuração do carro -> { front: { id, rim, color }, rear: { … } } (id null: roda original; rim null: de fábrica). */
+/** Modelo de pneu de cada eixo (só o desenho; null: o que vem com a roda), com a mesma regra. O caminhão não troca de pneu. */
+export function tireLooks(config, look) {
+  const pick = id => (config?.wheelSize && id && id !== ORIGINAL ? id : null), front = pick(look?.tireLook);
+  return { front, rear: look?.tireLookRear ? pick(look.tireLookRear) : front };
+}
+
+/** Aparência ou configuração do carro -> { front: { id, rim, color, tire }, rear: { … } } (id null: roda original; rim null: de fábrica). */
 export function wheelSetup(config, look) {
   const front = look?.wheels && look.wheels !== ORIGINAL ? look.wheels : null;
   const rear = look?.wheelsRear === ORIGINAL ? null : look?.wheelsRear || front;     // sem escolha própria, a traseira segue a dianteira
-  const color = wheelColors(look);
-  return { front: { id: front, rim: validRim(config, look?.rimFront), color: color.front }, rear: { id: rear, rim: validRim(config, look?.rimRear), color: color.rear } };
+  const color = wheelColors(look), tire = tireLooks(config, look);
+  return { front: { id: front, rim: validRim(config, look?.rimFront), color: color.front, tire: tire.front }, rear: { id: rear, rim: validRim(config, look?.rimRear), color: color.rear, tire: tire.rear } };
 }
 
 function nominal(config, rim) {

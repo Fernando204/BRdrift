@@ -66,6 +66,8 @@ public class CarCatalog {
      * roda original desse carro (para ele não está à venda: é a "Original").
      */
     public record Wheel(String id, String name, int price, String fromCar) {}
+    /** Modelo de pneu à venda para os carros que trocam de aro: só o desenho (src/vehicles/TireDesigns.js), sem efeito na física. */
+    public record TireLook(String id, String name, String about, int price) {}
     /**
      * Nitro de cada carro: tamanho do cilindro (kg) e vazão com o botão apertado (kg/s). Os mesmos números
      * estão em config.tuning.nitro de vehicles.config.js (o jogo prevê o consumo; quem manda é o servidor).
@@ -227,11 +229,12 @@ public class CarCatalog {
         }
     }
 
-    private record File(List<Car> cars, List<Wheel> wheels, int rimPrice, Performance performance, Garages garages, Dealer dealer) {}
+    private record File(List<Car> cars, List<Wheel> wheels, int rimPrice, List<TireLook> tireLooks, Performance performance, Garages garages, Dealer dealer) {}
 
     private final Map<String, Car> cars = new LinkedHashMap<>();
     private final Map<String, Wheel> wheels = new LinkedHashMap<>();
     private final int rimPrice;
+    private final List<TireLook> tireLooks;
     private final Performance performance;
     private final Garages garages;
     private final Dealer dealer;
@@ -242,6 +245,7 @@ public class CarCatalog {
             for (Car car : file.cars()) cars.put(car.id(), car);
             if (file.wheels() != null) for (Wheel w : file.wheels()) wheels.put(w.id(), w);
             rimPrice = file.rimPrice();
+            tireLooks = file.tireLooks() == null ? List.of() : List.copyOf(file.tireLooks());
             performance = file.performance();
             garages = file.garages();
             dealer = file.dealer();
@@ -265,6 +269,8 @@ public class CarCatalog {
 
     /** Preço de um aro novo com os pneus (pago uma vez por carro, vale para os dois eixos). */
     public int rimPrice() { return rimPrice; }
+
+    public List<TireLook> tireLooks() { return tireLooks; }
 
     public Optional<Wheel> wheel(String id) { return Optional.ofNullable(id == null ? null : wheels.get(id)); }
 

@@ -1,15 +1,15 @@
-import { InstancedMesh, Matrix4, Color, Mesh, PlaneGeometry, MeshStandardMaterial, CanvasTexture, SRGBColorSpace, IcosahedronGeometry, Quaternion, Vector3, MeshLambertMaterial, BufferGeometry, Float32BufferAttribute } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { InstancedMesh, Matrix4, Color, Mesh, PlaneGeometry, MeshStandardMaterial, CanvasTexture, SRGBColorSpace, MeshLambertMaterial, BufferGeometry, Float32BufferAttribute } from 'three';
+import { greenery } from './DriftGreenery.js';
 import { ColorBuf, PanelBuf, BRAND, drawLogo, fitText, patchLit } from './DriftKit.js';
 import {
   FLOOR_Y, CENTER, ring, polar, seeded, TOWERS, SCREEN, GANTRY, CONTROL, PORTAL, BOOTHS, FOOD_TRUCKS, RESTROOM, PODIUM, TABLES, PLANTERS, TENTS, SUPPORT, PLINTH, FLAGS, LAMPS,
-  INNER_TREES, lotStalls, LOT, LOT_ROWS, wrap, GATE, BEDS, TOTEMS, GENERATORS, CONTAINER, POSTS,
+  lotStalls, LOT, LOT_ROWS, wrap, GATE, BEDS, TOTEMS, GENERATORS, CONTAINER, POSTS,
 } from './DriftLayout.js';
 
 /**
  * Construções e mobiliário da Ilha do Drift (menos arquibancadas, ver DriftStands.js, e a oficina, ver
  * workshop/DriftWorkshop.js): pórtico e guarita da entrada, torre de controle, food trucks, mesas, sanitários, pódio,
- * tendas e veículos de apoio, torres de luz, telão, postes, bandeiras, carros estacionados e vegetação.
+ * tendas e veículos de apoio, torres de luz, telão, postes, bandeiras, carros estacionados (a vegetação está em DriftGreenery.js).
  * As peças fixas são somadas em poucas malhas por região; o que se repete muito (carros, árvores) é instanciado.
  */
 const { PI, sin, cos } = Math;
@@ -335,69 +335,6 @@ function parking(cx) {
     for (const s of [-1, 1]) B.prism(s * 0.74 - 0.12, s * 0.74 + 0.12, side, '#d8ab1c');
   }
   cx.add(B.mesh(cx.mat.solid, { cast: false }), 'near');
-}
-
-// ------------------------------------------------------------------ vegetação
-/** Árvore ou palmeira; `far`: a versão simples, para as que estão longe da câmera. */
-function treeGeometry(kind, far = false) {
-  if (kind === 'palm') {
-    const B = new ColorBuf();
-    let px = 0, pz = 0;
-    if (far) px = Math.sin(1.4) * 0.5, B.bar([0, 0, 0], [px, 6.25, 0], 0.26, '#826a47');
-    else for (let k = 0; k < 5; k++) { const x = Math.sin(k * 0.28) * 0.5, n = Math.sin((k + 1) * 0.28) * 0.5; B.bar([x, k * 1.25, 0], [n, (k + 1) * 1.25, 0], 0.3 - k * 0.03, k % 2 ? '#8a6f4d' : '#7a6142'), px = n; }
-    for (let k = 0; k < 9; k++) {
-      const a = k / 9 * PI * 2, s = sin(a), c = cos(a), y = 6.25, P = (r, h, w) => [px + s * r + c * w, y + h, pz + c * r - s * w], col = k % 2 ? '#3f7d33' : '#4d8f3a';
-      const p = [[0, 0.05, 0.05], [1.1, 0.5, 0.34], [2.2, 0.15, 0.3], [3.0, -0.75, 0.04]];
-      if (far) p.splice(1, 1);
-      for (let j = 0; j < p.length - 1; j++) { const [r0, h0, w0] = p[j], [r1, h1, w1] = p[j + 1]; B.quad(P(r0, h0, 0), P(r0, h0 - 0.12, w0), P(r1, h1 - 0.12, w1), P(r1, h1, 0), col), B.quad(P(r0, h0 - 0.12, -w0), P(r0, h0, 0), P(r1, h1, 0), P(r1, h1 - 0.12, -w1), col); }
-    }
-    return B.geometry();
-  }
-  const trunk = new ColorBuf().cyl(0, 0, 0, 0.2, 0.13, 2.4, '#6b4b2f', far ? 4 : 6, false).geometry().toNonIndexed(), parts = [trunk], rand = seeded(kind === 'bush' ? 5 : 77);
-  for (const [x, y, z, r, k] of [[0, 3.6, 0, 1.75, 0.92], [0.9, 3.0, 0.5, 1.15, 0.8], [-0.8, 3.1, -0.55, 1.2, 1.02], [0.1, 4.6, -0.1, 1.15, 1.1]]) {
-    const g = new IcosahedronGeometry(far ? r * 1.06 : r, far ? 0 : 1), p = g.attributes.position, seen = new Map(), col = [];
-    for (let i = 0; i < p.count; i++) { const key = [p.getX(i), p.getY(i), p.getZ(i)].map(q => q.toFixed(2)).join(), f = seen.get(key) ?? 0.86 + rand() * 0.26; seen.set(key, f), p.setXYZ(i, x + p.getX(i) * f, y + p.getY(i) * f * 0.85, z + p.getZ(i) * f); const t = k * (0.8 + 0.25 * (p.getY(i) - y + r) / (2 * r)); col.push(0.105 * t, 0.235 * t, 0.06 * t); }
-    g.setAttribute('color', new Float32BufferAttribute(col, 3)), g.deleteAttribute('uv'), g.computeVertexNormals();
-    parts.push(g);
-  }
-  return mergeGeometries(parts);
-}
-
-const TREE_NEAR = 95;                            // m da câmera
-function greenery(cx) {
-  const M = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), p = new Vector3(), s = new Vector3(), c = new Color(), rand = seeded(3303);
-  const lists = { tree: [], palm: [] };
-  for (const t of INNER_TREES) lists[t.kind].push([t.u, 0, t.v, t.s]);
-  // mata dos morros da ilha, em volta da cerca
-  for (const [u, y, v, k] of cx.hills) if (rand() < (k === 1 ? 0.25 : 0.5)) lists[rand() < 0.16 ? 'palm' : 'tree'].push([u + (rand() - 0.5) * 5, y - 0.45, v + (rand() - 0.5) * 5, 0.95 + rand() * 0.75]);
-  // duas malhas instanciadas por espécie (a completa, para as árvores perto da câmera, e a simples): quem vai em qual é
-  // refeito quando a câmera anda; nenhuma projeta sombra
-  const sets = ['tree', 'palm'].map(kind => {
-    const list = lists[kind].map(([u, y, v, k]) => ({
-      u, v, m: M.compose(p.set(u, y, v), q.setFromAxisAngle(up, rand() * 6.28), s.set(k, k * (0.9 + rand() * 0.25), k)).toArray(),
-      c: c.setHSL(0.25 + rand() * 0.06, 0.12, 0.78 + rand() * 0.2).toArray(),
-    }));
-    const lod = [false, true].map(far => {
-      const inst = new InstancedMesh(treeGeometry(kind, far), kind === 'palm' ? cx.mat.soft : cx.mat.solid, list.length);
-      list.forEach((t, i) => { inst.setMatrixAt(i, M.fromArray(t.m)), inst.setColorAt(i, c.fromArray(t.c)); });
-      inst.computeBoundingSphere(), inst.receiveShadow = inst.castShadow = false;   // (calculada com todas: vale para qualquer divisão)
-      return cx.add(inst);
-    });
-    return { list, lod };
-  });
-  let cu = Infinity, cv = 0;
-  cx.updaters.push(cam => {
-    if (Math.hypot(cam.u - cu, cam.v - cv) < 14) return;
-    cu = cam.u, cv = cam.v;
-    for (const { list, lod } of sets) {
-      const n = [0, 0];
-      for (const t of list) {
-        const k = Math.hypot(t.u - cu, t.v - cv) < TREE_NEAR ? 0 : 1, i = n[k]++;
-        lod[k].instanceMatrix.array.set(t.m, i * 16), lod[k].instanceColor.array.set(t.c, i * 3);
-      }
-      lod.forEach((mesh, k) => { mesh.count = n[k], mesh.visible = n[k] > 0, mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; });
-    }
-  });
 }
 
 // ------------------------------------------------------------------ telão

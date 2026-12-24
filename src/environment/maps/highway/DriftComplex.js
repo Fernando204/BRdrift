@@ -46,7 +46,7 @@ export class DriftComplex {
     this.radius = ISLAND_R;
     this.inter = new Interchange(this, hw, kit);
     const M = createDriftMaterials(hw);
-    this.mat = M.mat, this.signs = M.signs, this.decals = M.decals, this.sponsors = M.sponsors, this.materials = M;
+    this.mat = M.mat, this.signs = M.signs, this.decals = M.decals, this.sponsors = M.sponsors, this.materials = M, this.maps = M.maps;
     this.#build();
   }
 
@@ -218,5 +218,6 @@ export class DriftComplex {
     this.parked.dispose();
     this.workshop.dispose();
     for (const t of Object.values(this.mat)) t.map?.dispose?.();
+    this.maps.noise.dispose(), this.maps.mask.dispose();
   }
 }

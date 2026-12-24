@@ -66,7 +66,7 @@ export class ApiClient {
   suspension(carId, lowering) { return this.request('POST', '/garage/suspension', { carId, lowering }); }
   neon(carId, enabled, color) { return this.request('POST', '/garage/neon', { carId, enabled, color }); }
   bodyKit(carId, installed) { return this.request('POST', '/garage/bodykit', { carId, installed }); }
-  /** Rodas: { wheels, wheelsRear, rimFront, rimRear, wheelColor, wheelColorRear } (modelo, aro e cor de cada eixo; ver WheelSize.js). */
+  /** Rodas: { wheels, wheelsRear, rimFront, rimRear, wheelColor, wheelColorRear, tireLook, tireLookRear } (modelo, aro, cor e pneu de cada eixo; ver WheelSize.js). */
   wheels(carId, setup) { return this.request('POST', '/garage/wheels', { carId, ...setup }); }
   turbo(carId, level) { return this.request('POST', '/garage/turbo', { carId, level }); }
   /** Troca de motor: engine é o motor que fica no carro (null = o original). */

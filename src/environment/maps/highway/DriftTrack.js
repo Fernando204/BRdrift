@@ -15,6 +15,9 @@ const Y = FLOOR_Y, PAINT = Y + 0.008, { PI } = Math, TAU = PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 const xz = p => ({ x: p.u, z: p.v });
 const UP = { up: true, cast: false };
+/** Chão por último, do que está por cima para o que está por baixo: a GPU descarta os pontos já cobertos sem calcular a cor deles. */
+const ORDER = { kerb: 0.1, paint: 0.1, yellow: 0.1, track: 0.2, plain: 0.2, beds: 0.2, escape: 0.3, street: 0.3, gravel: 0.4, pavers: 0.5, grass: 0.6 };
+const ground = (cx, name, mesh) => { if (mesh) mesh.renderOrder = ORDER[name], cx.far.add(mesh); };
 
 export function buildTrack(cx) {
   buildIsland(cx);
@@ -53,7 +56,7 @@ function buildIsland(cx) {
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3)), g.setAttribute('color', new Float32BufferAttribute(colors, 3));
   g.setIndex(idx), g.computeVertexNormals();
-  const m = new Mesh(g, cx.mat.terrain);
+  const m = new Mesh(g, cx.mat.hill);
   m.receiveShadow = true;
   cx.far.add(m);
 }
@@ -136,10 +139,7 @@ function buildGround(cx) {
   for (const [u0, u1] of [[-140, -168]]) for (let u = u0 + 6; u >= u1; u -= 8) L(B.paint, P([u, 219], [u, 237]), 0, 0.12);
   for (const u of [-64.8, -74, -84.2, -95]) L(B.paint, P([u, 250.6], [u, 255.4]), 0, 0.12);
 
-  for (const [b, m, o] of [[B.grass, cx.mat.grass, UP], [B.pavers, cx.mat.pavers, UP], [B.beds, cx.mat.beds, UP], [B.street, cx.mat.street, UP], [B.paint, cx.mat.paint, UP], [B.yellow, cx.mat.yellow, UP]]) {
-    const mesh = b.mesh(m, o);
-    if (mesh) cx.far.add(mesh);
-  }
+  for (const k in B) ground(cx, k, B[k].mesh(cx.mat[k], UP));
   const D = new PanelBuf(), dy = PAINT + 0.004, arrow = (u, v, rot) => D.floor(u, dy, v, 0.9, 2.6, rot, cx.decals.arrow);
   arrow(-3, 238, 0), arrow(3, 238, PI), arrow(-3, 292, 0), arrow(3, 292, PI), arrow(22.7, 250, PI), arrow(179.3, 250, 0), arrow(60, 244.5, PI / 2), arrow(130, 244.5, PI / 2), arrow(130, 225.5, -PI / 2), arrow(60, 225.5, -PI / 2);
   for (let k = 0; k < 3; k++) D.floor(LOT.su0 + (k + 0.5) * LOT.stallW, dy, 250.3, 1.9, 1.9, 0, cx.decals.cadeirante);
@@ -181,9 +181,21 @@ function buildRing(cx) {
   // zebras: bordo interno (menos nas bocas das ligações) e externo (menos nos portões)
   const mouth = phi => { const p = polar(phi, ring.ri(phi) - 0.6); return LINKS.some(l => linkMargin(l, p.u, p.v) < 0.4); };
   const gap = phi => inGateGap(phi) || inGateGap(phi + 0.02) || inGateGap(phi - 0.02);
-  const kerbUv = (phi, k) => [0, lens[k] / 2.5, 1, lens[k] / 2.5];
-  band(B.kerb, phi => ring.ri(phi) - 0.75, phi => ring.ri(phi) + 0.55, kerbUv, PAINT, mouth);
-  band(B.kerb, phi => ring.re(phi) - 0.35, phi => ring.re(phi) + 0.95, kerbUv, PAINT, gap);
+  const blocks = Math.round(len / 2.5), kerbUv = (phi, k) => [0, lens[k] / len * blocks, 1, lens[k] / len * blocks];
+  // perfil de zebra de autódromo: nasce rente ao asfalto, sobe 25 mm e termina num chanfro; nas pontas desce até o chão
+  const KERB = [[0, 0], [0.45, 0.01], [0.9, 0.025], [1, -0.014]];
+  const kerb = (track, out, skip) => {                                    // track/out: raio do lado da pista e do lado de fora
+    let last = -1;
+    for (let k = 0; k <= N; k++) {
+      const phi = k / N * TAU, off = j => skip(phi + j / N * TAU);
+      if (off(0)) { last = -1; continue; }
+      const up = off(1) || off(-1) ? 0 : off(2) || off(-2) ? 0.6 : 1, i = B.kerb.count, v = lens[k] / len * blocks;
+      for (const [x, h] of KERB) { const p = polar(phi, lerp(track(phi), out(phi), x)); B.kerb.vert(p.u, PAINT + h * (h > 0 ? up : 1), p.v, x, v); }
+      if (last >= 0) for (let j = 0; j < KERB.length - 1; j++) B.kerb.upTri(last + j, last + j + 1, i + j), B.kerb.upTri(last + j + 1, i + j + 1, i + j);
+      last = i;
+    }
+  };
+  kerb(phi => ring.ri(phi) + 0.55, phi => ring.ri(phi) - 0.75, mouth), kerb(phi => ring.re(phi) - 0.35, phi => ring.re(phi) + 0.95, gap);
   band(B.paint, phi => ring.ri(phi) + 0.85, phi => ring.ri(phi) + 1.03, kerbUv, PAINT, mouth);
   band(B.paint, phi => ring.re(phi) - 0.83, phi => ring.re(phi) - 0.65, kerbUv, PAINT, gap);
   // bordas das ligações e do pátio
@@ -217,20 +229,22 @@ function buildRing(cx) {
       B.paint.upTri(q[0], q[1], q[2]), B.paint.upTri(q[1], q[3], q[2]);
     }
   }
-  for (const k in B) { const m = B[k].mesh(cx.mat[k], UP); if (m) cx.far.add(m); }
+  for (const k in B) ground(cx, k, B[k].mesh(cx.mat[k], k === 'kerb' ? { cast: false } : UP));
 }
 
 // ------------------------------------------------------------------ marcas de pneu
 /** Pares de riscos escuros que somem nas pontas: drifts no anel, círculos no pátio e a linha das ligações. */
 function buildMarks(cx) {
-  const rand = seeded(1313), pos = [], col = [], idx = [];
+  const rand = seeded(1313), pos = [], col = [], idx = [], uv = [];
+  let id = 0;
   const mark = (pts, off, w, alpha) => {
-    let prev = -1;
+    let prev = -1, run = 900 * id++;                                     // cada risco lê outro pedaço do ruído
     const n = pts.length;
     pts.forEach((p, i) => {
       const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, n - 1)], d = Math.hypot(b.u - a.u, b.v - a.v) || 1, nx = (b.v - a.v) / d, nz = -(b.u - a.u) / d;
+      if (i) run += Math.hypot(p.u - a.u, p.v - a.v);
       const al = alpha * Math.min(1, i / 5, (n - 1 - i) / 5), q = pos.length / 3;
-      for (const s of [-1, 1]) pos.push(p.u + nx * (off + s * w / 2), PAINT - 0.003, p.v + nz * (off + s * w / 2)), col.push(1, 1, 1, al);
+      for (const s of [-1, 1]) pos.push(p.u + nx * (off + s * w / 2), PAINT - 0.003, p.v + nz * (off + s * w / 2)), col.push(1, 1, 1, al), uv.push((s + 1) / 2, run);
       if (prev >= 0) idx.push(prev, q, prev + 1, prev + 1, q, q + 1);
       prev = q;
     });
@@ -253,8 +267,29 @@ function buildMarks(cx) {
   }
   // saída da oficina e do portão
   pair(spline([[-14, 246], [-8, 250], [-3.4, 258], [-3, 276], [-2, 300], [8, 330], [30, 345]], 3), 1.4, 0.22, 0.4);
+  // frenagens: riscos retos e curtos antes das zonas de julgamento e na chegada ao portão
+  for (const phi of [2.75, 1.75, -0.05, -1.95, PI - 0.2]) for (let k = 0; k < 4; k++) {
+    const s = (rand() - 0.3) * 0.9, L = 0.1 + rand() * 0.12, p0 = phi + (rand() - 0.5) * 0.22, drift = (rand() - 0.5) * 0.12;
+    pair(Array.from({ length: 13 }, (_, i) => { const a = p0 - L * i / 12; return polar(a, ring.rc(a) + (s + drift * i / 12) * ring.hw(a)); }), 1.45, 0.24, 0.5 + rand() * 0.35);
+  }
+  // escapadas: atravessam a zebra e correm rente à mureta antes de voltar
+  for (let k = 0; k < 13; k++) {
+    const phi0 = rand() * TAU, L = 0.16 + rand() * 0.16, reach = 0.45 + rand() * 0.45, dir = rand() < 0.7 ? 1 : -1;
+    if (inGateGap(phi0) || inGateGap(phi0 + dir * L) || inGateGap(phi0 + dir * L / 2)) continue;
+    pair(Array.from({ length: 19 }, (_, i) => { const t = i / 18, a = phi0 + dir * L * t; return polar(a, lerp(ring.re(a) - 3, ring.ra(a) - 1, Math.sin(t * PI) * reach)); }), 1.3 + rand() * 0.5, 0.24, 0.45 + rand() * 0.3);
+  }
+  // manchas: óleo nas vagas e nos pátios, borracha moída no pátio de 360° e na largada
+  const stain = (u, v, r, alpha) => {
+    const q = pos.length / 3, a0 = rand() * TAU, k = 0.6 + rand() * 0.8;
+    pos.push(u, PAINT - 0.003, v), col.push(1, 1, 1, alpha), uv.push(2, 0);
+    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, w = r * (0.75 + rand() * 0.5), x = Math.sin(a) * w, z = Math.cos(a) * w * k; pos.push(u + x * Math.cos(a0) + z * Math.sin(a0), PAINT - 0.003, v - x * Math.sin(a0) + z * Math.cos(a0)), col.push(1, 1, 1, 0), uv.push(2, 0), idx.push(q, q + 1 + i, q + 1 + (i + 1) % 9); }
+  };
+  for (const row of LOT_ROWS) for (let u = LOT.su0 + LOT.stallW / 2; u < LOT.su1; u += LOT.stallW) if (rand() < 0.55) stain(u + (rand() - 0.5) * 0.7, row.back - row.dir * (1.2 + rand() * 1.1), 0.22 + rand() * 0.45, 0.45 + rand() * 0.4);
+  for (let k = 0; k < 14; k++) stain(lerp(PADDOCK.u0 + 3, PADDOCK.u1 - 3, rand()), lerp(PADDOCK.v0 + 3, PADDOCK.v1 - 3, rand()), 0.3 + rand() * 0.8, 0.4 + rand() * 0.35);
+  for (let k = 0; k < 10; k++) stain(lerp(WORKSHOP_LOT.u0 + 2, WORKSHOP_LOT.u1 - 2, rand()), lerp(WORKSHOP_LOT.v0 + 2, WORKSHOP_LOT.v1 - 2, rand()), 0.25 + rand() * 0.6, 0.45 + rand() * 0.35);
+  for (let k = 0; k < 12; k++) { const a = GANTRY.phi + 0.02 + rand() * 0.08, p = polar(a, ring.rc(a) + (rand() - 0.5) * 1.5 * ring.hw(a)); stain(p.u, p.v, 0.4 + rand() * 0.9, 0.4 + rand() * 0.3); }
   const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3)), g.setAttribute('color', new Float32BufferAttribute(col, 4)), g.setIndex(idx);
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3)), g.setAttribute('color', new Float32BufferAttribute(col, 4)), g.setAttribute('aMark', new Float32BufferAttribute(uv, 2)), g.setIndex(idx);
   g.computeBoundingSphere();
   const m = new Mesh(g, cx.mat.marks);
   m.renderOrder = 1;
@@ -265,18 +300,34 @@ function buildMarks(cx) {
 const WALL = [[0, 0], [0.03, 0.1], [0.14, 0.34], [0.2, 0.98], [0.5, 0.98], [0.5, 0]];
 function buildBarriers(cx) {
   const { Buf } = cx.kit, solid = new ColorBuf(), steel = new ColorBuf(), signs = new PanelBuf(), mesh = new Buf(), rand = seeded(5005);
-  const profile = (pts, inward) => {                                     // muro de concreto pintado: faixa vermelha e branca no topo
-    let prev = null, acc = 0;
-    pts.forEach((p, i) => {
+  const wall = { p: [], w: [], i: [] };
+  /** Muro de concreto em blocos (cor, juntas e manchas no material `wall`): liso ao longo, com quinas no perfil, nas dobras e nas pontas. */
+  const profile = (pts, inward, use) => {
+    const vert = (q, al, y, k) => (wall.p.push(...q), wall.w.push(al, y, k), wall.p.length / 3 - 1);
+    const rows = pts.map((p, i) => {
       const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / d * inward, nz = (b[0] - a[0]) / d * inward;
-      const row = WALL.map(([o, y]) => [p[0] - nx * o, y, p[1] - nz * o]);
-      if (prev) for (let j = 0; j < WALL.length - 1; j++) {
-        const c = j === 3 || j === 2 ? (j === 3 ? (Math.floor(acc / 6) % 2 ? BRAND.red : BRAND.white) : '#c9c6bd') : '#b7b4ab';
-        inward > 0 ? solid.at(0, 0).quad(prev[j], row[j], row[j + 1], prev[j + 1], c) : solid.at(0, 0).quad(row[j], prev[j], prev[j + 1], row[j + 1], c);
-      }
-      if (i) acc += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
-      prev = row;
+      return WALL.map(([o, y]) => [p[0] - nx * o, y, p[1] - nz * o]);
     });
+    const turn = pts.map((p, i) => {
+      if (!i || i === pts.length - 1) return 0;
+      const a = pts[i - 1], b = pts[i + 1], t = Math.atan2(b[1] - p[1], b[0] - p[0]) - Math.atan2(p[1] - a[1], p[0] - a[0]);
+      return Math.abs(Math.atan2(Math.sin(t), Math.cos(t)));
+    });
+    let acc = 0;
+    const al = pts.map((p, i) => i ? acc += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0);
+    for (let j = 0; j < WALL.length - 1; j++) {
+      const k = j < 3 ? use : 0, pair = i => [vert(rows[i][j], al[i], WALL[j][1], k), vert(rows[i][j + 1], al[i], WALL[j + 1][1], k)];
+      let last = pair(0);
+      for (let i = 1; i < rows.length; i++) {
+        const [c, d] = pair(i), [a, b] = last;
+        inward > 0 ? wall.i.push(a, c, d, a, d, b) : wall.i.push(c, a, b, c, b, d);
+        last = turn[i] > 0.3 ? pair(i) : [c, d];
+      }
+    }
+    for (const end of [0, rows.length - 1]) {                              // tampa das pontas (a meio bloco: sem junta em cima)
+      const ids = rows[end].map((q, j) => vert(q, 2, WALL[j][1], 0)), flip = (end === 0) === (inward > 0);
+      for (let j = 1; j < ids.length - 1; j++) flip ? wall.i.push(ids[0], ids[j], ids[j + 1]) : wall.i.push(ids[0], ids[j + 1], ids[j]);
+    }
   };
   /** Tela de proteção: postes a cada ~6 m, inclinados para dentro no alto, e a malha entre eles. */
   const net = (pts, y0, y1, out, every = 2, color = '#7d848c') => {
@@ -294,7 +345,7 @@ function buildBarriers(cx) {
   let sp = 0;
   for (const run of BARRIER_RUNS) {
     const pts = run.map(phi => { const p = polar(phi, ring.rb(phi)); return [p.u, p.v]; });
-    profile(pts, -1);                                                    // a face da frente olha para a pista
+    profile(pts, -1, 1);                                                   // a face da frente olha para a pista
     net(pts, 0.98, 3.7, -0.35);
     for (let i = 3; i < run.length - 2; i += 3) {                        // faixas dos patrocinadores, na face voltada para a pista
       const phi = run[i], r = ring.rb(phi);
@@ -303,7 +354,7 @@ function buildBarriers(cx) {
       signs.panel(p.u, 0.62, p.v, 5.6, 0.62, Math.atan2(b[1] - a[1], -(b[0] - a[0])), cx.signs['sp' + sp++ % cx.sponsors], 0.06);
     }
   }
-  GATE_WALLS.forEach((w, k) => { profile(w, [-1, 1, 1, -1][k]); if (k < 2) net(w, 0.98, 2.9, k % 2 ? 0.25 : -0.25); });
+  GATE_WALLS.forEach((w, k) => { profile(w, [-1, 1, 1, -1][k], 0.5); if (k < 2) net(w, 0.98, 2.9, k % 2 ? 0.25 : -0.25); });
   // gradis entre os módulos das arquibancadas
   for (const [u0, v0, u1, v1] of STAND_GATES) {
     const L = Math.hypot(u1 - u0, v1 - v0);
@@ -311,7 +362,7 @@ function buildBarriers(cx) {
     net([[u0, v0], [u1, v1]], 0.4, 2.36, 0, 1, '#5d646c');
   }
   // cerca do complexo: mureta baixa e gradil
-  profile(FENCE, 1), net(FENCE, 0.9, 2.5, 0.25, 1, '#5d646c');
+  profile(FENCE, 1, 0), net(FENCE, 0.9, 2.5, 0.25, 1, '#5d646c');
   for (const p of FENCE.length ? [FENCE[2], FENCE[FENCE.length - 3]] : []) solid.at(p[0], p[1]).box(0, 0, 0, 0.8, 3.1, 0.8, '#2a2e37').box(0, 3.1, 0, 1, 0.16, 1, BRAND.red);
   // pilhas de pneus (instâncias): vermelhas e brancas alternadas
   const spots = [];
@@ -325,7 +376,12 @@ function buildBarriers(cx) {
   inst.computeBoundingSphere(), inst.receiveShadow = true;
   cx.near.add(inst);
 
-  cx.add(solid.mesh(cx.mat.solid)), cx.add(steel.mesh(cx.mat.steel, { cast: false }), 'mid');
+  const wg = new BufferGeometry();
+  wg.setAttribute('position', new Float32BufferAttribute(wall.p, 3)), wg.setAttribute('aWall', new Float32BufferAttribute(wall.w, 3)), wg.setIndex(wall.i);
+  wg.computeVertexNormals(), wg.computeBoundingSphere();
+  const walls = new Mesh(wg, cx.mat.wall);
+  walls.castShadow = walls.receiveShadow = true;
+  cx.add(walls), cx.add(solid.mesh(cx.mat.solid)), cx.add(steel.mesh(cx.mat.steel, { cast: false }), 'mid');
   cx.signBuf = signs;
   const m = mesh.mesh(cx.mat.mesh, { cast: false });
   m.renderOrder = 2;

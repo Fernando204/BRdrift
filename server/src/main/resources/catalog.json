@@ -31,6 +31,10 @@
         { "id": "parachoque_traseiro", "name": "Para-choque traseiro com difusor", "price": 550, "paintFrom": "Carroceria", "group": "para_choque_traseiro" },
         { "id": "saias", "name": "Saias laterais", "price": 400, "paintFrom": "Carroceria", "group": "saia_esquerda saia_direita" },
         { "id": "aerofolio_drift", "name": "Drift: aerofólio", "price": 550, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "ducktail_classico", "name": "Ducktail clássico", "price": 320, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "ducktail_esportivo", "name": "Ducktail esportivo", "price": 420, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "ducktail_largo", "name": "Ducktail largo", "price": 580, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
+        { "id": "ducktail_agressivo", "name": "Ducktail agressivo", "price": 640, "paintFrom": "Tampa_Porta_Malas", "group": "aerofolio" },
         { "id": "parachoque_dianteiro_drift", "name": "Drift: para-choque dianteiro", "price": 700, "paintFrom": "Carroceria", "group": "para_choque_dianteiro" },
         { "id": "parachoque_traseiro_drift", "name": "Drift: para-choque traseiro", "price": 680, "paintFrom": "Carroceria", "group": "para_choque_traseiro" },
         { "id": "saia_esquerda_drift", "name": "Drift: saia esquerda", "price": 240, "paintFrom": "Carroceria", "group": "saia_esquerda" },
@@ -496,6 +500,13 @@
     { "id": "competicao", "name": "Endurance cubo rápido", "price": 1400 }
   ],
   "rimPrice": 350,
+  "tireLooks": [
+    { "id": "street", "name": "Altivo Street SR", "about": "racing street, quatro sulcos", "price": 400 },
+    { "id": "semi_slick", "name": "Tangente R2", "about": "semi-slick, dois sulcos", "price": 500 },
+    { "id": "drift", "name": "Derrape D90", "about": "drift competition", "price": 550 },
+    { "id": "slick", "name": "Vortak GP-S", "about": "racing slick, sem sulcos", "price": 650 },
+    { "id": "custom", "name": "Brasa Custom Racing", "about": "grafismo no flanco", "price": 800 }
+  ],
   "performance": {
     "turbo": [
       { "level": 1, "name": "Turbo básico", "price": 900, "description": "Turbina pequena com pouca pressão: enche cedo e dá fôlego nas retomadas." },

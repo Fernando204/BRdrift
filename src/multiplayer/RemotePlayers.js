@@ -1,4 +1,5 @@
 import { indicatorsLive } from '../vehicles/VehicleElectrics.js';
+import { smokeFromBits } from '../vehicles/TireHeat.js';
 import { Vector3, Box3, Mesh, BoxGeometry, MeshBasicMaterial } from 'three';
 import { Vehicle } from '../vehicles/Vehicle.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
@@ -34,6 +35,7 @@ export const STATE_FLAGS = {
   // ultra propulsores (caminhão): JET_ON ligados (bocal aceso), JET disparando (chama)
   JET_ON: 65536, JET: 131072,
   // 1 << 18 a 1 << 21: as outras portas e o capô (OPENING_FLAGS, vehicles/Openings.js)
+  // 1 << 22 a 1 << 26: fumaça dos pneus (smokeBits, vehicles/TireHeat.js)
 };
 
 /**
@@ -65,6 +67,8 @@ export class RemotePlayers {
     this.taxiPoints = [];           // pontos do táxi desenhados nos mapas (TaxiSystem)
     this.taxiLevels = new Map();    // id -> nível de quem está em serviço (vale mesmo antes do jogador aparecer)
     this.flames = null;             // NitroFlames (chama do nitro dos outros)
+    this.smoke = null;              // TireSmoke (fumaça dos pneus dos outros)
+    this.pavedAt = null;            // (x, z, y) => asfalto?
     this.onNitroStart = null;       // (jogador) ligou o nitro: som do tranco
     this.onBlowOff = null;          // (jogador, bar) tirou o pé com o turbo cheio: som do alívio
     this.neonNight = false;
@@ -416,6 +420,7 @@ export class RemotePlayers {
       p.vehicle.update(dt, p.proxy);
       this.#updateRig(p, A, B, k, footA, footB, dt);
       this.#updatePerformance(p, f, footB, dt);
+      this.#updateSmoke(p, A, B, footA || footB, f, dt);
       this.#updateCharacter(p, A, B, footA, footB, k, f);
     }
   }
@@ -514,6 +519,26 @@ export class RemotePlayers {
       if (bar > 0) this.onBlowOff?.(p, bar * 0.8);
     }
     p.throttle = throttle;
+  }
+
+  /**
+   * Fumaça dos pneus dos outros: a intensidade de cada eixo vem nos bits do estado; para onde a borracha raspa sai do
+   * movimento do carro (de lado) e, patinando, do giro das rodas de trás (para trás).
+   */
+  #updateSmoke(p, A, B, onFoot, f, dt) {
+    if (!this.smoke || !this.pavedAt) return;
+    const burn = p.burn ||= { level: new Float64Array(4), vx: new Float64Array(4), vz: new Float64Array(4), rub: new Float64Array(4) };
+    const { rear, front } = onFoot || p.noCar ? { rear: 0, front: 0 } : smokeFromBits(f), s = p.proxy.state, blend = 1 - Math.exp(-dt / 0.12);
+    s.vx = onFoot ? 0 : B[3], s.vz = onFoot ? 0 : B[4];
+    const sh = Math.sin(s.h), ch = Math.cos(s.h), side = s.vx * ch - s.vz * sh;
+    for (let i = 0; i < 4; i++) {
+      const spin = i > 1 ? -9 * rear : 0;
+      burn.level[i] += ((i > 1 ? rear : front) - burn.level[i]) * blend;
+      if (burn.level[i] < 0.01) burn.level[i] = 0;
+      burn.vx[i] = ch * side + sh * spin, burn.vz[i] = -sh * side + ch * spin;
+      burn.rub[i] = burn.level[i] * 12;
+    }
+    if (p.vehicle.root.visible) this.smoke.emitCar(p, VEHICLES[p.carId].tireContacts, s, burn, this.pavedAt, dt);
   }
 
   /** O nitro dos outros mais alto que se ouve daqui (0..1, cai com a distância). */

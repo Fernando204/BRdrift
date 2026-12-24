@@ -2,7 +2,8 @@ import { Group, Mesh, MeshStandardMaterial, TorusGeometry, CylinderGeometry, Vec
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { wheelLibrary } from './WheelLibrary.js';
-import { wrapWheel, measureWheel, paintWheel, swapWheel } from './WheelSwap.js';
+import { dropTire, wrapWheel, measureWheel, paintWheel, swapWheel } from './WheelSwap.js';
+import { isTire } from './TireDesigns.js';
 import { axleRadii, dropLimit, wheelSetup } from './WheelSize.js';
 import { paintMaskFor, applyPaintMask, MaskPaintColor } from './PaintMask.js';
 import { Suspension } from './Suspension.js';
@@ -78,7 +79,7 @@ export class Vehicle {
 
     this.lod = new CarLod(this.root, config.bodyHalfSize || [0.9, 2.2], remote ? 1 : 0, () => this.#lodFrames(), () => this.openings.anyOpen);
     this.spin = new Float64Array(4);     // ângulo de cada roda (rad): fl, fr, rl, rr
-    this.axleMounted = { front: '|', rear: '|' };           // 'roda|aro' montados em cada eixo
+    this.axleMounted = { front: '||', rear: '||' };           // 'roda|aro|pneu' montados em cada eixo
     this.axleRadius = { front: config.physics.wheelRadius, rear: config.physics.wheelRadius };
     this.axleLift = NO_LIFT;
     this.steeringAngle = 0;          // ângulo animado do volante (com mola)
@@ -713,7 +714,7 @@ export class Vehicle {
   /**
    * Rodas de cada eixo: modelo da biblioteca (rodas.glb) ou o original, e o aro (WheelSize.js). A biblioteca é baixada na
    * primeira vez que alguém usa uma roda trocada; até lá o carro fica com as originais, já no tamanho escolhido.
-   * @param look { wheels, wheelsRear, rimFront, rimRear, wheelColor, wheelColorRear }
+   * @param look { wheels, wheelsRear, rimFront, rimRear, wheelColor, wheelColorRear, tireLook, tireLookRear }
    */
   setWheels(look) {
     const want = this.wheelsWanted = wheelSetup(this.config, look), { front, rear } = want;
@@ -730,15 +731,15 @@ export class Vehicle {
    * carro, centralizada no mesmo cubo e espelhada no lado direito (x negativo). Gira e esterça como a original.
    */
   #mountWheels({ front, rear }) {
-    const axle = (key, { id, rim, color }, wheels) => {
-      mount(key, id, rim, wheels);
+    const axle = (key, { id, rim, color, tire }, wheels) => {
+      mount(key, id, rim, isTire(tire) ? tire : null, wheels);
       for (const w of wheels) paintWheel(w, color);
     };
-    const mount = (key, id, rim, wheels) => {
-      const design = id ? wheelLibrary.design(id) : null, mounted = `${design ? id : ''}|${rim || ''}`;
+    const mount = (key, id, rim, tire, wheels) => {
+      const design = id ? wheelLibrary.design(id) : null, mounted = `${design ? id : ''}|${rim || ''}|${tire || ''}`;
       if (this.axleMounted[key] === mounted) return;
       this.axleMounted[key] = mounted;
-      for (const w of wheels) swapWheel(w, design, rim, this.config);
+      for (const w of wheels) swapWheel(w, design, rim, this.config, tire);
     };
     const all = Object.values(this.wheels);
     axle('front', front, all.filter(w => w.front));
@@ -850,6 +851,7 @@ export class Vehicle {
     this.engineBay?.dispose();
     // personagens sentados usam materiais compartilhados com os outros: saem antes de liberar o carro
     for (const o of [...this.model.children]) if (o.userData.isCharacter) o.removeFromParent();
+    for (const w of Object.values(this.wheels)) dropTire(w);
     const materials = new Set();
     this.root.traverse(o => {
       if (o.material) for (const m of [].concat(o.material)) materials.add(m);

@@ -62,10 +62,9 @@ export class SkidMarks {
   /**
    * @param wheelPoints [[x lateral, z longitudinal, 0 dianteira | 1 traseira], ...] no referencial do carro
    */
-  constructor(scene, wheelPoints, smoke) {
+  constructor(scene, wheelPoints) {
     this.asphalt = new MarkBuffer(scene, 3e3, [0.02, 0.02, 0.025]);
     this.dirt = new MarkBuffer(scene, 2e3, [0.17, 0.115, 0.06]);
-    this.smoke = smoke;
     this.setWheelPoints(wheelPoints);
     this.intensity = 0;   // 0..6, usado pelo som de pneu cantando
   }
@@ -108,7 +107,6 @@ export class SkidMarks {
         trail.buffer.addQuad(trail.lx, trail.lz, trail.rx, trail.rz, lx, lz, rX, rZ, trail.alpha, 0, trail.y, y);
         trail.on = false;
       }
-      if (slip > 0.2 && Math.random() < slip * 0.5) this.smoke.emit(x, z, onRoad, slip, state);
     }
     this.intensity = maxSlip * 6;
   }

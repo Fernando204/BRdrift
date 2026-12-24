@@ -34,11 +34,11 @@ test('toda medida cabe no carro: raio a no máximo 4% do de fábrica, e o que cr
 });
 
 test('cada eixo tem o seu modelo e o seu aro; sem escolha na traseira ela segue a dianteira', () => {
-  assert.deepEqual(wheelSetup(chevette, { wheels: 'malha' }), { front: { id: 'malha', rim: null, color: null }, rear: { id: 'malha', rim: null, color: null } });
+  assert.deepEqual(wheelSetup(chevette, { wheels: 'malha' }), { front: { id: 'malha', rim: null, color: null, tire: null }, rear: { id: 'malha', rim: null, color: null, tire: null } });
   assert.deepEqual(wheelSetup(chevette, { wheels: 'multirraios', wheelsRear: 'tala_funda', rimFront: 15, rimRear: 17 }),
-    { front: { id: 'multirraios', rim: 15, color: null }, rear: { id: 'tala_funda', rim: 17, color: null } });
-  assert.deepEqual(wheelSetup(chevette, { wheels: 'malha', wheelsRear: 'original', rimFront: 22 }), { front: { id: 'malha', rim: null, color: null }, rear: { id: null, rim: null, color: null } });
-  assert.deepEqual(wheelSetup(actros, { rimFront: 17 }).front, { id: null, rim: null, color: null });
+    { front: { id: 'multirraios', rim: 15, color: null, tire: null }, rear: { id: 'tala_funda', rim: 17, color: null, tire: null } });
+  assert.deepEqual(wheelSetup(chevette, { wheels: 'malha', wheelsRear: 'original', rimFront: 22 }), { front: { id: 'malha', rim: null, color: null, tire: null }, rear: { id: null, rim: null, color: null, tire: null } });
+  assert.deepEqual(wheelSetup(actros, { rimFront: 17 }).front, { id: null, rim: null, color: null, tire: null });
 });
 
 /** Carro com rodas de fábrica ou com os aros dados, já com o chassi da física. */

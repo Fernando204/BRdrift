@@ -57,6 +57,11 @@ export const VEHICLES = {
       saia_esquerda_drift: { objects: ['Kit_Drift_Saia_Lateral_Esquerda'], paintFrom: 'Carroceria' },
       saia_direita_drift: { objects: ['Kit_Drift_Saia_Lateral_Direita'], paintFrom: 'Carroceria' },
       persiana_traseira: { objects: ['Kit_Drift_Persiana_Traseira'] },   // toda preta: não é pintada
+      // Ducktails (blender/scripts/chevette/ducktails.py): a aba dos dois maiores cobre a faixa dos letreiros da tampa, que saem como no carro real
+      ducktail_classico: { objects: ['Kit_Ducktail_Classico'], paintFrom: 'Tampa_Porta_Malas' },
+      ducktail_esportivo: { objects: ['Kit_Ducktail_Esportivo'], paintFrom: 'Tampa_Porta_Malas' },
+      ducktail_largo: { objects: ['Kit_Ducktail_Largo'], replaces: ['Emblema_Traseiro'], paintFrom: 'Tampa_Porta_Malas' },
+      ducktail_agressivo: { objects: ['Kit_Ducktail_Agressivo'], replaces: ['Emblema_Traseiro'], paintFrom: 'Tampa_Porta_Malas' },
     },
 
     /** Objetos do modelo que se movem separadamente do resto (não entram na fusão de malhas). */

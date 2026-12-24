@@ -56,6 +56,11 @@ public class OwnedCar {
     private String wheelColor;
     private String wheelColorRear;
 
+    /** Modelo do pneu (só visual) na frente (null: o que vem com a roda) e atrás (null: igual; "original": o da roda), e os já comprados. */
+    private String tireLook;
+    private String tireLookRear;
+    private List<String> tireLooksOwned = new ArrayList<>();
+
     /** Rodas já compradas para este carro (trocar entre elas não cobra de novo). */
     private List<String> wheelsOwned = new ArrayList<>();
 
@@ -137,6 +142,10 @@ public class OwnedCar {
     public String getWheelColor() { return wheelColor; }
     public String getWheelColorRear() { return wheelColorRear; }
     public void setWheelColors(String front, String rear) { this.wheelColor = front; this.wheelColorRear = rear; }
+    public String getTireLook() { return tireLook; }
+    public String getTireLookRear() { return tireLookRear; }
+    public void setTireLooks(String front, String rear) { this.tireLook = front; this.tireLookRear = rear; }
+    public List<String> getTireLooksOwned() { return tireLooksOwned == null ? (tireLooksOwned = new ArrayList<>()) : tireLooksOwned; }
     public List<Integer> getRimsOwned() { return rimsOwned == null ? (rimsOwned = new ArrayList<>()) : rimsOwned; }
     public List<String> getWheelsOwned() { return wheelsOwned == null ? (wheelsOwned = new ArrayList<>()) : wheelsOwned; }
     public boolean isNeonEnabled() { return neonEnabled; }

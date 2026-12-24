@@ -11,8 +11,8 @@ const KIT_SECTIONS_FROM = 8;
 const KIT_SECTIONS = { para_choque_dianteiro: 'Para-choque dianteiro', splitter: 'Splitter dianteiro', canards: 'Canards', saias: 'Saias laterais', para_choque_traseiro: 'Para-choque traseiro',
   difusor: 'Difusor traseiro', aerofolio: 'Aerofólio', alargadores: 'Alargadores de para-lama', capo: 'Capô', persiana: 'Persiana', defletor: 'Defletor do vidro traseiro', tomadas_vidro: 'Vidro lateral',
   santo_antonio: 'Santo antônio', capota: 'Capota' };
-const NO_WHEELS = Object.freeze({ front: { id: null, rim: null, color: null }, rear: { id: null, rim: null, color: null } });
-const sameWheels = (a, b) => ['front', 'rear'].every(axle => a[axle].id === b[axle].id && a[axle].rim === b[axle].rim && a[axle].color === b[axle].color);
+const NO_WHEELS = Object.freeze({ front: { id: null, rim: null, color: null, tire: null }, rear: { id: null, rim: null, color: null, tire: null } });
+const sameWheels = (a, b) => ['front', 'rear'].every(axle => ['id', 'rim', 'color', 'tire'].every(key => a[axle][key] === b[axle][key]));
 
 /**
  * Personalização da oficina (painel da Auto Mecânica Pirapora, dentro do jogo): escolhe uma cor e clica
@@ -109,6 +109,10 @@ export class Garage {
     $('garage-rims').addEventListener('click', e => {
       const b = e.target.closest('[data-rim]');
       if (b) this.#setWheel('rim', +b.dataset.rim || null);
+    });
+    $('garage-tires').addEventListener('click', e => {
+      const b = e.target.closest('[data-tire]');
+      if (b) this.#setWheel('tire', b.dataset.tire || null);
     });
     $('garage-axles').addEventListener('click', e => {
       const b = e.target.closest('[data-axle]');
@@ -259,10 +263,11 @@ export class Garage {
   #wheelLook() {
     const { front, rear } = this.wheels;
     return { wheels: front.id, wheelsRear: rear.id === front.id ? null : rear.id || ORIGINAL, rimFront: front.rim, rimRear: rear.rim,
-      wheelColor: front.color, wheelColorRear: rear.color === front.color ? null : rear.color || ORIGINAL };
+      wheelColor: front.color, wheelColorRear: rear.color === front.color ? null : rear.color || ORIGINAL,
+      tireLook: front.tire, tireLookRear: rear.tire === front.tire ? null : rear.tire || ORIGINAL };
   }
 
-  /** Muda o modelo ('id'), o aro ('rim') ou a cor ('color') do eixo selecionado (ou dos dois). */
+  /** Muda o modelo ('id'), o aro ('rim'), a cor ('color') ou o pneu ('tire') do eixo selecionado (ou dos dois). */
   #setWheel(key, value) {
     const next = axle => (this.axle === 'both' || this.axle === axle ? { ...this.wheels[axle], [key]: value } : this.wheels[axle]);
     this.wheels = { front: next('front'), rear: next('rear') };
@@ -393,6 +398,15 @@ export class Garage {
       return `<button type="button" class="part${on ? ' on' : ''}${on && !has(paid, 'rim', rim) ? ' changed' : ''}" data-rim="${rim || ''}" aria-pressed="${on}">` +
         `<span class="kbox radio"></span><span class="pname">${rim ? 'Aro ' + rim : 'Padrão'}<br><span class="muted small">${about}</span></span>${cost}</button>`;
     }).join('');
+    // modelo de pneu (só o desenho)
+    const tires = this.session.tiresFor(this.carId);
+    $('garage-tires-section').hidden = !tires.length;
+    $('garage-tires').innerHTML = [{ id: null, name: 'Original', about: 'o pneu que vem com a roda' }, ...tires].map(t => {
+      const on = has(this.wheels, 'tire', t.id), changed = on && !has(paid, 'tire', t.id);
+      const cost = !t.id ? '' : look.tireLooksOwned?.includes(t.id) ? '<span class="powned">comprado</span>' : `<span class="pcost">${t.price}</span>`;
+      return `<button type="button" class="part${on ? ' on' : ''}${changed ? ' changed' : ''}" data-tire="${t.id || ''}" aria-pressed="${on}">` +
+        `<span class="kbox radio"></span><span class="pname">${t.name}<br><span class="muted small">${t.about}</span></span>${cost}</button>`;
+    }).join('');
     // cor do aro
     $('wheel-paint-price').textContent = this.session.catalog?.paintPartPrice ?? 0;
     for (const b of $('garage-wheel-palette').querySelectorAll('button')) b.classList.toggle('on', has(this.wheels, 'color', b.dataset.color || null));
@@ -410,7 +424,7 @@ export class Garage {
   #wheelLines(look) {
     const items = this.session.wheelItems(look, this.wheels);
     if (items.length) return items;
-    const { front, rear } = this.wheels, stock = !front.id && !rear.id && !front.rim && !rear.rim && !front.color && !rear.color;
+    const { front, rear } = this.wheels, stock = [front, rear].every(a => !a.id && !a.rim && !a.color && !a.tire);
     return [[stock ? 'Rodas: voltar às originais' : 'Rodas: montar o que já foi pago', 0]];
   }
 

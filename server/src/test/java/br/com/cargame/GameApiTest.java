@@ -290,11 +290,36 @@ class GameApiTest {
     }
 
     @Test
+    void modeloDePneuPorEixoEhPagoUmaVezEFicaSalvo() throws Exception {
+        Cookie c = register("Pneus1");
+        mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cars[0].tireLook").isEmpty()).andExpect(jsonPath("$.cars[0].tireLooksOwned").isEmpty());
+        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.tireLooks.length()").value(5));
+        giveCoins("Pneus1", 5000);
+        // slick na frente (650) e drift atrás (550), com as rodas originais
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"tireLook\":\"slick\",\"tireLookRear\":\"drift\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(1200)).andExpect(jsonPath("$.profile.cars[0].wheels").isEmpty());
+        // salvo na conta; as peças de física do carro não mudam
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.cars[0].tireLook").value("slick"))
+                .andExpect(jsonPath("$.cars[0].tireLookRear").value("drift")).andExpect(jsonPath("$.cars[0].tireLooksOwned.length()").value(2))
+                .andExpect(jsonPath("$.cars[0].parts").isEmpty());
+        // invertidos: de graça; iguais: a traseira segue; só atrás o da roda
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"tireLook\":\"drift\",\"tireLookRear\":\"slick\"}")).andExpect(jsonPath("$.cost").value(0));
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"tireLook\":\"drift\",\"tireLookRear\":\"original\"}"))
+                .andExpect(jsonPath("$.cost").value(0)).andExpect(jsonPath("$.profile.cars[0].tireLookRear").value("original"));
+        mvc.perform(post("/api/garage/wheels").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\",\"tireLook\":\"nada\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("unknown_tire"));
+    }
+
+    @Test
     void bodyKitCompraCadaPecaUmaVezEVoltaAoOriginalDeGraca() throws Exception {
         Cookie c = register("Tunador1");
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cars[0].kit.length()").value(0));
-        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.cars[0].bodyKit.length()").value(11))
+        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.cars[0].bodyKit.length()").value(15))
                 .andExpect(jsonPath("$.cars[2].bodyKit.length()").value(0));
         // sem moedas não instala
         mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
@@ -499,6 +524,37 @@ class GameApiTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(2160))
                 .andExpect(jsonPath("$.profile.cars[0].colors.saia_esquerda_drift").value("#1f4fb5"))
                 .andExpect(jsonPath("$.profile.cars[0].colors.persiana_traseira").doesNotExist());
+    }
+
+    @Test
+    void ducktailsDoChevetteAlternamSaoPintadosEFicamSalvos() throws Exception {
+        Cookie c = register("Tunador5");
+        mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
+                .andExpect(status().isOk());
+        giveCoins("Tunador5", 20000);
+        int coins = 20000;
+        var precos = new java.util.LinkedHashMap<String, Integer>();
+        precos.put("ducktail_classico", 320); precos.put("ducktail_esportivo", 420); precos.put("ducktail_largo", 580); precos.put("ducktail_agressivo", 640);
+        for (var e : precos.entrySet()) {
+            coins -= e.getValue();
+            mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"carId\":\"chevette\",\"installed\":[\"" + e.getKey() + "\"]}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(e.getValue())).andExpect(jsonPath("$.profile.coins").value(coins))
+                    .andExpect(jsonPath("$.profile.cars[0].kit.length()").value(1)).andExpect(jsonPath("$.profile.cars[0].kit[0]").value(e.getKey()));
+            // só um aerofólio por vez
+            mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"carId\":\"chevette\",\"installed\":[\"aerofolio_drift\",\"" + e.getKey() + "\"]}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("kit_conflict"));
+        }
+        mvc.perform(post("/api/garage/paint").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"colors\":{\"ducktail_agressivo\":\"#151618\"}}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.profile.cars[0].colors.ducktail_agressivo").value("#151618"));
+        // remover e pôr de volta: já é do jogador, não cobra
+        for (String kit : new String[]{"", "\"ducktail_agressivo\""})
+            mvc.perform(post("/api/garage/bodykit").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"carId\":\"chevette\",\"installed\":[" + kit + "]}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0))
+                    .andExpect(jsonPath("$.profile.cars[0].kit.length()").value(kit.isEmpty() ? 0 : 1));
     }
 
     @Test

@@ -44,10 +44,29 @@ triângulos.
 - O que é fixo é somado em uma malha por região; carros parados, pneus, assentos, árvores e público são instanciados.
 - Público em três níveis de detalhe (~690, ~440 e ~90 triângulos por pessoa), animado no shader; no máximo 6 personagens
   com esqueleto, só na praça e por perto.
-- Árvores a mais de 95 m da câmera usam uma versão simples (88 triângulos em vez de ~330).
+- Árvores a mais de 95 m da câmera usam uma versão simples (~118 triângulos em vez de ~240).
 - Nenhuma luz a mais no cenário: a luz da noite é somada nos materiais. A única luz nova ilumina só o carro e os
   personagens, dentro do complexo.
 - Mobiliário, telas e gradis somem além de ~690 m, e os detalhes finos, de 460 m; carros em exposição só abaixo de 110 m,
   fundidos em uma malha por material e sem sombra projetada.
 - `frustumCulled = false` faz a malha ser desenhada também na passada de sombra (a câmera dela não vê nada): tirar isso do
   público e dos assentos economizou cerca de 150 mil triângulos por quadro na pista.
+
+## Visual do chão, das árvores e das muretas (2026-12-24)
+
+Tempo mediano por quadro em 1280×720, de dia, só com o cenário (mesmas câmeras, antes → depois):
+
+| Ponto | ms | chamadas | triângulos |
+|---|---|---|---|
+| reta | 7,0 → 6,5 | 237 → 241 | 766 mil → 781 mil |
+| asfalto de perto | 6,2 → 6,5 | 208 → 212 | 704 mil → 720 mil |
+| pátio de 360° | 5,0 → 5,0 | 62 → 65 | 377 mil → 393 mil |
+| gramado | 5,0 → 5,4 | 107 → 110 | 492 mil → 511 mil |
+| mureta | 5,3 → 5,4 | 71 → 75 | 456 mil → 469 mil |
+| vista aérea | 7,1 → 7,1 | 200 → 203 | 741 mil → 750 mil |
+| via de serviço e morros | 4,1 → 4,7 | 58 → 63 | 344 mil → 361 mil |
+
+- O desgaste sai de um ruído de 256² e um mapa do terreno de 384², comuns a todos os pisos, somados no shader.
+- Os pisos são desenhados por último (`ORDER` em `DriftTrack.js`): a grama escondida sob a pista não é calculada. Só isso
+  devolveu de 0,2 a 0,8 ms por quadro.
+- Folhas usam recorte (`alphaTest`), sem transparência; as touceiras de grama são uma malha instanciada só em volta da câmera.
