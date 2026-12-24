@@ -402,6 +402,29 @@
       <div id="transporte-foot" class="garagem-foot"></div>
     </div>
   </div>
+  <!-- Guru do Drift (Ilha do Drift): avaliação do carro em uso -->
+  <div id="guru" class="ui painel-cidade" hidden>
+    <div class="caixa-card guru-card" role="dialog" aria-labelledby="guru-title">
+      <div class="guru-top">
+        <div class="guru-id"><small>DRIFT GARAGE · ILHA DO DRIFT</small><h2 id="guru-title">Guru <span class="loja-red">do Drift</span></h2>
+          <p class="muted small">Trinta anos de box, sete campeonatos e nenhum pneu devolvido inteiro.</p></div>
+        <button id="guru-close" class="fechar" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div id="guru-body" class="guru-body">
+        <p id="guru-fala" class="guru-fala"></p>
+        <div class="guru-nota">
+          <div class="guru-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle id="guru-ring" class="v" cx="60" cy="60" r="52"/></svg><div><b id="guru-score">0</b><small>de 100</small></div></div>
+          <div><small class="muted">Preparação para drift</small><h3 id="guru-car"></h3><strong id="guru-class"></strong><p id="guru-next" class="muted small"></p></div>
+        </div>
+        <div class="guru-cols">
+          <section><h4>Componentes</h4><ul id="guru-parts" class="guru-parts"></ul></section>
+          <section><h4 class="ok">Pontos fortes</h4><ul id="guru-good" class="guru-list"></ul><h4 class="ruim">O que está segurando o carro</h4><ul id="guru-bad" class="guru-list ruim"></ul></section>
+        </div>
+        <h4>O que eu faria nele</h4><p id="guru-reach" class="muted small"></p><ul id="guru-recs" class="guru-recs"></ul>
+      </div>
+      <div class="garagem-foot"><span class="muted small">A nota é refeita a cada visita, com o que está instalado.</span><button id="guru-leave" class="btn" type="button">Valeu, Guru</button></div>
+    </div>
+  </div>
   <!-- Concessionária DRIFT BR MOTORS (falando com o vendedor) -->
   <div id="concessionaria" class="ui painel-cidade" hidden>
     <div class="caixa-card loja-card" role="dialog" aria-labelledby="loja-title">

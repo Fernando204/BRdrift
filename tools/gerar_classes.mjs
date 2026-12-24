@@ -34,9 +34,11 @@ const measure = (id, setup, options) => {
   const curve = accelerationCurve(VEHICLES[id], setup, options), grip = estimateGrip(VEHICLES[id], setup);
   return { curve, grip, note: (100 * zero / refTime(curve, grip) - 88) * 14 };
 };
-const levels = Object.fromEntries(ALL_PART_IDS.map(id => [id, partCategory(id).options.length - 1]));
+/** O kit de ângulo só age no modo drift: fica fora das notas de corrida (que são no modo normal). */
+const RACE_PARTS = ALL_PART_IDS.filter(id => id !== 'steering');
+const levels = Object.fromEntries(RACE_PARTS.map(id => [id, partCategory(id).options.length - 1]));
 const CLUTCH = [0, 0.75, 0.97, 1];                  // parte do ganho da embreagem de corrida em cada opção (segura o torque dos motores grandes)
-const allPower = Object.fromEntries(ALL_PART_IDS.filter(id => id !== 'clutch' && !GRIP.includes(id)).map(id => [id, levels[id]]));
+const allPower = Object.fromEntries(RACE_PARTS.filter(id => id !== 'clutch' && !GRIP.includes(id)).map(id => [id, levels[id]]));
 
 const cars = {};
 for (const id of Object.keys(VEHICLES)) {
@@ -53,14 +55,14 @@ const ids = Object.keys(VEHICLES), samples = [];
 for (let i = 0; i < SAMPLES; i++) {
   const id = ids[i % ids.length], engine = rand() < 0.5 ? null : ENGINE_IDS[Math.floor(rand() * ENGINE_IDS.length)], fill = rand();
   const parts = {};
-  for (const p of ALL_PART_IDS) if (rand() < fill) parts[p] = 1 + Math.floor(rand() * levels[p]);
+  for (const p of RACE_PARTS) if (rand() < fill) parts[p] = 1 + Math.floor(rand() * levels[p]);
   const setup = { ...(engine ? { engine } : {}), turbo: Math.floor(rand() * 4), parts };
   samples.push({ id, setup, ...measure(id, setup) });
 }
 
 // pesos: nota − base = ganho × Σ peso[peça][opção] + Σ soma[pneu ou suspensão][opção]
 const cols = [];
-for (const p of ALL_PART_IDS) if (p !== 'clutch' && !BRAKES.includes(p)) for (let l = 1; l <= levels[p]; l++) cols.push([p, l]);
+for (const p of RACE_PARTS) if (p !== 'clutch' && !BRAKES.includes(p)) for (let l = 1; l <= levels[p]; l++) cols.push([p, l]);
 const n = cols.length, A = Array.from({ length: n }, () => new Float64Array(n + 1));
 for (let i = 0; i < n; i++) A[i][i] = GRIP.includes(cols[i][0]) ? 1 : 2e4;      // peças sem efeito ficam perto de zero
 for (const s of samples) {

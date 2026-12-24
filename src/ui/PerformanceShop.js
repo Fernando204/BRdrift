@@ -24,7 +24,7 @@ const OFFLINE_CATALOG = {
 
 /** Categorias da oficina (abas) e as subcategorias de cada uma. */
 const SUBS = {
-  look: [['paint', 'Pintura'], ['body', 'Carroceria'], ['wheels', 'Rodas'], ['suspension', 'Suspensão']],
+  look: [['paint', 'Pintura'], ['body', 'Carroceria'], ['wheels', 'Rodas'], ['suspension', 'Suspensão e direção']],
   perf: [['engine', 'Motor'], ['turbo', 'Turbo'], ['ecu', 'Eletrônica'], ['nitro', 'Nitro'], ['transmission', 'Transmissão'], ['brakes', 'Freios'], ['tires', 'Pneus']],
 };
 /** Ícones (traço, 24×24) das subcategorias. */
@@ -55,7 +55,7 @@ const LAYOUT = { I4: '4 cilindros em linha', I5: '5 cilindros em linha', I6: '6 
 /** Peças de cada subcategoria da aba Desempenho (e da Suspensão, na Estética). */
 const SUB_PARTS = {
   turbo: ['intercooler'], ecu: ['ecu'], transmission: ['gearbox', 'finalDrive', 'differential', 'clutch'],
-  brakes: ['brakeDiscs', 'brakePads', 'brakeCalipers', 'brakeSystem', 'handbrake'], tires: ['tires'], suspension: ['suspension'],
+  brakes: ['brakeDiscs', 'brakePads', 'brakeCalipers', 'brakeSystem', 'handbrake'], tires: ['tires'], suspension: ['suspension', 'steering'],
 };
 /** Grupos de preparação do motor na subcategoria Motor (o intercooler fica no Turbo e a ECU na Eletrônica). */
 const ENGINE_PREP_GROUPS = ['air', 'head', 'bottom', 'fuel'];
@@ -220,6 +220,30 @@ export class PerformanceShop {
     const panel = this.root?.closest('.panel');
     const anchor = $('ws-sub');
     if (panel && anchor && panel.scrollTop > anchor.offsetTop) panel.scrollTop = anchor.offsetTop - 8;
+  }
+
+  /**
+   * Abre a loja numa peça: categoria e subcategoria dela, já escolhida para comparar (nada é comprado).
+   * @param key 'part:<categoria>:<opção>' | 'turbo:<nível>' | 'engine:<id>'
+   */
+  goTo(key) {
+    const [kind, id] = key.split(':');
+    const sub = kind === 'part' ? Object.keys(SUB_PARTS).find(s => SUB_PARTS[s].includes(id)) || 'engine' : kind;
+    const tab = Object.keys(SUBS).find(t => SUBS[t].some(([s]) => s === sub));
+    this.sub[tab] = sub;
+    this.engineFilter = 'all';
+    this.setTab(tab);
+    this.compareKey = key;
+    this.render();
+    const root = tab === 'perf' ? this.root : this.susp;
+    (root?.querySelector('.perf-item.sel') || root?.querySelector('.ws-detail') || root?.querySelector(`[data-opt="${key}"]`)?.closest('.perf-item'))?.scrollIntoView({ block: 'center' });
+  }
+
+  /** Quanto custa instalar agora: 0 se já é do jogador, undefined no modo offline (tudo liberado). */
+  priceOf(key) {
+    if (!this.online) return undefined;
+    const [kind, a, b] = key.split(':'), setup = this.setup, config = this.game.vehicles.config;
+    return kind === 'part' ? this.#partCost(setup, a, +b) : kind === 'turbo' ? this.#turboCost(setup, +a) : this.#engineCost(config, setup, a);
   }
 
   get online() {
@@ -785,11 +809,12 @@ export class PerformanceShop {
       ['Rolagem e arfagem', `${pct(c.suspension.roll)} do original${a ? ` <b class="ws-after">→ ${pct(a.suspension.roll)}</b>` : ''}`],
       ['Centro de gravidade', `${fmt(c.mass.cgHeight * 100, 1)} cm do chão${a && Math.abs(a.mass.cgHeight - c.mass.cgHeight) > 1e-4 ? ` <b class="ws-after">→ ${fmt(a.mass.cgHeight * 100, 1)} cm</b>` : ''}`],
       ['Transferência de peso', `${pct(c.physics.transferHeight / 0.35)} da original${a ? ` <b class="ws-after">→ ${pct(a.physics.transferHeight / 0.35)}</b>` : ''}`],
+      ['Ângulo de esterço (modo drift)', `${Math.round(c.physics.steerLock)}°${a && a.physics.steerLock !== c.physics.steerLock ? ` <b class="ws-after">→ ${Math.round(a.physics.steerLock)}°</b>` : ''}`],
       ['Ganho em curva (cambagem)', `+${fmt(c.suspension.camber * 100, 1)}%${a ? ` <b class="ws-after">→ +${fmt(a.suspension.camber * 100, 1)}%</b>` : ''}`],
     ];
-    return `<div class="section-title"><span class="ws-st">${icon('suspension')}Molas e amortecedores</span></div>`
+    return `<div class="section-title"><span class="ws-st">${icon('suspension')}Suspensão e direção</span></div>`
       + `<div class="ws-card"><dl class="ws-spec">${info.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div>`
-      + `<div class="perf-items">${this.#partCard(config, setup, engineFor(config, setup), partCategory('suspension'))}</div>`;
+      + `<div class="perf-items">${this.#partCard(config, setup, engineFor(config, setup), partCategory('suspension'))}${this.#partCard(config, setup, engineFor(config, setup), partCategory('steering'))}</div>`;
   }
 
   // ------------------------------------------------------------------ cartões de peças

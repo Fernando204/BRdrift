@@ -530,7 +530,8 @@
         { "id": "finalDrive", "scope": "car", "prices": [450, 450] },
         { "id": "differential", "scope": "car", "prices": [900, 200] },
         { "id": "clutch", "scope": "car", "prices": [600, 1500, 3200] },
-        { "id": "suspension", "scope": "car", "prices": [700, 1500, 2800] }
+        { "id": "suspension", "scope": "car", "prices": [700, 1500, 2800] },
+        { "id": "steering", "scope": "car", "prices": [650, 1900] }
       ]
     },
     "engines": {

@@ -22,7 +22,6 @@ import { HUD } from '../ui/HUD.js';
 import { Menu } from '../ui/Menu.js';
 import { GamepadController } from '../input/gamepad/GamepadController.js';
 import { WheelController } from '../input/wheel/WheelController.js';
-import { STEER_LOCK_DEG } from '../input/wheel/ProfileStore.js';
 import { GpsMap } from '../ui/GpsMap.js';
 import { TouchControls } from '../ui/TouchControls.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
@@ -73,6 +72,7 @@ import { CITY_FRAME } from '../environment/workshop/WorkshopLayout.js';
 import { CLUB_HEADING_TO_BUILDING, clubWorldPoint } from '../environment/club/ClubLayout.js';
 import { ResidenceManager } from '../environment/residence/ResidenceManager.js';
 import { GarageManager } from '../environment/garage/GarageManager.js';
+import { DriftGuru } from '../environment/guru/DriftGuru.js';
 import { DealerManager } from '../environment/dealer/DealerManager.js';
 import { TrailerSystem } from '../systems/TrailerSystem.js';
 import { Reconnector } from '../net/Reconnector.js';
@@ -102,7 +102,7 @@ export class Game {
     this.editMode = true;
     this.pausedAt = 0;
     this.vehicleId = GAME.defaultVehicle;     // trocado pelo salvo nas opções, logo abaixo
-    this.physicsInput = { accel: false, brake: false, handbrake: false, steer: 0, steerDirect: false, manualReverse: false, speedSens: 0.6, assist: 0.5, steerLock: 1, smoothing: 0, digitalPedal: false };   // reaproveitado a cada passo
+    this.physicsInput = { accel: false, brake: false, handbrake: false, steer: 0, steerDirect: false, manualReverse: false, speedSens: 0.6, assist: 0.5, steerMax: Infinity, smoothing: 0, digitalPedal: false };   // reaproveitado a cada passo
     this.shownLap = 0;
     this.exploringShown = null;
     this.keyLabelsVersion = 0;                  // muda quando as teclas são reconfiguradas (textos das ações)
@@ -184,6 +184,7 @@ export class Game {
     this.trailer = new TrailerSystem(this);       // carreta do caminhão: engate, desengate e física articulada
     this.freight = new FreightSystem(this);       // transporte de cargas: centros logísticos, contratos, carga na carreta e GPS
     this.delivery = new DeliverySystem(this);     // entregas de comida: restaurantes, pedidos, retirada, entrega e carreira
+    this.guru = new DriftGuru(this);             // Guru do Drift: avalia o carro na Ilha do Drift
     this.dealer = new DealerManager(this);       // concessionária: vitrine do dia e compra de carros
     this.race = new RaceSystem(this);            // corridas de rua: largadas na cidade, grid com NPCs e resultado
     this.boundary = new Boundary(this);         // fim do mapa: leva de volta para trás (sem parede invisível)
@@ -374,7 +375,7 @@ export class Game {
   get playing() { return this.started && this.vehicleReady && !this.paused; }
 
   /** Tela da peixaria, da garagem ou da concessionária aberta (o jogo fica parado atrás dela). */
-  get panelOpen() { return !!(this.fishShop?.open || this.garages?.open || this.dealer?.open || this.race?.panel.open || this.freight?.panel.open || this.delivery?.panel.open); }
+  get panelOpen() { return !!(this.fishShop?.open || this.garages?.open || this.dealer?.open || this.guru?.open || this.race?.panel.open || this.freight?.panel.open || this.delivery?.panel.open); }
 
   /** Posição seguida pela câmera, minimapa, GPS e sombras (o carro ou o jogador a pé). */
   get focus() {
@@ -752,6 +753,7 @@ export class Game {
     this.fishShop.reset();
     this.garages.reset();
     this.dealer.reset();
+    this.guru.reset();
     this.boating.reset();
     this.fuel.setEnabled(false);
     this.mode = null;
@@ -1004,6 +1006,10 @@ export class Game {
         if (code === 'Escape') e.preventDefault(), this.delivery.panel.closeRestaurant(), this.delivery.panel.closeResult();
         return true;
       }
+      if (this.guru.open) {                     // avaliação do Guru do Drift: Esc fecha
+        if (code === 'Escape') e.preventDefault(), this.guru.panel.close();
+        return true;
+      }
       if (this.garages.open || this.dealer.open || this.race.panel.open) {   // garagem, concessionária e corrida: o mesmo
         if (code === 'Escape') e.preventDefault(), this.garages.closePanels(), this.dealer.panel.close(), this.race.panel.close(), this.freight.panel.close();
         return true;
@@ -1200,6 +1206,7 @@ export class Game {
       this.workshop.setMap(map);
       this.garages.setMap(map);
       this.dealer.setMap(map);
+      this.guru.setMap(map);
       this.environment.setRenderDistance(this.settings.renderDistance);
       this.applyWorldDetail();
       this.settings.mapId = id;
@@ -1571,6 +1578,7 @@ export class Game {
     if (id.startsWith('residencia-')) return void this.residence.run(id);
     if (id.startsWith('garagem')) return void this.garages.run(id);
     if (id === 'concessionaria') return void this.dealer.run();
+    if (id === 'guru') return void this.guru.run();
     if (id.startsWith('frete')) return void this.freight.runAction(id);
     if (id.startsWith('entrega')) return void this.delivery.runAction(id);
     if (id.startsWith('corrida')) return void this.race.run(id);
@@ -1633,6 +1641,8 @@ export class Game {
     for (const a of this.race.actions()) a[0] === 'corrida-painel' ? list.unshift([a[0], a[1], key]) : list.push([a[0], a[1], '']);
     const garage = this.garages.outsideAction(), dealer = this.dealer.availableAction();
     if (dealer) list.unshift(dealer);
+    const guru = this.guru.availableAction();
+    if (guru) list.unshift(guru);
     if (garage) list.unshift(garage), list.push(...this.garages.transportAction(garage));
     if (this.refuel.filling) list.push(['parar', 'Parar de abastecer', '']);
     if (this.#needsTow()) list.push(['guincho', 'Chamar guincho', '']);
@@ -1739,7 +1749,7 @@ export class Game {
       const fishKey = this.boating.active ? (this.fishing.action()?.[1] || '') : this.fishShop.canSell() ? 'vender' : '';
       const home = this.residence.availableAction();
       const clubKey = (this.club.availableAction()?.[0] || '') + (this.workshop.availableAction()?.[0] || '') + (this.workshop.phase || '')
-        + (home ? home[0] + home[1] : '') + this.garages.actions().map(a => a[0] + a[1]).join() + (this.dealer.availableAction()?.[0] || '') + this.race.actionsKey();
+        + (home ? home[0] + home[1] : '') + this.garages.actions().map(a => a[0] + a[1]).join() + (this.dealer.availableAction()?.[0] || '') + (this.guru.availableAction()?.[0] || '') + this.race.actionsKey();
       const passengerTarget = !this.player.inVehicle && !this.player.inPassengerSeat && this.mp.inRoom
         ? this.remote.findPassengerTarget(this.player.body)?.id || '' : '';
       this.hud.updateActions((this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 12))
@@ -1789,6 +1799,7 @@ export class Game {
     if (this.started) {                          // garagens e concessionária: portões, carros expostos, vendedor, vitrine
       this.garages.update(dt);
       this.dealer.update(dt);
+      this.guru.update(dt);
     }
     this.smoke.update(dt);
     this.remote.update(dt);
@@ -1887,7 +1898,7 @@ export class Game {
     inp.manualReverse = driving && input.wheel.active && input.source === 'wheel';
     if (wheel) {
       const t = wheel.profile.tuning;
-      inp.speedSens = t.speedSensitivity, inp.assist = t.assist, inp.steerLock = t.steerLockDeg / STEER_LOCK_DEG, inp.smoothing = t.smoothing;
+      inp.speedSens = t.speedSensitivity, inp.assist = t.assist, inp.steerMax = t.steerLockDeg * Math.PI / 180, inp.smoothing = t.smoothing;
     }
     const steps = Math.ceil(dt / GAME.physicsStep);
     const st = ctrl.state;

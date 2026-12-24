@@ -20,6 +20,9 @@ export const DRIFT_GARAGE = Object.freeze({
   liftCar: Object.freeze({ u: 15.1, v: -21.5, y: 1.05 }),
 });
 
+/** Onde fica o Guru do Drift: na frente da recepção, ao lado da pilha de pneus, longe do caminho dos dois portões. */
+export const GURU_SPOT = Object.freeze({ u: 9.7, v: -10.7 });
+
 /** Referencial no mundo: `site` { u, v, rot } no complexo e o referencial do complexo (DriftFrame). */
 export function driftWorkshopFrame(site, complex) {
   const p = complex.world(site.u, site.v);

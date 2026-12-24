@@ -81,7 +81,7 @@ test('teste 3: aliviar o pé e contra-esterçar recupera aos poucos', () => {
 
 test('teste 4: contra-esterço de menos deixa rodar; na medida segura; demais joga para o outro lado', () => {
   // "na medida" é a mão média de um drift já assentado, não a de um instante no meio de uma correção
-  const after = extra => { const d = drifting(RTR, { kp: 0.02, kd: 0.008 }), hands = []; d.run(3, () => { d.aim(25, 0.7); hands.push(d.hand); }); const hand = mean(hands.slice(120)); return d.run(1.25, () => d.drive(hand + extra, 0.7)); };
+  const after = extra => { const d = drifting(RTR, { kp: 0.02, kd: 0.008 }), hands = []; d.run(5, () => { d.aim(25, 0.7); hands.push(d.hand); }); const hand = mean(hands.slice(360)); return d.run(1.25, () => d.drive(hand + extra, 0.7)); };
   const less = after(-0.3), right = after(0), more = after(0.3), at = (a, s) => a[Math.round(s / DT)];
   assert.ok(at(less, 1.2) > at(right, 1.2) + 20, `de menos: ${fmt(less)}`);
   assert.ok(at(more, 0.7) < 5, `demais: ${fmt(more)}`);
@@ -106,6 +106,67 @@ test('teste 6: Chevette preparado e V8 seguram o drift, com exigências diferent
   assert.ok(light.foot > v8.foot + 0.08, `pé médio: Chevette ${light.foot.toFixed(2)}, V8 ${v8.foot.toFixed(2)}`);
 });
 
+// ---- zerinho: parte parado, solta a traseira com um toque no freio de mão e segura o círculo com a mão e o pé
+const FULL_PREP = { turbo: 3, parts: { intake: 2, exhaust: 2, head: 1, cam: 1, pistons: 1, rods: 1, injectors: 1, fuelPump: 1, ecu: 2, intercooler: 1, differential: 1, handbrake: 2, tires: 4, clutch: 2, suspension: 2 } };
+/** @param want raio pedido (m) em cada instante; negativo = parar o zerinho. A técnica (T) é a de quem já pegou o jeito do carro. */
+function donut(id, setup, T, want, secs) {
+  const d = new Driver([id, setup, 0, 1]), s = d.car.state, out = [], lag = Math.round(DELAY / DT);
+  let on = false, kick = 0, exit = false;
+  const radius = [];
+  d.run(secs, t => {
+    const i = Math.max(0, out.length - lag), seen = out[i] || { b: 0, r: 0, v: 0, R: 9 }, R = want(t);
+    exit ||= R < 0;
+    if (!on && seen.b > 12 && seen.r > 40) on = true;
+    let hand = -0.6, foot = 1, hb = 0;
+    if (!on && d.car.speedMs > 3.3 && seen.b < 15 && kick < 0.45) hb = 1, kick += DT;
+    if (exit) hand = Math.max(-1, Math.min(1, seen.b * 0.01 + seen.r * 0.004)), foot = 0;
+    else if (on) {
+      const dR = Math.max(-3, Math.min(3, R - seen.R)), db = seen.b - T.b;
+      hand = Math.max(-1, Math.min(1, T.h0 + db * T.kp + (seen.r - 95) * T.kr + dR * T.kR)), foot = Math.max(0, Math.min(1, T.g - db * T.kg + dR * T.kv));
+    }
+    const h = HAND * DT, f = FOOT * DT;
+    d.drive(d.hand + Math.max(-h, Math.min(h, hand - d.hand)), d.foot + Math.max(-f, Math.min(f, foot - d.foot)), hb);
+    const v = Math.hypot(s.vx, s.vz), r = deg(s.r);
+    out.push({ t, b: slide(d.car), r, v, R: v / Math.max(0.4, s.r) });
+  });
+  return out;
+}
+const median = a => [...a].sort((x, y) => x - y)[a.length >> 1];
+const log = o => o.filter((_, i) => i % 60 === 0).map(x => `${x.b.toFixed(0)}°/${x.R.toFixed(1)}m`).join(' ');
+const TECH = { light: { h0: -0.0362, b: 38.5771, kp: 0.0175, kr: 0.0066, kR: 0.1197, g: 0.9043, kg: 0.0093, kv: 0.0255 },
+  full: { h0: 0.0532, b: 46.0422, kp: 0.0088, kr: 0.0067, kR: 0.0701, g: 0.7454, kg: -0.0015, kv: 0.1006 } };
+
+test('zerinho: o Chevette modificado começa, segura e muda o raio do círculo, e sai sem rodar', () => {
+  for (const [name, setup, T] of [['102 cv', PREP, TECH.light], ['completo', FULL_PREP, TECH.full]]) {
+    const o = donut('chevette', setup, T, t => (t < 9 ? 3 : t < 15 ? 6 : t < 18 ? 3 : -1), 22), part = (a, b) => o.filter(x => x.t > a && x.t < b);
+    assert.ok(o.filter(x => x.t < 18 && x.v > 1.5).every(x => Math.abs(x.b) < 90), `${name}: rodou: ${log(o)}`);
+    const small = part(5, 9), wide = part(11, 15);
+    for (const p of [small, wide]) assert.ok(p.filter(x => x.b > 12 && x.r > 35).length > p.length * 0.9, `${name}: de lado e girando o tempo todo: ${log(o)}`);
+    assert.ok(median(wide.map(x => x.R)) > median(small.map(x => x.R)) * 1.3, `${name}: raio ${median(small.map(x => x.R)).toFixed(1)} → ${median(wide.map(x => x.R)).toFixed(1)} m`);
+    assert.ok(part(21, 22).every(x => Math.abs(x.b) < 8 && Math.abs(x.r) < 15), `${name}: saiu do zerinho: ${log(o)}`);
+  }
+});
+
+test('zerinho: o pé manda na velocidade em que as rodas patinam, sem pular de agarrada para o corte de giro', () => {
+  for (const [id, setup] of [['chevette', FULL_PREP], ['mustang_rtr', {}]]) {
+    const spin = [0.6, 0.7, 0.8, 0.9, 1].map(foot => {
+      const d = new Driver([id, setup, 0, 1]), s = d.car.state;
+      s.omega = new Float64Array(4), s.slipLat = new Float64Array(4), s.tireLat = new Float64Array(4);
+      for (let i = 0; i < 300; i++) { if (i < 40) s.omega[2] = s.omega[3] = 50; s.vx = -3, s.vz = 3, s.r = 0, s.h = 0, s.lastVx = -3, s.lastVz = 3; d.drive(0, foot); }
+      return (s.omega[2] + s.omega[3]) / 2 * d.car.physics.wheelRadiusRear * 3.6;
+    });
+    for (let i = 1; i < spin.length; i++) assert.ok(spin[i] >= spin[i - 1] - 1, `${id}: ${spin.map(x => x.toFixed(0))}`);
+    assert.ok(new Set(spin.map(x => Math.round(x / 4))).size >= 3, `${id}: roda (km/h) por pé: ${spin.map(x => x.toFixed(0))}`);
+  }
+});
+
+test('cada carro tem o seu ângulo de esterço, e o kit da oficina soma ao dele', () => {
+  const lock = (id, steering) => { const d = new Driver([id, { parts: { steering } }, 15, 1], { tuning: { assist: 0, speedSens: 0 } }); for (let i = 0; i < 40; i++) d.drive(1, 0); return -deg(d.car.state.steer); };
+  const at = (id, k) => Math.abs(lock(id, k));
+  assert.ok(at('mustang_rtr', 0) > at('civic_type_r', 0) + 5);
+  assert.ok(Math.abs(at('chevette', 1) - at('chevette', 0) - 8) < 0.5 && Math.abs(at('chevette', 2) - at('chevette', 0) - 17) < 0.5);
+});
+
 test('gente de reflexos e jeitos diferentes não roda à toa', () => {
   let spins = 0, n = 0;
   for (const car of [RTR, ['mustang_rtr', {}, 85, 3], CHEVETTE]) for (const kp of [0.01, 0.02, 0.03]) for (const kd of [0.006, 0.01]) {
@@ -123,11 +184,11 @@ test('o ângulo das rodas é proporcional à mão, dos dois lados e derrapando o
     return deg(s.steer);
   };
   for (const beta of [0, 0.3, 0.6]) for (const h of [0.1, 0.25, 0.5, 1]) {
-    assert.ok(Math.abs(road(h, beta) / (39 * h) - 1) < 0.02, `mão ${h}, β ${beta}: ${road(h, beta).toFixed(1)}°`);
+    assert.ok(Math.abs(road(h, beta) / (42 * h) - 1) < 0.02, `mão ${h}, β ${beta}: ${road(h, beta).toFixed(1)}°`);
     assert.ok(Math.abs(road(h, beta) + road(-h, beta)) < 0.2, 'simétrico');
   }
   assert.ok(Math.abs(road(0, 0, { assist: 0.5 })) < 0.01, 'reto e no centro, as rodas ficam retas');
-  assert.ok(Math.abs(road(1, 0, { steerLock: 50 / 39 }) - 50) < 1, 'ângulo máximo ajustável');
+  assert.ok(Math.abs(road(1, 0, { steerMax: 30 / 57.3 }) - 30) < 1, 'limite do jogador');
 });
 
 test('volante de verdade (Gamepad API): cada grau e cada milímetro de pedal chegam às rodas, e o freio de mão no teclado não muda a direção', () => {

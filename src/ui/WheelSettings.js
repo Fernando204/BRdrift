@@ -72,7 +72,7 @@ export class WheelSettings {
         <div class="wh-inverts">${check('wh-t-inv', 'Inverter acelerador')}${check('wh-b-inv', 'Inverter freio')}${check('wh-c-inv', 'Inverter embreagem')}</div>
         <h4>Comportamento do carro</h4>
         ${slider('wh-speed', 'Esterço diminui com a velocidade (0 = proporcional ao volante)', 0, 1, 0.05)}
-        ${slider('wh-lock', 'Ângulo máximo das rodas no modo drift (graus)', 25, 55, 1)}
+        ${slider('wh-lock', 'Limite do ângulo das rodas no modo drift (o do carro vale se for menor)', 25, 60, 1)}
         ${slider('wh-assist', 'As rodas acompanham a derrapada (cáster; 0 = só a sua mão)', 0, 1, 0.05)}
         ${slider('wh-smooth', 'Suavização do volante (0 = resposta imediata)', 0, 1, 0.05)}
         <h4>Botões</h4>
@@ -316,7 +316,7 @@ export class WheelSettings {
     set('wh-b-gamma', p.brake?.gamma ?? 1, v => (+v).toFixed(2));
     set('wh-t-inv', p.throttle?.invert); set('wh-b-inv', p.brake?.invert); set('wh-c-inv', p.clutch?.invert);
     set('wh-speed', p.tuning.speedSensitivity, v => Math.round(v * 100) + '%');
-    set('wh-lock', p.tuning.steerLockDeg, v => v + '°');
+    set('wh-lock', p.tuning.steerLockDeg, v => +v >= 60 ? 'todo' : v + '°');
     set('wh-smooth', p.tuning.smoothing, v => Math.round(v * 100) + ' ms');
     set('wh-assist', p.tuning.assist, v => Math.round(v * 100) + '%');
   }

@@ -39,8 +39,9 @@ export const WIZARD_BUTTONS = ['shiftUp', 'shiftDown', 'reverse', 'ignition', 'a
 
 export const PEDAL_ROLES = ['throttle', 'brake', 'clutch', 'handbrake'];
 export const PROFILE_VERSION = 1;
-/** Ângulo máximo padrão das rodas da frente no modo drift, com volante (graus). */
-export const STEER_LOCK_DEG = 39;
+/** Limite do jogador para o ângulo das rodas no modo drift (graus): 60 = todo o curso que o carro (e o kit de ângulo) tiver. */
+export const STEER_LOCK_DEG = 60;
+const OLD_LOCK_DEG = 39;     // padrão antigo, de quando todo carro tinha o mesmo curso: vira "todo o curso"
 
 export function defaultProfile(key = '', label = '') {
   return {
@@ -67,7 +68,7 @@ export function sanitizeProfile(raw, key = '') {
   const t = raw.tuning || {};
   base.tuning.speedSensitivity = typeof t.speedSensitivity === 'number' ? clamp(t.speedSensitivity, 0, 1) : 0.6;
   base.tuning.assist = typeof t.assist === 'number' ? clamp(t.assist, 0, 1) : 0.5;
-  base.tuning.steerLockDeg = typeof t.steerLockDeg === 'number' ? clamp(t.steerLockDeg, 25, 55) : STEER_LOCK_DEG;
+  base.tuning.steerLockDeg = typeof t.steerLockDeg === 'number' && t.steerLockDeg !== OLD_LOCK_DEG ? clamp(t.steerLockDeg, 25, STEER_LOCK_DEG) : STEER_LOCK_DEG;
   base.tuning.smoothing = typeof t.smoothing === 'number' ? clamp(t.smoothing, 0, 1) : 0;
   return base;
 }

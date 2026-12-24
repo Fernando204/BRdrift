@@ -121,6 +121,7 @@ export const VEHICLES = {
       mass: 1000,            // kg
       yawInertia: 1300,      // kg·m²
       wheelbase: 2.39,       // m
+      steerLock: 40,         // graus: ângulo máximo da roda da frente de fábrica (o kit de ângulo soma)
       cgToFront: 1.15,       // m
       cgToRear: 1.24,        // m
       cgHeight: 0.52,        // m
@@ -292,6 +293,7 @@ export const VEHICLES = {
       mass: 1130,            // kg (cabine simples, vazia)
       yawInertia: 1700,      // kg·m²
       wheelbase: 2.75,       // m
+      steerLock: 37,
       cgToFront: 1.12,       // m (mais peso na dianteira, caçamba vazia)
       cgToRear: 1.63,        // m
       cgHeight: 0.62,        // m
@@ -415,6 +417,7 @@ export const VEHICLES = {
       mass: 1300,            // kg (cupê V8)
       yawInertia: 2150,      // kg·m²
       wheelbase: 2.797,      // m
+      steerLock: 36,
       cgToFront: 1.26,       // m (55% do peso na frente: motor V8)
       cgToRear: 1.537,       // m
       cgHeight: 0.55,        // m
@@ -556,6 +559,7 @@ export const VEHICLES = {
       mass: 1120,            // kg (cupê EX 1.6 VTEC)
       yawInertia: 1650,      // kg·m²
       wheelbase: 2.678,      // m (medido no modelo)
+      steerLock: 36,
       cgToFront: 1.045,      // m (61% do peso na frente: tração e motor dianteiros)
       cgToRear: 1.633,       // m
       cgHeight: 0.5,         // m
@@ -690,6 +694,7 @@ export const VEHICLES = {
       mass: 1140,            // kg (930 Turbo 3.0)
       yawInertia: 1550,      // kg·m²
       wheelbase: 2.274,      // m
+      steerLock: 35,
       cgToFront: 1.364,      // m (motor traseiro: só 40% do peso na frente)
       cgToRear: 0.91,        // m
       cgHeight: 0.48,        // m
@@ -860,6 +865,7 @@ export const VEHICLES = {
       mass: 1680,            // kg (GT 5.0 manual)
       yawInertia: 2950,      // kg·m²
       wheelbase: 2.718,      // m (medido no modelo; o real tem 2,720)
+      steerLock: 42,
       cgToFront: 1.277,      // m (53% do peso na frente)
       cgToRear: 1.441,       // m
       cgHeight: 0.52,        // m
@@ -1009,6 +1015,7 @@ export const VEHICLES = {
       mass: 1350,            // kg (GTI 2.0 TSI)
       yawInertia: 1900,      // kg·m²
       wheelbase: 2.625,      // m (medido no modelo; o real tem 2,631)
+      steerLock: 37,
       cgToFront: 1.024,      // m (61% do peso na frente: motor e tração dianteiros)
       cgToRear: 1.601,       // m
       cgHeight: 0.52,        // m
@@ -1146,6 +1153,7 @@ export const VEHICLES = {
       mass: 975,             // kg (1.6 VHT, 5 portas)
       yawInertia: 1170,      // kg·m²
       wheelbase: 2.465,      // m
+      steerLock: 38,
       cgToFront: 0.937,      // m (62% do peso na frente)
       cgToRear: 1.528,       // m
       cgHeight: 0.54,        // m
@@ -1292,6 +1300,7 @@ export const VEHICLES = {
       mass: 1220,            // kg (sedã 2.0 8V)
       yawInertia: 1650,      // kg·m²
       wheelbase: 2.605,      // m
+      steerLock: 36,
       cgToFront: 1.016,      // m (61% do peso na frente)
       cgToRear: 1.589,       // m
       cgHeight: 0.53,        // m
@@ -1420,6 +1429,7 @@ export const VEHICLES = {
       mass: 960,             // kg (as fichas vão de 934 a 990 kg)
       yawInertia: 1230,      // kg·m²
       wheelbase: 2.383,      // m (medido no modelo; o real tem 2,402)
+      steerLock: 37,
       cgToFront: 0.929,      // m (61% do peso na frente: motor e tração dianteiros)
       cgToRear: 1.454,       // m
       cgHeight: 0.52,        // m
@@ -1560,6 +1570,7 @@ export const VEHICLES = {
       mass: 1429,            // kg
       yawInertia: 2250,      // kg·m²
       wheelbase: 2.739,      // m (o real tem 2,735)
+      steerLock: 34,
       cgToFront: 1.041,      // m (62% do peso na frente: motor e tração dianteiros)
       cgToRear: 1.698,       // m
       cgHeight: 0.49,        // m
@@ -1706,6 +1717,7 @@ export const VEHICLES = {
       mass: 8200,            // kg
       yawInertia: 22000,     // kg·m²
       wheelbase: 3.81,       // m: eixo da frente até o meio do tandem de tração
+      steerLock: 42,
       cgToFront: 2.43,       // m
       cgToRear: 1.38,        // m (36% do peso na frente)
       cgHeight: 1.2,         // m

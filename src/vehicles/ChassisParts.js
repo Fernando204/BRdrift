@@ -15,6 +15,7 @@ export const CHASSIS_GROUPS = [
   { id: 'tires', name: 'Pneus' },
   { id: 'transmission', name: 'Transmissão' },
   { id: 'suspension', name: 'Suspensão' },
+  { id: 'steering', name: 'Direção' },
 ];
 
 export const CHASSIS_CATEGORIES = [
@@ -253,6 +254,25 @@ export const CHASSIS_CATEGORIES = [
         description: 'Suspensão de pista: quase nenhuma rolagem e resposta imediata ao volante.',
         pros: ['−50% de rolagem e arfagem', '+4,5% de aderência em curva', 'Resposta imediata'], cons: ['Muito duro: perde velocidade em meio-fio e lombada'],
         fx: { roll: 0.5, relax: 0.78, camber: 0.045, harsh: 1.5, transfer: 0.9 },
+      },
+    ],
+  },
+  // ------------------------------------------------------------------ direção
+  {
+    id: 'steering', group: 'steering', name: 'Ângulo de esterço',
+    options: [
+      { name: 'Original', description: 'Mangas de eixo e batentes de fábrica: o ângulo que basta para manobrar, mas pouco para segurar o carro muito de lado.' },
+      {
+        name: 'Kit de ângulo (mangas de eixo encurtadas)',
+        description: 'Mangas de eixo encurtadas e batentes recuados: as rodas da frente viram mais e a direção fica mais rápida. No modo drift o contra-esterço alcança ângulos maiores antes de bater no fim do curso.',
+        pros: ['+8° de esterço no modo drift', 'Segura ângulos maiores sem rodar'], cons: ['Direção mais sensível'],
+        fx: { lock: 8 },
+      },
+      {
+        name: 'Kit de ângulo de competição',
+        description: 'Bandejas, mangas e terminais próprios, como nos carros de campeonato: ângulo de sobra para recuperar o carro quase atravessado.',
+        pros: ['+17° de esterço no modo drift', 'Recupera ângulos em que o original rodaria'], cons: ['Direção bem mais sensível: exige mão leve', 'Caro'],
+        fx: { lock: 17 },
       },
     ],
   },

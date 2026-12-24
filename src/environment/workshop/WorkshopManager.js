@@ -16,6 +16,7 @@ const FADE_MS = 280;
 const DRIVE_IN = 3.4;        // s do portão até o elevador
 const LIFT_UP = 2.0, LIFT_DOWN = 1.6;
 const DRIVE_OUT = 3.2;       // s de ré do elevador até o pátio
+const REACH = 60;            // m: o Guru do Drift manda buscar o carro parado no pátio até esta distância
 const ORBIT_SPEED = 0.12;    // rad/s: a câmera gira devagar em volta do carro no elevador
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -75,15 +76,34 @@ export class WorkshopManager {
     return this.frame.atEntry(ctrl.state, ctrl.speedMs) ? ['oficina-entrar', 'ENTRAR NA OFICINA', g.input.label('acao')] : null;
   }
 
-  async enter() {
+  /**
+   * O carro pode ir para o elevador sem passar pelo portão (pedido do Guru do Drift)? Precisa estar parado no pátio
+   * desta oficina, sem carreta e fora de uma garagem.
+   * @returns { ok, text (por que não) }
+   */
+  reach() {
+    const g = this.game, s = g.controller?.state;
+    if (!this.site || !s || this.active) return { ok: false, text: '' };
+    if (g.garages.stored) return { ok: false, text: 'Seu carro está guardado na garagem: traga ele até a Drift Garage para instalar as peças.' };
+    if (g.player.inPassengerSeat) return { ok: false, text: 'Você está de carona: venha com o seu carro para instalar as peças.' };
+    if (g.trailer.coupled) return { ok: false, text: 'Desengate a carreta para o cavalo caber no elevador.' };
+    const p = this.frame.worldPoint(0, -12), d = Math.hypot(s.x - p.x, s.z - p.z);
+    if (d > REACH) return { ok: false, text: `Seu carro está a ${Math.round(d)} m: estacione na frente da ${this.frame.name} para instalar as peças.` };
+    return { ok: g.controller.speedMs < 1, text: '' };
+  }
+
+  /** Entra na oficina: pelo portão ou, com `item` (chave da loja, ver PerformanceShop.goTo), direto do pátio e já na peça. */
+  async enter({ item = null } = {}) {
     const g = this.game;
-    if (this.active || !this.availableAction()) return;
+    if (this.active || !(item ? this.reach().ok : this.availableAction())) return;
+    this.item = item;
     const epoch = ++this.epoch;
     this.phase = 'fade';
     g.input.releaseAll();
     g.hud.setActions?.([]);
     await this.#fade(true);
     if (epoch !== this.epoch) return;
+    if (!g.player.inVehicle) g.vehicleCustomization.close(), g.player.enter(g.vehicle, g.controller, false), g.player.firstPerson.setEnabled(false);
     this.cameraMode = g.cameraController.mode;
     g.cameraController.mode = CameraMode.CHASE;      // câmera de fora: o motorista aparece no carro
     // o carro aparece alinhado no portão; luzes do serviço e shaders compilados com a tela escura
@@ -325,6 +345,8 @@ export class WorkshopManager {
     $('workshop-title').textContent = this.frame.name;
     $('workshop-car').textContent = g.vehicles.config?.name || '';
     this.performance.open();
+    const item = this.item;
+    this.item = null;
     if (online) {
       g.iface.garage.open();
       $('workshop-coins').textContent = g.session.coins.toLocaleString('pt-BR');
@@ -336,6 +358,7 @@ export class WorkshopManager {
     this.coinsOff = g.session.onChange(p => { if (p) $('workshop-coins').textContent = p.coins.toLocaleString('pt-BR'); });
     g.hud.hide();
     this.panel.hidden = false;
+    if (item) this.performance.goTo(item);
     g.cameraController.lookYaw = g.cameraController.lookPitch = 0;
     g.updateHelp();
   }

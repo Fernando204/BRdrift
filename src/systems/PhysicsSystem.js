@@ -75,12 +75,14 @@ const NEUTRAL = {
   wheelInertia: 0.9,
 };
 const FULL_LOCK = 0.55;
-/** Curso das rodas no contra-esterço do modo drift (rad): mais que o de manobra, como a direção de um carro de drift. */
-const DRIFT_LOCK = 0.68;
+/** Ângulo máximo das rodas no modo drift (graus) do carro sem physics.steerLock; o kit de ângulo da oficina soma ao do carro. */
+const DRIFT_LOCK = 39;
 /** Quanto as rodas soltas seguem a direção em que a dianteira anda (cáster), no modo drift e no normal. */
 const CASTER = 0.5, CASTER_NORMAL = 0.3;
 /** 1/s: com volante, em quanto tempo as rodas acompanham a derrapada (~25 ms: são leves e nada as segura). */
 const CASTER_RATE_WHEEL = 40;
+/** Fração do corte de giro a partir da qual a borboleta meio aberta começa a faltar ar. */
+const CHOKE_FROM = 0.45;
 const MU_LAT = 1.05;             // aderência lateral de pico sobre a do piso (a transferência de carga em curva come o resto)
 const ABS = 0.9, TC = 0.92;      // fração do pico longitudinal que o ABS e o controle de tração usam
 const STEER_USE = 1.1;             // teclado e controle: quanto do ângulo da curva mais forte possível as mãos usam no modo normal
@@ -101,7 +103,7 @@ export class PhysicsSystem {
    * @param input  { accel, brake, handbrake, steer (-1..1) } já filtrado (sem motorista = tudo zerado).
    *               Volante: steerDirect (sem o filtro do teclado), speedSens (0 = ângulo de roda proporcional ao volante,
    *               1 = curso reduzido com a velocidade), assist (0..1, quanto as rodas acompanham a derrapada pelo cáster),
-   *               steerLock (curso das rodas, 1 = o padrão do jogo) e smoothing (0..1: até 0,1 s de filtro no volante).
+   *               steerMax (rad: limite do jogador para o ângulo das rodas; o do carro vale se for menor) e smoothing (0..1: até 0,1 s de filtro no volante).
    * @param map    mapa ativo (piso, obstáculos, limites)
    */
   static step(ctrl, input, map, dt) {
@@ -228,11 +230,12 @@ export class PhysicsSystem {
     // rodas podem passar um pouco da direção em que a dianteira anda); para dentro da derrapada o ganho é menor.
     // Nada aqui gira o carro: o ângulo das rodas só muda a força dos pneus dianteiros
     const bodySlip = Math.atan2(vLat, Math.max(absLong, 2));
-    const travel = Math.atan2(vLat + cgF * yaw, Math.max(absLong, 2));       // para onde a dianteira anda (+ esquerda)
+    const travel = Math.atan2(vLat + cgF * yaw, Math.max(absLong, 0.8));       // para onde a dianteira anda (+ esquerda)
+    const driftLock = (P.steerLock ?? DRIFT_LOCK) * Math.PI / 180;
     let steerLimit = Math.min(0.6, 0.17 + 28 / (speed * speed + 30));
     if (drift && vLong > 3) {
       const counter = -ctrl.steerInput * travel > 0, open = Math.min(1, Math.abs(bodySlip) / 0.12), turn = Math.abs(travel);
-      steerLimit = Math.max(steerLimit, counter ? Math.min(DRIFT_LOCK, (turn * 1.15 + 0.1) * open) : Math.min(0.5, 0.17 + 0.35 * turn));
+      steerLimit = Math.max(steerLimit, counter ? Math.min(driftLock, (turn * 1.15 + 0.1) * open) : Math.min(0.5, 0.17 + 0.35 * turn));
     }
     // modo normal com teclado ou controle: acima de ~40 km/h as mãos param onde os pneus da frente rendem mais, em vez de
     // passar do pico e fazer a frente arrastar (o volante de verdade não tem esse limite)
@@ -243,7 +246,7 @@ export class PhysicsSystem {
     }
     // volante: o ângulo das rodas é proporcional ao do volante, igual para os dois lados e com qualquer derrapagem (só diminui
     // com a velocidade, se o jogador quiser). O piloto sabe quanto cada grau da mão vale
-    const lockScale = direct ? clamp(input.steerLock ?? 1, 0.5, 1.5) : 1, lockLimit = (drift ? DRIFT_LOCK : FULL_LOCK) * lockScale;
+    const lockLimit = Math.min(drift ? driftLock : FULL_LOCK, direct ? input.steerMax ?? Infinity : Infinity);
     if (direct) steerLimit = lockLimit + (Math.min(lockLimit, 0.17 + 28 / (speed * speed + 30)) - lockLimit) * clamp(input.speedSens ?? 0.6, 0, 1);
     // cáster: o avanço do ponto de contato puxa as rodas para a direção em que a dianteira anda, e o volante "corre" sozinho
     // numa derrapada. O jogo não consegue girar o volante do jogador, então a parte que correria entra direto nas rodas, e a
@@ -253,7 +256,9 @@ export class PhysicsSystem {
     // perto do reto o atrito da caixa de direção segura as rodas: com cáster inteiro ali, o carro balançaria em alta
     const help = clamp(input.assist ?? 0.5, 0, 1), free = 0.4 + 0.6 * Math.min(1, Math.abs(travel) / 0.15);
     const follow = !drift ? CASTER_NORMAL * (direct ? help : 1) : direct ? (1 - (1 - help) ** 2.3) * free : CASTER * (1 - Math.min(1, Math.abs(ctrl.steerInput)));
-    const pull = vLong > 3 ? follow * clamp(travel, -0.8, 0.8) * Math.min(1, vLong / 8) : 0;
+    // no modo drift o cáster já vale inteiro a ~11 km/h: ele depende da força no pneu, não da velocidade, e é num zerinho
+    // (10 a 25 km/h) que as rodas mais precisam acompanhar a frente do carro
+    const pull = vLong > (drift ? 0.5 : 3) ? follow * clamp(travel, -0.8, 0.8) * Math.min(1, vLong / (drift ? 3 : 8)) : 0;
     K.caster = (K.caster || 0) + (pull - (K.caster || 0)) * (1 - Math.exp(-dt * (direct ? CASTER_RATE_WHEEL : 14)));
     const steer = clamp(-ctrl.steerInput * steerLimit * (hbOn && !drift ? 0.65 : 1) + K.caster, -lockLimit, lockLimit);
     K.steer = -steer;
@@ -299,7 +304,12 @@ export class PhysicsSystem {
     }
     // embreagem: passa no máximo o torque que aguenta; o resto faz o motor disparar (patinando) até o corte de giro,
     // que segura o motor ali entregando o que a embreagem deixa passar
-    const engineOut = torque * throttle * limiter;
+    // borboleta: meio aberta ela deixa passar uma vazão de ar quase fixa. Com o giro baixo o motor enche do mesmo jeito; com o
+    // giro alto falta ar e o torque cai. É isso que faz o pé escolher a velocidade em que as rodas patinam, em vez de elas
+    // só agarrarem ou dispararem até o corte. Com o pé no fundo (ou o giro baixo) nada muda
+    const breath = engineRpm / (cut * CHOKE_FROM), choke = Math.min(1, 2 * (1 - throttle));
+    const pull01 = throttle * (breath > 1 ? 1 - choke + choke / breath : 1);
+    const engineOut = torque * pull01 * limiter;
     let slipping = engaged && engineOut > C.clutch.cap;
     let shaft = slipping ? C.clutch.cap : engineOut;
     const flare = slipping ? Math.min(1500, (engineOut / C.clutch.cap - 1) * 2500) : 0;
@@ -354,7 +364,7 @@ export class PhysicsSystem {
     }
     // potência na saída do motor (W): torque que chega às rodas convertido de volta × giro (consumo de combustível);
     // com a embreagem patinando o motor entrega tudo (e o excesso vira calor no disco)
-    ctrl.enginePower = ratio === 0 ? 0 : slipping ? torque * throttle * engineRpm * Math.PI / 30
+    ctrl.enginePower = ratio === 0 ? 0 : slipping ? torque * pull01 * engineRpm * Math.PI / 30
       : Math.abs(drive) / (Math.abs(ratio) * eff) * engineRpm * Math.PI / 30;
     // freio-motor: atrito e bombeamento com a borboleta fechada (motor modelado) e o corte acima do limite
     const engineBrake = ratio === 0 || kicking ? 0 : -clamp(crown, -1, 1) * ((1 - throttle) * (E ? lookup(E.table, E.table.brake, wheelRpm) * Math.abs(ratio) : (150 + wheelRpm * 0.12) * R) + Math.max(0, wheelRpm - cut) * 1.5 * R);

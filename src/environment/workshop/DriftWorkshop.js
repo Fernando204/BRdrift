@@ -2,7 +2,7 @@ import { Group, MeshStandardMaterial, MeshBasicMaterial, DoubleSide } from 'thre
 import { ColorBuf, PanelBuf, BRAND, lit } from '../maps/highway/DriftKit.js';
 import { DisplayCars } from '../DisplayCars.js';
 import { WORKSHOP_FLOOR_Y as Y0 } from './WorkshopLayout.js';
-import { DRIFT_GARAGE as D, driftWorkshopFrame, driftWorkshopRects } from './DriftWorkshopLayout.js';
+import { DRIFT_GARAGE as D, GURU_SPOT, driftWorkshopFrame, driftWorkshopRects } from './DriftWorkshopLayout.js';
 
 /**
  * Drift Garage: a oficina da Ilha do Drift. Só o prédio e o elevador ficam aqui; entrar, personalizar (pintura,
@@ -33,6 +33,7 @@ export class DriftWorkshop {
   constructor(cx, site) {
     this.cx = cx, this.site = site;
     this.frame = driftWorkshopFrame(site, cx.frame);
+    this.guru = true;                                                    // o Guru do Drift atende aqui (DriftGuru)
     this.liftHeight = 0;
     this.root = new Group();                                             // cota do piso (WorkshopManager)
     this.materials = { shop: shopMaterial(), floor: shopMaterial({ roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }, 0.26), tube: new MeshBasicMaterial({ color: 0xffffff }) };
@@ -314,7 +315,7 @@ export class DriftWorkshop {
 
   solids() {
     const rects = driftWorkshopRects(this.site), at = (x, z, hw, hd) => { const { u, v, rot } = this.site; return { u: u + x * cos(rot) + z * sin(rot), v: v - x * sin(rot) + z * cos(rot), hw, hd, rot, tag: 'pátio da oficina' }; };
-    return [...rects, at(-8.8, F + 0.75, 0.75, 0.4), at(10.9, F + 0.8, 0.34, 0.34), at(-10.65, -13.4, 0.5, 0.9), at(-10.7, -18.5, 0.55, 1.3)];
+    return [...rects, at(-8.8, F + 0.75, 0.75, 0.4), at(10.9, F + 0.8, 0.34, 0.34), at(GURU_SPOT.u, GURU_SPOT.v, 0.22, 0.22), at(-10.65, -13.4, 0.5, 0.9), at(-10.7, -18.5, 0.55, 1.3)];
   }
 
   // ------------------------------------------------------------------ carros em manutenção

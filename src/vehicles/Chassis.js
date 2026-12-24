@@ -2,7 +2,7 @@ import { engineFor, fmep } from './engine/EngineModel.js';
 import { engineById, swapId, originalEngineInfo } from './engine/Engines.js';
 import { chassisFx, gearRatiosFor } from './ChassisParts.js';
 import { normalizeParts, setupKey } from './engine/Parts.js';
-import { axleRadii, dropLimit } from './WheelSize.js';
+import { axleRadii, dropLimit, tireSize } from './WheelSize.js';
 import { tireCurve, SLIDE } from './TireModel.js';
 import { GRAVITY } from '../utils/Constants.js';
 
@@ -107,6 +107,8 @@ function build(config, setup) {
   const stockWidth = parseInt(config.wheelSize?.tires[config.wheelSize.stock], 10) || 200;
   const [widthF, widthR] = P0.tireWidth || [stockWidth, stockWidth];
   const pressF = (front0 / widthF) ** -LOAD_SENSITIVITY, pressR = (rear0 / widthR) ** -LOAD_SENSITIVITY;
+  // aro da oficina com pneu mais largo (ou mais estreito) que o de fábrica: a mesma carga em mais borracha
+  const wide = rim => (rim ? tireSize(config, rim).widthRatio ** LOAD_SENSITIVITY : 1);
   const mean = (pressF * front0 + pressR * rear0) / (front0 + rear0);
 
   // ---- freios
@@ -155,12 +157,13 @@ function build(config, setup) {
     transferHeight,
     transferMax: 2e3 * mass / P0.mass,
     diff: chassisFx(parts, 'differential').lock || P0.diff,
+    steerLock: Math.min(60, (P0.steerLock ?? 39) + (chassisFx(parts, 'steering').lock ?? 0)),
   };
 
   const frontPct = cgToRear / P0.wheelbase, frontPct0 = P0.cgToRear / P0.wheelbase;
   return {
     physics, tires, brakes, handbrake, clutch, suspension,
-    gripF, gripR, tireF: pressF / mean, tireR: pressR / mean,
+    gripF, gripR, tireF: pressF / mean * wide(setup.rimFront), tireR: pressR / mean * wide(setup.rimRear),
     wheelInertia: config.engine?.wheelInertia ?? config.chassis?.wheelInertia ?? 0.9,
     sound: swap ? (swap.sound || SOUND[swap.layout] || config.sound) : config.sound,
     fuelScale: fuelScale(config, setup, swap),
