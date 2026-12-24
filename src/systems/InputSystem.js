@@ -45,6 +45,12 @@ const KEY_NAMES = {
 };
 const PREVENT_DEFAULT = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F3'];
 const normalizeCode = code => (code === 'ShiftRight' ? 'ShiftLeft' : code === 'ControlRight' ? 'ControlLeft' : code);
+/** Ação do teclado → comando do volante; e as que, sem botão, estão no menu rápido dele. */
+const WHEEL_COMMANDS = {
+  acao: 'action', partida: 'ignition', cam: 'camera', nitro: 'nitro', up: 'shiftUp', dn: 'shiftDown', hb: 'handbrake',
+  lights: 'lights', sigL: 'sigL', sigR: 'sigR', hazard: 'hazard', map: 'map',
+};
+const QUICK_COMMANDS = new Set(['partida', 'cam', 'lights', 'sigL', 'sigR', 'hazard', 'map', 'man', 'reset', 'modo', 'cabine', 'carreta', 'jato', 'paint', 'night', 'hud']);
 const PAD_NAMES = Object.keys(PAD_BUTTONS);
 const PAD_AWAKE_AXIS = 0.2, PAD_AWAKE_TRIGGER = 0.12;   // abaixo disso é ruído: não troca as dicas para o controle
 const SAMPLE_MS = 12;                                    // leitura do controle entre um quadro e outro
@@ -99,6 +105,7 @@ export class InputSystem {
     this.padCaptured = null;                 // Set: botões em uso por outra tela (roda de ações), fora da direção
     this.padSeen = new Map();                // índice do pad -> botões apertados na última leitura
     this.padActiveAt = -Infinity;
+    this.wheelActiveAt = -Infinity;
     this.padTapped = new Set();              // apertados em algum momento desde o último quadro (samplePad)
     this.sampler = null;
     this.source = 'keyboard';
@@ -237,7 +244,7 @@ export class InputSystem {
       this.gamepadButtons = [];
       this.padConsumed.clear();
     }
-    if (this.wheel.activity) this.#setSource('wheel');
+    if (this.wheel.activity) this.wheelActiveAt = performance.now(), this.#setSource('wheel');
     this.onUpdate?.();
   }
 
@@ -336,9 +343,9 @@ export class InputSystem {
   /** Nome da tecla principal de uma ação (para textos de ajuda). */
   label(action) {
     if (this.source === 'wheel' && this.wheel.active) {
-      const id = { acao: 'action', partida: 'ignition', cam: 'camera', nitro: 'nitro', up: 'shiftUp', dn: 'shiftDown', hb: 'handbrake', menu: 'pause' }[action];
-      const n = id && this.wheel.profile?.buttons[id];
-      if (Number.isInteger(n)) return 'Botão ' + (n + 1);
+      const label = this.wheel.label(WHEEL_COMMANDS[action]);
+      if (label) return label;
+      if (QUICK_COMMANDS.has(action) && this.wheel.quickLabel) return this.wheel.quickLabel + ' (menu)';
       if (action === 'accel' || action === 'brake') return 'Pedal';
       if (action === 'left' || action === 'right') return 'Volante';
     }
@@ -425,6 +432,7 @@ export class InputSystem {
   #onMouseActivity = e => {
     if (e?.type === 'mousemove' && !e.movementX && !e.movementY) return;
     if (this.source === 'gamepad' && performance.now() - this.padActiveAt < MOUSE_QUIET_MS) return;
+    if (this.source === 'wheel' && performance.now() - this.wheelActiveAt < MOUSE_QUIET_MS) return;
     this.#setSource('keyboard');
   };
 

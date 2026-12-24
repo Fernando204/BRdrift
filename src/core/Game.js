@@ -21,6 +21,7 @@ import { PlayerController } from '../player/PlayerController.js';
 import { HUD } from '../ui/HUD.js';
 import { Menu } from '../ui/Menu.js';
 import { GamepadController } from '../input/gamepad/GamepadController.js';
+import { WheelController } from '../input/wheel/WheelController.js';
 import { GpsMap } from '../ui/GpsMap.js';
 import { TouchControls } from '../ui/TouchControls.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
@@ -104,7 +105,7 @@ export class Game {
     this.shownLap = 0;
     this.exploringShown = null;
     this.keyLabelsVersion = 0;                  // muda quando as teclas são reconfiguradas (textos das ações)
-    this.availableActionsBuilder = () => this.gamepadController.decorate(this.#availableActions());
+    this.availableActionsBuilder = () => (this.wheelController.active ? this.wheelController : this.gamepadController).decorate(this.#availableActions());
     // objetos passados a cada quadro, criados uma vez só
     this.cameraContext = { menuOpen: true, vehicleState: ORIGIN, vehicleModel: null, cockpitOffset: null, onFoot: false, playerBody: null };
     this.audioContext = { engineLevel: 0, throttle: 0, engineOn: false, skid: 0, sound: null };
@@ -296,6 +297,7 @@ export class Game {
     this.iface = new Interface(this);
     this.gamepadController = new GamepadController(this, this.input, () => this.#availableActions());
     this.gamepadNavigator = this.gamepadController.navigator;
+    this.wheelController = new WheelController(this, this.input, this.gamepadController, () => this.#availableActions());
     this.input.onGamepadChange = pad => this.gamepadController.onConnection(pad);
     this.input.wheel.onChange = pad => {
       const status = $('controller-status');
@@ -588,15 +590,15 @@ export class Game {
   /** A sala caiu: a partida continua no mesmo lugar, só com o jogador, enquanto o jogo tenta voltar. */
   #connectionLost() {
     if (!this.matchRoom || this.reconnector.state?.status === 'failed') return;
-    const ended = this.taxi.busy ? 'A corrida de táxi foi cancelada: a conexão caiu' : this.race.my ? 'Você saiu da corrida: a conexão caiu' : null;
+    const ended = this.taxi.busy ? 'A corrida de táxi foi cancelada: a conexão caiu' : null;
     this.nitro.stop();
-    this.taxi.stop();
-    this.race.onMapChanged();                     // sem a sala, a corrida e os pilotos somem
+    this.taxi.stop(true);
+    const racing = this.race.onConnectionLost();  // a minha corrida continua; as outras somem com a sala
     if (this.player.inPassengerSeat) this.player.exitPassenger(this.world.map, false);
     if (this.vehicle) this.vehicle.root.visible = true;
     this.boating.setSharedInfo(null);
     this.remote.clear();
-    if (ended) this.iface.toast(ended);
+    if (ended || racing) this.iface.toast(ended || 'A conexão caiu: continue correndo, a sua vaga está guardada');
     this.reconnector.stop();                      // (podia estar só conferindo a internet)
     this.reconnector.start(current => this.#rejoin(current));
   }
@@ -1431,9 +1433,7 @@ export class Game {
     this.gamepadController?.sync();
     const k = a => this.input.label(a), city = !!this.world.map?.gps;
     if (this.input.source === 'wheel' && this.input.wheel.active) {
-      this.hud.setHelp(this.player?.inVehicle
-        ? 'Volante esterçar · pedais acelerar/frear · ' + k('up') + '/' + k('dn') + ' marchas · ' + k('partida') + ' partida · ' + k('cam') + ' câmera'
-        : k('acao') + ' interagir · ' + k('cam') + ' câmera');
+      this.hud.setHelp(this.wheelController?.help() || '');
       return;
     }
     if (this.input.source === 'gamepad' && this.input.gamepad) {
@@ -1546,6 +1546,7 @@ export class Game {
   /** Dica da partida: no celular é o botão "Dar partida" (ações à direita); no teclado, a tecla. */
   #startHint(onFoot) {
     if (this.gamepadController.active) return onFoot ? 'Ⓨ entra no carro' : 'RT ou ' + this.input.label('partida') + ' dá partida';
+    if (this.wheelController.active && onFoot) return (this.input.wheel.label('vehicle') || this.input.label('acao')) + ' entra no carro';
     if (!document.body.classList.contains('touch')) return 'Pressione ' + this.input.label('partida') + ' para dar partida';
     return (onFoot ? 'Entre no carro e toque em' : 'Toque em') + ' “Dar partida”';
   }
@@ -1667,7 +1668,7 @@ export class Game {
       || (this.boating.active && this.boating.role === 'pilot'));
     this.input.context.boating = !!this.boating.active;
     this.gamepadController.update(dt);
-    this.#handleWheel();
+    this.wheelController.update(dt);
     const map = this.world.map, ctrl = this.controller, vehicle = this.vehicle;
     if (ctrl) ctrl.externalPower = !this.started || !!this.workshop.active;   // estúdio e oficina alimentam o carro
     if (!map) return;
@@ -1742,7 +1743,7 @@ export class Game {
         ? this.remote.findPassengerTarget(this.player.body)?.id || '' : '';
       this.hud.updateActions((this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 12))
         + '|' + this.player.openingKey(vehicle, ctrl) + '|' + fishKey + '|' + clubKey + '|passenger:' + passengerTarget + '|taxi:' + (this.taxi.action() ? 1 : 0) + '|frete:' + (this.freight.action()?.[1] || '') + '|entrega:' + this.delivery.actionKey()
-        + '|boat:' + this.boating.pilotId + ':' + this.boating.passengers.length, this.availableActionsBuilder);
+        + '|volante:' + this.wheelController.actionsKey + '|boat:' + this.boating.pilotId + ':' + this.boating.passengers.length, this.availableActionsBuilder);
       const focus = this.focus;
       if (map.gps) map.gps.update(focus, dt), this.hud.setDestination(map.gps);
       this.taxi.update(dt);
@@ -1893,53 +1894,6 @@ export class Game {
       if (held) st.vx = st.vz = st.vf = st.r = 0;
       // proteção: um contato inválido (NaN) nunca leva o carro, e a câmera junto, para fora do mundo (tela preta)
       if (!Number.isFinite(st.x + st.z + st.h + st.vx + st.vz + st.r)) st.x = px, st.z = pz, st.h = ph, st.vx = st.vz = st.vf = st.r = 0;
-    }
-  }
-
-  /** Botões do volante (câmbio, partida, câmera…) pela borda de subida; os pedais e a direção vão pela física. */
-  #handleWheel() {
-    const w = this.input.wheel;
-    if (!w.active) return;
-    if (w.pressed('pause') && this.started) {
-      if (this.paused) this.resume();
-      else this.pause();
-    }
-    if (!this.playing || this.gamepadNavigator.active) return;
-    if (w.pressed('camera')) this.cameraController.toggleMode();
-    if (w.pressed('action')) this.primaryAction();
-    if (w.pressed('ignition') && (this.garages.seated || (this.player.inVehicle && this.controller.speedMs < 0.5))) this.toggleIgnition();
-    for (const id of ['lights', 'sigL', 'sigR', 'hazard', 'map']) if (w.pressed(id)) this.input.handlers[id]?.();
-    if (this.player.inVehicle && !this.garages.seated) this.#wheelGears(w);
-  }
-
-  /**
-   * Marchas pelo volante. Em manual: sequencial (aletas) como sempre. Em automático: a ré nunca engata sozinha;
-   * o jogador escolhe pelo botão de ré ou por "descer marcha" parado (e "subir marcha" sai da ré). Com o carro
-   * andando, as aletas continuam passando para o manual.
-   */
-  #wheelGears(w) {
-    const c = this.controller, parado = Math.abs(c.state.vf) < 1.5;
-    const toReverse = () => { c.setGear(-1); c.onMessage?.('Ré engatada', 1.2); };
-    const toDrive = () => { c.setGear(1); c.onMessage?.(c.manual ? 'Primeira marcha' : 'Drive (automático)', 1.2); };
-    const blocked = () => c.onMessage?.('Pare o carro para trocar entre ré e frente', 1.5);
-    if (w.pressed('reverse')) {
-      if (!parado) blocked();
-      else if (c.gear === -1) toDrive();
-      else toReverse();
-      return;
-    }
-    if (c.manual) {
-      if (w.pressed('shiftUp')) c.shiftUp();
-      if (w.pressed('shiftDown')) c.shiftDown();
-      return;
-    }
-    if (w.pressed('shiftDown')) {
-      if (c.gear >= 0 && c.gear <= 1 && parado) toReverse();
-      else if (c.gear !== -1) c.shiftDown();
-    }
-    if (w.pressed('shiftUp')) {
-      if (c.gear === -1) parado ? toDrive() : blocked();
-      else c.shiftUp();
     }
   }
 }

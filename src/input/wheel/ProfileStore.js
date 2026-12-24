@@ -2,32 +2,39 @@ import { storage } from '../../utils/Helpers.js';
 import { STORAGE_KEYS } from '../../utils/Constants.js';
 import { sanitizeSteer, sanitizePedal, sanitizeBinding, clamp } from './AxisChannel.js';
 
-/** Ações que podem ser ligadas a botões do volante/controle: [id, descrição]. */
+/**
+ * Comandos que podem ser ligados a botões do volante/controle: [id, descrição, situação, grupo do painel].
+ * Situação: 'game' (jogando), 'menu' (telas abertas) ou 'both'. O mesmo botão pode ter uma função em cada uma.
+ */
 export const BUTTON_ACTIONS = [
-  ['shiftUp', 'Subir marcha'],
-  ['shiftDown', 'Descer marcha'],
-  ['handbrake', 'Freio de mão'],
-  ['ignition', 'Dar partida / desligar'],
-  ['camera', 'Trocar câmera'],
-  ['nitro', 'Nitro (segurar)'],
-  ['action', 'Entrar / sair / interagir'],
-  ['pause', 'Pausar'],
-  ['reverse', 'Ré (alternar ré / frente)'],
-  ['dpadUp', 'Direcional ↑ (menus)'],
-  ['dpadDown', 'Direcional ↓ (menus)'],
-  ['dpadLeft', 'Direcional ← (menus)'],
-  ['dpadRight', 'Direcional → (menus)'],
-  ['confirm', 'Confirmar (menus)'],
-  ['back', 'Voltar (menus)'],
-  ['lights', 'Faróis'],
-  ['sigL', 'Seta esquerda'],
-  ['sigR', 'Seta direita'],
-  ['hazard', 'Pisca-alerta'],
-  ['map', 'Mapa / GPS'],
+  ['shiftUp', 'Subir marcha', 'game', 'drive'],
+  ['shiftDown', 'Descer marcha', 'game', 'drive'],
+  ['reverse', 'Ré (alternar ré / frente)', 'game', 'drive'],
+  ['handbrake', 'Freio de mão', 'game', 'drive'],
+  ['ignition', 'Dar partida / desligar o motor', 'game', 'drive'],
+  ['nitro', 'Nitro (segurar)', 'game', 'drive'],
+  ['camera', 'Trocar câmera', 'game', 'drive'],
+  ['lights', 'Faróis', 'game', 'drive'],
+  ['sigL', 'Seta esquerda', 'game', 'drive'],
+  ['sigR', 'Seta direita', 'game', 'drive'],
+  ['hazard', 'Pisca-alerta', 'game', 'drive'],
+  ['map', 'Mapa / GPS', 'game', 'drive'],
+  ['pause', 'Pausar', 'both', 'drive'],
+  ['action', 'Ação do momento (aceitar, embarcar, retirar, entregar)', 'game', 'services'],
+  ['refuse', 'Recusar oferta / cancelar serviço (segurar)', 'game', 'services'],
+  ['quick', 'Menu rápido (táxi, entregas e mais)', 'game', 'services'],
+  ['vehicle', 'Entrar / sair do carro', 'game', 'services'],
+  ['taxi', 'Ligar / desligar o modo táxi', 'game', 'services'],
+  ['dpadUp', 'Direcional ↑', 'menu', 'menus'],
+  ['dpadDown', 'Direcional ↓', 'menu', 'menus'],
+  ['dpadLeft', 'Direcional ←', 'menu', 'menus'],
+  ['dpadRight', 'Direcional →', 'menu', 'menus'],
+  ['confirm', 'Confirmar', 'menu', 'menus'],
+  ['back', 'Voltar', 'menu', 'menus'],
 ];
 
 /** Botões que o assistente pergunta (os demais ficam para a lista de botões do painel). */
-export const WIZARD_BUTTONS = ['shiftUp', 'shiftDown', 'reverse', 'ignition', 'camera', 'nitro', 'action', 'pause',
+export const WIZARD_BUTTONS = ['shiftUp', 'shiftDown', 'reverse', 'ignition', 'action', 'refuse', 'quick', 'vehicle', 'camera', 'nitro', 'pause',
   'dpadUp', 'dpadDown', 'dpadLeft', 'dpadRight', 'confirm', 'back'];
 
 export const PEDAL_ROLES = ['throttle', 'brake', 'clutch', 'handbrake'];

@@ -399,6 +399,12 @@
 .wh-live h4{margin:16px 0 4px}
 .wh-inverts{display:flex;flex-wrap:wrap;gap:4px 18px}
 .wh-buttons{display:grid;grid-template-columns:1fr auto auto;gap:6px 10px;align-items:center;font-size:13px}
+.wh-group{grid-column:1/-1;margin-top:10px;color:var(--ui-gold)}
+.wh-buttons small{display:block;color:var(--ui-muted);font-size:11.5px}
+.wh-buttons small.wh-clash{color:#ff8a80}
+.wh-buttons .kbtn.clash{border-color:#ff8a80}
+.wh-buttons .kbtn.on{background:var(--ui-accent);color:#fff}
+.wh-conflict{margin:8px 0;padding:8px 12px;border-left:3px solid var(--ui-gold);border-radius:8px;background:rgba(255,194,74,.1);font-size:13px}
 .wh-json{width:100%;margin-top:8px;background:rgba(255,255,255,.05);color:var(--ui-text);border:1px solid var(--ui-line);border-radius:8px;font:12px monospace}
 
 /* oficina por categorias: resumo do carro, subcategorias, ficha comparativa (barras), motores e fichas técnicas */

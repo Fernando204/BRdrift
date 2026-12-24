@@ -10,11 +10,18 @@ const CAPTURED = new Set(['a', 'b', 'x', 'y', 'lb', 'rb', 'left', 'right', 'up',
  * O jogo continua andando (gatilhos e analógico esquerdo seguem valendo); os outros botões ficam com a roda.
  */
 export class ActionWheel {
-  /** @param getState () => estado para wheelPages · @param run (item) => executa a ação escolhida */
-  constructor(input, getState, run) {
+  /**
+   * @param getState () => estado para as páginas · @param run (item) => executa a ação escolhida
+   * @param options pages: monta as páginas · hints: () => { choose, pages } textos do centro · flow: depois da última ação vem a
+   *   próxima página e a roda já abre fixa (volante)
+   */
+  constructor(input, getState, run, { pages = wheelPages, hints = null, flow = false } = {}) {
     this.input = input;
     this.getState = getState;
     this.run = run;
+    this.buildPages = pages;
+    this.hints = hints;
+    this.flow = flow;
     this.open = false;
     this.pinned = false;
     this.page = 0;
@@ -27,7 +34,7 @@ export class ActionWheel {
   show() {
     this.#dom();
     this.open = true;
-    this.pinned = false;
+    this.pinned = this.flow;
     this.slot = -1;
     this.title = '';                       // abre em "Agora" quando há o que fazer; senão, em "Carro"
     this.page = 0;
@@ -55,8 +62,8 @@ export class ActionWheel {
     else {
       const aimed = wheelSlot(input.axis('rightX'), input.axis('rightY'), count);
       if (aimed >= 0) this.slot = aimed;
-      else if (input.buttonPressed('right')) this.slot = (this.slot + 1) % count;
-      else if (input.buttonPressed('left')) this.slot = (Math.max(this.slot, 0) - 1 + count) % count;
+      else if (input.buttonPressed('right')) this.#step(1, count);
+      else if (input.buttonPressed('left')) this.#step(-1, count);
     }
     if (input.buttonPressed('b')) this.close();
     else if (input.buttonPressed('a')) this.#use();
@@ -78,6 +85,13 @@ export class ActionWheel {
     this.run(item);
   }
 
+  #step(step, count) {
+    const next = Math.max(this.slot, step > 0 ? -1 : 0) + step;
+    if (!this.flow || this.pages.length < 2 || (next >= 0 && next < count)) return void (this.slot = (next + count) % count);
+    this.#turn(step);
+    this.slot = step > 0 ? 0 : this.pages[this.page].items.length - 1;
+  }
+
   #turn(step) {
     const n = this.pages.length;
     if (!n) return;
@@ -88,7 +102,7 @@ export class ActionWheel {
 
   /** O estado muda com a roda aberta (chegou um pedido, saiu do lugar): mantém a página pelo título. */
   #refresh() {
-    this.pages = wheelPages(this.getState());
+    this.pages = this.buildPages(this.getState());
     const at = this.pages.findIndex(p => p.title === this.title);
     this.page = at >= 0 ? at : Math.min(this.page, this.pages.length - 1);
     this.title = this.pages[this.page]?.title || '';
@@ -98,7 +112,7 @@ export class ActionWheel {
   #dom() {
     if (this.root) return;
     this.root = document.createElement('div');
-    this.root.id = 'padwheel';
+    this.root.className = 'padwheel';
     this.root.hidden = true;
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-label', 'Roda de ações');
@@ -124,10 +138,10 @@ export class ActionWheel {
         return el;
       }));
       this.center.children[0].textContent = page ? page.title : '';
-      this.center.children[2].textContent = this.pages.length > 1 ? `LB ‹ ${this.page + 1}/${this.pages.length} › RB` : '';
+      this.center.children[2].textContent = this.pages.length > 1 ? `${this.hints ? '' : 'LB '}‹ ${this.page + 1}/${this.pages.length} ›${this.hints ? '' : ' RB'}` : '';
     }
     [...this.ring.children].forEach((el, i) => el.classList.toggle('on', i === this.slot));
-    const text = items[this.slot]?.text || 'Escolha com RS';
+    const text = items[this.slot]?.text || this.hints?.() || 'Escolha com RS';
     if (this.center.children[1].textContent !== text) this.center.children[1].textContent = text;
   }
 }

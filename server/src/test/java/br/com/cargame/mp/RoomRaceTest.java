@@ -32,7 +32,7 @@ import org.mockito.ArgumentCaptor;
 
 /** Corridas de rua de uma sala: espera, largada com NPCs, checkpoints, chegada, prêmio único e abandonos. */
 class RoomRaceTest {
-    static final GameProperties.Race CFG = new GameProperties.Race(25, 6000, 1.04, 1.24, 45, 20, 150, 0.6, 95, 6, 5);
+    static final GameProperties.Race CFG = new GameProperties.Race(25, 6000, 1.04, 1.24, 45, 20, 150, 0.6, 95, 6, 5, 180);
     // percurso de teste: largada na origem, 3 checkpoints por volta (o último é a linha), 2 voltas
     static final RaceCatalog.Race RACE = new RaceCatalog.Race("teste", "salto", "Teste", "circuit", "race", 2, 900, 1800,
             new int[] {300, 150, 75}, new double[] {0, 0},
@@ -231,7 +231,8 @@ class RoomRaceTest {
         race.tick();                          // fim da espera: largada sozinho contra 5 NPCs
         assertEquals(5, a.last("race_event").path("event").path("npcs").size());
         now.addAndGet(6000 + 151_000);
-        race.tick();                          // parado demais
+        race.onState(a.player);
+        race.tick();                          // parado demais (com sinal: quem cai tem outro prazo)
         assertTrue(a.last("race_out").path("reason").asText().contains("parado"));
         assertEquals(0, race.eventCount());
     }
@@ -243,6 +244,7 @@ class RoomRaceTest {
         race.open(b.player, "teste");
         race.go(a.player);
         now.addAndGet(6000);
+        b.player.map("jua");
         race.onMapChange(b.player);
         assertEquals("Mudou de cidade.", a.last("race_out").path("reason").asText());
         a.onFoot(10, 10);
@@ -253,6 +255,139 @@ class RoomRaceTest {
         List<String> types = new ArrayList<>();
         a.got.forEach(m -> types.add(m.path("t").asText()));
         assertTrue(types.contains("race_end"));
+    }
+
+    /** A mesma conta volta à sala com outro WebSocket. */
+    RoomTaxiTest.Client back(RoomTaxiTest.Client old) throws Exception {
+        RoomTaxiTest.Client c = new RoomTaxiTest.Client(old.player.userId(), room);
+        c.player.look(old.player.look());
+        race.onJoin(c.player);
+        return c;
+    }
+
+    void lose(RoomTaxiTest.Client c) {
+        room.remove(c.player.userId());
+        race.onLeave(c.player, true);
+    }
+
+    @Test
+    void quedaNaCorridaGuardaAVagaEContaOsCheckpointsDaVolta() throws Exception {
+        RoomTaxiTest.Client a = client("a", "porsche"), b = client("b", "porsche");
+        race.open(a.player, "teste");
+        race.open(b.player, "teste");
+        race.go(a.player);
+        now.addAndGet(6000);
+        race.onState(b.player);
+        lap(a, 13);                                        // 39 s, 3 checkpoints
+        lose(a);
+        assertTrue(b.last("race_away").path("away").asBoolean());
+        assertNull(b.last("race_out"), "cair não é abandonar");
+        now.addAndGet(60_000);
+        race.onState(b.player);
+        race.tick();
+        a = back(a);
+        JsonNode me = a.last("race_world").path("events").get(0).path("entrants").get(0);
+        assertEquals(3, me.path("cp").asInt());
+        assertFalse(me.has("away"));
+        assertFalse(b.last("race_away").path("away").asBoolean());
+        String id = a.last("race_world").path("events").get(0).path("id").asText();
+        // completou a volta que faltava sem conexão: 52, 65 e 78 s (o primeiro da lista o servidor já tinha)
+        race.resume(a.player, id, 2, new long[] {39_000, 52_000, 65_000, 78_000}, -1);
+        JsonNode fin = b.last("race_finish");
+        assertEquals(78_000, fin.path("ms").asLong(), "vale a hora da chegada, não a da volta");
+        assertTrue(fin.path("valid").asBoolean());
+        assertEquals(300, a.last("race_result").path("coins").asInt());
+        race.resume(a.player, id, 2, new long[] {39_000, 52_000, 65_000, 78_000}, -1);
+        verify(service).settle(any());
+    }
+
+    @Test
+    void temposSoValemDepoisDeUmaQuedaEDentroDosLimites() throws Exception {
+        RoomTaxiTest.Client a = client("a", "chevette");
+        race.open(a.player, "teste");
+        race.go(a.player);
+        String id = a.last("race_event").path("event").path("id").asText();
+        now.addAndGet(6000);
+        for (int i = 0; i < 40; i++) { now.addAndGet(500); race.onState(a.player); }   // 20 s com sinal, parado na largada
+        race.resume(a.player, id, 0, new long[] {5_000, 10_000}, -1);
+        assertNull(a.last("race_cp"), "com sinal quem mede é o servidor");
+        lose(a);
+        now.addAndGet(5_000);
+        a = back(a);
+        race.resume(a.player, id, 0, new long[] {5_000}, -1);
+        assertEquals(18_000, a.last("race_cp").path("ms").asLong(), "nunca antes do último estado (menos a folga)");
+        race.resume(a.player, id, 1, new long[] {18_500}, -1);        // 300 m em meio segundo
+        assertTrue(a.last("race_out").path("reason").asText().contains("inválida"));
+        verify(service, never()).settle(any());
+    }
+
+    @Test
+    void quemNaoVoltaSaiDepoisDoPrazo() throws Exception {
+        RoomTaxiTest.Client a = client("a", "chevette"), b = client("b", "chevette");
+        race.open(a.player, "teste");
+        race.open(b.player, "teste");
+        lose(a);                                           // caiu na espera: larga do mesmo jeito
+        race.go(back(a).player);
+        lose(a);
+        now.addAndGet(6000 + 170_000);
+        race.onState(b.player);
+        race.tick();
+        assertTrue(race.inRace("a"));
+        now.addAndGet(20_000);
+        race.onState(b.player);
+        race.tick();
+        List<String> reasons = new ArrayList<>();
+        b.got.stream().filter(m -> "race_out".equals(m.path("t").asText())).forEach(m -> reasons.add(m.path("reason").asText()));
+        assertTrue(reasons.contains("Ficou sem conexão tempo demais."), reasons.toString());
+        assertFalse(race.inRace("a"));
+    }
+
+    @Test
+    void salaVaziaEsperaQuemCaiuEGuardaOResultado() throws Exception {
+        RoomTaxiTest.Client a = client("a", "porsche");
+        race.open(a.player, "teste");
+        race.go(a.player);
+        now.addAndGet(6000);
+        lap(a, 13);
+        lap(a, 13);                                        // chegou: 78 s; os NPCs ainda correm
+        lose(a);                                           // sala vazia e ele já chegou: a corrida acaba sem ele
+        now.addAndGet(200_000);
+        race.tick();
+        assertEquals(0, race.eventCount());
+        assertFalse(race.idle());
+        a = back(a);
+        assertNotNull(a.last("race_end"));
+        room.remove("a");
+        race.onLeave(a.player, false);
+        assertTrue(race.idle());
+    }
+
+    @Test
+    void sinalAtrasadoEmBlocoNaoInvalida() throws Exception {
+        RoomTaxiTest.Client a = client("a", "porsche");
+        race.open(a.player, "teste");
+        race.go(a.player);
+        String id = a.last("race_event").path("event").path("id").asText();
+        now.addAndGet(6000 + 8_000);                       // 8 s sem nada, e tudo chega de uma vez
+        for (double[] cp : RACE.checkpoints()) { a.at(cp[0], cp[1], 0, 0); race.onState(a.player); }
+        assertNull(a.last("race_out"));
+        race.resume(a.player, id, 0, new long[] {4_000, 7_900}, -1);
+        assertEquals(2, a.last("race_cp").path("cp").asInt());
+        assertNull(a.last("race_out"));
+    }
+
+    @Test
+    void voltarParaASalaDizendoACidadeDaCorridaNaoAbandona() throws Exception {
+        RoomTaxiTest.Client a = client("a", "chevette");
+        race.open(a.player, "teste");
+        race.go(a.player);
+        lose(a);
+        a = back(a);
+        race.onMapChange(a.player);                        // mesma cidade da corrida
+        assertTrue(race.inRace("a"));
+        a.player.map("jua");
+        race.onMapChange(a.player);
+        assertFalse(race.inRace("a"));
     }
 
     /** Uma volta no percurso de teste (os 3 checkpoints), `seconds` segundos em cada trecho. */

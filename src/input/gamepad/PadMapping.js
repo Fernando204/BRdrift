@@ -177,7 +177,7 @@ export function padLabel(action, context, options) {
 // ------------------------------------------------------------------ botões de ação do momento
 
 /** Entrar e sair de carros e do barco: sempre no Ⓨ. */
-const VEHICLE_ACTIONS = new Set(['entrar', 'sair', 'abrir', 'entrar-passageiro', 'sair-passageiro', 'barco', 'descer', 'garagem-sentar', 'garagem-levantar']);
+export const VEHICLE_ACTIONS = new Set(['entrar', 'sair', 'abrir', 'entrar-passageiro', 'sair-passageiro', 'barco', 'descer', 'garagem-sentar', 'garagem-levantar']);
 /** Ações que tiram algo do jogador (ou só fecham a porta): ficam na roda, nunca num toque só. */
 const WHEEL_ONLY = new Set(['corrida-sair', 'parar', 'fechar']);
 

@@ -36,14 +36,23 @@ import java.util.function.Predicate;
  * chegada pelo relógio do servidor, velocidade possível entre checkpoints e tempo mínimo para o carro; e só então paga
  * o prêmio do 1º, 2º e 3º lugares (uma vez por corrida, pelo RaceService).
  *
+ * Quem perde a conexão continua na corrida: a vaga espera awaySeconds. O jogo dele segue correndo e, ao voltar, manda o
+ * tempo dos checkpoints que passou sem conexão (race_resume). Esses tempos só valem logo depois de uma falha de sinal,
+ * nunca antes do último estado recebido, e passam pelos mesmos limites de velocidade e de tempo mínimo.
+ *
  * Mensagens para os clientes (campo "t"): race_world, race_event, race_event_del, race_cp, race_finish, race_out,
- * race_result, race_end, race_error.
+ * race_away, race_result, race_end, race_error.
  */
 public class RoomRace {
     static final int SLOTS = 6;
     private static final int ON_FOOT = 128;
     private static final double MAX_DRIFT_RATE = 3500;  // pontos de drift por segundo (o mesmo teto de game.economy)
     private static final long SCORE_WAIT_MS = 8_000;    // desafio de drift: espera pelos pontos depois da chegada
+    private static final long SILENCE_MS = 10_000;      // sem nenhum estado por este tempo: caiu, mesmo com o WebSocket aberto
+    private static final long GAP_MS = 1_500;           // falha de sinal: os estados seguintes chegam atrasados, em bloco
+    private static final long CLAIM_MS = 12_000;        // depois da falha, prazo para o jogo mandar os tempos que faltam
+    private static final long CLAIM_SLACK_MS = 2_000;
+    private static final long MISSED_KEPT_MS = 300_000; // resultados guardados para quem está sem conexão
     private static final long END_DELAY_MS = 8_000;   // depois do último NPC (para quem assiste ver a chegada)
     private static final String[] NPC_NAMES = {
         "Juninho", "Rafa Turbo", "Dudu", "Tiago Neves", "Bia Rocha", "Léo Grau", "Marcão", "Fernandinha", "Kadu",
@@ -62,6 +71,10 @@ public class RoomRace {
         int note;                                       // nota do carro ao entrar (classe)
         int slot = -1, cp, place;
         long lastCpAt, finishMs = -1, onFootSince, finishAt, score = -1;
+        long seenAt, activeAt;                          // último estado recebido; volta da última queda
+        long awaySince;                                 // sem conexão desde (0: presente)
+        long gapFrom, gapAt;                            // última falha de sinal: de quando a quando
+        long prevCpAt;                                  // checkpoint anterior ao último
         String out;
         boolean valid = true, awaitScore, settled;
 
@@ -73,6 +86,13 @@ public class RoomRace {
         }
 
         boolean done() { return finishMs >= 0 || out != null; }
+
+        /** Voltou a dar sinal: abre o prazo para mandar os tempos da falha. */
+        void back(long now) {
+            gapFrom = seenAt;
+            gapAt = activeAt = seenAt = now;
+            awaySince = onFootSince = 0;
+        }
     }
 
     static final class Npc {
@@ -105,6 +125,14 @@ public class RoomRace {
 
     private final Map<String, Event> events = new LinkedHashMap<>();   // por percurso: um evento de cada vez
     private final Map<String, Event> byPlayer = new HashMap<>();
+    private final Map<String, Missed> missed = new HashMap<>();        // por jogador sem conexão
+
+    private static final class Missed {
+        final long since;
+        final List<String> messages = new ArrayList<>();
+
+        Missed(long since) { this.since = since; }
+    }
 
     public RoomRace(Room room, ObjectMapper json, RaceCatalog catalog, RaceService service, GameProperties.Race cfg,
                     Executor settler, LongSupplier clock, Random random, Predicate<String> busy) {
@@ -123,6 +151,8 @@ public class RoomRace {
     public synchronized boolean inRace(String userId) { return byPlayer.containsKey(userId); }
     public synchronized int eventCount() { return events.size(); }
     synchronized Event event(String raceId) { return events.get(raceId); }
+    /** Ninguém na sala, nenhuma corrida e nenhum resultado guardado. */
+    synchronized boolean idle() { return room.size() == 0 && events.isEmpty() && missed.isEmpty(); }
 
     /** O que um jogador que entra na sala precisa ver: as corridas abertas e as em andamento (com os NPCs). */
     public synchronized ObjectNode world() {
@@ -209,7 +239,8 @@ public class RoomRace {
         for (int i = 0; i < list.size(); i++) {
             Entrant en = list.get(i);
             en.slot = slots.get(i);
-            en.lastCpAt = e.goAt;
+            en.lastCpAt = en.prevCpAt = e.goAt;
+            en.seenAt = e.goAt;
             e.everyone.add(en.id);
         }
         int count = race.npcs() ? SLOTS - list.size() : 0;          // time attack e drift: só os jogadores
@@ -262,8 +293,17 @@ public class RoomRace {
         Entrant en = e.entrants.get(p.userId());
         long now = clock.getAsLong();
         if (en == null || en.done() || now < e.goAt) return;
+        if (!e.race.map().equals(p.map())) return;      // voltou à sala e ainda não disse em que cidade está
         double[] s = p.stateValues();
         if (s == null || s.length < 2) return;
+        if (en.awaySince > 0) {                         // o sinal voltou no mesmo WebSocket
+            en.back(now);
+            sendAway(e, en, false);
+        } else if (now - en.seenAt > GAP_MS) {
+            en.gapFrom = en.seenAt;
+            en.gapAt = now;
+        }
+        en.seenAt = now;
         if ((p.stateFlags() & ON_FOOT) != 0) {
             if (en.onFootSince == 0) en.onFootSince = now;
             else if (now - en.onFootSince > cfg.onFootSeconds() * 1000L) out(e, en, "Saiu do carro.");
@@ -273,17 +313,64 @@ public class RoomRace {
         double[][] cps = e.race.checkpoints();
         double[] cp = cps[en.cp % cps.length];
         if (Math.hypot(s[0] - cp[0], s[1] - cp[1]) > cp[2]) return;
-        double[] prev = en.cp == 0 ? e.race.start() : cps[(en.cp - 1) % cps.length];
-        double seconds = Math.max(0.05, (now - en.lastCpAt) / 1000.0);
-        if (Math.hypot(cp[0] - prev[0], cp[1] - prev[1]) / seconds > cfg.maxCheckpointSpeed()) {
+        // estados atrasados chegam todos juntos: espera os tempos de verdade (race_resume) em vez de invalidar
+        if (claiming(en, now) && speedTo(e, en, now) > cfg.maxCheckpointSpeed()) return;
+        pass(e, en, now);
+    }
+
+    private static boolean claiming(Entrant en, long now) { return en.gapAt > 0 && now - en.gapAt <= CLAIM_MS; }
+
+    /** m/s em linha reta do último checkpoint ao próximo, se ele fosse passado na hora `at`. */
+    private static double speedTo(Event e, Entrant en, long at) { return speed(e, en.cp, en.lastCpAt, at); }
+
+    private static double speed(Event e, int k, long from, long at) {
+        double[][] cps = e.race.checkpoints();
+        double[] cp = cps[k % cps.length], prev = k == 0 ? e.race.start() : cps[(k - 1) % cps.length];
+        return Math.hypot(cp[0] - prev[0], cp[1] - prev[1]) / Math.max(0.05, (at - from) / 1000.0);
+    }
+
+    /** Passou pelo próximo checkpoint na hora `at`: confere a velocidade, avisa todos e, no último, chega. */
+    private void pass(Event e, Entrant en, long at) {
+        if (speedTo(e, en, at) > cfg.maxCheckpointSpeed()) {
             en.valid = false;
             out(e, en, "Corrida inválida: tempo impossível entre os checkpoints.");
             return;
         }
         en.cp++;
-        en.lastCpAt = now;
-        sendToEntrants(e, obj("race_cp").put("id", e.id).put("user", en.id).put("cp", en.cp).put("ms", now - e.goAt));
-        if (en.cp >= e.race.totalCheckpoints()) finish(e, en, now);
+        en.prevCpAt = en.lastCpAt;
+        en.lastCpAt = at;
+        sendToEntrants(e, obj("race_cp").put("id", e.id).put("user", en.id).put("cp", en.cp).put("ms", at - e.goAt));
+        if (en.cp >= e.race.totalCheckpoints()) finish(e, en, at);
+    }
+
+    /**
+     * O jogo de quem ficou sem sinal manda os checkpoints que o servidor não viu: `times[i]` é o do
+     * checkpoint `from + i` (ms desde a largada). Fora do prazo depois de uma falha, é ignorado: quem mede é o servidor.
+     */
+    public synchronized void resume(Player p, String eventId, int from, long[] times, long score) {
+        Event e = events.values().stream().filter(x -> x.id.equals(eventId)).findFirst().orElse(null);
+        Entrant en = e == null ? null : e.entrants.get(p.userId());
+        if (en == null || e.phase != Phase.RUN || en.out != null) return;
+        long now = clock.getAsLong();
+        if (en.awaySince == 0 && !claiming(en, now) && now - en.seenAt > GAP_MS) {   // chegou antes do primeiro estado
+            en.gapFrom = en.seenAt;
+            en.gapAt = now;
+        }
+        if (!claiming(en, now)) return;
+        if (score >= 0) score(p, score);
+        // o último contado já foi com sinal atrasado: acerta a hora dele
+        int last = en.cp - 1 - from;
+        if (last >= 0 && last < times.length && en.lastCpAt >= en.gapAt) {
+            long at = claimed(e, en, times[last], now);
+            if (at < en.lastCpAt && speed(e, en.cp - 1, en.prevCpAt, at) <= cfg.maxCheckpointSpeed()) en.lastCpAt = at;
+        }
+        for (int i = en.cp - from; i >= 0 && i < times.length && !en.done(); i++) {   // os já contados ficam como estão
+            pass(e, en, claimed(e, en, times[i], now));
+        }
+    }
+
+    private static long claimed(Event e, Entrant en, long ms, long now) {
+        return Math.min(now, Math.max(e.goAt + ms, en.gapFrom - CLAIM_SLACK_MS));
     }
 
     /** Pontos do desafio de drift, mandados pelo jogo na chegada (conferidos pelo tempo de corrida). */
@@ -302,7 +389,7 @@ public class RoomRace {
     private void finish(Event e, Entrant en, long now) {
         long ms = now - e.goAt;
         en.finishMs = ms;
-        en.finishAt = now;
+        en.finishAt = clock.getAsLong();
         en.valid = en.valid && ms >= e.race.parFor(en.carId) * cfg.minParFactor() * 1000;
         byPlayer.remove(en.id, e);
         if (e.race.drift() && en.score < 0) {          // os pontos ainda não chegaram: espera (até SCORE_WAIT_MS)
@@ -428,35 +515,85 @@ public class RoomRace {
         return list;
     }
 
-    // ------------------------------------------------------------------ saídas, mapas, relógio
-    public synchronized void onLeave(Player p) {
-        drop(p.userId(), "Saiu da sala.");
-        if (room.size() == 0) {
+    // ------------------------------------------------------------------ saídas, voltas, mapas, relógio
+    /** Entrou (ou voltou) na sala: recebe as corridas como estão e o que perdeu enquanto estava sem conexão. */
+    public synchronized void onJoin(Player p) {
+        long now = clock.getAsLong();
+        for (Event e : events.values()) {
+            Entrant en = e.entrants.get(p.userId());
+            if (en == null || en.awaySince == 0) continue;
+            en.back(now);
+            sendAway(e, en, false);
+        }
+        p.send(world().toString());
+        Missed m = missed.remove(p.userId());
+        if (m != null) m.messages.forEach(p::send);
+    }
+
+    /** lost: a conexão caiu (ou a conta abriu em outra janela). A vaga fica guardada; senão, saiu mesmo. */
+    public synchronized void onLeave(Player p, boolean lost) {
+        String id = p.userId();
+        if (lost) {
+            long now = clock.getAsLong();
+            for (Event e : events.values()) {
+                Entrant en = e.entrants.get(id);
+                if (en == null || en.out != null) continue;
+                missed.putIfAbsent(id, new Missed(now));
+                if (en.awaySince == 0) away(e, en, now);
+            }
+        } else {
+            drop(id, "Saiu da sala.");
+        }
+        if (room.size() == 0 && events.values().stream().noneMatch(this::waiting)) {
             for (Event e : new ArrayList<>(events.values())) end(e);
             byPlayer.clear();
         }
     }
 
+    /** Alguém sem conexão ainda pode voltar para esta corrida (ou para os pontos de drift dela). */
+    private boolean waiting(Event e) {
+        return e.entrants.values().stream().anyMatch(en -> en.awaySince > 0 && en.out == null && (en.finishMs < 0 || en.awaitScore));
+    }
+
+    private void away(Event e, Entrant en, long now) {
+        en.awaySince = now;
+        if (!en.done()) sendAway(e, en, true);
+    }
+
+    private void sendAway(Event e, Entrant en, boolean away) {
+        sendToEntrants(e, obj("race_away").put("id", e.id).put("user", en.id).put("name", en.name).put("away", away));
+    }
+
     public synchronized void onMapChange(Player p) {
+        Event e = byPlayer.get(p.userId());
+        if (e != null && e.race.map().equals(p.map())) return;   // voltou à sala, que é de outra cidade, e disse onde está
         drop(p.userId(), "Mudou de cidade.");
     }
 
     /** Relógio do servidor: fim da espera (largada), abandono por tempo parado e fim da corrida. */
     public synchronized void tick() {
         long now = clock.getAsLong();
+        missed.values().removeIf(m -> now - m.since > MISSED_KEPT_MS);
         for (Event e : new ArrayList<>(events.values())) {
             if (e.phase == Phase.LOBBY) {
                 if (now >= e.startsAt) start(e);
                 continue;
             }
             for (Entrant en : new ArrayList<>(e.entrants.values())) {
+                if (en.awaySince == 0 && !en.done() && now - en.seenAt > SILENCE_MS) away(e, en, now);
+                if (en.awaySince > 0 && (en.awaitScore || !en.done())) {   // sem conexão: só o prazo da volta conta
+                    if (now - en.awaySince <= cfg.awaySeconds() * 1000L) continue;
+                    if (en.awaitScore) settle(e, en);
+                    else out(e, en, "Ficou sem conexão tempo demais.");
+                    continue;
+                }
                 if (en.awaitScore && now - en.finishAt > SCORE_WAIT_MS) {   // os pontos não vieram: chegada sem pontos
                     settle(e, en);
                     checkDone(e);
                 }
                 if (en.done()) continue;
                 if (now > e.hardLimit) out(e, en, "Tempo esgotado.");
-                else if (now - en.lastCpAt > cfg.stallSeconds() * 1000L) out(e, en, "Ficou parado tempo demais.");
+                else if (now - Math.max(en.lastCpAt, en.activeAt) > cfg.stallSeconds() * 1000L) out(e, en, "Ficou parado tempo demais.");
             }
             if (e.entrants.values().stream().allMatch(Entrant::done) && now >= e.endAt) end(e);
         }
@@ -482,7 +619,8 @@ public class RoomRace {
         ArrayNode list = o.putArray("entrants");
         for (Entrant en : e.entrants.values()) {
             ObjectNode x = list.addObject().put("id", en.id).put("name", en.name).put("carId", en.carId).put("note", en.note).put("slot", en.slot).put("cp", en.cp);
-            if (en.finishMs >= 0) x.put("finishMs", en.finishMs).put("place", en.place);
+            if (en.awaySince > 0) x.put("away", true);
+            if (en.finishMs >= 0) x.put("finishMs", en.finishMs).put("place", en.place).put("valid", en.valid);
             if (en.out != null) x.put("out", en.out);
         }
         ArrayNode npcs = o.putArray("npcs");
@@ -506,7 +644,10 @@ public class RoomRace {
 
     private void sendTo(String id, ObjectNode msg) {
         String text = msg.toString();
-        for (Player p : room.players()) if (p.userId().equals(id)) p.send(text);
+        boolean here = false;
+        for (Player p : room.players()) if (p.userId().equals(id)) { p.send(text); here = true; }
+        Missed m = here ? null : missed.get(id);
+        if (m != null && m.messages.size() < 20) m.messages.add(text);   // entregue quando ele voltar
     }
 
     private ObjectNode obj(String type) {

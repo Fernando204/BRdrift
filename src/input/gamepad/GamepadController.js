@@ -51,7 +51,7 @@ export class GamepadController {
     this.input = input;
     this.rawActions = rawActions;
     this.navigator = new GamepadNavigator(game, input);
-    this.wheel = new ActionWheel(input, () => this.wheelState(), item => this.#runItem(item));
+    this.wheel = new ActionWheel(input, () => this.wheelState(), item => this.runItem(item));
     this.hints = new PadHints(game, input, this);
     this.inMenu = false;
     this.enterAt = 0;             // hora de entrar no carro depois de abrir a porta (0 = nada marcado)
@@ -89,13 +89,13 @@ export class GamepadController {
     if (this.sync() && input.source === 'gamepad') game.updateHelp();
     this.hints.update();
     if (game.traveling) return void this.#reset();
-    if (input.gamepad && input.buttonPressed('start') && this.#menuButton()) return void input.consumePad();
+    if (input.gamepad && input.buttonPressed('start') && this.menuButton()) return void input.consumePad();
 
-    const map = game.gpsMap?.open && this.active;
-    if (map) this.navigator.release(), this.#updateMap(dt);
+    const onWheel = !!game.wheelController?.active, map = game.gpsMap?.open && (this.active || onWheel);
+    if (map) this.navigator.release(), onWheel ? game.wheelController.updateMap(dt) : this.#updateMap(dt);
     const inMenu = map || this.navigator.update(dt);
     // o botão que fechou a tela não vira freio de mão, pulo ou pesca no quadro seguinte
-    if (this.inMenu && !inMenu) input.consumePad();
+    if (this.inMenu && !inMenu) input.consumePad(), input.wheel.consume();
     this.inMenu = inMenu;
     if (inMenu || !input.gamepad || !game.playing) return void this.#reset();
 
@@ -126,7 +126,7 @@ export class GamepadController {
   }
 
   /** Menu: pausa e continua; numa tela aberta, fecha. Retorna false para a própria tela tratar (teclado na tela). */
-  #menuButton() {
+  menuButton() {
     const g = this.game, nav = this.navigator;
     if (nav.keyboard.open || nav.color.open || g.menu.capture) return false;
     if (g.gpsMap.open) return g.gpsMap.hide(), true;
@@ -211,7 +211,7 @@ export class GamepadController {
     };
   }
 
-  #runItem({ run }) {
+  runItem({ run }) {
     const at = run.indexOf(':'), kind = run.slice(0, at), id = run.slice(at + 1), g = this.game;
     if (kind === 'act') return void g.runAction(id);
     if (kind === 'key') return void this.input.handlers[id]?.();

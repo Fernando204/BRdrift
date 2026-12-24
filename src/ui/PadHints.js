@@ -43,16 +43,16 @@ export class PadHints {
   }
 
   update() {
-    const list = !this.pad.active ? [] : this.game.gpsMap?.open ? MAP_HINTS(!!this.game.gpsMap.gps) : this.pad.navigator.hints();
+    const list = !this.pad.active ? this.game.wheelController?.hints() ?? [] : this.game.gpsMap?.open ? MAP_HINTS(!!this.game.gpsMap.gps) : this.pad.navigator.hints();
     const screen = this.pad.navigator.screenId || '';
-    const key = screen + list.map(h => h.join()).join('|');
+    const key = screen + list.map(h => h.join()).join('|') + this.pad.active;
     if (key === this.shown) return;
     this.shown = key;
     this.bar.hidden = !list.length;
     this.bar.dataset.screen = screen.split('-')[0];     // menu e oficina: ao lado do painel, não em cima dele
     this.bar.replaceChildren(...list.map(([keys, text]) => {
       const item = document.createElement('span');
-      item.append(...keys.split(' ').filter(Boolean).map(padKey), text);
+      item.append(...(Array.isArray(keys) ? keys : keys.split(' ').filter(Boolean)).map(padKey), text);
       return item;
     }));
   }

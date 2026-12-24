@@ -124,6 +124,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 case "race_open" -> raceRoom(player).open(player, msg.path("race").asText());
                 case "race_go" -> raceRoom(player).go(player);
                 case "race_leave" -> raceRoom(player).leave(player);
+                case "race_resume" -> raceRoom(player).resume(player, msg.path("id").asText(), msg.path("from").asInt(),
+                        times(msg.path("times")), msg.path("score").asLong(-1));
                 case "race_score" -> raceRoom(player).score(player, msg.path("points").asLong(0));
                 case "look" -> refreshLook(player);
                 case "leave" -> leave(player);
@@ -168,7 +170,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         for (Player other : room.players()) if (other != player) list.add(describe(other));
         player.send(welcome.toString());
         sendTaxiWorld(player, room);
-        player.send(raceHub.of(room).world().toString());
+        raceHub.of(room).onJoin(player);
         ObjectNode joined = obj("join");
         joined.set("player", describe(player));
         broadcast(room, player, joined.toString());
@@ -433,7 +435,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         if (driverId != null) broadcastUnseat(room, driverId, player.userId());
         room.remove(player.userId());
         taxiHub.of(room).onLeave(player);
-        raceHub.of(room).onLeave(player);
+        raceHub.of(room).onLeave(player, lost);
         player.room(null);
         broadcast(room, player, obj("leave").put("id", player.userId()).toString());
         room.electClubHost();
@@ -441,8 +443,15 @@ public class GameSocketHandler extends TextWebSocketHandler {
         rooms.afterLeave(room, lost);
         if (room.isPrivate() && room.size() == 0) {
             taxiHub.drop(room);
-            raceHub.drop(room);
+            if (!lost) raceHub.drop(room);           // caiu: a corrida dele espera a volta (o RaceHub descarta depois)
         }
+    }
+
+    /** Tempos dos checkpoints passados sem conexão (ms desde a largada). */
+    private static long[] times(JsonNode list) {
+        long[] out = new long[Math.min(list.size(), 256)];
+        for (int i = 0; i < out.length; i++) out[i] = list.get(i).asLong(0);
+        return out;
     }
 
     private void broadcast(Room room, Player except, String text) {

@@ -79,6 +79,7 @@ game:
     stall-seconds: 150         # sem passar por um checkpoint por mais que isso: abandona
     min-par-factor: 0.6        # tempo abaixo de 60% do de referência do carro: corrida inválida
     max-checkpoint-speed: 95   # m/s em linha reta entre dois checkpoints: acima disso, inválida
+    away-seconds: 180          # caiu a conexão: a vaga na corrida espera o jogador voltar por este tempo
     max-players: 6             # vagas do grid (os NPCs completam)
     records-per-race: 5        # recordes mostrados de cada percurso
   rooms:

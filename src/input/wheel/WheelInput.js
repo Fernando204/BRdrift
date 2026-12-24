@@ -1,5 +1,6 @@
 import { steerOutput, steerDegrees, pedalOutput, readSource, bindingActive } from './AxisChannel.js';
-import { ProfileStore, BUTTON_ACTIONS, isConfigured } from './ProfileStore.js';
+import { ProfileStore, isConfigured } from './ProfileStore.js';
+import { resolveBindings, shortLabel } from './WheelCommands.js';
 import { classifyPad, deviceKey, deviceName } from './deviceId.js';
 
 /**
@@ -23,6 +24,10 @@ export class WheelInput {
     this.down = {};
     this.pressedNow = new Set();
     this.prev = {};
+    this.resolved = resolveBindings();   // botões que valem (com os substitutos), refeito quando o perfil muda
+    this.ids = [];
+    this.consumed = new Set();   // valem como soltos até o jogador soltá-los (fecharam uma tela)
+    this.suspended = false;      // o painel está esperando um botão: nenhum comando dispara
     this.#roleCache = new Map();
     this.#cacheVersion = -1;
     this.onChange = null;        // (pad|null) => void quando o dispositivo ativo muda
@@ -31,6 +36,7 @@ export class WheelInput {
 
   #roleCache;
   #cacheVersion;
+  #resolvedFrom = null;
 
   /** Papel do pad: perfil gravado > nome/mapeamento. 'unknown' sem perfil segue o caminho do controle. */
   roleOf(pad) {
@@ -99,15 +105,49 @@ export class WheelInput {
     o.brake = p.brake ? pedalOutput(readSource(pad, p.brake), p.brake) : 0;
     o.clutch = p.clutch ? pedalOutput(readSource(pad, p.clutch), p.clutch) : 0;
     let hb = p.handbrake ? pedalOutput(readSource(pad, p.handbrake), p.handbrake) : 0;
-    for (let i = 0; i < BUTTON_ACTIONS.length; i++) {
-      const action = BUTTON_ACTIONS[i][0];
-      const on = bindingActive(pad, p.buttons[action]);
-      if (on && !this.prev[action]) this.pressedNow.add(action);
+    if (this.#resolvedFrom !== p) this.#resolve(p);
+    const { bindings } = this.resolved;
+    for (let i = 0; i < this.ids.length; i++) {
+      const action = this.ids[i], on = bindingActive(pad, bindings[action]);
+      if (!on) this.consumed.delete(action);
+      else if (this.suspended) this.consumed.add(action);
+      const free = on && !this.consumed.has(action);
+      if (free && !this.prev[action]) this.pressedNow.add(action);
       this.prev[action] = on;
-      this.down[action] = on;
+      this.down[action] = free;
     }
     if (this.down.handbrake) hb = 1;
     o.handbrake = hb;
+  }
+
+  /** Perfil novo ou editado: os botões apertados agora não disparam o comando que acabaram de receber. */
+  #resolve(p) {
+    const edited = this.#resolvedFrom?.key === p.key;
+    this.#resolvedFrom = p;
+    this.resolved = resolveBindings(p.buttons);
+    this.ids = Object.keys(this.resolved.bindings).filter(id => this.resolved.bindings[id] !== undefined);
+    this.prev = {}, this.down = {};
+    this.consumed.clear();
+    if (edited) for (const id of this.ids) if (bindingActive(this.pad, this.resolved.bindings[id])) this.consumed.add(id);
+  }
+
+  /** Os botões apertados agora só voltam a valer depois de soltos (o que fechou uma tela não age no jogo). */
+  consume() {
+    for (const id of this.ids) if (this.prev[id]) this.consumed.add(id), this.down[id] = false;
+    this.pressedNow.clear();
+  }
+
+  /** Nome do botão de um comando, já com o substituto ("Botão 5", "✚↓"), ou ''. */
+  label(id) {
+    if (!this.active) return '';
+    if (this.#resolvedFrom !== this.profile) this.#resolve(this.profile);
+    return shortLabel(this.profile.buttons, this.resolved.bindings[id]);
+  }
+
+  /** Como abrir o menu rápido: o botão dele ou segurar o de ação. */
+  get quickLabel() {
+    const own = this.label('quick');
+    return own || !this.resolved.holdQuick ? own : 'segure ' + this.label('action');
   }
 
   /** Borda de subida do botão da ação neste quadro. */

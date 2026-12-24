@@ -171,6 +171,8 @@ export class MultiplayerClient {
   raceOpen(race) { this.#send({ t: 'race_open', race }); }
   raceGo() { this.#send({ t: 'race_go' }); }
   raceLeave() { this.#send({ t: 'race_leave' }); }
+  /** Checkpoints a partir de `from` (ms desde a largada) que o servidor pode não ter visto: sem sinal ou sem conexão. */
+  raceResume(id, from, times, score) { this.#send({ t: 'race_resume', id, from, times, score: Math.round(score ?? -1) }); }
   raceScore(points) { this.#send({ t: 'race_score', points: Math.round(points) }); }
 
   requestBoatBoard() {

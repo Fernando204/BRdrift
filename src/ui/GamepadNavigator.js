@@ -160,10 +160,16 @@ export class GamepadNavigator {
     return !!id && w.active && w.pressed(id);
   }
 
+  /** A tela aberta tem abas? (dica das borboletas do volante) */
+  get hasTabs() {
+    return !!this.#screen()?.tabs;
+  }
+
   /** Direção pedida agora (direcional ou analógico esquerdo), ou ''. */
   #direction() {
     const input = this.input;
     for (const d in DIRECTIONS) if (input.buttonDown(d) || (input.wheel.active && input.wheel.held(WHEEL_NAV[d]))) return d;
+    if (input.wheel.active) for (const d of ['next', 'prev']) if (input.wheel.held(d)) return d;   // volante sem direcional: um por um
     const x = input.axis('leftX'), y = input.axis('leftY');
     if (Math.max(Math.abs(x), Math.abs(y)) < 0.55) return '';
     return Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'up' : 'down';
@@ -212,8 +218,8 @@ export class GamepadNavigator {
 
     this.#scroll(screen, dt);
     if (screen.id === 'keyboard') return this.#keyboardButtons();
-    if (input.buttonPressed('lb')) this.#cycleTab(screen, -1);
-    if (input.buttonPressed('rb')) this.#cycleTab(screen, 1);
+    if (input.buttonPressed('lb') || (input.wheel.active && input.wheel.pressed('tabPrev'))) this.#cycleTab(screen, -1);
+    if (input.buttonPressed('rb') || (input.wheel.active && input.wheel.pressed('tabNext'))) this.#cycleTab(screen, 1);
     if (!screen.orbit) {
       if (input.buttonPressed('rt')) this.#page(1, candidates);
       if (input.buttonPressed('lt')) this.#page(-1, candidates);
@@ -280,6 +286,10 @@ export class GamepadNavigator {
   }
 
   #go(direction, candidates, screen) {
+    if (direction === 'next' || direction === 'prev') {
+      const n = candidates.length, at = candidates.indexOf(this.focused);
+      return this.#setFocused(candidates[(at + (direction === 'next' ? 1 : -1) + n) % n]);
+    }
     const horizontal = direction === 'left' || direction === 'right';
     if (horizontal && this.focused?.matches('input[type="range"], input[type="checkbox"], select')) return this.#adjust(direction === 'left' ? -1 : 1);
     if (!horizontal && this.#scrollTall(direction === 'down' ? 1 : -1)) return;

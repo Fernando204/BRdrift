@@ -1,5 +1,6 @@
-import { DEFAULT_STEER, DEFAULT_PEDAL, sameBinding } from './AxisChannel.js';
-import { BUTTON_ACTIONS, WIZARD_BUTTONS } from './ProfileStore.js';
+import { DEFAULT_STEER, DEFAULT_PEDAL } from './AxisChannel.js';
+import { WIZARD_BUTTONS } from './ProfileStore.js';
+import { assignBinding, commandName, FALLBACK } from './WheelCommands.js';
 
 /**
  * Assistente de calibração por captura: nenhum índice de eixo/botão é presumido. O jogador executa o gesto
@@ -14,7 +15,8 @@ export const CAL_STEPS = [
   { id: 'clutch', type: 'pedal', text: 'Pise fundo na EMBREAGEM e solte (opcional).' },
   { id: 'handbrake', type: 'any', text: 'Acione o FREIO DE MÃO: alavanca ou botão (opcional).' },
   ...WIZARD_BUTTONS.map(id => (
-    { id, type: 'button', text: 'Pressione o botão ou direcional para: ' + BUTTON_ACTIONS.find(a => a[0] === id)[1] + ' (opcional).' })),
+    { id, type: 'button', text: 'Pressione o botão ou direcional para: ' + commandName(id)
+      + (FALLBACK[id] ? ' (opcional: sem ele, vale o de “' + commandName(FALLBACK[id]) + '”).' : ' (opcional).') })),
 ];
 
 const MIN_EXCURSION = 0.35;     // variação mínima de um eixo para contar como "movido"
@@ -199,10 +201,9 @@ export class Calibrator {
   }
 
   #assignButton(binding, forHandbrake) {
-    for (const [a, b] of Object.entries(this.result.buttons)) {
-      if (sameBinding(b, binding)) { delete this.result.buttons[a]; this.notice = 'Este comando foi movido de “' + a + '”.'; }
-    }
-    this.result.buttons[forHandbrake ? 'handbrake' : this.step.id] = binding;
+    // o mesmo botão só pode ter duas funções se uma for dos menus e a outra de dirigir
+    const lost = assignBinding(this.result.buttons, forHandbrake ? 'handbrake' : this.step.id, binding);
+    this.notice = lost.length ? 'O botão foi movido de “' + lost.map(commandName).join('”, “') + '”, que ficou sem botão.' : '';
     this.#next();
   }
 
@@ -294,8 +295,7 @@ export class Calibrator {
     for (const k of ['steer', 'throttle', 'brake', 'clutch', 'handbrake']) profile[k] = r[k] || null;
     // botões: o que foi captado vence; o resto (ex.: faróis atribuídos no painel) é mantido
     for (const [action, b] of Object.entries(r.buttons)) {
-      for (const [other, ob] of Object.entries(profile.buttons)) if (other !== action && sameBinding(ob, b)) delete profile.buttons[other];
-      profile.buttons[action] = b;
+      assignBinding(profile.buttons, action, b);
     }
     return profile;
   }

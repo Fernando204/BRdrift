@@ -93,15 +93,15 @@ export class TaxiSystem {
     }
   }
 
-  /** Saiu da sala ou da partida: some tudo (o servidor guarda o estado; ao voltar ele reenvia). */
-  stop() {
+  /** Saiu da sala ou da partida: some tudo (o servidor guarda o estado; ao voltar ele reenvia). lost: a conexão caiu. */
+  stop(lost = false) {
     for (const n of this.npcs.values()) this.#dropBody(n), this.#dropArrow(n);
     for (const l of this.leaving) l.char.dispose();
     this.leaving = [];
     this.npcs.clear();
     this.requests.clear();
     this.drivers.clear();
-    this.#clearRide();
+    this.#clearRide(lost);
     this.myReq = null;
     this.offer = null;
     this.pendingOff = false;
@@ -232,11 +232,15 @@ export class TaxiSystem {
     this.#refreshButtons();
   }
 
-  #clearRide() {
+  /** keepRoute: a conexão caiu; o destino continua no GPS e some ao chegar, como um marcado pelo jogador. */
+  #clearRide(keepRoute = false) {
+    const had = !!this.ride;
     this.ride = null;
     this.pickup.visible = false;
     const gps = this.map?.gps;
-    if (gps) gps.autoClear = true, gps.beam.visible = true, gps.clear();
+    if (!gps || !had) return;                 // sem corrida, o destino é do jogador (ou de outro serviço)
+    if (keepRoute) gps.autoClear = gps.beam.visible = true;
+    else gps.autoClear = true, gps.beam.visible = true, gps.clear();
   }
 
   // ------------------------------------------------------------------ passageiros NPC (estado do servidor)
@@ -364,7 +368,7 @@ export class TaxiSystem {
 
   skip() {
     if (!this.offer) return;
-    this.dismissed.set(this.offer.id, performance.now() + 60000);
+    this.dismissed.set((this.offer.kind === 'npc' ? 'N' : '') + this.offer.id, performance.now() + 60000);
     this.offer = null;
   }
 
@@ -372,11 +376,11 @@ export class TaxiSystem {
     if (this.canBoard()) this.mp.taxiBoard();
   }
 
-  /** Cancelar: pedido em aberto, corrida (com confirmação no segundo toque se já houver passageiro a bordo). */
-  cancel() {
+  /** Cancelar: pedido em aberto, corrida (com confirmação no segundo toque se já houver passageiro a bordo; confirmed: já confirmou). */
+  cancel(confirmed = false) {
     if (this.myReq) return void this.mp.taxiCancelRequest();
     if (!this.ride) return;
-    if (this.ride.phase === 'ride' && performance.now() > this.armed) {
+    if (this.ride.phase === 'ride' && !confirmed && performance.now() > this.armed) {
       this.armed = performance.now() + 4000;
       return void this.game.hud.message('Passageiro a bordo! Toque em Cancelar de novo para confirmar (sem pagamento).', 4);
     }

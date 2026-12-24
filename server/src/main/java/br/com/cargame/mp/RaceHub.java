@@ -41,9 +41,11 @@ public class RaceHub {
 
     @Scheduled(fixedDelay = 500)
     public void tick() {
-        for (RoomRace race : byRoom.values()) {
+        for (Map.Entry<Room, RoomRace> entry : byRoom.entrySet()) {
+            RoomRace race = entry.getValue();
             try {
                 race.tick();
+                if (entry.getKey().isPrivate() && race.idle()) byRoom.remove(entry.getKey(), race);   // sala privada vazia e ninguém para voltar
             } catch (RuntimeException e) {
                 // um erro numa sala não pode parar o relógio das outras
             }

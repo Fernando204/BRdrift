@@ -47,5 +47,5 @@ public record GameProperties(String staticDir, Session session, Economy economy,
      */
     public record Race(int lobbySeconds, int countdownMs, double npcPaceMin, double npcPaceMax, double joinRadius,
                        int onFootSeconds, int stallSeconds, double minParFactor, double maxCheckpointSpeed, int maxPlayers,
-                       int recordsPerRace) {}
+                       int recordsPerRace, int awaySeconds) {}
 }

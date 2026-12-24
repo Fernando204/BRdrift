@@ -46,9 +46,14 @@ export class GpsMap {
     this.#resize();
   }
 
-  /** Controle em uso: a mira fica no centro da tela e o mapa anda embaixo dela. */
+  /** Nome do botão de confirmar (a) ou voltar (b) do controle ou do volante. */
+  #button(name) {
+    return this.game.wheelController?.active ? this.game.input.wheel.label(name === 'a' ? 'confirm' : 'back') : G[name];
+  }
+
+  /** Controle ou volante em uso: a mira fica no centro da tela e o mapa anda embaixo dela. */
   get pad() {
-    return this.game.input.source === 'gamepad' && !!this.game.input.gamepad;
+    return (this.game.input.source === 'gamepad' && !!this.game.input.gamepad) || !!this.game.wheelController?.active;
   }
 
   /** Instruções do topo (as do controle ou as do mouse e teclado). */
@@ -171,7 +176,7 @@ export class GpsMap {
     g.save();
     g.lineWidth = 3, g.strokeStyle = '#ffffff';
     g.beginPath(), g.arc(x, y, r + 5, 0, Math.PI * 2), g.stroke();
-    const hint = chosen ? '✓ Destino marcado' : this.pad ? G.a + ' define como destino' : 'Clique para definir como destino';
+    const hint = chosen ? '✓ Destino marcado' : this.pad ? this.#button('a') + ' define como destino' : 'Clique para definir como destino';
     const font = { name: '700 15px "Segoe UI", system-ui, sans-serif', sub: '500 12.5px "Segoe UI", system-ui, sans-serif', hint: '600 12px "Segoe UI", system-ui, sans-serif' };
     const width = k => (g.font = font[k], g.measureText(k === 'name' ? p.name : k === 'sub' ? p.sub || '' : hint).width);
     const w = Math.min(W - 16, Math.max(width('name'), width('sub'), width('hint')) + 26), h = p.sub ? 70 : 52;
@@ -200,7 +205,7 @@ export class GpsMap {
 
   /** Marca o destino no ponto da tela: o lugar embaixo dele ou a rua mais próxima. */
   #mark(px, py, place = this.#placeAt(px, py)) {
-    const close = this.pad ? `<b>${G.b}</b> fecha` : '<b>M</b> ou <b>Esc</b> fecha';
+    const close = this.pad ? `<b>${this.#button('b')}</b> fecha` : '<b>M</b> ou <b>Esc</b> fecha';
     if (place) {
       if (this.game.world.map.setPlaceDestination(place)) {
         this.gps.update(this.game.focus, 1);

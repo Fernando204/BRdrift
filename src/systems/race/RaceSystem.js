@@ -16,6 +16,7 @@ const LOCAL_LEAD_MS = 5000;    // offline: do botão ao "VAI"
 const NPC_PACE = [1.04, 1.24]; // offline: o mesmo ritmo do servidor (application.yml, game.race)
 const NPC_NAMES = ['Juninho', 'Rafa Turbo', 'Dudu', 'Bia Rocha', 'Léo Grau', 'Marcão', 'Kadu', 'Gabi Lima', 'Carol Nitro', 'Zeca'];
 const NPC_COLORS = ['#d62828', '#1d3557', '#f4a261', '#2a9d8f', '#e9c46a', '#264653', '#111111', '#6a4c93', '#ff7b00', '#3a86ff'];
+const RESEND_MS = 3000;        // checkpoint sem resposta do servidor por este tempo: manda de novo
 const ord = n => n + 'º';
 
 /** Elemento do HUD cuja escrita só vai ao DOM quando o valor muda (o HUD roda todo quadro; reescrever o mesmo texto invalida o layout). */
@@ -72,6 +73,9 @@ export function medalFor(def, track, carId, ms, score) {
  *
  * Evento (do servidor ou local): { id, race, map, phase: 'lobby'|'run', host, hostName, startsAt, goAt,
  * class: 'D'..'S' (só nas corridas com NPCs), entrants: [{ id, name, carId, note, slot, cp, finishMs, place, out }], npcs: [{ slot, name, carId, color, finishMs }] }
+ *
+ * Queda de conexão (held): a corrida continua aqui, com o relógio do servidor e os NPCs, e o servidor guarda a vaga. Os
+ * tempos dos checkpoints ficam em my.times; ao voltar (race_world), os que o servidor não viu vão no race_resume.
  */
 export class RaceSystem {
   constructor(game) {
@@ -90,13 +94,18 @@ export class RaceSystem {
     this.goShown = 0;
     this.lastCount = null;
     this.announced = new Set();
+    this.held = false;            // correndo sem conexão, com a vaga guardada no servidor
+    this.ended = null;            // corrida que acabou sem mim: mostra o resultado guardado
+    this.left = null;             // corrida abandonada sem conexão: avisa o servidor na volta
   }
 
   get mp() { return this.game.mp; }
   get online() { return !!this.mp.inRoom; }
-  get me() { return this.online ? this.mp.you : 'me'; }
+  /** No relógio e com o id do servidor: na sala, ou na corrida que continua sem conexão. */
+  get #shared() { return this.online || this.held; }
+  get me() { return this.#shared ? this.mp.you : 'me'; }
   /** Hora do servidor (online) ou a local, em ms. */
-  now() { return Date.now() + (this.online ? this.mp.clockOffset || 0 : 0); }
+  now() { return Date.now() + (this.#shared ? this.mp.clockOffset || 0 : 0); }
   /**
    * Relógio dos NPCs: anda com o tempo de cada quadro (como a física do seu carro) e corrige aos poucos a diferença para
    * a hora do servidor. Com a hora crua, cada acerto do relógio e cada quadro irregular viraria um pulo dos carros.
@@ -122,12 +131,16 @@ export class RaceSystem {
   // ------------------------------------------------------------------ mensagens do servidor
   handle(m) {
     switch (m.t) {
-      case 'race_world':
-        for (const id of [...this.events.keys()]) if (!this.events.get(id).local) this.#remove(id, false);
-        for (const e of m.events || []) this.#upsert(e);
-        break;
+      case 'race_world': this.#onWorld(m.events || []); break;
       case 'race_event': this.#upsert(m.event); break;
       case 'race_event_del': this.#remove(m.id, true); break;
+      case 'race_away': {
+        const en = this.#entrant(m.id, m.user);
+        if (en) en.away = m.away;
+        if (this.my?.id === m.id && m.user !== this.me && !this.my.out)
+          this.game.hud.message(m.away ? `${m.name} ficou sem conexão: a vaga está guardada` : `${m.name} voltou`, 2.5);
+        break;
+      }
       case 'race_cp': {
         const en = this.#entrant(m.id, m.user);
         if (en) en.cp = m.cp;
@@ -149,11 +162,13 @@ export class RaceSystem {
         break;
       }
       case 'race_result':
+        this.#showEnded(m);
         if (m.balance !== undefined) this.game.session.setCoins(m.balance);
         this.panel.setResult(m);
         this.records = null;     // recordes mudaram: recarrega na próxima vez
         break;
       case 'race_end':
+        this.#showEnded(m);
         this.panel.setFinal(m);
         break;
       case 'race_error':
@@ -164,6 +179,50 @@ export class RaceSystem {
     }
   }
 
+  /** Entrou ou voltou à sala: as corridas como estão. A minha, se continuou sem conexão, segue de onde está. */
+  #onWorld(events) {
+    const mine = this.my && !this.event(this.my.id)?.local ? this.my.id : null, back = events.some(e => e.id === mine);
+    this.held = false;
+    for (const id of [...this.events.keys()]) if (!this.events.get(id).local && id !== mine) this.#remove(id, false);
+    for (const e of events) {
+      const en = e.entrants?.find(x => x.id === this.me);
+      if (this.left === e.id && en && !en.out) en.out = 'Abandonou a corrida.', this.mp.raceLeave();
+      this.#upsert(e);
+    }
+    this.left = null;
+    if (!mine) return;
+    if (back) return this.my && this.#resume();
+    const { finish, out } = this.my;
+    if (!finish && !out) this.game.hud.message('A corrida terminou enquanto você estava sem conexão.', 4);
+    if (!finish) this.ended = mine;             // o resultado guardado vem em seguida (race_result, race_end)
+    this.#remove(mine, false);
+  }
+
+  /** Resultado guardado de uma corrida que acabou enquanto eu estava sem conexão: abre o painel. */
+  #showEnded(m) {
+    if (this.ended !== m.id) return;
+    this.ended = null;
+    this.panel.showResults(m.id, m.race);
+  }
+
+  /** De volta à minha corrida: o servidor já me tirou ou contou a chegada, ou faltam os checkpoints que ele não viu. */
+  #resume() {
+    const my = this.my, en = this.#entrant(my.id, this.me);
+    if (!en || my.finish || my.out) return;
+    if (en.out) return this.#out(en.out);
+    if (en.place) return this.#finished(en.finishMs, en.place, en.valid);
+    this.game.iface?.toast?.('Conexão de volta: você continua na corrida', 'gold');
+    this.#passed();
+  }
+
+  /** Manda ao servidor os checkpoints que ele ainda não confirmou (com sinal bom ele mede sozinho e ignora). */
+  #passed() {
+    const my = this.my, seen = this.#entrant(my.id, this.me)?.cp ?? 0;
+    my.sentAt = performance.now();
+    if (!this.online || (my.times.length <= seen && my.score === undefined)) return;
+    this.mp.raceResume(my.id, seen, my.times.slice(seen), my.score);
+  }
+
   #entrant(eventId, user) {
     return this.event(eventId)?.entrants?.find(x => x.id === user) || null;
   }
@@ -172,7 +231,7 @@ export class RaceSystem {
     const old = this.events.get(e.id);
     this.events.set(e.id, e);
     const mine = e.entrants?.find(x => x.id === this.me);
-    if (mine && (!this.my || this.my.id !== e.id) && !mine.finishMs && !mine.out) this.#join(e);
+    if (mine && (!this.my || this.my.id !== e.id) && !mine.finishMs && !mine.out) this.#join(e, mine);
     if (this.my?.id === e.id && mine) this.my.slot = mine.slot;
     if (!mine && this.my?.id === e.id && !this.my.finish) {   // saí da espera
       this.#clearMine();
@@ -222,9 +281,12 @@ export class RaceSystem {
   leave(reason = 'Abandonou a corrida.') {
     if (!this.my) return;
     const e = this.event(this.my.id);
-    if (this.online && !e?.local) {
+    if (this.#shared && !e?.local) {
+      const en = this.#entrant(this.my.id, this.me);
+      if (en) en.out = reason;
       this.#out(reason);
-      this.mp.raceLeave();
+      if (this.online) this.mp.raceLeave();
+      else this.left = this.my.id;
     }
     else if (e) {
       const en = e.entrants.find(x => x.id === this.me);
@@ -243,12 +305,27 @@ export class RaceSystem {
 
   /** Saiu da partida, trocou de mapa, menu: tira tudo (o servidor já trata a saída da sala e a troca de mapa). */
   reset() {
+    if (this.held && this.busy) this.left = this.my.id;
+    this.held = false;
     for (const id of [...this.events.keys()]) {
       const e = this.events.get(id);
       if (e.local) this.#remove(id, false);
     }
     this.#clearMine();
     this.panel.close();
+  }
+
+  /** A conexão caiu: a minha corrida continua (true se ainda estou nela); as dos outros somem. */
+  onConnectionLost() {
+    const e = this.my && this.event(this.my.id);
+    if (!e || e.local || this.my.out) {
+      this.onMapChanged();
+      return false;
+    }
+    this.held = true;
+    for (const id of [...this.events.keys()]) if (id !== e.id) this.#remove(id, false);
+    for (const x of e.entrants) if (x.id !== this.me) x.away = true;     // sem notícias deles até voltar
+    return this.busy;
   }
 
   /** Mudou de mapa (túnel) ou saiu da sala: os NPCs e marcadores do mapa anterior somem. */
@@ -259,11 +336,18 @@ export class RaceSystem {
     if (!this.online) this.events.clear();
   }
 
-  #join(e) {
+  #join(e, mine) {
     const track = this.track(e.race);
     if (!track) return;
     const def = this.def(e.race);
-    this.my = { id: e.id, raceId: e.race, track, def, mode: raceMode(def), cps: track.checkpoints(), slot: -1, cp: 0, s: 0, placed: false, finish: null, out: null, driftBank: 0 };
+    this.my = { id: e.id, raceId: e.race, track, def, mode: raceMode(def), cps: track.checkpoints(), slot: -1, cp: 0, s: 0, placed: false, finish: null, out: null, driftBank: 0, times: [] };
+    if (e.phase === 'run' && this.now() > e.goAt && mine.slot >= 0) {      // corrida já andando (o jogo reabriu): segue de onde parou
+      const my = this.my;
+      my.cp = mine.cp || 0;
+      my.times.length = my.cp;
+      my.placed = true;
+      my.s = my.cp ? this.#cpS(my.cp - 1) : track.gridSlot(mine.slot).s;
+    }
     this.#syncTraffic();
     this.lastCount = null;
     this.panel.close();
@@ -289,7 +373,7 @@ export class RaceSystem {
     const mine = e.entrants?.find(x => x.id === this.me);
     if (!mine || this.my?.id !== e.id) return;
     this.my.slot = mine.slot;
-    this.#placeOnGrid();
+    if (!this.my.placed) this.#placeOnGrid();
   }
 
   #placeOnGrid() {
@@ -420,6 +504,8 @@ export class RaceSystem {
     const t = (this.now() - e.goAt) / 1000;
     if (t < 0 || my.finish || my.out) return;
     const s = ctrl.state, n = my.cps.length, total = n * my.track.laps, gy = s.groundY ?? 0;
+    if (!e.local && this.online && my.times.length > (this.#entrant(e.id, this.me)?.cp ?? 0) && performance.now() - my.sentAt > RESEND_MS) this.#passed();
+    if (my.cp >= total) return;                 // cruzou a chegada: esperando o servidor (ou a conexão)
     if (g.player.inVehicle) {
       // posição no percurso: entre o último checkpoint passado e o próximo (não adianta cortar caminho)
       const lo = my.cp ? this.#cpS(my.cp - 1) - 30 : my.track.minS, hi = this.#cpS(my.cp) + 25;
@@ -429,16 +515,19 @@ export class RaceSystem {
       const level = !my.track.hasY || Math.abs(gy - c.y) < 3;     // prédio: no andar do checkpoint
       if (level && segmentDistance(c.x, c.z, last.x, last.z, s.x, s.z) <= c.r) {
         my.cp++;
+        my.times[my.cp - 1] = Math.round(t * 1000);
         if (my.cp < total && my.cp % n === 0) g.hud.message(`Volta ${my.cp / n + 1} de ${my.track.laps}`, 2);
         if (my.cp >= total) {
           const ms = Math.round(t * 1000), score = my.mode === 'drift' ? Math.round(my.driftBank + (g.drift.active ? g.drift.points : 0)) : 0;
           my.score = score;
           if (e.local) this.#localFinish(ms, score);
           else {
+            my.doneMs = ms;
             if (my.mode === 'drift') this.mp.raceScore(score);
-            g.hud.message(my.mode === 'drift' ? `Chegada! ${score.toLocaleString('pt-BR')} pontos de drift` : 'Chegada! Conferindo o tempo…', 2.5);
+            g.hud.message(this.held ? 'Chegada! O resultado sai quando a conexão voltar' : my.mode === 'drift' ? `Chegada! ${score.toLocaleString('pt-BR')} pontos de drift` : 'Chegada! Conferindo o tempo…', 2.5);
           }
         }
+        if (!e.local && !my.finish) this.#passed();
       }
       my.lastPos = { x: s.x, z: s.z };
     }
@@ -471,6 +560,13 @@ export class RaceSystem {
     const states = new Map();
     for (const e of this.events.values()) {
       if (e.map !== mapId) continue;
+      if (!this.my && !e.local) {                       // o jogo reabriu (ou o mapa acabou de montar) com a minha vaga guardada
+        const mine = e.entrants?.find(x => x.id === this.me);
+        if (mine && !mine.finishMs && !mine.out) {
+          this.#join(e, mine);
+          if (this.my) this.my.slot = mine.slot;
+        }
+      }
       states.set(e.race, e.phase);
       const track = this.track(e.race);
       if (e.phase === 'run' && track && !this.rivals.has(e.id) && e.npcs?.length) this.rivals.ensure(e, track);
@@ -526,6 +622,7 @@ export class RaceSystem {
   actions() {
     const g = this.game, my = this.my, e = my && this.event(my.id);
     if (e && !my.finish && !my.out) {
+      if (my.cp >= my.cps.length * my.track.laps) return [];      // já cruzou a chegada: esperando a confirmação
       if (e.phase === 'lobby') {
         const list = [];
         if (e.host === this.me && this.online) list.push(['corrida-largar', 'LARGAR AGORA']);
@@ -579,7 +676,7 @@ export class RaceSystem {
     if (e.phase === 'lobby') {
       const left = Math.max(0, Math.ceil((e.startsAt - now) / 1000));
       view('corrida-espera').hidden = false;
-      view('corrida-espera').textContent = `Largada em ${left} s · ${e.entrants.length} piloto${e.entrants.length > 1 ? 's' : ''}` +
+      view('corrida-espera').textContent = this.held ? 'Sem conexão: a sua vaga no grid está guardada' : `Largada em ${left} s · ${e.entrants.length} piloto${e.entrants.length > 1 ? 's' : ''}` +
         (e.host === this.me ? ' · você pode largar agora' : ` · aberta por ${e.hostName || ''}`);
       view('corrida-main').hidden = true;
       this.#list(e.entrants.map(x => ({ name: x.name, me: x.id === this.me })), false);
@@ -595,7 +692,7 @@ export class RaceSystem {
       this.standings = this.#standings(e, t);
     }
     const pos = this.standings.findIndex(r => r.me) + 1;
-    const shownMs = my.finish ? my.finish.ms : Math.max(0, t * 1000), lap = Math.min(laps, Math.floor(my.cp / n) + 1);
+    const shownMs = my.finish ? my.finish.ms : my.doneMs ?? Math.max(0, t * 1000), lap = Math.min(laps, Math.floor(my.cp / n) + 1);
     if (my.mode === 'drift') {
       const pts = Math.round(my.driftBank + (t > 0 && this.game.drift.active ? this.game.drift.points : 0));
       view('corrida-pos').textContent = pts.toLocaleString('pt-BR');
@@ -612,7 +709,7 @@ export class RaceSystem {
       : my.mode === 'timeattack' ? this.#nextMedalText(my, shownMs, 0)
         : my.track.closed ? `Volta ${lap}/${laps}` : 'Arrancada';
     const next = my.cps[my.cp % n], ctrl = this.game.controller;
-    view('corrida-cp').textContent = my.finish ? 'Chegou!' : next && ctrl
+    view('corrida-cp').textContent = my.finish || my.cp >= n * laps ? 'Chegou!' : next && ctrl
       ? `Checkpoint ${my.cp + 1}/${n * laps} · ${Math.round(Math.hypot(ctrl.state.x - next.x, ctrl.state.z - next.z))} m` : '';
     this.#list(this.standings, true);
   }
@@ -646,7 +743,7 @@ export class RaceSystem {
         }
         s = x.hint;
       }
-      rows.push({ name: x.name, me: x.id === this.me, done: x.finishMs ?? (x.id === this.me ? my.finish?.ms : undefined), s, out: x.out });
+      rows.push({ name: x.name, me: x.id === this.me, done: x.finishMs ?? (x.id === this.me ? my.finish?.ms : undefined), s, out: x.out, away: x.away && x.id !== this.me });
     }
     for (const r of this.rivals.list.filter(r => r.event === e.id)) {
       const npc = e.npcs.find(n => n.slot === r.slot);
@@ -661,7 +758,7 @@ export class RaceSystem {
   #list(rows, ranked) {
     const html = rows.slice(0, 6).map((r, i) => `<li class="${r.me ? 'eu' : ''}${r.npc ? ' npc' : ''}">` +
       `${ranked ? `<b>${i + 1}</b>` : ''}<span>${escapeHtml(r.name)}</span>` +
-      `${r.done !== undefined ? `<small>${formatLapTime(r.done)}</small>` : r.out ? '<small>fora</small>' : ''}</li>`).join('');
+      `${r.done !== undefined ? `<small>${formatLapTime(r.done)}</small>` : r.out ? '<small>fora</small>' : r.away ? '<small>sem sinal</small>' : ''}</li>`).join('');
     const el = $('corrida-lista');
     if (this.listNode !== el || this.listHtml !== html) this.listNode = el, this.listHtml = html, el.innerHTML = html;   // sem ler innerHTML (serializa o DOM) todo quadro
   }

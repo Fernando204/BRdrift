@@ -1,10 +1,13 @@
 import { $ } from '../utils/Helpers.js';
 import { Calibrator } from '../input/wheel/Calibration.js';
+import { assignBinding, commandName, conflictsOf, pedalOn, resolveBindings, shortLabel, FALLBACK } from '../input/wheel/WheelCommands.js';
 import { BUTTON_ACTIONS, isConfigured } from '../input/wheel/ProfileStore.js';
-import { steerOutput, steerDegrees, pedalOutput, readSource, bindingLabel, bindingActive, sameBinding } from '../input/wheel/AxisChannel.js';
+import { steerOutput, steerDegrees, pedalOutput, readSource, bindingLabel, bindingActive } from '../input/wheel/AxisChannel.js';
 import { deviceKey, deviceName, classifyPad } from '../input/wheel/deviceId.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const GROUPS = [['drive', 'Dirigindo'], ['services', 'Táxi, entregas e ações'], ['menus', 'Menus e painéis']];
+const PEDAL_NAMES = { throttle: 'acelerador', brake: 'freio', clutch: 'embreagem', handbrake: 'freio de mão' };
 const PEDALS = [['throttle', 'Acelerador'], ['brake', 'Freio'], ['clutch', 'Embreagem'], ['handbrake', 'Freio de mão']];
 
 /**
@@ -71,6 +74,8 @@ export class WheelSettings {
         ${slider('wh-speed', 'Esterço diminui com a velocidade (0 = proporcional ao volante)', 0, 1, 0.05)}
         ${slider('wh-assist', 'Ajuda de contra-esterço automático', 0, 1, 0.05)}
         <h4>Botões</h4>
+        <p class="muted small">Clique num comando e aperte o botão do volante. A partida é separada da ação do momento. Um botão pode ter uma função dirigindo e outra nos menus; duas na mesma situação é conflito, e vale a última escolhida.</p>
+        <p id="wh-conflict" class="wh-conflict" role="status" hidden></p>
         <div id="wh-buttons" class="wh-buttons"></div>
         <div class="wh-actions"><button class="btn" id="wh-export" type="button">Exportar perfil</button><button class="btn" id="wh-import" type="button">Importar perfil</button></div>
         <textarea id="wh-json" class="wh-json" rows="3" spellcheck="false" hidden></textarea>
@@ -103,8 +108,9 @@ export class WheelSettings {
     $('wh-buttons').onclick = e => {
       const b = e.target.closest('button[data-act]');
       if (!b) return;
-      if (b.dataset.clear) this.#edit(p => { delete p.buttons[b.dataset.act]; });
-      else this.capture = b.dataset.act, this.capRef = null;
+      this.#notice('');
+      if (b.dataset.clear) this.capture = null, this.#edit(p => { delete p.buttons[b.dataset.act]; });
+      else this.capture = this.capture === b.dataset.act ? null : b.dataset.act, this.capRef = null;
       this.sig = '';
     };
     $('wh-export').onclick = () => { const t = $('wh-json'); t.hidden = false; t.value = this.store.exportJson(this.#key()); t.select(); };
@@ -143,8 +149,15 @@ export class WheelSettings {
     this.#fillControls(this.#profile());
   }
 
+  #notice(text) {
+    const el = $('wh-conflict');
+    el.hidden = !text;
+    el.textContent = text;
+  }
+
   #refreshWheel() {
     this.input.wheel.refresh();
+    this.game.updateHelp?.();
   }
 
   #startCal() {
@@ -183,6 +196,9 @@ export class WheelSettings {
   }
 
   tick() {
+    const w = this.input.wheel;
+    if (!this.visible) this.capture = null;
+    w.suspended = this.visible && (this.cal.running || !!this.capture);   // o botão pedido não aciona nada no menu
     if (!this.visible) return;
     const pad = this.#pad(), pads = this.input.connectedPads;
     const sig = pads.map(p => p.index + p.id).join('|') + '#' + (pad?.index ?? -1) + (this.cal.running ? 'c' : '') + (this.capture || '') + (this.#profile()?.role || '');
@@ -202,7 +218,13 @@ export class WheelSettings {
       if (binding !== null) {
         const act = this.capture;
         this.capture = null;
-        this.#edit(p => { for (const k in p.buttons) if (sameBinding(p.buttons[k], binding)) delete p.buttons[k]; p.buttons[act] = binding; });
+        const pedal = pedalOn(profile, binding), name = shortLabel({}, binding);
+        if (pedal) this.#notice(`${name} já é o pedal de ${PEDAL_NAMES[pedal]}: escolha outro para “${commandName(act)}”.`);
+        else {
+          let lost = [];
+          this.#edit(p => { lost = assignBinding(p.buttons, act, binding); });
+          this.#notice(lost.length ? `Conflito: ${name} era de “${lost.map(commandName).join('”, “')}”, que ficou sem botão próprio.` : '');
+        }
         this.sig = '';
       }
     }
@@ -212,8 +234,12 @@ export class WheelSettings {
   /** Botão apertado ou direcional (eixo que saltou e ficou estável num valor) desde o início da captura. */
   #captureBinding(pad, profile) {
     const b = pad.buttons, a = pad.axes;
-    if (!this.capRef || this.capRef.length !== a.length) this.capRef = Float64Array.from(a), this.capLast = Float64Array.from(a), this.capStable = new Uint8Array(a.length);
-    for (let j = 0; j < b.length; j++) if (b[j].pressed || b[j].value > 0.6) return j;
+    if (!this.capRef || this.capRef.length !== a.length) this.capRef = Float64Array.from(a), this.capLast = Float64Array.from(a), this.capStable = new Uint8Array(a.length), this.capHeld = new Set(Array.from(b, (x, j) => (x.pressed || x.value > 0.3 ? j : -1)));
+    for (let j = 0; j < b.length; j++) {
+      const on = b[j].pressed || b[j].value > 0.6;
+      if (!on) this.capHeld.delete(j);                       // o botão que abriu a captura só conta depois de solto
+      else if (!this.capHeld.has(j)) return j;
+    }
     const used = new Set([profile.steer?.index, ...['throttle', 'brake', 'clutch', 'handbrake'].map(r => profile[r]?.src === 'axis' ? profile[r].index : undefined)]);
     for (let i = 0; i < a.length; i++) {
       if (used.has(i)) continue;
@@ -250,11 +276,19 @@ export class WheelSettings {
     live.hidden = false;
     this.#buildRaw(pad);
     this.#fillControls(p);
-    const rows = BUTTON_ACTIONS.map(([id, label]) => {
-      const waiting = this.capture === id;
-      return `<span>${label}</span><button class="kbtn${waiting ? ' cap' : ''}" data-act="${id}">${waiting ? 'Pressione…' : bindingLabel(p.buttons[id])}</button><button class="btn-small" data-act="${id}" data-clear="1" aria-label="Limpar">×</button>`;
-    });
-    $('wh-buttons').innerHTML = rows.join('');
+    const { bindings, holdQuick, linear } = resolveBindings(p.buttons);
+    const row = ([id, label]) => {
+      const waiting = this.capture === id, own = p.buttons[id], clash = conflictsOf(p.buttons, id);
+      let note = '';
+      if (clash.length) note = `<small class="wh-clash">⚠ mesmo botão de “${clash.map(commandName).join('”, “')}”</small>`;
+      else if (own === undefined && bindings[id] !== undefined) note = `<small>usa o de “${commandName(FALLBACK[id])}”: ${esc(shortLabel(p.buttons, bindings[id]))}</small>`;
+      else if (id === 'quick' && holdQuick) note = `<small>segure ${esc(shortLabel(p.buttons, bindings.action))}</small>`;
+      else if (id === 'vehicle' && own === undefined && bindings.action !== undefined) note = '<small>usa o de ação, com o carro parado</small>';
+      else if (id === 'dpadUp' && linear && bindings.next !== undefined) note = '<small>sem direcional: as marchas andam pelos menus</small>';
+      return `<span>${label}${note}</span><button type="button" class="kbtn${waiting ? ' cap' : ''}${clash.length ? ' clash' : ''}" data-act="${id}">${waiting ? 'Pressione…' : bindingLabel(own)}</button><button type="button" class="btn-small" data-act="${id}" data-clear="1" aria-label="Limpar ${label}">×</button>`;
+    };
+    $('wh-buttons').innerHTML = GROUPS.map(([group, title]) => `<b class="wh-group">${title}</b>` + BUTTON_ACTIONS.filter(a => a[3] === group).map(row).join('')).join('');
+    this.rowEls = Array.from($('wh-buttons').querySelectorAll('.kbtn'));
   }
 
   #buildRaw(pad) {
@@ -299,6 +333,7 @@ export class WheelSettings {
     bar('wh-thr', p.throttle ? pedalOutput(readSource(pad, p.throttle), p.throttle) : 0);
     bar('wh-brk', p.brake ? pedalOutput(readSource(pad, p.brake), p.brake) : 0);
     bar('wh-clu', p.clutch ? pedalOutput(readSource(pad, p.clutch), p.clutch) : 0);
+    for (const el of this.rowEls) el.classList.toggle('on', bindingActive(pad, p.buttons[el.dataset.act]));
     const held = bindingActive(pad, p.buttons.handbrake);
     bar('wh-hb', held ? 1 : p.handbrake ? pedalOutput(readSource(pad, p.handbrake), p.handbrake) : 0);
   }
