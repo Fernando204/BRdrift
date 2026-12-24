@@ -54,7 +54,7 @@ const FUEL_SYSTEM = { carb: 'carburador', cis: 'injeção mecânica (K-Jetronic)
 const LAYOUT = { I4: '4 cilindros em linha', I5: '5 cilindros em linha', I6: '6 cilindros em linha', V6: 'V6', F6: 'boxer de 6 cilindros', V8: 'V8', V10: 'V10', W12: 'W12', W16: 'W16' };
 /** Peças de cada subcategoria da aba Desempenho (e da Suspensão, na Estética). */
 const SUB_PARTS = {
-  turbo: ['intercooler'], ecu: ['ecu'], transmission: ['gearbox', 'finalDrive', 'clutch'],
+  turbo: ['intercooler'], ecu: ['ecu'], transmission: ['gearbox', 'finalDrive', 'differential', 'clutch'],
   brakes: ['brakeDiscs', 'brakePads', 'brakeCalipers', 'brakeSystem', 'handbrake'], tires: ['tires'], suspension: ['suspension'],
 };
 /** Grupos de preparação do motor na subcategoria Motor (o intercooler fica no Turbo e a ECU na Eletrônica). */

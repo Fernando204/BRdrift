@@ -77,7 +77,7 @@ export class Vehicle {
     for (const light of this.headlights) light.layers.enable(RENDER_LAYERS.WORLD);
 
     this.lod = new CarLod(this.root, config.bodyHalfSize || [0.9, 2.2], remote ? 1 : 0, () => this.#lodFrames(), () => this.openings.anyOpen);
-    this.wheelSpin = this.frontSpin = 0;
+    this.spin = new Float64Array(4);     // ângulo de cada roda (rad): fl, fr, rl, rr
     this.axleMounted = { front: '|', rear: '|' };           // 'roda|aro' montados em cada eixo
     this.axleRadius = { front: config.physics.wheelRadius, rear: config.physics.wheelRadius };
     this.axleLift = NO_LIFT;
@@ -797,13 +797,16 @@ export class Vehicle {
     this.suspended = !!sus;
     if (this.neonEnabled && this.neon.visible) this.#drapeNeon(s, !!sus);
     this.model.rotation.set(s.pitch + (sus ? sus.p : 0) + this.axleLift.pitch, 0, s.roll + (sus ? sus.r : 0));
-    this.wheelSpin += s.vf * dt / this.axleRadius.rear;          // cada eixo gira conforme o raio do pneu dele
-    this.frontSpin += s.vf * dt / this.axleRadius.front;
-    for (const w of Object.values(this.wheels)) {
-      w.wheel.rotation.x = w.front ? this.frontSpin : this.wheelSpin;
-      if (w.front) w.pivot.rotation.y = -s.steer * 1.2;
-    }
-    for (const w of this.extraWheels) w.wheel.rotation.x = this.wheelSpin;
+    // cada roda gira o que a física calculou para ela (patinando, travada, a de dentro da curva mais devagar); carros sem
+    // essa conta (outros jogadores, NPCs) giram pela velocidade, com o raio do pneu de cada eixo
+    const W = s.omega, wheels = this.wheels, spin = this.spin;
+    spin[0] += (W ? W[0] : s.vf / this.axleRadius.front) * dt, spin[1] += (W ? W[1] : s.vf / this.axleRadius.front) * dt;
+    spin[2] += (W ? W[2] : s.vf / this.axleRadius.rear) * dt, spin[3] += (W ? W[3] : s.vf / this.axleRadius.rear) * dt;
+    wheels.fl.wheel.rotation.x = spin[0], wheels.fr.wheel.rotation.x = spin[1];
+    wheels.rl.wheel.rotation.x = spin[2], wheels.rr.wheel.rotation.x = spin[3];
+    // o esterço é desenhado um pouco maior que o real, sem passar do que cabe na caixa de roda
+    wheels.fl.pivot.rotation.y = wheels.fr.pivot.rotation.y = -Math.max(-0.7, Math.min(0.7, s.steer * 1.2));
+    for (const w of this.extraWheels) w.wheel.rotation.x = spin[2];
 
     // volante: segue o esterço com uma mola amortecida (integração em passos de 20 ms)
     const target = -s.steer / 0.45 * 2.8, step = 0.02;

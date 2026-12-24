@@ -101,7 +101,7 @@ export class Game {
     this.editMode = true;
     this.pausedAt = 0;
     this.vehicleId = GAME.defaultVehicle;     // trocado pelo salvo nas opções, logo abaixo
-    this.physicsInput = { accel: false, brake: false, handbrake: false, steer: 0, steerDirect: false, manualReverse: false, speedSens: 0.6, assist: 0.5 };   // reaproveitado a cada passo
+    this.physicsInput = { accel: false, brake: false, handbrake: false, steer: 0, steerDirect: false, manualReverse: false, speedSens: 0.6, assist: 0.5, digitalPedal: false };   // reaproveitado a cada passo
     this.shownLap = 0;
     this.exploringShown = null;
     this.keyLabelsVersion = 0;                  // muda quando as teclas são reconfiguradas (textos das ações)
@@ -1881,6 +1881,7 @@ export class Game {
       : 0;
     // volante: esterço direto, sem o filtro do teclado; a influência da velocidade e a ajuda vêm do perfil
     inp.steerDirect = !!wheel && input.source === 'wheel';
+    inp.digitalPedal = input.source === 'keyboard';      // tecla e botão da tela: o pedal afunda aos poucos no modo drift
     // com o volante a ré é uma marcha escolhida pelo jogador, mesmo no câmbio automático (nada de freio = ré)
     inp.manualReverse = driving && input.wheel.active && input.source === 'wheel';
     if (wheel) inp.speedSens = wheel.profile.tuning.speedSensitivity, inp.assist = wheel.profile.tuning.assist;

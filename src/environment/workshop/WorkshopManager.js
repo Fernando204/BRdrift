@@ -90,7 +90,7 @@ export class WorkshopManager {
     const s = g.controller.state, p = this.frame.worldPoint(GATE_POINT.u, GATE_POINT.v);
     g.vehicle.openings.reset();
     g.vehicle.suspensionOff = true;                  // no elevador a suspensão do mapa não vale
-    Object.assign(s, { x: p.x, z: p.z, h: this.frame.headingInto, vx: 0, vz: 0, vf: 0, r: 0, steer: 0, pitch: 0, roll: 0, groundY: this.#siteY() + WORKSHOP_FLOOR_Y, brake: false, reverse: false });
+    Object.assign(s, { x: p.x, z: p.z, h: this.frame.headingInto, vx: 0, vz: 0, vf: 0, r: 0, omega: null, steer: 0, pitch: 0, roll: 0, groundY: this.#siteY() + WORKSHOP_FLOOR_Y, brake: false, reverse: false });
     this.#addLights();
     this.#placeCamera(true);
     g.vehicle.update(0, g.controller);

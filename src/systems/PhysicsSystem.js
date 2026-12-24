@@ -6,24 +6,34 @@ import { thrusterStep } from '../vehicles/Thrusters.js';
 import { lookup } from '../vehicles/engine/EngineModel.js';
 import { contactHeight, contourRadius } from '../vehicles/TireContact.js';
 import { padFriction } from '../vehicles/Chassis.js';
+import { tire, tireForce, tireCurve, loadFactor, MU_LONG, ALPHA_PEAK, SLIP_FLOOR } from '../vehicles/TireModel.js';
+import { axle, solveAxle } from '../vehicles/Differential.js';
 
 /**
- * Dinâmica do carro: modelo de bicicleta com pneus (Magic Formula simplificada), transferência de carga,
- * círculo de atrito, motor/câmbio e, no modo normal, controle de tração (TC) e de estabilidade (ESC).
+ * Dinâmica do carro: quatro rodas com rotação própria, pneus com escorregamento combinado (TireModel.js), transferência
+ * de carga entre eixos e lados, diferencial (Differential.js), motor/câmbio e, no modo normal, controle de tração (TC)
+ * e de estabilidade (ESC).
  *
- * Os números foram calibrados no jogo; mude com cuidado e teste nos dois modos.
+ * O caminho da força: motor → embreagem → câmbio → diferencial → rodas. Cada roda acelera pelo torque que recebe menos o
+ * que o chão e o freio seguram; a força no chão nasce da diferença entre a velocidade dela e a do carro e do ângulo em
+ * que ela anda. O carro só acelera, freia e gira pela soma dessas quatro forças: o ângulo de drift é consequência, e
+ * nada alinha o carro com a direção em que ele anda. O modo drift não muda a aderência nem empurra o carro: desliga TC
+ * e ESC, dá mais curso ao contra-esterço e deixa as rodas soltas seguirem parte da deriva (cáster).
+ *
+ * Os números foram calibrados no jogo; mude com cuidado, teste nos dois modos (test/DriftPhysics.test.js) e gere de novo
+ * os tempos das corridas e as classes (tools/gerar_corridas.mjs e tools/gerar_classes.mjs).
  *
  * Motor e transmissão: nos carros com motor modelado (ctrl.engine, ver engine/EngineModel.js) o torque vem
  * da curva calculada para as peças instaladas, as trocas do câmbio automático, o giro de arrancada e o corte
  * de giro vêm do motor, o freio-motor do atrito e do bombeamento, e entram o rendimento da transmissão, a
- * inércia do motor e das rodas (massa equivalente: m + (I_motor·relação² + 4·I_roda) / raio²), o arrasto
- * (½·ρ·Cx·A·v²) e a resistência à rolagem do carro. Os outros carros seguem com a física antiga.
+ * inércia do motor (na coroa: I_motor·relação²) e das rodas, o arrasto (½·ρ·Cx·A·v²) e a resistência à rolagem do
+ * carro. Quem não tem motor modelado usa uma curva de torque genérica. O giro do motor engrenado é o das rodas motrizes.
  *
  * Chassi (ctrl.chassis, vehicles/Chassis.js): massa, centro de gravidade e inércia com o motor instalado, pneus
  * (aderência, rigidez e rolagem do composto, sensibilidade à carga por eixo), suspensão e freios.
  *
  * Freio de pé: a pressão sobe com o tempo de resposta do sistema; a força (pastilha × disco × pinça × servo) é
- * dividida pelo balanço e cada eixo vai até 90% do que o pneu aguenta (ABS). O atrito da pastilha cai com a
+ * dividida pelo balanço e cada roda vai até 90% do que o pneu aguenta (ABS). O atrito da pastilha cai com a
  * velocidade e acima da temperatura de fadiga (os discos esquentam com a energia que dissipam e esfriam com o
  * ar). Peso, transferência de carga e aderência entram pelo limite de cada eixo.
  *
@@ -31,10 +41,11 @@ import { padFriction } from '../vehicles/Chassis.js';
  * longitudinal (o que sobra do círculo de atrito com a força lateral que ele já faz, e com a carga que saiu da
  * traseira na freada), as rodas travam: o pneu desliza com o atrito de deslizamento, contra a velocidade do
  * ponto de contato, freando o carro e soltando a traseira (inicia e corrige drift). Destrava quando a força cai
- * abaixo do atrito de deslizamento. Com tração traseira, a embreagem abre enquanto ele está puxado.
+ * abaixo do atrito de deslizamento. Com tração traseira, a embreagem abre enquanto ele está puxado; ao soltar com o motor
+ * girando alto, a energia do volante do motor vai para as rodas (o "chute" de embreagem).
  *
- * Tração: a força do motor vai para o eixo motriz (dianteiro ou traseiro), com o controle de tração no círculo
- * de atrito dele. A embreagem transmite no máximo o torque que aguenta (acima disso patina e o motor dispara).
+ * Tração: o torque vai para o eixo motriz (FWD, RWD ou os dois, AWD) e o diferencial o divide entre as duas rodas; no
+ * modo normal o controle de tração limita o torque ao que os pneus aguentam. A embreagem transmite no máximo o torque que aguenta (acima disso patina e o motor dispara).
  *
  * Motor desligado (ctrl.engineOn === false): não há combustão, então nenhum pedal vira torque e o câmbio automático não
  * escolhe marcha (o freio, parado, engatava a ré e o carro saía andando para trás com o motor apagado). O pedal de
@@ -47,7 +58,6 @@ import { padFriction } from '../vehicles/Chassis.js';
  * pneus. Com eles instalados, acima do corte de giro na marcha engatada a embreagem abre (o motor fica como em
  * ponto morto): o jato leva o caminhão além do que as marchas alcançam sem o motor frear ou estourar o giro.
  */
-const tireDrift = (load, shape, slip) => -load * Math.sin(shape * Math.atan(11 * slip));
 const surface = { onRoad: true, distance: 0, height: 0 };   // reaproveitado a cada passo (sem alocação)
 const _n = { nx: 0, nz: 0 };
 const _body = { x: 0, z: 0, vx: 0, vz: 0, r: 0, groundY: 0 };   // ponto de colisão auxiliar (collisionPoints)
@@ -59,11 +69,26 @@ const STEER_DIRECT_RATE = 50;
  * força de freio antiga (11 kN) e o freio de mão original.
  */
 const NEUTRAL = {
-  tires: { mu: 1, stiff: 1, crr: 1, offroad: 1 }, suspension: { roll: 1, relax: 1, camber: 0, harsh: 1 },
+  tires: { mu: 1, stiff: 1, crr: 1, offroad: 1, curve: tireCurve() }, suspension: { roll: 1, relax: 1, camber: 0, harsh: 1 },
   brakes: { force: 11e3, bias: 0.6, response: 0.12, heatCap: 7700, cool: 1 / 80, fadeT: 380, coldBite: 1 },
-  handbrake: { ratio: 0.85, force: 0, response: 0.15 }, clutch: { cap: Infinity }, gripF: 1, gripR: 1,
+  handbrake: { ratio: 0.85, force: 0, response: 0.15 }, clutch: { cap: Infinity }, gripF: 1, gripR: 1, tireF: 1, tireR: 1,
+  wheelInertia: 0.9,
 };
 const FULL_LOCK = 0.55;
+/** Curso das rodas no contra-esterço do modo drift (rad): mais que o de manobra, como a direção de um carro de drift. */
+const DRIFT_LOCK = 0.68;
+/** Quanto as rodas soltas seguem a direção em que a dianteira anda (cáster), no modo drift e no normal. */
+const CASTER = 0.5, CASTER_NORMAL = 0.3;
+const MU_LAT = 1.05;             // aderência lateral de pico sobre a do piso (a transferência de carga em curva come o resto)
+const ABS = 0.9, TC = 0.92;      // fração do pico longitudinal que o ABS e o controle de tração usam
+const STEER_USE = 1.1;             // teclado e controle: quanto do ângulo da curva mais forte possível as mãos usam no modo normal
+const ESC_SLIP = 2;               // 1/s: quanto a deriva corrige a guinada pedida ao controle de estabilidade
+const RELAX = 0.35;              // m: comprimento de relaxação do pneu
+const LOAD_LAG = 0.07;           // s: a carroceria leva um instante para passar o peso de um lado (ou eixo) para o outro
+const OPEN = { preload: 15, power: 0.04, coast: 0.04 };       // diferencial aberto: só o atrito das engrenagens
+// contas por roda (0 e 1 dianteiras, 2 e 3 traseiras; pares à esquerda), reaproveitadas a cada passo
+const _vx = new Float64Array(4), _den = new Float64Array(4), _mu = new Float64Array(4), _brk = new Float64Array(4);
+const _fx = new Float64Array(4), _fy = new Float64Array(4), _b = new Float64Array(4), _k = new Float64Array(4), _dfx = new Float64Array(4), _room = new Float64Array(4);
 /** Motor parado: a compressão nos cilindros resiste mais do que o atrito dele girando em marcha lenta. */
 const COMPRESSION_HOLD = 2.5;
 
@@ -85,18 +110,31 @@ export class PhysicsSystem {
     if (ctrl.brakePress === undefined) ctrl.brakePress = ctrl.hbPress = ctrl.clutchFlare = 0, ctrl.brakeTemp = 40;
     const rpmAt = (gear, v) => Math.abs(v) / R * Math.abs(ratios[gear + 1]) * 9.549;
     const fwd = E ? E.fwd : ctrl.config?.tuning?.drivetrain === 'FWD';
+    const awd = ctrl.config?.tuning?.drivetrain === 'AWD', shareF = awd ? P.awdFront ?? 0.4 : fwd ? 1 : 0;     // torque na frente
+    const Rf = P.wheelRadiusFront ?? R, Rr = P.wheelRadiusRear ?? R;
 
     const running = ctrl.engineOn !== false;
-    const accel = input.accel, brake = input.brake;
+    // pedal do teclado e da tela de toque no modo drift: o pé leva ~0,2 s para afundar e ~0,15 s para sair, então toques
+    // curtos dosam o acelerador (gatilho e pedal de verdade já são progressivos e passam direto)
+    let accel = input.accel;
+    if (input.digitalPedal && drift) {
+      const foot = Math.min(+ctrl.foot || 0, 1), want = +accel || 0;
+      accel = want > foot ? Math.min(want, foot + dt * 5) : Math.max(want, foot - dt * 7);
+    }
+    ctrl.foot = accel;
+    const brake = input.brake;
     const handbrake = Math.min(1, +input.handbrake || 0);
     const direct = !!input.steerDirect;
-    ctrl.steerInput += (input.steer - ctrl.steerInput) * Math.min(1, dt * (direct ? STEER_DIRECT_RATE : input.steer ? 6 : 10));
     ctrl.shiftTimer = Math.max(0, ctrl.shiftTimer - dt);
     ctrl.autoShiftTimer = Math.max(0, ctrl.autoShiftTimer - dt);
 
     const sinH = Math.sin(K.h), cosH = Math.cos(K.h);
     let vLong = K.vx * sinH + K.vz * cosH, vLat = K.vx * cosH - K.vz * sinH, yaw = K.r;
     const speed = Math.hypot(vLong, vLat);
+    // mãos no volante (teclado e controle): numa derrapada o cáster puxa as rodas para o contra-esterço, então ir para esse
+    // lado é bem mais rápido do que fechar a curva contra ele
+    const slide = drift && vLong > 3 ? vLat / Math.max(speed, 3) : 0, withPull = clamp(-(input.steer - ctrl.steerInput) * slide * 6, 0, 1);
+    ctrl.steerInput += (input.steer - ctrl.steerInput) * Math.min(1, dt * (direct ? STEER_DIRECT_RATE : (input.steer ? 6 : 10) + 8 * withPull));
     // relevo (map.terrain): a gravidade ao longo da rampa e a carga normal (cos) entram só onde há terreno; num
     // mapa plano nenhum destes termos é calculado e a física fica bit a bit a mesma (test/SlopePhysics.test.js)
     const terrain = map.terrain?.active ? map.terrain : null;
@@ -146,7 +184,10 @@ export class PhysicsSystem {
       if (ctrl.gear < 1 && accel && vLong > -1.5 && (!input.manualReverse || ctrl.gear === 0)) ctrl.setGear(1);
       else if (brake && !accel && vLong < 1.5 && ctrl.gear !== -1 && !input.manualReverse) ctrl.setGear(-1);
       if (ctrl.gear >= 1 && ctrl.autoShiftTimer <= 0) {
-        const rpm = rpmAt(ctrl.gear, speed), Sh = E?.shift, top = ctrl.gear >= ratios.length - 2;
+        // giro pela velocidade do carro (patinando, não sobe de marcha), mas troca antes se o escorregamento normal dos
+        // pneus já levou o motor até perto do corte
+        const rolling = rpmAt(ctrl.gear, speed), slipped = clamp(ctrl.wheelRpm || 0, rolling, rolling * 1.05);
+        const rpm = slipped > (E ? E.limiter - 150 : 7e3) ? slipped : rolling, Sh = E?.shift, top = ctrl.gear >= ratios.length - 2;
         if (Sh) {
           // motor modelado: como um automático de verdade, a troca depende do pé. Pé no fundo troca no giro de
           // melhor aceleração; acelerando de leve (ou sem acelerar) troca cedo, desde que o giro na marcha de
@@ -180,29 +221,53 @@ export class PhysicsSystem {
     if (ctrl.brakePress < 1e-3 && !brakeTarget) ctrl.brakePress = 0;
     const pedal = ctrl.brakePress;
 
-    // esterço: limitado com a velocidade; contra-esterço automático (forte no drift, leve no normal)
-    const slipDen = Math.max(absLong, 1.5);
-    const bodySlip = clamp(Math.atan2(vLat, Math.max(absLong, 2)), -0.8, 0.8);
+    // esterço: o curso diminui com a velocidade. No modo drift, com o carro de lado, o contra-esterço ganha curso (as
+    // rodas podem passar um pouco da direção em que a dianteira anda); para dentro da derrapada o ganho é menor.
+    // Nada aqui gira o carro: o ângulo das rodas só muda a força dos pneus dianteiros
+    const bodySlip = Math.atan2(vLat, Math.max(absLong, 2));
+    const travel = Math.atan2(vLat + cgF * yaw, Math.max(absLong, 2));       // para onde a dianteira anda (+ esquerda)
     let steerLimit = Math.min(0.6, 0.17 + 28 / (speed * speed + 30));
-    // drift: com a traseira escorregando, o volante ganha curso proporcional à deriva (dá para
-    // contra-esterçar de verdade ou fechar mais o drift) e o contra-esterço automático só age com o
-    // volante solto, sumindo conforme o jogador esterça: quem manda nas rodas é o jogador
-    const userSteer = Math.abs(ctrl.steerInput);
-    if (drift && vLong > 3) steerLimit = Math.max(steerLimit, Math.min(0.55, Math.abs(bodySlip) * 1.1 + 0.12));
-    if (direct) steerLimit = FULL_LOCK + (steerLimit - FULL_LOCK) * clamp(input.speedSens ?? 0.6, 0, 1);
+    if (drift && vLong > 3) {
+      const counter = -ctrl.steerInput * travel > 0, open = Math.min(1, Math.abs(bodySlip) / 0.12), turn = Math.abs(travel);
+      steerLimit = Math.max(steerLimit, counter ? Math.min(DRIFT_LOCK, (turn * 1.15 + 0.1) * open) : Math.min(0.5, 0.17 + 0.35 * turn));
+    }
+    // modo normal com teclado ou controle: acima de ~40 km/h as mãos param onde os pneus da frente rendem mais, em vez de
+    // passar do pico e fazer a frente arrastar (o volante de verdade não tem esse limite)
+    if (!drift && !direct && vLong > 8) {
+      const enough = STEER_USE * grip * GRAVITY * wb * (1 / (speed * speed) + 1 / 420);       // ângulo que pede a curva mais forte possível
+      const room = Math.min(enough, 1.15 * ALPHA_PEAK / T.stiff - Math.sign(ctrl.steerInput) * travel);
+      if (room < steerLimit) steerLimit += (Math.max(0.03, room) - steerLimit) * Math.min(1, (vLong - 8) / 6);
+    }
+    if (direct) steerLimit = Math.max(steerLimit, FULL_LOCK + (steerLimit - FULL_LOCK) * clamp(input.speedSens ?? 0.6, 0, 1));
+    // cáster: com o volante solto, as rodas são puxadas em parte para a direção em que a dianteira anda. É a força que faz
+    // o volante "correr" sozinho numa derrapada; não chega para segurar o drift, e quem esterça manda nas rodas
     const assist = direct ? clamp(input.assist ?? 0.5, 0, 1) : 1;
-    let steer = -ctrl.steerInput * steerLimit * (hbOn ? 0.65 : 1);
-    if (vLong > 3) steer += assist * (drift ? 0.9 * (1 - userSteer) : 0.3) * bodySlip * Math.min(1, vLong / 8);
-    steer = clamp(steer, -0.55, 0.55);
+    const pull = vLong > 3 ? assist * (drift ? CASTER * (1 - Math.min(1, Math.abs(ctrl.steerInput))) : CASTER_NORMAL) * clamp(travel, -0.8, 0.8) * Math.min(1, vLong / 8) : 0;
+    K.caster = (K.caster || 0) + (pull - (K.caster || 0)) * (1 - Math.exp(-dt * 14));
+    const lockLimit = drift ? DRIFT_LOCK : FULL_LOCK;
+    const steer = clamp(-ctrl.steerInput * steerLimit * (hbOn && !drift ? 0.65 : 1) + K.caster, -lockLimit, lockLimit);
     K.steer = -steer;
 
     // cargas por eixo (a transferência depende da altura do centro de gravidade e da suspensão), motor e forças
     // a transferência vem da força específica (aceleração - gravidade): parado na ladeira, os freios seguram o peso e a
     // carga vai para o eixo de baixo; descendo solto, não há transferência
     const tMax = P.transferMax ?? 2e3;
-    const transfer = clamp(mass * (terrain ? K.ax - gLong : K.ax) * (P.transferHeight ?? 0.35) / wb, -tMax, tMax);
+    const lag = 1 - Math.exp(-dt / (LOAD_LAG * S.relax));
+    K.axLoad = (K.axLoad || 0) + ((terrain ? K.ax - gLong : K.ax) - (K.axLoad || 0)) * lag;
+    K.ayLoad = (K.ayLoad || 0) + ((K.ay || 0) - (K.ayLoad || 0)) * lag;
+    const transfer = clamp(mass * K.axLoad * (P.transferHeight ?? 0.35) / wb, -tMax, tMax);
     const loadF = (terrain ? staticFront * cosSlope : staticFront) - transfer, loadR = (terrain ? staticRear * cosSlope : staticRear) + transfer;
-    const wheelRpm = rpmAt(ctrl.gear, vLong);
+    // rotação de cada roda (rad/s). Quem pôs o carro noutra velocidade de fora (vaga, corrida, teste) encontra as rodas rolando
+    let W = K.omega;
+    if (!W) W = K.omega = new Float64Array(4), K.slipLat = new Float64Array(4), K.tireLat = new Float64Array(4), K.lastVx = Infinity;
+    if (!(Math.abs(K.vx - K.lastVx) + Math.abs(K.vz - K.lastVz) < 3) || !Number.isFinite(W[0] + W[1] + W[2] + W[3])) {
+      W[0] = W[1] = vLong / Rf, W[2] = W[3] = vLong / Rr;
+      K.slipLat.fill(0), K.tireLat.fill(0);
+    }
+    // giro do motor engrenado: o da coroa do diferencial (média das rodas motrizes), não o da velocidade do carro
+    const crown = awd ? shareF * (W[0] + W[1]) / 2 + (1 - shareF) * (W[2] + W[3]) / 2 : fwd ? (W[0] + W[1]) / 2 : (W[2] + W[3]) / 2;
+    const wheelRpm = Math.abs(crown * ratios[ctrl.gear + 1]) * 9.549;
+    ctrl.wheelRpm = wheelRpm;
     const idle = E ? E.idle : 900, cut = E ? E.limiter : 7200, eff = E ? E.driveline : 0.9;
     const jets = ctrl.tuning?.thrusters;
     // propulsores: acima do corte na marcha engatada, embreagem aberta (sem tração do motor nem freio-motor);
@@ -212,7 +277,7 @@ export class PhysicsSystem {
     // em ponto morto o giro sobe livre; engrenado, o giro mínimo de arrancada é o da embreagem patinando (e, com
     // torque demais para ela, o motor dispara acima das rodas: clutchFlare)
     const engineRpm = ctrl.gear === 0 || freewheel ? idle + throttle * (cut - 100 - idle)
-      : Math.max(wheelRpm + Math.min(ctrl.clutchFlare, Math.max(0, cut - 100 - wheelRpm)), idle + throttle * ((E ? E.launchRpm : 3500) - idle));
+      : Math.max(wheelRpm + Math.min(ctrl.clutchFlare, Math.max(0, cut - 100 - wheelRpm)), ctrl.kickRpm || 0, idle + throttle * ((E ? E.launchRpm : 3500) - idle));
     const limiter = clamp((cut - engineRpm) / (E ? 150 : 400), 0, 1);
     const engaged = ratio !== 0 && ctrl.shiftTimer <= 0;
     let power = 1, torque;
@@ -225,38 +290,65 @@ export class PhysicsSystem {
     // embreagem: passa no máximo o torque que aguenta; o resto faz o motor disparar (patinando) até o corte de giro,
     // que segura o motor ali entregando o que a embreagem deixa passar
     const engineOut = torque * throttle * limiter;
-    const slipping = engaged && engineOut > C.clutch.cap;
-    const shaft = slipping ? C.clutch.cap : engineOut;
+    let slipping = engaged && engineOut > C.clutch.cap;
+    let shaft = slipping ? C.clutch.cap : engineOut;
     const flare = slipping ? Math.min(1500, (engineOut / C.clutch.cap - 1) * 2500) : 0;
     ctrl.clutchFlare += (flare - ctrl.clutchFlare) * Math.min(1, dt * 6);
+    // soltou o freio de mão com o motor girando acima das rodas: a embreagem patina passando tudo o que aguenta até os
+    // giros se encontrarem, e a energia do volante do motor vai para as rodas (o "chute" de embreagem)
+    if (clutchOpen) ctrl.kickRpm = ctrl.rpm;
+    else if (ctrl.kickRpm > 0) {
+      const cap = Math.min(C.clutch.cap, 2.5 * (E ? E.peak.torque : P.maxTorque));
+      ctrl.kickRpm += E ? (engineOut - cap) / E.inertia * dt * 9.549 : -Infinity;
+      if (engaged && throttle > 0.2 && ctrl.kickRpm > wheelRpm + 50) shaft = cap, slipping = true;
+      else ctrl.kickRpm = 0;
+    }
     ctrl.clutchSlipping = slipping;
-    let drive = ratio === 0 || ctrl.shiftTimer > 0 ? 0 : Math.sign(ratio) * shaft * Math.abs(ratio) * eff / R;
+    const kicking = ctrl.kickRpm > 0 && !clutchOpen;
+    // torque na coroa (N·m): motor × relação × rendimento; daqui em diante quem decide a força no chão são os pneus
+    let drive = ratio === 0 || ctrl.shiftTimer > 0 ? 0 : Math.sign(ratio) * shaft * Math.abs(ratio) * eff;
     if (ctrl.gear === -1) { drive *= 0.6; if (vLong < -12) drive = 0; }
     // limitador de velocidade da ECU original (Mustang GT)
     if (E?.speedLimit && drive > 0) drive *= clamp(E.speedLimit / 3.6 - vLong, 0, 1);
-    const capF = 1.3 * grip * loadF * C.gripF, capR = 1.3 * grip * loadR * C.gripR;
-    // tração dianteira: a força fica limitada pela aderência do eixo da frente (que alivia ao acelerar)
-    if (drive > 0 && (E ? E.fwd : power > 1 && ctrl.tuning.fwd)) drive = Math.max(E ? 0 : drive / power, Math.min(drive, 0.9 * capF));
 
-    // controle de tração (modo normal): respeita o círculo de atrito do eixo motriz e corta torque se a traseira escorrega
+    // ---- carga e aderência de cada roda: a curva passa peso para as rodas de fora, em cada eixo pela rigidez de rolagem
+    const track = P.trackWidth || 1.45, rollF = P.rollFront ?? (fwd ? 0.52 : 0.56);
+    const side = mass * K.ayLoad * (P.cgHeight || 0.5) / track;                       // + tira peso das rodas da esquerda
+    const sideF = clamp(side * rollF, -0.46 * loadF, 0.46 * loadF), sideR = clamp(side * (1 - rollF), -0.46 * loadR, 0.46 * loadR);
+    const camber = MU_LAT * (1 + S.camber * Math.min(1, Math.abs(K.ay || 0) / 8));
+    for (let i = 0; i < 4; i++) {
+      const front = i < 2, load = Math.max(20, (front ? loadF : loadR) / 2 - (i % 2 ? -1 : 1) * (front ? sideF : sideR));
+      _mu[i] = grip * load * loadFactor(load, (front ? staticFront : staticRear) / 2) * (front ? C.gripF * C.tireF : C.gripR * C.tireR);
+    }
+    // força longitudinal que ainda cabe em cada pneu com a lateral que ele já faz (ABS e controle de tração)
+    for (let i = 0; i < 4; i++) {
+      const used = K.tireLat[i] / (_mu[i] * camber);
+      _room[i] = MU_LONG * _mu[i] * Math.sqrt(Math.max(0.04, 1 - used * used));
+    }
+    const capR = MU_LONG * (_mu[2] + _mu[3]), capF = MU_LONG * (_mu[0] + _mu[1]);
+
+    // controle de tração (modo normal): o torque fica no que os pneus motrizes aguentam, e corta se uma roda dispara
     K.tc = false;
     if (!drift && drive > 0 && !hbOn) {
-      const fy = fwd ? K.fyFront || 0 : K.fyRear || 0, cap = 1.2 * grip * (fwd ? loadF * C.gripF : loadR * C.gripR);
-      const limit = Math.sqrt(Math.max(0, cap * cap - fy * fy));
+      let limit = 0, spin = 0;
+      for (let i = fwd || awd ? 0 : 2; i < (fwd ? 2 : 4); i++) {
+        const Ri = i < 2 ? Rf : Rr;
+        limit += TC * _room[i] * Ri;
+        spin = Math.max(spin, (W[i] * Ri - vLong) / Math.max(absLong, SLIP_FLOOR));
+      }
       let cut = K.escCut || 1;
-      const rearSlip = Math.abs(K.slipAngleRear || 0);
-      if (rearSlip > 0.12) cut *= clamp(1 - (rearSlip - 0.12) / 0.1, 0.25, 1);
-      const limited = Math.min(drive * cut, Math.max(limit, 350));
+      if (spin > 0.12) cut *= clamp(1 - (spin - 0.12) / 0.15, 0.2, 1);
+      const limited = Math.min(drive, limit) * cut;
       if (limited < drive - 1) K.tc = true;
       drive = limited;
     }
     // potência na saída do motor (W): torque que chega às rodas convertido de volta × giro (consumo de combustível);
     // com a embreagem patinando o motor entrega tudo (e o excesso vira calor no disco)
     ctrl.enginePower = ratio === 0 ? 0 : slipping ? torque * throttle * engineRpm * Math.PI / 30
-      : Math.abs(drive) * R / (Math.abs(ratio) * eff) * engineRpm * Math.PI / 30;
+      : Math.abs(drive) / (Math.abs(ratio) * eff) * engineRpm * Math.PI / 30;
     // freio-motor: atrito e bombeamento com a borboleta fechada (motor modelado) e o corte acima do limite
-    const engineBrake = ratio === 0 ? 0 : -dir * longFade * ((1 - throttle) * (E ? lookup(E.table, E.table.brake, wheelRpm) * Math.abs(ratio) / R : 150 + wheelRpm * 0.12) + Math.max(0, wheelRpm - cut) * 1.5);
-    ctrl.rpm += ((!running ? 0 : slipping ? Math.min(cut, wheelRpm + ctrl.clutchFlare) : engineRpm) - ctrl.rpm) * Math.min(1, dt * 10);
+    const engineBrake = ratio === 0 || kicking ? 0 : -clamp(crown, -1, 1) * ((1 - throttle) * (E ? lookup(E.table, E.table.brake, wheelRpm) * Math.abs(ratio) : (150 + wheelRpm * 0.12) * R) + Math.max(0, wheelRpm - cut) * 1.5 * R);
+    ctrl.rpm += ((!running ? 0 : kicking ? ctrl.kickRpm : slipping ? Math.min(cut, wheelRpm + ctrl.clutchFlare) : engineRpm) - ctrl.rpm) * Math.min(1, dt * 10);
     const rolling = (E ? E.crr * mass * GRAVITY + 0.6 * E.cda * vLong * vLong : (P.rollingResistance ?? 150) + (P.aeroDrag ?? 0.42) * vLong * vLong);
     const resistance = -dir * longFade * (rolling + (T.crr - 1) * (E ? E.crr * mass * GRAVITY : P.rollingResistance ?? 150) + (surface.onRoad ? 0 : 900));
     // ultra propulsores: só com marcha à frente (ou ponto morto) e o acelerador apertado
@@ -266,53 +358,93 @@ export class PhysicsSystem {
     const padMu = padFriction(B, ctrl.brakeTemp, absLong);
     const pedalF = pedal * (P.brakeForce ?? B.force) * padMu;
     const footF = Math.min(pedalF * B.bias, 0.9 * capF), footR = Math.min(pedalF * (1 - B.bias), 0.9 * capR);
-    // ---- freio de mão: só nas rodas traseiras, sem ABS. Trava quando a força passa do que sobra para o pneu no
-    // sentido longitudinal (o círculo de atrito: a força lateral que ele já faz come parte); destrava quando cai
-    // abaixo do atrito de deslizamento (pneu travado escorrega com ~78% da aderência de pico)
+    // ---- freio de mão: só nas rodas traseiras, sem ABS. Trava quando passa do que o chão consegue girar a roda (o pneu
+    // que já trabalha de lado, ou com a traseira leve, trava antes); a roda travada desliza e quase não segura a traseira
     const hbF = ctrl.hbPress * H.force * (1 - 0.08 * Math.min(1, absLong / 50));
-    const latUse = Math.min(0.95, Math.abs(K.fyRear || 0) / Math.max(1, grip * loadR * C.gripR));
-    const longAvail = capR * Math.sqrt(1 - latUse * latUse);
-    const driveRear = fwd ? 0 : drive;
-    const rearDemand = hbF + footR - Math.max(0, driveRear * dir);
-    if (!K.rearLocked) K.rearLocked = hbF > 1 && absLong > 0.4 && rearDemand > longAvail;
-    else if (rearDemand < 0.78 * capR * Math.sqrt(1 - latUse * latUse) || hbF < 1 || absLong < 0.2) K.rearLocked = false;
-    const locked = K.rearLocked;
-
-    const driveF = fwd ? drive : 0;
-    const longF = clamp(driveF - dir * longFade * footF, -0.9 * capF, 0.9 * capF);
-    let longR = locked ? 0 : clamp(driveRear - dir * longFade * (footR + hbF), -0.9 * capR, 0.9 * capR);
-
-    // calor nos freios (a energia que eles dissipam) e arrefecimento pelo ar (mais rápido andando)
-    const heat = (footF + footR + (locked ? 0 : hbF)) * absLong;
-    ctrl.brakeTemp += (heat / B.heatCap - (ctrl.brakeTemp - 30) * B.cool * (1 + absLong / 40)) * dt;
-
-    // forças laterais (círculo de atrito) e ângulos de deriva; a suspensão firme segura a cambagem em curva
-    const slipLoss = 1 - 0.25 * clamp((Math.abs(bodySlip) - 0.1) / 0.4, 0, 1);
-    const camber = 1 + S.camber * Math.min(1, Math.abs(K.ay || 0) / 8);
-    const latCapF = Math.max(0.25 * grip * loadF, grip * loadF * Math.sqrt(Math.max(0, 1 - (longF / capF) ** 2))) * slipLoss * C.gripF * camber;
-    const latCapR = Math.max(0.2 * grip * loadR, grip * loadR * Math.sqrt(Math.max(0, 1 - (longR / capR) ** 2))) * slipLoss * C.gripR * camber;
-    const slipF = Math.atan((vLat + cgF * yaw) / slipDen) - dir * steer;
-    const slipR = Math.atan((vLat - cgR * yaw) / slipDen);
-    // comprimento de relaxação (~0,35 m; menor com suspensão firme): o pneu leva um instante para responder (modo normal)
-    const relax = Math.min(1, speed * dt / (0.35 * S.relax) + 0.02);
-    const aF = drift ? slipF : (K.slipAngleFront += (slipF - K.slipAngleFront) * relax);
-    const aR = drift ? slipR : (K.slipAngleRear += (slipR - K.slipAngleRear) * relax);
-    const latF = (drift ? tireDrift(latCapF, 1.4, aF * T.stiff) : -latCapF * Math.sin(1.3 * Math.atan(9.5 * T.stiff * aF))) * latFade;
-    let latR = (drift ? tireDrift(latCapR, 1.45, aR * T.stiff) : -latCapR * 1.06 * Math.sin(1.22 * Math.atan(10 * T.stiff * aR))) * latFade;
-    if (locked) {
-      // pneus traseiros travados: deslizam, e a força (atrito de deslizamento) é contrária à velocidade do contato
-      // deles: freia o carro e quase não segura a traseira de lado (ela sai e o carro gira com o volante)
-      const vtr = vLat - cgR * yaw, vr = Math.max(0.5, Math.hypot(vLong, vtr)), Fk = 0.78 * capR;
-      longR = -Fk * vLong / vr * longFade;
-      latR = -Fk * vtr / vr * latFade;
+    for (let i = 0; i < 4; i++) {
+      const Ri = i < 2 ? Rf : Rr, foot = Math.min((i < 2 ? footF : footR) / 2, ABS * _room[i]);
+      const locking = absLong > 3 && W[i] * Ri * dir < 0.75 * absLong;                 // ABS: roda parando, alivia a pressão
+      _brk[i] = (locking ? 0.35 : 1) * foot * Ri + (i < 2 ? 0 : hbF / 2 * Ri);
     }
 
-    // integração no referencial do carro
-    const cs = Math.cos(steer), sn = Math.sin(steer);
-    // massa equivalente: o motor (engrenado) e as rodas também precisam ser acelerados
-    const massLong = E ? mass + ((engaged ? E.inertia * ratio * ratio : 0) + 4 * E.wheelInertia) / (R * R) : mass;
-    let forceLong = longF * cs - latF * sn + longR + resistance + engineBrake + thrust;
-    let accLat = (latF * cs + longF * sn + latR) / mass;
+    // controle de estabilidade (modo normal): compara a guinada com a que o esterço pede e freia as rodas de um lado, como
+    // o de um carro de verdade. O momento que endireita o carro é o que os pneus conseguem fazer
+    K.esc = false;
+    K.escCut = 1;
+    if (!drift && !hbOn && vLong > 3) {
+      const limit = 1.2 * GRAVITY * grip / vLong, asked = clamp(vLong * steer / (wb * (1 + vLong * vLong / 420)), -limit, limit);
+      // e a deriva também conta: passando de ~4°, a guinada desejada diminui até o carro voltar a apontar para onde anda
+      const ref = asked + ESC_SLIP * (bodySlip - clamp(bodySlip, -0.07, 0.07)), over = yaw - ref;
+      if (over * yaw > 0 && Math.abs(over) > 0.06) {
+        const k = clamp((Math.abs(over) - 0.06) / 0.15, 0, 1), moment = -over * 8 * k * P.yawInertia;
+        const right = moment < 0 ? 1 : 0, force = Math.abs(moment) / (track / 2);        // freia a direita: o carro gira para a direita
+        _brk[right] += Math.min(force * 0.6, ABS * _room[right]) * Rf;
+        _brk[2 + right] += Math.min(force * 0.4, ABS * _room[2 + right]) * Rr;
+        K.esc = true;
+        K.escCut = clamp(1 - k * 0.6, 0.3, 1);
+      }
+    }
+
+    // ---- pneus e rodas: cada roda gira pelo que recebe do motor, do freio e do chão, e a força no chão vem da diferença
+    // entre a velocidade dela e a do carro. Dois subpassos bastam (a rotação é integrada de forma implícita)
+    const cs = Math.cos(steer), sn = Math.sin(steer), iw = E ? E.wheelInertia : C.wheelInertia ?? 0.9, D = P.diff || OPEN;
+    const sub = Math.max(1, Math.ceil(dt / 0.0045)), h = dt / sub, inert = iw / h;
+    for (let i = 0; i < 4; i++) {
+      const front = i < 2, lat = i % 2 ? -track / 2 : track / 2, vl = vLong - yaw * lat, vt = vLat + yaw * (front ? cgF : -cgR);
+      const vx = front ? vl * cs + vt * sn : vl, vy = front ? vt * cs - vl * sn : vt, den = Math.max(Math.abs(vx), SLIP_FLOOR);
+      _vx[i] = vx, _den[i] = den;
+      // relaxação: o pneu leva um pedaço de volta para se deformar; devagar o atraso é limitado para não oscilar parado
+      const rate = Math.max(den / (RELAX * S.relax), 600 / den);
+      K.slipLat[i] += (clamp(vy / den, -4, 4) - K.slipLat[i]) * (1 - Math.exp(-rate * dt));
+      _fx[i] = _fy[i] = 0;
+    }
+    const spinI = engaged && !kicking ? (E ? E.inertia : 0) * ratio * ratio : 0;
+    // perto do corte de giro o torque cai com a rotação: entra como amortecimento, para o motor "bater" no corte sem oscilar
+    const soft = limiter > 0 && limiter < 1 && !kicking ? Math.abs(drive) / limiter * Math.abs(ratio) * 9.549 / (E ? 150 : 400) : 0;
+    const input4 = drive + engineBrake, c4 = (spinI / h + soft) / 2;
+    let frontRho = 0, rearRho = 0;
+    for (let n = 0; n < sub; n++) {
+      for (let i = 0; i < 4; i++) {
+        const Ri = i < 2 ? Rf : Rr, w = W[i];
+        tireForce(w * Ri, _vx[i], K.slipLat[i], _den[i], _mu[i], T.stiff, T.curve, Ri);
+        _fx[i] += tire.fx / sub;
+        _fy[i] += tire.fy * camber / sub;
+        if (n === 0) i < 2 ? (frontRho = Math.max(frontRho, tire.rho)) : (rearRho = Math.max(rearRho, tire.rho));
+        // freio: atrito seco, contra o giro; perto de parar vira um amortecedor forte (segura a roda travada sem oscilar)
+        const br = _brk[i];
+        _b[i] = -Ri * tire.fx - br * clamp(w, -1, 1);
+        _dfx[i] = tire.dfx;
+        _k[i] = inert + Ri * tire.dfx + (w > -1 && w < 1 ? br : 0);
+      }
+      for (let a = 0; a < 4; a += 2) {
+        const share = a ? 1 - shareF : shareF;
+        let d0, d1;
+        if (share) {
+          const inp = input4 * share, power = inp * crown > 0 ? D.power : D.coast;
+          // no modo normal o controle de tração freia a roda que patina: vale como um blocante eletrônico
+          const lock = D.preload / 2 + Math.max(power, K.tc ? 0.5 : 0) * Math.abs(inp) / 2;
+          solveAxle(_b[a], _b[a + 1], _k[a], _k[a + 1], inp, c4 * share, W[a] - W[a + 1], lock);
+          d0 = axle.d0, d1 = axle.d1;
+        } else d0 = _b[a] / _k[a], d1 = _b[a + 1] / _k[a + 1];
+        PhysicsSystem.#turn(W, a, d0, sub);
+        PhysicsSystem.#turn(W, a + 1, d1, sub);
+      }
+    }
+    const lonF = _fx[0] + _fx[1], latF = _fy[0] + _fy[1], longR = _fx[2] + _fx[3], latR = _fy[2] + _fy[3];
+    for (let i = 0; i < 4; i++) K.tireLat[i] = _fy[i];
+
+    // calor nos freios (a energia que eles dissipam) e arrefecimento pelo ar (mais rápido andando)
+    let heat = 0;
+    for (let i = 0; i < 4; i++) heat += _brk[i] * Math.abs(W[i]);
+    ctrl.brakeTemp += (heat / B.heatCap - (ctrl.brakeTemp - 30) * B.cool * (1 + absLong / 40)) * dt;
+    const locked = K.rearLocked = hbF > 1 && absLong > 0.4 && Math.min(Math.abs(W[2]), Math.abs(W[3])) * Rr < 0.25 * absLong;
+
+    // integração no referencial do carro: soma das forças das quatro rodas, no ponto de contato de cada uma
+    let forceLong = lonF * cs - latF * sn + longR + resistance + thrust;
+    const sideForceF = latF * cs + lonF * sn;
+    let accLat = (sideForceF + latR) / mass;
+    // rodas de um lado empurrando mais que as do outro giram o carro (blocante, freio de um lado só, roda que patina)
+    const twist = -track / 2 * ((_fx[0] - _fx[1]) * cs - (_fy[0] - _fy[1]) * sn + _fx[2] - _fx[3]);
     let held = false, heldBrakes = false;
     if (terrain) {
       // parado na ladeira sem acelerar: os freios (de pé ou de mão, até o limite dos pneus) e a resistência ao
@@ -329,36 +461,20 @@ export class PhysicsSystem {
       // de lado: parado, os pneus seguram o carro (a força lateral do modelo de deriva some em baixa velocidade)
       accLat += gLat * latFade;
     }
-    const accLong = forceLong / massLong;
+    const accLong = forceLong / mass;
     const nl = vLong + accLong * dt, nt = vLat + accLat * dt, rc = Math.cos(yaw * dt), rs = Math.sin(yaw * dt);
-    yaw += (cgF * (latF * cs + longF * sn) - cgR * latR) / P.yawInertia * dt;
+    yaw += (cgF * sideForceF - cgR * latR + twist) / P.yawInertia * dt;
     vLong = nl * rc + nt * rs;
     vLat = nt * rc - nl * rs;
 
-    // controle de estabilidade (modo normal): compara a guinada com a do modelo de referência
     K.fyRear = latR;
     K.fyFront = latF;
-    K.esc = false;
-    K.escCut = 1;
-    if (!drift && !hbOn && vLong > 3) {
-      const limit = 1.2 * GRAVITY * grip / Math.max(vLong, 3);
-      const ref = clamp(vLong * steer / (wb * (1 + vLong * vLong / 420)), -limit, limit);
-      const excess = Math.abs(yaw) - Math.abs(ref) - 0.06;
-      const opposite = Math.sign(yaw) !== Math.sign(ref) && Math.abs(yaw) > 0.08;
-      if (excess > 0 || opposite) {
-        const k = clamp((opposite ? Math.abs(yaw) : excess) / 0.15, 0, 1);
-        yaw -= (yaw - ref) * Math.min(1, dt * 6) * k;
-        vLong -= Math.min(Math.max(vLong, 0), 1.4 * k * dt);
-        vLat *= Math.exp(-1.5 * k * dt);
-        K.esc = true;
-        K.escCut = clamp(1 - k * 0.6, 0.3, 1);
-      }
-    }
+    K.slipAngleFront = Math.atan((K.slipLat[0] + K.slipLat[1]) / 2);
+    K.slipAngleRear = Math.atan((K.slipLat[2] + K.slipLat[3]) / 2);
 
     if (held) vLong *= Math.exp(-(heldBrakes ? 30 : 4) * dt);   // freios ou rolamento segurando o carro na rampa
-    // parada suave em baixa velocidade
-    yaw *= Math.exp(-0.3 * dt);
-    const stop = hbOn && throttle ? 0 : Math.max(0, 1 - speed / 2.5);
+    // quase parado, sem acelerar: o carro assenta (a histerese da borracha, que o modelo de escorregamento não tem)
+    const stop = throttle ? 0 : Math.max(0, 1 - speed / 1.5);
     vLat *= Math.exp(-8 * stop * dt);
     yaw *= Math.exp(-6 * stop * dt);
     if (!throttle && !braking && speed < 0.3) {
@@ -380,6 +496,7 @@ export class PhysicsSystem {
     map.collideVehicle(K, surface, ctrl.config?.bodyHalfSize);
     if (P.collisionPoints && map.collideBody) PhysicsSystem.#collideAlongBody(K, P.collisionPoints, map);
 
+    K.lastVx = K.vx, K.lastVz = K.vz;
     K.ax = accLong;
     K.ay = accLat;
     K.vf = vLong;
@@ -392,18 +509,24 @@ export class PhysicsSystem {
     K.brake = !!brake;
     K.reverse = vLong < -0.5;
 
-    // escorregamento de cada eixo (para marcas de pneu e fumaça)
-    const slipAmount = a => clamp((Math.abs(a) - 0.13) / 0.14, 0, 1) * latFade;
-    let front = slipAmount(slipF), rear = slipAmount(slipR);
+    // escorregamento de cada eixo (marcas de pneu, fumaça e som): quanto o pneu passou do pico, pela velocidade com que raspa
+    const moving = Math.min(1, Math.max(speed, Math.abs(W[2]) * Rr, Math.abs(W[0]) * Rf) / 1.5);
+    let front = clamp((frontRho - 0.9) / 0.9, 0, 1) * moving, rear = clamp((rearRho - 0.9) / 0.9, 0, 1) * moving;
     if (locked && speed > 2) rear = 1;
-    else if (hbOn && speed > 2) rear = Math.max(rear, 0.5 * clamp(rearDemand / Math.max(1, longAvail), 0, 1));
-    if (throttle > 0 && Math.abs(drive) > 0.88 * (fwd ? capF : capR) && absLong < 14) fwd ? (front = Math.max(front, 0.6)) : (rear = Math.max(rear, 0.6));
     if (pedal > 0.5 && absLong > 18) front = Math.max(front, 0.35 * pedal), rear = Math.max(rear, 0.5 * pedal);
     K.slipFront = front;
     K.slipRear = rear;
 
     map.updateProgress(K);
     ctrl.engineSound = 0.25 + 0.75 * clamp(ctrl.rpm / (E ? E.limiter * 0.97 : 7e3), 0, 1.05);
+  }
+
+  /** Aplica a variação de giro de uma roda; o freio para a roda, mas nunca a faz girar ao contrário. */
+  static #turn(W, i, d, sub) {
+    const w = W[i], next = w + d;
+    W[i] = _brk[i] > 0 && Math.abs(w) >= 1 && w * next < 0 ? 0 : next;
+    // força no chão durante o passo (e não só no começo dele): a mesma que freou ou acelerou a roda
+    _fx[i] += _dfx[i] * (W[i] - w) / sub;
   }
 
   /**

@@ -123,7 +123,9 @@ test('o nitro acelera mais e dá velocidade máxima maior, com e sem turbo', () 
     for (const turbo of [0, 3]) {
       const off = estimatePerformance(VEHICLES[id], { turbo, nitroKit: true });
       const on = estimatePerformance(VEHICLES[id], { turbo, nitroKit: true }, { nitro: true });
-      assert.ok(on.zeroTo100 < off.zeroTo100, `${id} turbo ${turbo}: 0–100 ${off.zeroTo100} → ${on.zeroTo100}`);
+      // dianteira com mais de 300 cv: até 100 km/h quem manda é o pneu (o nitro só faz patinar e trocar de marcha antes)
+      const by = VEHICLES[id].tuning.drivetrain === 'FWD' && VEHICLES[id].tuning.powerCv > 300 ? 'quarterMile' : 'zeroTo100';
+      assert.ok(on[by] < off[by], `${id} turbo ${turbo}: ${by} ${off[by]} → ${on[by]}`);
       assert.ok(on.topSpeed > off.topSpeed, `${id} turbo ${turbo}: máx ${off.topSpeed} → ${on.topSpeed}`);
     }
   }

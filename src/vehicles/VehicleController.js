@@ -28,6 +28,7 @@ export class VehicleController {
       brake: false, reverse: false,
       tc: false, esc: false,       // controle de tração / estabilidade atuando
       escCut: 1, fyRear: 0, slipAngleFront: 0, slipAngleRear: 0,
+      omega: null,                 // rotação de cada roda (rad/s): dianteiras esquerda e direita, traseiras esquerda e direita
     };
     this.gear = 1;
     this.manual = false;
@@ -59,6 +60,9 @@ export class VehicleController {
     this.brakeTemp = 40;
     this.clutchFlare = 0;
     this.clutchSlipping = false;
+    this.kickRpm = 0;              // > 0: giro do motor com a embreagem patinando depois do freio de mão ("chute")
+    this.wheelRpm = 0;             // giro que as rodas motrizes impõem ao motor na marcha engatada
+    this.foot = 0;                 // pé no acelerador (o do teclado afunda aos poucos no modo drift)
     this.nitroOn = false;          // pedido do nitro neste quadro (NitroSystem: botão + acelerador + carga)
     this.nitroLevel = 0;           // 0..1, entra aos poucos
     this.boostFrac = 0;            // 0..1 da pressão máxima do turbo
@@ -124,6 +128,9 @@ export class VehicleController {
     this.brakePress = this.hbPress = this.clutchFlare = 0;
     this.clutchSlipping = false;
     s.rearLocked = false;
+    s.omega = null;                // rodas paradas: a física recomeça a girá-las pela velocidade do carro
+    s.axLoad = s.ayLoad = s.caster = 0;
+    this.kickRpm = this.wheelRpm = this.foot = 0;
   }
 
   // ------------------------------------------------------------------ câmbio

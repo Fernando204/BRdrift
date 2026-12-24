@@ -87,7 +87,7 @@ test('freio de mão: só nas rodas de trás; o original não trava em reta, o hi
     for (const level of [2, 3]) assert.equal(estimateBraking(VEHICLES[car], { parts: { handbrake: level } }).hbLocked, true, `${car}: nível ${level}`);
   }
   const fast = rig('civic', { parts: { handbrake: 2 } }, 150);
-  step(fast, { handbrake: 1 }, 0.2);
+  step(fast, { handbrake: 1 }, 0.5);               // a roda tem inércia: leva um instante para parar de girar
   assert.ok(fast.state.rearLocked, 'hidráulico trava a 150 km/h');
   assert.ok(fast.state.slipRear === 1, 'traseira marcando o asfalto');
 });

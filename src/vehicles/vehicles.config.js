@@ -115,7 +115,7 @@ export const VEHICLES = {
      * fria), fração dela no eixo dianteiro e a descrição. As peças da oficina (discos, pastilhas, pinças,
      * sistema e freio de mão) partem daqui.
      */
-    brakes: { force: 9500, bias: 0.68, text: 'disco sólido na frente, tambor atrás' },
+    brakes: { force: 9500, bias: 0.68, handbrake: 1.15, text: 'disco sólido na frente, tambor atrás' },
 
     physics: {
       mass: 1000,            // kg
@@ -128,6 +128,13 @@ export const VEHICLES = {
       wheelRadius: 0.289,    // m
       /** Relações com o diferencial: [ré, neutro, 1ª ... 5ª]. */
       gearRatios: [-9.5, 0, 12.5, 7.6, 5.2, 3.9, 3.1],
+      /**
+       * Diferencial do eixo motriz (Differential.js): preload é o torque (N·m) que sempre passa de uma roda para a outra;
+       * power e coast, a fração do torque de entrada que o blocante transfere acelerando e com o pé fora. Sem o campo, aberto.
+       * tireWidth: [dianteiro, traseiro] em mm quando os eixos usam pneus diferentes. rollFront: parte da transferência de
+       * carga em curva que fica na frente (barra estabilizadora mais dura na frente = mais que 0,56).
+       */
+      diff: { preload: 25, power: 0.06, coast: 0.05 },    // aberto
       maxTorque: 170,        // N·m
       idleRpm: 900,
       redlineRpm: 7200,
@@ -690,6 +697,9 @@ export const VEHICLES = {
       wheelRadius: 0.317,    // m
       /** Câmbio de 4 marchas do 930 com diferencial 4,222: ré 2,44; 1ª 2,25; 2ª 1,30; 3ª 0,89; 4ª 0,66. */
       gearRatios: [-10.3, 0, 9.5, 5.5, 3.77, 2.77],
+      diff: { preload: 60, power: 0.4, coast: 0.4 },       // autoblocante de 40% (opcional de fábrica do 930)
+      tireWidth: [185, 215],
+      rollFront: 0.6,
       maxTorque: 343,        // N·m (3.0 turbo, 260 cv)
       idleRpm: 950,
       redlineRpm: 6800,
@@ -857,6 +867,7 @@ export const VEHICLES = {
       wheelRadius: 0.35,     // m (rodas aro 19 do RTR, 275/40 R19)
       /** Câmbio manual de 6 marchas (MT82) com diferencial 3,73: ré 3,53; 1ª 3,66; 2ª 2,43; 3ª 1,69; 4ª 1,32; 5ª 1,00; 6ª 0,65. */
       gearRatios: [-13.2, 0, 13.65, 9.06, 6.3, 4.92, 3.73, 2.42],
+      diff: { preload: 90, power: 0.4, coast: 0.2 },       // blocante de discos (Traction-Lok)
       maxTorque: 542,        // N·m (V8 5.0 Coyote, 435 hp)
       idleRpm: 650,
       redlineRpm: 7000,
@@ -992,7 +1003,7 @@ export const VEHICLES = {
 
     // cofre do Golf aceita o VR6 / 5 cilindros das versões R
     engineBay: { z: 1.12, y: 0.52, size: 3, transverse: true },
-    brakes: { force: 15000, bias: 0.7, text: 'discos ventilados na frente, sólidos atrás' },
+    brakes: { force: 15000, bias: 0.7, handbrake: 1, text: 'discos ventilados na frente, sólidos atrás' },
 
     physics: {
       mass: 1350,            // kg (GTI 2.0 TSI)
@@ -1005,6 +1016,7 @@ export const VEHICLES = {
       wheelRadius: 0.322,    // m (225/40 R18)
       /** Câmbio DSG de 6 marchas: relações totais aproximadas (com os dois diferenciais do DQ250). */
       gearRatios: [-14.0, 0, 15.5, 9.2, 5.8, 4.0, 3.0, 2.5],
+      rollFront: 0.48,
       maxTorque: 350,        // N·m (2.0 TSI EA888, 220 cv)
       idleRpm: 750,
       redlineRpm: 6500,
@@ -1128,7 +1140,7 @@ export const VEHICLES = {
     tireContacts: [[0.718, 1.127, 0], [-0.718, 1.127, 0], [0.718, -1.338, 1], [-0.718, -1.338, 1]],
 
     engineBay: { z: 1.04, y: 0.52, size: 2, transverse: true },
-    brakes: { force: 9500, bias: 0.7, text: 'disco sólido na frente, tambor atrás' },
+    brakes: { force: 9500, bias: 0.7, handbrake: 1.15, text: 'disco sólido na frente, tambor atrás' },
 
     physics: {
       mass: 975,             // kg (1.6 VHT, 5 portas)
@@ -1274,7 +1286,7 @@ export const VEHICLES = {
     tireContacts: [[0.75, 1.227, 0], [-0.75, 1.227, 0], [0.726, -1.378, 1], [-0.726, -1.378, 1]],
 
     engineBay: { z: 1.12, y: 0.5, size: 2, transverse: true },
-    brakes: { force: 11000, bias: 0.69, text: 'discos ventilados na frente, sólidos atrás' },
+    brakes: { force: 11000, bias: 0.69, handbrake: 1, text: 'discos ventilados na frente, sólidos atrás' },
 
     physics: {
       mass: 1220,            // kg (sedã 2.0 8V)
@@ -1402,7 +1414,7 @@ export const VEHICLES = {
     tireContacts: [[0.738, 1.226, 0], [-0.738, 1.226, 0], [0.738, -1.157, 1], [-0.738, -1.157, 1]],
 
     engineBay: { z: 1.1, y: 0.5, size: 2, transverse: true },
-    brakes: { force: 9800, bias: 0.7, text: 'discos ventilados na frente, tambor atrás' },
+    brakes: { force: 9800, bias: 0.7, handbrake: 1.15, text: 'discos ventilados na frente, tambor atrás' },
 
     physics: {
       mass: 960,             // kg (as fichas vão de 934 a 990 kg)
@@ -1542,7 +1554,7 @@ export const VEHICLES = {
     tireContacts: [[0.812, 1.352, 0], [-0.812, 1.352, 0], [0.808, -1.387, 1], [-0.808, -1.387, 1]],
 
     engineBay: { z: 1.2, y: 0.5, size: 3, transverse: true },
-    brakes: { force: 17500, bias: 0.68, text: 'Brembo de 4 pistões e discos bipartidos na frente, sólidos atrás' },
+    brakes: { force: 17500, bias: 0.68, handbrake: 1, text: 'Brembo de 4 pistões e discos bipartidos na frente, sólidos atrás' },
 
     physics: {
       mass: 1429,            // kg
@@ -1555,6 +1567,8 @@ export const VEHICLES = {
       wheelRadius: 0.323,    // m (265/30 R19)
       /** Câmbio manual de 6 marchas; relações totais aproximadas (diferencial 3,84): 1ª 3,63; 2ª 2,12; 3ª 1,53; 4ª 1,13; 5ª 0,91; 6ª 0,74. */
       gearRatios: [-14.4, 0, 13.93, 8.13, 5.87, 4.32, 3.5, 2.82],
+      diff: { preload: 20, power: 0.35, coast: 0.1 },      // blocante helicoidal
+      rollFront: 0.46,
       maxTorque: 420,        // N·m (2.0 VTEC Turbo K20C1)
       idleRpm: 800,
       redlineRpm: 7000,

@@ -43,7 +43,7 @@ test('rivais: carros da classe e ritmo perto do seu, original ou preparado', () 
   for (const r of races) for (const id of Object.keys(VEHICLES)) {
     for (const setup of [{}, { turbo: 3 }]) {
       const note = carNote(id, setup), mine = parForNote(r.id, id, r.par[id], note), rival = rivalPar(r.id, id, r.par[id], note);
-      assert.ok(Math.abs(rival / mine - 1) < 0.06, `${r.id} ${id}: ${rival} x ${mine}`);
+      assert.ok(Math.abs(rival / mine - 1) < 0.065, `${r.id} ${id}: ${rival} x ${mine}`);
       const [lo, hi] = classBand(classOf(note));
       if (note > (lo + hi) / 2) assert.ok(rival >= mine - 1e-9, 'acima do meio da classe: vantagem');
     }

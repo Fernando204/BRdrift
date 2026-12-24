@@ -3,6 +3,7 @@ import { engineById, swapId, originalEngineInfo } from './engine/Engines.js';
 import { chassisFx, gearRatiosFor } from './ChassisParts.js';
 import { normalizeParts, setupKey } from './engine/Parts.js';
 import { axleRadii, dropLimit } from './WheelSize.js';
+import { tireCurve, SLIDE } from './TireModel.js';
 import { GRAVITY } from '../utils/Constants.js';
 
 /**
@@ -97,10 +98,16 @@ function build(config, setup) {
 
   // ---- pneus e sensibilidade à carga (relativa à distribuição de fábrica)
   const Tf = chassisFx(parts, 'tires');
-  const tires = { mu: Tf.mu ?? 1, stiff: Tf.stiff ?? 1, crr: Tf.crr ?? 1, offroad: Tf.offroad ?? 1 };
+  const tires = { mu: Tf.mu ?? 1, stiff: Tf.stiff ?? 1, crr: Tf.crr ?? 1, offroad: Tf.offroad ?? 1, curve: tireCurve(Tf.slide ?? SLIDE) };
   const front0 = P0.mass * P0.cgToRear, rear0 = P0.mass * P0.cgToFront;     // ∝ carga estática (÷ entre-eixos)
   const front = mass * cgToRear, rear = mass * cgToFront;
   const gripF = (front0 / front) ** LOAD_SENSITIVITY, gripR = (rear0 / rear) ** LOAD_SENSITIVITY;
+  // equilíbrio de fábrica entre os eixos: o que leva mais peso por milímetro de pneu adere um pouco menos por newton (carro
+  // de motor e tração na frente sai de frente; pneu traseiro mais largo segura a traseira). A média do carro continua 1
+  const stockWidth = parseInt(config.wheelSize?.tires[config.wheelSize.stock], 10) || 200;
+  const [widthF, widthR] = P0.tireWidth || [stockWidth, stockWidth];
+  const pressF = (front0 / widthF) ** -LOAD_SENSITIVITY, pressR = (rear0 / widthR) ** -LOAD_SENSITIVITY;
+  const mean = (pressF * front0 + pressR * rear0) / (front0 + rear0);
 
   // ---- freios
   const B0 = config.brakes || { force: P0.brakeForce ?? 11e3, bias: 0.6, text: '' };
@@ -147,12 +154,14 @@ function build(config, setup) {
     brakeForce,
     transferHeight,
     transferMax: 2e3 * mass / P0.mass,
+    diff: chassisFx(parts, 'differential').lock || P0.diff,
   };
 
   const frontPct = cgToRear / P0.wheelbase, frontPct0 = P0.cgToRear / P0.wheelbase;
   return {
     physics, tires, brakes, handbrake, clutch, suspension,
-    gripF, gripR,
+    gripF, gripR, tireF: pressF / mean, tireR: pressR / mean,
+    wheelInertia: config.engine?.wheelInertia ?? config.chassis?.wheelInertia ?? 0.9,
     sound: swap ? (swap.sound || SOUND[swap.layout] || config.sound) : config.sound,
     fuelScale: fuelScale(config, setup, swap),
     mass: { total: mass, stock: P0.mass, engineKg, stockEngineKg: orig.weight, adaptKg, over, dm, frontPct, frontPct0, cgHeight, yawInertia },

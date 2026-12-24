@@ -249,7 +249,7 @@ src/
     AssetManager.js        carregamento sob demanda, cache sem duplicatas, release() libera a GPU
     Settings.js            opções salvas (localStorage "opts")
   systems/
-    PhysicsSystem.js       dinâmica do carro (pneus, carga, câmbio, TC/ESC, drift)
+    PhysicsSystem.js       dinâmica do carro (quatro rodas, carga, motor/câmbio, freios, TC/ESC, drift)
     CollisionSystem.js     colisões carro/jogador × obstáculos
     InputSystem.js         teclado, toque, Gamepad API e leitura centralizada de controles (mapa do controle Xbox em src/input/gamepad/)
     AudioSystem.js         motor, pneus, pisca, motor de arranque (Web Audio)
@@ -270,6 +270,8 @@ src/
   vehicles/
     vehicles.config.js     REGISTRO DE VEÍCULOS (modelo, peças, luzes, física, som)
     Vehicle.js             parte visual: monta o glTF, funde malhas estáticas, anima rodas/porta/luzes, body-kit e rodas trocadas
+    TireModel.js           força do pneu: escorregamento longitudinal e lateral combinados, pico, queda e carga
+    Differential.js        rotação das rodas de um eixo com diferencial aberto, blocante ou soldado
     WheelLibrary.js        biblioteca de rodas (rodas.glb), carregada sob demanda e compartilhada
     WheelSize.js           aro, medida do pneu e raio de cada eixo (o mesmo no desenho e na física)
     WheelSwap.js           monta, redimensiona e pinta a roda de cada eixo
@@ -435,6 +437,21 @@ tools/
 
 Os objetos passados a cada quadro são reaproveitados, para não alocar memória no laço.
 
+## Física do drift
+
+O carro é simulado por roda (`src/systems/PhysicsSystem.js`, `src/vehicles/TireModel.js` e `src/vehicles/Differential.js`). Não há "modo de derrapagem": o ângulo é o resultado das forças nos quatro pneus.
+
+- **Força até o chão:** torque do motor × marcha × diferencial chega às rodas motrizes, que têm inércia e velocidade próprias. Com aderência elas acompanham o carro; com torque demais, giram mais rápido e patinam.
+- **Pneu:** a força sai da diferença entre a velocidade da roda e a do carro (longitudinal) e do ângulo em que ela anda (lateral), somadas no mesmo círculo de atrito. Passa por um pico e cai aos poucos: uma roda que patina perde força de lado, e é isso que solta a traseira.
+- **Peso:** acelerar, frear e virar transferem carga entre os eixos e entre os lados, com um pequeno atraso.
+- **Diferencial:** as rodas de dentro e de fora giram diferente no aberto; o blocante passa torque para a que tem chão; soldado, as duas giram juntas. É uma peça da oficina (**Desempenho → Transmissão → Blocante do diferencial**).
+- **Direção:** o contra-esterço ganha curso com o ângulo e as rodas soltas seguem parte da derrapada, como o cáster de um carro de verdade. Nada alinha o carro sozinho.
+- **Modo normal × drift:** pneus e forças são os mesmos. O normal liga o controle de tração e o de estabilidade (que freia rodas de um lado); o drift desliga os dois.
+
+**Como fazer drift:** carros fortes de tração traseira (Mustang RTR) soltam a traseira só com o acelerador em 2ª ou 3ª. Nos fracos (Chevette original) é preciso embalo e o freio de mão ou um pêndulo (virar para um lado e voltar de uma vez), e o drift dura pouco; turbo, blocante, freio de mão hidráulico e pneu de drift mudam isso. Mais acelerador abre o ângulo, aliviar recupera, e o contra-esterço segura.
+
+**Ajustes:** pico, queda e aderência do pneu ficam no topo de `TireModel.js`; curso do volante, cáster, ABS, TC, ESC e atraso de carga, no topo de `PhysicsSystem.js`; o equilíbrio de cada carro, em `vehicles.config.js`; as peças, em `ChassisParts.js`. Depois de mudar, rode `node --test test/DriftPhysics.test.js`, `node tools/gerar_corridas.mjs` e `node tools/gerar_classes.mjs`.
+
 ## Adicionar um veículo
 
 1. **Modelo.** Exporte o carro do Blender para `blender/export/<id>.glb`, com os mesmos tipos de peça do Chevette: 4 rodas, volante e as peças da porta do motorista. Os nomes dos objetos e materiais são livres, porque são informados na configuração.
@@ -447,7 +464,7 @@ Os objetos passados a cada quadro são reaproveitados, para não alocar memória
    - `lights`;
    - `cockpitCamera` e `driverSeat`;
    - `bodyHalfSize` e `tireContacts`;
-   - `physics`: massa, entre-eixos, relações de marcha, torque etc.;
+   - `physics`: massa, entre-eixos, relações de marcha, torque etc.; `diff` (blocante: `preload`, `power`, `coast`; sem ele, aberto), `tireWidth` (`[dianteiro, traseiro]` em mm, quando são diferentes) e `rollFront` (parte da rolagem na dianteira) definem o equilíbrio do carro. A tração vem de `tuning.drivetrain` (`FWD`, `RWD` ou `AWD`, com `physics.awdFront`);
    - `sound`;
    - `suspension.maxDrop`: quanto o carro pode ser rebaixado (Menu → Opções → Rebaixamento), medido entre o topo do pneu e a caixa de roda;
    - `bodyKit` (opcional): para cada peça, os objetos do modelo que aparecem quando ela está instalada (`objects`), as peças originais que somem no lugar dela (`replaces`) e de qual peça pintável ela copia a cor (`paintFrom`). Nome e preço ficam em `server/src/main/resources/catalog.json` (`bodyKit`, com os mesmos ids); `group` (opcional) junta peças que são opções da mesma coisa, e só uma delas fica instalada por vez (hoje, `aerofolio` e `aerofolio_classico`). Chevette, Civic e Astra usam os mesmos ids de peça (`aerofolio`, `aerofolio_classico`, `parachoque_dianteiro`, `parachoque_traseiro`, `saias`), cada um com seus próprios objetos `Kit_*` no modelo e seus preços. As peças do Civic e do Astra são geradas por `blender/scripts/importados/body_kit.py`: com o `.blend` do carro aberto, rode `run('civic_cupe')` ou `run('astra')` (`partes=('aerofolio_classico',)` refaz só uma peça; o clássico do Astra vem de `aerofolio_astra` (modelo `astra_g` em `CARROS`), os outros de `aerofolio_classico`; no `chevette` o script só cria o aerofólio clássico, as outras peças dele vieram de antes) e o script mede a carroceria com raios, constrói cada peça colada nela (para-choques que seguem o contorno do original, saias que seguem a lateral, aerofólio assentado na tampa do porta-malas) e exporta o GLB em `blender/export/`. Depois `npm run optimize:civic` (ou `optimize:astra`), `npm run lods`, `npm run embed` e `npm run build`.

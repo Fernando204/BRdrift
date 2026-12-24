@@ -100,7 +100,9 @@ test('energia: descendo 100 m de uma rampa de 10% sem atrito, ½mv² ganha m·g�
   const p = 0.1, map = ladeira(p), ctrl = semAtrito(5), s = ctrl.state;
   while (s.z < 100) PhysicsSystem.step(ctrl, NADA, map, DT);
   // o modelo integra no plano: a velocidade ao longo da rampa é a horizontal x sqrt(1 + p²)
-  const v2 = (s.vx * s.vx + s.vz * s.vz) * (1 + p * p), gain = 0.5 * (v2 - 25 * (1 + p * p)), expected = 9.81 * p * s.z;
+  // as rodas também ganham rotação: 4 · ½ · I · ω² entra na conta como massa a mais
+  const wheels = 1 + 4 * (ctrl.engine?.wheelInertia ?? 0.9) / (ctrl.physics.wheelRadius ** 2 * ctrl.physics.mass);
+  const v2 = (s.vx * s.vx + s.vz * s.vz) * (1 + p * p), gain = 0.5 * wheels * (v2 - 25 * (1 + p * p)), expected = 9.81 * p * s.z;
   assert.ok(Math.abs(gain / expected - 1) < 0.02, `ganho ${gain.toFixed(2)} x esperado ${expected.toFixed(2)} (J/kg)`);
   // e sem a rampa ser contada duas vezes pelo piso por roda (o ganho seria o dobro)
 });

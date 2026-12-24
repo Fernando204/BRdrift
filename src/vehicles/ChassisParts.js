@@ -148,7 +148,7 @@ export const CHASSIS_CATEGORIES = [
         name: 'Pneu de drift (composto duro)',
         description: 'Composto duro e liso, feito para escorregar de forma progressiva e durar em fumaça: a traseira solta fácil e segura o ângulo.',
         pros: ['Solta a traseira com facilidade', 'Escorregamento progressivo'], cons: ['−8% de aderência', 'Freia menos'],
-        fx: { mu: 0.92, stiff: 0.9, crr: 0.96, offroad: 1 },
+        fx: { mu: 0.92, stiff: 0.9, crr: 0.96, offroad: 1, slide: 0.86 },
       },
     ],
   },
@@ -186,6 +186,24 @@ export const CHASSIS_CATEGORIES = [
         description: 'Todas as marchas 12% mais longas: giro mais baixo na estrada e mais velocidade final se o motor tiver fôlego.',
         pros: ['Mais velocidade final com motor forte', 'Gasta menos na estrada'], cons: ['−12% de força na roda'],
         fx: { final: 0.88 },
+      },
+    ],
+  },
+  {
+    id: 'differential', group: 'transmission', name: 'Blocante do diferencial',
+    options: [
+      { name: 'Original', description: 'O diferencial de fábrica do carro: aberto na maioria (a roda de dentro da curva patina e a de fora fica sem força) ou blocante nos esportivos que já saem com ele.' },
+      {
+        name: 'Blocante de discos (LSD 1,5 via)',
+        description: 'Discos de atrito travam as duas rodas motrizes quando há torque: a que patina passa força para a que tem chão. Na curva, com o pé leve, elas ainda giram diferente.',
+        pros: ['As duas rodas empurram na saída de curva', 'Drift sustentado e progressivo'], cons: ['Traseira mais solta ao tirar o pé'],
+        fx: { lock: { preload: 120, power: 0.5, coast: 0.3 } },
+      },
+      {
+        name: 'Diferencial bloqueado (soldado)',
+        description: 'As duas rodas motrizes giram sempre juntas: derrapam ao mesmo tempo, como nos carros de drift de entrada. Em curva fechada devagar os pneus arrastam.',
+        pros: ['A traseira solta inteira, de uma vez', 'Ângulo grande com pouca potência'], cons: ['Sai de frente em curva de baixa', 'Arrasta pneu em manobra'],
+        fx: { lock: { preload: 1e6, power: 1, coast: 1 } },
       },
     ],
   },
