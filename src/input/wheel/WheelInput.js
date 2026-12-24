@@ -159,6 +159,16 @@ export class WheelInput {
     return !!this.down[action];
   }
 
+  /**
+   * O volante é quem está dirigindo? Só deixa de ser quando outra coisa esterça (setas do teclado ou o controle): o freio de
+   * mão no espaço, uma tecla de câmera ou o mouse não mudam a resposta da direção no meio da curva.
+   */
+  steering(source, otherSteer) {
+    if (otherSteer || source === 'gamepad') this.steers = false;
+    else if (source === 'wheel') this.steers = true;
+    return this.active && !!this.steers;
+  }
+
   /** Alguma entrada relevante acima de ruído (para trocar a fonte ativa). */
   get activity() {
     const o = this.out;

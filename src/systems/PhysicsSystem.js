@@ -79,6 +79,8 @@ const FULL_LOCK = 0.55;
 const DRIFT_LOCK = 0.68;
 /** Quanto as rodas soltas seguem a direção em que a dianteira anda (cáster), no modo drift e no normal. */
 const CASTER = 0.5, CASTER_NORMAL = 0.3;
+/** 1/s: com volante, em quanto tempo as rodas acompanham a derrapada (~25 ms: são leves e nada as segura). */
+const CASTER_RATE_WHEEL = 40;
 const MU_LAT = 1.05;             // aderência lateral de pico sobre a do piso (a transferência de carga em curva come o resto)
 const ABS = 0.9, TC = 0.92;      // fração do pico longitudinal que o ABS e o controle de tração usam
 const STEER_USE = 1.1;             // teclado e controle: quanto do ângulo da curva mais forte possível as mãos usam no modo normal
@@ -98,7 +100,8 @@ export class PhysicsSystem {
    * @param ctrl   VehicleController
    * @param input  { accel, brake, handbrake, steer (-1..1) } já filtrado (sem motorista = tudo zerado).
    *               Volante: steerDirect (sem o filtro do teclado), speedSens (0 = ângulo de roda proporcional ao volante,
-   *               1 = curso reduzido com a velocidade como no teclado) e assist (0..1) do contra-esterço automático.
+   *               1 = curso reduzido com a velocidade), assist (0..1, quanto as rodas acompanham a derrapada pelo cáster),
+   *               steerLock (curso das rodas, 1 = o padrão do jogo) e smoothing (0..1: até 0,1 s de filtro no volante).
    * @param map    mapa ativo (piso, obstáculos, limites)
    */
   static step(ctrl, input, map, dt) {
@@ -134,7 +137,7 @@ export class PhysicsSystem {
     // mãos no volante (teclado e controle): numa derrapada o cáster puxa as rodas para o contra-esterço, então ir para esse
     // lado é bem mais rápido do que fechar a curva contra ele
     const slide = drift && vLong > 3 ? vLat / Math.max(speed, 3) : 0, withPull = clamp(-(input.steer - ctrl.steerInput) * slide * 6, 0, 1);
-    ctrl.steerInput += (input.steer - ctrl.steerInput) * Math.min(1, dt * (direct ? STEER_DIRECT_RATE : (input.steer ? 6 : 10) + 8 * withPull));
+    ctrl.steerInput += (input.steer - ctrl.steerInput) * Math.min(1, dt * (direct ? 1 / (1 / STEER_DIRECT_RATE + 0.1 * clamp(input.smoothing ?? 0, 0, 1)) : (input.steer ? 6 : 10) + 8 * withPull));
     // relevo (map.terrain): a gravidade ao longo da rampa e a carga normal (cos) entram só onde há terreno; num
     // mapa plano nenhum destes termos é calculado e a física fica bit a bit a mesma (test/SlopePhysics.test.js)
     const terrain = map.terrain?.active ? map.terrain : null;
@@ -238,13 +241,20 @@ export class PhysicsSystem {
       const room = Math.min(enough, 1.15 * ALPHA_PEAK / T.stiff - Math.sign(ctrl.steerInput) * travel);
       if (room < steerLimit) steerLimit += (Math.max(0.03, room) - steerLimit) * Math.min(1, (vLong - 8) / 6);
     }
-    if (direct) steerLimit = Math.max(steerLimit, FULL_LOCK + (steerLimit - FULL_LOCK) * clamp(input.speedSens ?? 0.6, 0, 1));
-    // cáster: com o volante solto, as rodas são puxadas em parte para a direção em que a dianteira anda. É a força que faz
-    // o volante "correr" sozinho numa derrapada; não chega para segurar o drift, e quem esterça manda nas rodas
-    const assist = direct ? clamp(input.assist ?? 0.5, 0, 1) : 1;
-    const pull = vLong > 3 ? assist * (drift ? CASTER * (1 - Math.min(1, Math.abs(ctrl.steerInput))) : CASTER_NORMAL) * clamp(travel, -0.8, 0.8) * Math.min(1, vLong / 8) : 0;
-    K.caster = (K.caster || 0) + (pull - (K.caster || 0)) * (1 - Math.exp(-dt * 14));
-    const lockLimit = drift ? DRIFT_LOCK : FULL_LOCK;
+    // volante: o ângulo das rodas é proporcional ao do volante, igual para os dois lados e com qualquer derrapagem (só diminui
+    // com a velocidade, se o jogador quiser). O piloto sabe quanto cada grau da mão vale
+    const lockScale = direct ? clamp(input.steerLock ?? 1, 0.5, 1.5) : 1, lockLimit = (drift ? DRIFT_LOCK : FULL_LOCK) * lockScale;
+    if (direct) steerLimit = lockLimit + (Math.min(lockLimit, 0.17 + 28 / (speed * speed + 30)) - lockLimit) * clamp(input.speedSens ?? 0.6, 0, 1);
+    // cáster: o avanço do ponto de contato puxa as rodas para a direção em que a dianteira anda, e o volante "corre" sozinho
+    // numa derrapada. O jogo não consegue girar o volante do jogador, então a parte que correria entra direto nas rodas, e a
+    // mão do jogador soma ou tira daí. Isso deixa as rodas perto da faixa em que os pneus da frente mudam a guinada: fora
+    // dela (rodas apontadas para dentro da derrapada) eles estão saturados e esterçar mais ou menos não muda nada. Não gira
+    // o carro: só muda o ângulo das rodas. Teclado e controle já têm o curso ligado à derrapada e soltam o cáster ao esterçar
+    // perto do reto o atrito da caixa de direção segura as rodas: com cáster inteiro ali, o carro balançaria em alta
+    const help = clamp(input.assist ?? 0.5, 0, 1), free = 0.4 + 0.6 * Math.min(1, Math.abs(travel) / 0.15);
+    const follow = !drift ? CASTER_NORMAL * (direct ? help : 1) : direct ? (1 - (1 - help) ** 2.3) * free : CASTER * (1 - Math.min(1, Math.abs(ctrl.steerInput)));
+    const pull = vLong > 3 ? follow * clamp(travel, -0.8, 0.8) * Math.min(1, vLong / 8) : 0;
+    K.caster = (K.caster || 0) + (pull - (K.caster || 0)) * (1 - Math.exp(-dt * (direct ? CASTER_RATE_WHEEL : 14)));
     const steer = clamp(-ctrl.steerInput * steerLimit * (hbOn && !drift ? 0.65 : 1) + K.caster, -lockLimit, lockLimit);
     K.steer = -steer;
 

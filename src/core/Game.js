@@ -22,6 +22,7 @@ import { HUD } from '../ui/HUD.js';
 import { Menu } from '../ui/Menu.js';
 import { GamepadController } from '../input/gamepad/GamepadController.js';
 import { WheelController } from '../input/wheel/WheelController.js';
+import { STEER_LOCK_DEG } from '../input/wheel/ProfileStore.js';
 import { GpsMap } from '../ui/GpsMap.js';
 import { TouchControls } from '../ui/TouchControls.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
@@ -101,7 +102,7 @@ export class Game {
     this.editMode = true;
     this.pausedAt = 0;
     this.vehicleId = GAME.defaultVehicle;     // trocado pelo salvo nas opções, logo abaixo
-    this.physicsInput = { accel: false, brake: false, handbrake: false, steer: 0, steerDirect: false, manualReverse: false, speedSens: 0.6, assist: 0.5, digitalPedal: false };   // reaproveitado a cada passo
+    this.physicsInput = { accel: false, brake: false, handbrake: false, steer: 0, steerDirect: false, manualReverse: false, speedSens: 0.6, assist: 0.5, steerLock: 1, smoothing: 0, digitalPedal: false };   // reaproveitado a cada passo
     this.shownLap = 0;
     this.exploringShown = null;
     this.keyLabelsVersion = 0;                  // muda quando as teclas são reconfiguradas (textos das ações)
@@ -1880,11 +1881,14 @@ export class Game {
       ? Math.max(-1, Math.min(1, keyboardSteer + input.axis('leftX') * this.settings.gamepadSteeringSensitivity + (wheel ? wheel.out.steer : 0)))
       : 0;
     // volante: esterço direto, sem o filtro do teclado; a influência da velocidade e a ajuda vêm do perfil
-    inp.steerDirect = !!wheel && input.source === 'wheel';
-    inp.digitalPedal = input.source === 'keyboard';      // tecla e botão da tela: o pedal afunda aos poucos no modo drift
+    inp.steerDirect = !!wheel && input.wheel.steering(input.source, keyboardSteer);
+    inp.digitalPedal = input.source === 'keyboard' && !(wheel && wheel.out.throttle > 0);      // tecla e botão da tela: o pedal afunda aos poucos no modo drift
     // com o volante a ré é uma marcha escolhida pelo jogador, mesmo no câmbio automático (nada de freio = ré)
     inp.manualReverse = driving && input.wheel.active && input.source === 'wheel';
-    if (wheel) inp.speedSens = wheel.profile.tuning.speedSensitivity, inp.assist = wheel.profile.tuning.assist;
+    if (wheel) {
+      const t = wheel.profile.tuning;
+      inp.speedSens = t.speedSensitivity, inp.assist = t.assist, inp.steerLock = t.steerLockDeg / STEER_LOCK_DEG, inp.smoothing = t.smoothing;
+    }
     const steps = Math.ceil(dt / GAME.physicsStep);
     const st = ctrl.state;
     for (let i = 0; i < steps; i++) {

@@ -72,7 +72,9 @@ export class WheelSettings {
         <div class="wh-inverts">${check('wh-t-inv', 'Inverter acelerador')}${check('wh-b-inv', 'Inverter freio')}${check('wh-c-inv', 'Inverter embreagem')}</div>
         <h4>Comportamento do carro</h4>
         ${slider('wh-speed', 'Esterço diminui com a velocidade (0 = proporcional ao volante)', 0, 1, 0.05)}
-        ${slider('wh-assist', 'Ajuda de contra-esterço automático', 0, 1, 0.05)}
+        ${slider('wh-lock', 'Ângulo máximo das rodas no modo drift (graus)', 25, 55, 1)}
+        ${slider('wh-assist', 'As rodas acompanham a derrapada (cáster; 0 = só a sua mão)', 0, 1, 0.05)}
+        ${slider('wh-smooth', 'Suavização do volante (0 = resposta imediata)', 0, 1, 0.05)}
         <h4>Botões</h4>
         <p class="muted small">Clique num comando e aperte o botão do volante. A partida é separada da ação do momento. Um botão pode ter uma função dirigindo e outra nos menus; duas na mesma situação é conflito, e vale a última escolhida.</p>
         <p id="wh-conflict" class="wh-conflict" role="status" hidden></p>
@@ -104,6 +106,8 @@ export class WheelSettings {
     bind('wh-b-inv', pedal('brake', (c, v) => { c.invert = v; }));
     bind('wh-c-inv', pedal('clutch', (c, v) => { c.invert = v; }));
     bind('wh-speed', v => this.#edit(p => { p.tuning.speedSensitivity = v; }));
+    bind('wh-lock', v => this.#edit(p => { p.tuning.steerLockDeg = v; }));
+    bind('wh-smooth', v => this.#edit(p => { p.tuning.smoothing = v; }));
     bind('wh-assist', v => this.#edit(p => { p.tuning.assist = v; }));
     $('wh-buttons').onclick = e => {
       const b = e.target.closest('button[data-act]');
@@ -312,6 +316,8 @@ export class WheelSettings {
     set('wh-b-gamma', p.brake?.gamma ?? 1, v => (+v).toFixed(2));
     set('wh-t-inv', p.throttle?.invert); set('wh-b-inv', p.brake?.invert); set('wh-c-inv', p.clutch?.invert);
     set('wh-speed', p.tuning.speedSensitivity, v => Math.round(v * 100) + '%');
+    set('wh-lock', p.tuning.steerLockDeg, v => v + '°');
+    set('wh-smooth', p.tuning.smoothing, v => Math.round(v * 100) + ' ms');
     set('wh-assist', p.tuning.assist, v => Math.round(v * 100) + '%');
   }
 
