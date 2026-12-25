@@ -68,6 +68,9 @@ public class OwnedCar {
     private boolean neonEnabled;
     private String neonColor = "#2563eb";
 
+    /** Pisca-pisca de Natal: "cores:efeito" (null: sem). */
+    private String fairyLights;
+
     /** Nível do turbo instalado (0: original, 1 básico, 2 intermediário, 3 avançado). */
     private int turbo;
 
@@ -152,6 +155,8 @@ public class OwnedCar {
     public void setNeonEnabled(boolean neonEnabled) { this.neonEnabled = neonEnabled; }
     public String getNeonColor() { return neonColor == null ? "#2563eb" : neonColor; }
     public void setNeonColor(String neonColor) { this.neonColor = neonColor; }
+    public String getFairyLights() { return fairyLights; }
+    public void setFairyLights(String fairyLights) { this.fairyLights = fairyLights; }
     public int getTurbo() { return turbo; }
     public void setTurbo(int turbo) { this.turbo = turbo; }
     public int getTurboOwned() { return turboOwned; }

@@ -24,6 +24,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class GarageService {
     private static final Pattern HEX = Pattern.compile("^#[0-9a-fA-F]{6}$");
+    /** Cores e efeitos do pisca-pisca (as mesmas listas de src/vehicles/FairyLights.js). */
+    private static final Pattern FAIRY_LIGHTS = Pattern.compile("^(colorido|natal|quente|gelo|brasil):(fixo|pisca|suave|corrida)$");
     /** Pintura da carroceria: a cor e, se não for a normal, o tipo (ids de PAINT_TYPES em src/vehicles/Finishes.js). */
     private static final Pattern PAINT = Pattern.compile("^#[0-9a-fA-F]{6}(:(brilhante|fosca|metalica|perolizada))?$");
     private static final Map<String, String> MAP_NAMES = Map.of("salto", "Salto de Pirapora", "praia", "Enseada do Sol", "aurora", "Monte Aurora");
@@ -310,6 +312,16 @@ public class GarageService {
         OwnedCar owned = owned(user, carKey);
         owned.setNeonEnabled(enabled);
         owned.setNeonColor(color.toLowerCase());
+        users.save(user);
+        return 0;
+    }
+
+    /** Pisca-pisca de Natal: gratuito como o neon; style null tira do carro. */
+    public long fairyLights(String userId, String carKey, String style) {
+        if (style != null && !FAIRY_LIGHTS.matcher(style).matches())
+            throw ApiException.badRequest("invalid_fairy_lights", "Pisca-pisca inválido.");
+        UserAccount user = profiles.user(userId);
+        owned(user, carKey).setFairyLights(style);
         users.save(user);
         return 0;
     }

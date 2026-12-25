@@ -10,6 +10,7 @@ import { Suspension } from './Suspension.js';
 import { buildLamps } from './Lamps.js';
 import { prepareGlass } from './Lens.js';
 import { DEFAULT_NEON_COLOR, NEON_GRID, NEON_INTENSITY, liftSteps, neonLayout, normalizeNeonColor } from './Neon.js';
+import { CarFairyLights } from './FairyBulbs.js';
 import { ThrusterPods } from './ThrusterPods.js';
 import { thrusterLevel } from './Thrusters.js';
 import { CarLod } from './CarLod.js';
@@ -293,7 +294,7 @@ export class Vehicle {
    * junto com as lanternas.
    */
   #prepareBodyKit() {
-    const { bodyKit = {}, paintMaterial, lights } = this.config;
+    const { bodyKit = {}, paintMaterial: paintName, lights } = this.config;
     this.bodyKit = [];
     const find = name => {
       const object = this.model.getObjectByName(name);
@@ -310,9 +311,9 @@ export class Vehicle {
           if (!mesh.isMesh) return;
           mesh.userData.bodyKit = id;
           const own = m => {
-            if (m.name !== paintMaterial && !isTail(lights, m.name)) return m;
+            if (m.name !== paintName && !isTail(lights, m.name)) return m;
             const copy = m.clone();
-            if (m.name === paintMaterial) paintMaterials.push(copy);
+            if (m.name === paintName) paintMaterials.push(copy);
             return copy;
           };
           mesh.material = Array.isArray(mesh.material) ? mesh.material.map(own) : own(mesh.material);
@@ -364,6 +365,7 @@ export class Vehicle {
           this.root.updateMatrixWorld(true);
           this.paintMaterials.push(...paintMaterials);
           holder.visible = !!this.bodyKitInstalled?.has(id);
+          if (this.fairyLights?.style) this.setFairyLights(this.fairyLights.style);   // a peça chegou depois: ganha lâmpadas também
         }).catch(error => console.warn(`Não foi possível carregar o aerofólio "${id}"`, error));
       }
       if (objects.length) this.bodyKit.push({ id, objects, replaces, paintMaterials, paintFrom: def.paintFrom, span: def.span, wheelOut: def.wheelOut || 0, rest: objects.map(o => [o.position.y, o.scale.y]) });
@@ -653,6 +655,20 @@ export class Vehicle {
     this.#applyNeonIntensity();
   }
 
+  /**
+   * Pisca-pisca de Natal na lataria ("cores:efeito" de FairyLights.js, ou null). Tem bateria própria: fica aceso com o motor
+   * desligado. Só é montado na primeira vez que aparece.
+   */
+  setFairyLights(style) {
+    if (!this.fairyLights) {
+      if (!style) return;
+      this.fairyLights = new CarFairyLights(this);
+      this.fairyLights.setNight(this.neonNight);
+      this.model.add(this.fairyLights.group);
+    }
+    this.fairyLights.set(style);
+  }
+
   /** Aceso só se estiver instalado e o carro tiver energia. */
   #showNeon() {
     this.neon.visible = this.neonEnabled && this.electrics.neon !== false;
@@ -661,6 +677,7 @@ export class Vehicle {
   /** À noite o neon aparece com força total; de dia fica mais contido. */
   setNeonNight(night) {
     this.neonNight = !!night;
+    this.fairyLights?.setNight(this.neonNight);
     this.#applyNeonIntensity();
   }
 
@@ -672,8 +689,8 @@ export class Vehicle {
   }
 
   /**
-   * Aparência vinda do servidor: pintura, body-kit, altura, rodas e neon.
-   * @param look { colors: {peça: '#rrggbb' ou '#rrggbb:tipo' (Finishes.js)}, kit: ['aerofolio', ...], lowering: 0..1, neonEnabled: boolean, neonColor: '#rrggbb' }
+   * Aparência vinda do servidor: pintura, body-kit, altura, rodas, neon e pisca-pisca.
+   * @param look { colors: {peça: '#rrggbb' ou '#rrggbb:tipo' (Finishes.js)}, kit: ['aerofolio', ...], lowering: 0..1, neonEnabled: boolean, neonColor: '#rrggbb', fairyLights: 'colorido:pisca' ou null }
    */
   applyLook(look) {
     const colors = look?.colors || {};
@@ -685,6 +702,7 @@ export class Vehicle {
     this.setWheels(look);
     this.setRideHeight(this.rideWanted = (look?.lowering || 0) * (this.config.suspension?.maxDrop ?? 0));
     this.setNeon(!!look?.neonEnabled, look?.neonColor || DEFAULT_NEON_COLOR);
+    this.setFairyLights(look?.fairyLights);        // depois do kit e da altura: as lâmpadas seguem a lataria montada
     this.setThrusters(look?.thrusters);
     this.setEngine(look);
   }
@@ -790,6 +808,7 @@ export class Vehicle {
     const s = ctrl.state;
     this.openings.update(dt, s.vf);
     this.#updateEngineBay(dt, ctrl);
+    this.fairyLights?.update();
 
     this.root.position.set(s.x, s.groundY || 0, s.z);    // altura do piso (asfalto acima do gramado)
     this.root.rotation.y = s.h;
@@ -849,6 +868,7 @@ export class Vehicle {
     this.disposed = true;
     this.lod.dispose();
     this.engineBay?.dispose();
+    this.fairyLights?.dispose();
     // personagens sentados usam materiais compartilhados com os outros: saem antes de liberar o carro
     for (const o of [...this.model.children]) if (o.userData.isCharacter) o.removeFromParent();
     for (const w of Object.values(this.wheels)) dropTire(w);

@@ -133,6 +133,14 @@
 .garage-neon-row button.on{border-color:#fff;box-shadow:0 0 10px currentColor,0 0 0 3px rgba(255,255,255,.16)}
 .neon-custom-row{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
 .neon-custom-row input[type=color]{width:38px;height:32px;border:0;padding:0;background:none;cursor:pointer}
+.fairy-options{margin-top:10px}
+.fairy-options.off{opacity:.55}
+.fairy-colors{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}
+.fairy-colors button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:9px 2px;border:1px solid transparent;border-radius:10px;background:rgba(255,255,255,.06);color:var(--ui-text);font:600 11px "Segoe UI",system-ui,sans-serif;cursor:pointer}
+.fairy-colors button.on{background:rgba(255,77,58,.2);border-color:var(--ui-accent)}
+.fairy-colors i{display:flex;gap:4px}
+.fairy-colors b{width:8px;height:8px;border-radius:50%;box-shadow:0 0 6px rgba(255,255,255,.35)}
+.fairy-effects button{flex:1}
 .paint-types{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:12px 0 8px}
 .paint-types button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:9px 2px;border:1px solid transparent;border-radius:10px;background:rgba(255,255,255,.06);color:var(--ui-text);font:600 12px "Segoe UI",system-ui,sans-serif;cursor:pointer}
 .paint-types button.on{background:rgba(255,77,58,.2);border-color:var(--ui-accent)}

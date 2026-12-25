@@ -1,5 +1,5 @@
 import {
-  CENTER, ring, polar, PAD, LINKS, PERIM, BOULEVARD, SERVICE_ROAD, AVENUE, MOUTH, GATE, SERVICE_GATE, SERVICE_R, LOT, PADDOCK, STANDS, STAND, standPoint, WORKSHOP_SITE, shorePoints,
+  CENTER, XMAS_TREE, ring, polar, PAD, LINKS, PERIM, BOULEVARD, SERVICE_ROAD, AVENUE, MOUTH, GATE, SERVICE_GATE, SERVICE_R, LOT, PADDOCK, STANDS, STAND, standPoint, WORKSHOP_SITE, shorePoints,
 } from './DriftLayout.js';
 
 /**
@@ -48,6 +48,11 @@ export function drawDriftMap(cx, g, P, scale) {
   fill(S.pad, '#3a3e46');
   path(S.outer, true), g.strokeStyle = '#ff5a4a', g.lineWidth = Math.max(1, 1.6 * scale), g.stroke();
   g.strokeStyle = road, cx.inter.drawMap(g, P, Math.max(3, 9.4 * scale));
+  // árvore de Natal: um pinheirinho com a estrela
+  const [tx, ty] = xy([XMAS_TREE.u, XMAS_TREE.v]), t = Math.max(5, XMAS_TREE.r * scale);
+  g.fillStyle = '#17a045', g.strokeStyle = '#0a2b14', g.lineWidth = 1;
+  g.beginPath(), g.moveTo(tx, ty - t * 1.3), g.lineTo(tx + t * 0.85, ty + t * 0.8), g.lineTo(tx - t * 0.85, ty + t * 0.8), g.closePath(), g.fill(), g.stroke();
+  g.fillStyle = '#ffd23f', g.beginPath(), g.arc(tx, ty - t * 1.3, t * 0.3, 0, 7), g.fill();
   // oficina: quadrado escuro com a chave (o mesmo ícone das outras oficinas, na cor desta)
   const [x, y] = xy([WORKSHOP_SITE.u - 20, WORKSHOP_SITE.v - 5]), r = Math.max(6, 9 * scale);
   g.fillStyle = '#1f5fbf', g.strokeStyle = '#ffd23f', g.lineWidth = Math.max(1.5, r * 0.18);

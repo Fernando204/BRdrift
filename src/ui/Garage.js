@@ -1,6 +1,8 @@
 import { $ } from '../utils/Helpers.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { DEFAULT_NEON_COLOR, NEON_PALETTE } from '../vehicles/Neon.js';
+import { normalizeFairyLights } from '../vehicles/FairyLights.js';
+import { FairyLightsPicker, fairyLightsName } from './FairyLightsPicker.js';
 import { colorName, FINISHES, swatchOf, typeOf, withType } from '../vehicles/Finishes.js';
 import { renderPaintTypes } from './PaintTypes.js';
 import { ORIGINAL, rimSizes, tireSize, wheelSetup } from '../vehicles/WheelSize.js';
@@ -34,6 +36,7 @@ export class Garage {
     this.axle = 'both';         // eixo que a lista de rodas e os aros mudam: both, front ou rear
     this.neonEnabled = false;
     this.neonColor = DEFAULT_NEON_COLOR;
+    this.fairyLights = null;    // pisca-pisca ("cores:efeito" ou null)
 
     const palette = $('garage-palette');
     for (const c of PALETTE) {
@@ -144,6 +147,10 @@ export class Garage {
         this.#preview();
       });
     }
+    this.fairy = new FairyLightsPicker($('garage-fairy'), style => {
+      this.fairyLights = style;
+      this.#preview();
+    });
     $('garage-undo').addEventListener('click', () => this.reset());
     $('garage-confirm').addEventListener('click', () => this.#confirm());
   }
@@ -167,6 +174,7 @@ export class Garage {
     this.wheels = this.#paidWheels();
     this.neonEnabled = !!this.look.neonEnabled;
     this.neonColor = /^#[\da-f]{6}$/i.test(this.look.neonColor || '') ? this.look.neonColor : DEFAULT_NEON_COLOR;
+    this.fairyLights = normalizeFairyLights(this.look.fairyLights);
     this.render();
   }
 
@@ -223,6 +231,7 @@ export class Garage {
       ...this.#wheelLook(),
       neonEnabled: this.neonEnabled,
       neonColor: this.neonColor,
+      fairyLights: this.fairyLights,
     });
     this.render();
   }
@@ -283,6 +292,10 @@ export class Garage {
       (this.look.neonColor || DEFAULT_NEON_COLOR).toLowerCase() !== this.neonColor.toLowerCase();
   }
 
+  #fairyChanged() {
+    return normalizeFairyLights(this.look.fairyLights) !== this.fairyLights;
+  }
+
   #kitChanged() {
     const now = this.look.kit || [];
     return now.length !== this.kit.length || this.kit.some(id => !now.includes(id));
@@ -320,6 +333,7 @@ export class Garage {
     $('full-paint').checked = this.full;
     this.#renderPalette();
     this.#renderNeon();
+    this.fairy.render(this.fairyLights);
     const wanted = this.#wanted(), paintable = this.#paintable(car);
     const preview = { ...look.colors, ...wanted };   // peça do kit sem cor própria acompanha a de origem
     $('garage-parts').innerHTML = paintable.map(p => {
@@ -345,9 +359,10 @@ export class Garage {
     if (this.#wheelsChanged()) lines.push(...this.#wheelLines(look));
     if (height) lines.push([`Suspensão (${cm ? '−' + cm + ' cm' : 'original'})`, height]);
     if (this.#neonChanged()) lines.push([`Neon: ${this.neonEnabled ? this.neonColor : 'desativado'}`, 0]);
+    if (this.#fairyChanged()) lines.push([`Pisca-pisca: ${fairyLightsName(this.fairyLights)}`, 0]);
     $('cart-lines').innerHTML = lines.map(([t, v]) => `<div><span>${t}</span><span>${v}</span></div>`).join('') || '<div><span>Nenhuma alteração</span></div>';
     $('garage-total').textContent = total;
-    const changed = paint || height || this.#heightChanged() || this.#kitChanged() || this.#wheelsChanged() || this.#neonChanged();
+    const changed = paint || height || this.#heightChanged() || this.#kitChanged() || this.#wheelsChanged() || this.#neonChanged() || this.#fairyChanged();
     $('garage-confirm').disabled = !changed || total > s.coins;
     $('garage-error').textContent = total > s.coins ? `Faltam ${total - s.coins} moedas.` : '';
     $('workshop-car').textContent = cfg?.name || '';
@@ -482,6 +497,7 @@ export class Garage {
           this.game.settings.save();
         }
       }
+      if (this.#fairyChanged()) this.session.set((await api.fairyLights(carId, this.fairyLights)).profile);
       this.iface.toast(spent ? `Serviço feito: −${spent} moedas` : 'Alterações salvas', 'ok');
       this.game.onLookChanged();
       this.open();

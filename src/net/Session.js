@@ -43,7 +43,7 @@ export class Session {
   look(key) {
     const cars = this.profile?.cars || [];
     return cars.find(c => c.id === key) || cars.find(c => c.carId === key)
-      || { id: null, carId: key, garage: null, colors: {}, lowering: 0, kit: [], kitOwned: [], wheels: null, wheelsRear: null, rimFront: null, rimRear: null, wheelColor: null, wheelColorRear: null, tireLook: null, tireLookRear: null, tireLooksOwned: [], wheelsOwned: [], rimsOwned: [], neonEnabled: false, neonColor: DEFAULT_NEON_COLOR };
+      || { id: null, carId: key, garage: null, colors: {}, lowering: 0, kit: [], kitOwned: [], wheels: null, wheelsRear: null, rimFront: null, rimRear: null, wheelColor: null, wheelColorRear: null, tireLook: null, tireLookRear: null, tireLooksOwned: [], wheelsOwned: [], rimsOwned: [], neonEnabled: false, neonColor: DEFAULT_NEON_COLOR, fairyLights: null };
   }
 
   /** Carro em uso (aparência completa) ou null. */

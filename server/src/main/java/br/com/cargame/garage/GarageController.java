@@ -58,6 +58,7 @@ public class GarageController {
     public record WheelsRequest(String carId, String wheels, String wheelsRear, Integer rimFront, Integer rimRear, String wheelColor, String wheelColorRear,
                                 String tireLook, String tireLookRear) {}
     public record NeonRequest(String carId, boolean enabled, String color) {}
+    public record FairyLightsRequest(String carId, String style) {}
     public record Result(Profile profile, long cost) {}
 
     @GetMapping("/catalog")
@@ -150,6 +151,13 @@ public class GarageController {
     @PostMapping("/garage/neon")
     public Result neon(@CurrentUser String userId, @RequestBody NeonRequest body) {
         long cost = garage.neon(userId, body.carId(), body.enabled(), body.color());
+        return new Result(profiles.profile(userId), cost);
+    }
+
+    /** Pisca-pisca de Natal: style é "cores:efeito" ou null para tirar. */
+    @PostMapping("/garage/fairy-lights")
+    public Result fairyLights(@CurrentUser String userId, @RequestBody FairyLightsRequest body) {
+        long cost = garage.fairyLights(userId, body.carId(), body.style());
         return new Result(profiles.profile(userId), cost);
     }
 }

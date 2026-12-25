@@ -435,6 +435,26 @@ class GameApiTest {
     }
 
     @Test
+    void piscaPiscaEhSalvoPorCarroEValidado() throws Exception {
+        Cookie c = register("PiscaPisca");
+        mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cars[0].fairyLights").doesNotExist());
+        mvc.perform(post("/api/garage/fairy-lights").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"carId\":\"chevette\",\"style\":\"colorido:pisca\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cost").value(0));
+        for (String bad : new String[] {"colorido", "roxo:pisca", "colorido:pisca:x", ""}) {
+            mvc.perform(post("/api/garage/fairy-lights").cookie(c).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"carId\":\"chevette\",\"style\":\"" + bad + "\"}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_fairy_lights"));
+        }
+        mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.cars[0].fairyLights").value("colorido:pisca"));
+        mvc.perform(post("/api/garage/fairy-lights").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"civic\",\"style\":null}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("not_owned"));
+        mvc.perform(post("/api/garage/fairy-lights").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\",\"style\":null}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.profile.cars[0].fairyLights").doesNotExist());
+    }
+
+    @Test
     void neonPersisteNaContaEValidaOsDados() throws Exception {
         String neonOn = "{\"carId\":\"chevette\",\"enabled\":true,\"color\":\"#12ab9f\"}";
         // sem login não grava

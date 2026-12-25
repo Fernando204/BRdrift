@@ -5,6 +5,7 @@ import { createDriftMaterials, ColorBuf } from './DriftKit.js';
 import { buildTrack } from './DriftTrack.js';
 import { buildStands } from './DriftStands.js';
 import { buildFacilities } from './DriftFacilities.js';
+import { buildXmasTree } from './DriftXmasTree.js';
 import { DriftCrowd } from './DriftCrowd.js';
 import { DriftParked } from './DriftParked.js';
 import { DriftWorkshop } from '../../workshop/DriftWorkshop.js';
@@ -69,6 +70,7 @@ export class DriftComplex {
     buildTrack(this);
     buildStands(this);
     buildFacilities(this);
+    buildXmasTree(this);
     this.workshop = new DriftWorkshop(this, WORKSHOP_SITE);
     this.crowd = new DriftCrowd(this);
     this.parked = new DriftParked(this.group);

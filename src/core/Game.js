@@ -477,6 +477,7 @@ export class Game {
     else if (this.vehicle) {
       const neon = this.settings.neon[this.vehicleId];
       this.vehicle.setNeon(neon?.enabled || false, neon?.color || DEFAULT_NEON_COLOR);
+      this.vehicle.setFairyLights(this.settings.fairyLights[this.vehicleId]);
     }
     this.applyTuning();
   }
@@ -950,6 +951,7 @@ export class Game {
       this.setLowering(this.settings.lowering[this.vehicleId] ?? 0);
       const neon = this.settings.neon[this.vehicleId];
       this.vehicle?.setNeon(neon?.enabled || false, neon?.color || DEFAULT_NEON_COLOR);
+      this.vehicle?.setFairyLights(this.settings.fairyLights[this.vehicleId]);
     }
     this.vehicle?.setNeonNight(!!this.environment.night);
     this.skidMarks.setWheelPoints(cfg.tireContacts);

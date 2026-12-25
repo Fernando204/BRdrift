@@ -9,6 +9,7 @@ import { RENDER_LAYERS } from '../../utils/Constants.js';
 import { $ } from '../../utils/Helpers.js';
 import { PerformanceShop } from '../../ui/PerformanceShop.js';
 import { DEFAULT_NEON_COLOR, NEON_PALETTE } from '../../vehicles/Neon.js';
+import { FairyLightsPicker } from '../../ui/FairyLightsPicker.js';
 import { colorName, swatchOf } from '../../vehicles/Finishes.js';
 import { renderPaintTypes } from '../../ui/PaintTypes.js';
 
@@ -335,6 +336,14 @@ export class WorkshopManager {
       this.#setOfflineNeonColor(button.dataset.neon);
     });
     $('workshop-neon-color')?.addEventListener('input', e => this.#setOfflineNeonColor(e.target.value));
+    this.fairy = new FairyLightsPicker($('workshop-fairy'), style => {
+      const g = this.game;
+      if (style) g.settings.fairyLights[g.vehicleId] = style;
+      else delete g.settings.fairyLights[g.vehicleId];
+      g.vehicle?.setFairyLights(style);
+      g.saveSettings();
+      this.#renderOffline();
+    });
   }
 
   #openPanel() {
@@ -385,6 +394,7 @@ export class WorkshopManager {
     const neon = g.settings.neon[g.vehicleId] || { enabled: false, color: DEFAULT_NEON_COLOR };
     $('workshop-neon-enabled').checked = neon.enabled;
     $('workshop-neon-color').value = neon.color;
+    this.fairy.render(g.settings.fairyLights[g.vehicleId] || null);
     for (const button of $('workshop-neon-palette').querySelectorAll('button[data-neon]')) {
       button.classList.toggle('on', button.dataset.neon.toLowerCase() === neon.color.toLowerCase());
     }

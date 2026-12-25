@@ -6,6 +6,7 @@ import { normalizeParts } from '../vehicles/engine/Parts.js';
 import { engineById } from '../vehicles/engine/Engines.js';
 import { thrusterLevel } from '../vehicles/Thrusters.js';
 import { DEFAULT_NEON_COLOR } from '../vehicles/Neon.js';
+import { normalizeFairyLights } from '../vehicles/FairyLights.js';
 
 /**
  * Opções do jogador salvas entre partidas.
@@ -36,6 +37,11 @@ export class Settings {
           color: typeof v.color === 'string' && /^#[\da-f]{6}$/i.test(v.color) ? v.color : DEFAULT_NEON_COLOR,
         };
       }
+    }
+    // pisca-pisca de cada carro ("cores:efeito"; jogo offline)
+    this.fairyLights = {};
+    if (saved.fairy && typeof saved.fairy === 'object') {
+      for (const [id, v] of Object.entries(saved.fairy)) if (normalizeFairyLights(v)) this.fairyLights[id] = v;
     }
     this.driftMode = !!saved.drift;
     // litros no tanque de cada carro (jogo offline; online o nível fica na conta)
@@ -102,6 +108,7 @@ export class Settings {
       car: this.vehicleId,
       low: this.lowering,
       neon: this.neon,
+      fairy: this.fairyLights,
       drift: this.driftMode ? 1 : 0,
       fuel: this.fuel,
       odo: this.odometer,
