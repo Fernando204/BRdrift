@@ -220,7 +220,7 @@ function buildRing(cx) {
     const p = polar(phi, ring.re(phi) - 8);
     D.floor(p.u, dy, p.v, 9, 3, phi, cx.decals['zona' + n]);
   });
-  D.floor(PAD.u, dy, PAD.v, 9.5, 3.2, 0, cx.decals.donut);
+  D.floor(PAD.u, dy, PAD.v - 14.5, 9.5, 3.2, 0, cx.decals.donut);    // no centro fica a árvore de Natal
   // largada: quadriculado de lado a lado
   {
     const g = GANTRY.phi, r0 = ring.ri(g) + 1.2, r1 = ring.re(g) - 1, n = Math.floor((r1 - r0) / 0.8);

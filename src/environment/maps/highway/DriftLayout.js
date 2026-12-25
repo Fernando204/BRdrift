@@ -361,12 +361,12 @@ export const TIRE_DEPTH = 0.95;
 /** Quanto a pilha avança do muro para a pista em phi: as pontas nascem do muro, para a lateral do carro não enroscar nelas. */
 export const tireReach = (z, phi) => TIRE_DEPTH * smooth(min(phi - z.from, z.to - phi) * 150 / 6);
 /** Protetores (pneus) soltos no miolo: as pontas de grama das ligações, onde se erra a entrada. */
-export const INFIELD_TIRES = Object.freeze([{ u: 47, v: 474, r: 1.1 }, { u: 13, v: 446, r: 1.1 }]);
+export const INFIELD_TIRES = Object.freeze([{ u: 47, v: 474, r: 1.1 }, { u: 13, v: 446, r: 1.1 }, { u: 9, v: 498, r: 1.1 }]);
 /**
- * Árvore de Natal, no canteiro de grama mais perto do centro da ilha (entre o S, o pátio e a ponte do grampo). h: altura da ponta;
- * r: raio da copa embaixo; skirt: altura em que a copa começa; base: raio do canteiro, a única parte sólida.
+ * Árvore de Natal, no centro do pátio de 360°: dá para girar em volta dela (sobram ~30 m de asfalto). h: altura da ponta;
+ * r: raio da copa embaixo; skirt: altura em que a copa começa; base: raio da base, a única parte sólida.
  */
-export const XMAS_TREE = Object.freeze({ u: 9, v: 497, h: 27, r: 7.6, base: 5.2, skirt: 2.6 });
+export const XMAS_TREE = Object.freeze({ u: PAD.u, v: PAD.v, h: 27, r: 7.6, base: 5.2, skirt: 2.6 });
 
 // ------------------------------------------------------------------ muros, cercas e sólidos
 /** Um ponto do muro da pista cai num dos portões? */

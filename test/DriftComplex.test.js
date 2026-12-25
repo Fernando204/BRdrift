@@ -81,10 +81,10 @@ test('dá para fazer a volta inteira por dentro, no meio e por fora, e girar 360
     assert.equal(hits(p.u, p.v, phi + PI / 2 + a), null, `atravessado em ${phi.toFixed(2)}`);
   }
   assert.ok(L.PAD.r >= 30);
-  for (let r = 0; r <= L.PAD.r - 4; r += 3) for (let a = 0; a < TAU; a += 0.3) {
+  for (let r = L.XMAS_TREE.base + 0.2 + Math.hypot(...CAR); r <= L.PAD.r - 4; r += 3) for (let a = 0; a < TAU; a += 0.3) {
     const u = L.PAD.u + sin(a) * r, v = L.PAD.v + cos(a) * r;
     assert.equal(surfaceKind(u, v), 'pista');
-    assert.equal(hits(u, v, a * 3), null, 'pátio livre');
+    assert.equal(hits(u, v, a * 3), null, 'pátio livre em volta da árvore');
   }
 });
 

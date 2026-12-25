@@ -5,7 +5,7 @@ import { ColorBuf, PanelBuf, patchLit } from './DriftKit.js';
 import { FLOOR_Y, XMAS_TREE, seeded } from './DriftLayout.js';
 
 /**
- * Árvore de Natal da Ilha do Drift, no canteiro mais perto do centro (XMAS_TREE em DriftLayout.js): galhos de pinheiro em
+ * Árvore de Natal da Ilha do Drift, no centro do pátio de 360° (XMAS_TREE em DriftLayout.js): galhos de pinheiro em
  * camadas (recorte, sem transparência) em volta de um cone escuro, enfeites, pisca-pisca (o mesmo dos carros), estrela no alto
  * e um canteiro redondo com presentes. Tudo cabe em oito chamadas de desenho.
  */

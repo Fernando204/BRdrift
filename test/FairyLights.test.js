@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FAIRY_COLORS, FAIRY_EFFECTS, DEFAULT_FAIRY_LIGHTS, normalizeFairyLights, placeBulbs } from '../src/vehicles/FairyLights.js';
-import { XMAS_TREE, surfaceKind, CENTER } from '../src/environment/maps/highway/DriftLayout.js';
+import { PAD, XMAS_TREE, surfaceKind } from '../src/environment/maps/highway/DriftLayout.js';
 
 /** Caixa de [x0,y0,z0] a [x1,y1,z1] como peça do carro. */
 function box([x0, y0, z0], [x1, y1, z1], paint, part = 0) {
@@ -47,9 +47,9 @@ test('vidro na frente da lataria não recebe lâmpada, e a porta leva as dela', 
   for (let k = 0; k < b.wires.length; k += 2) assert.equal(b.part[b.wires[k]], b.part[b.wires[k + 1]], 'fio não liga a porta ao resto');
 });
 
-test('árvore de Natal: perto do centro da ilha, na grama, com folga até a pista', () => {
+test('árvore de Natal: no centro do pátio de 360°, com asfalto em volta para girar', () => {
   const { u, v, base, r, h } = XMAS_TREE;
-  assert.ok(Math.hypot(u - CENTER.u, v - CENTER.v) < 25 && h > 20);
-  for (let a = 0; a < 6.28; a += 0.05) for (let d = 0; d < r + 4; d += 0.5) assert.equal(surfaceKind(u + Math.sin(a) * d, v + Math.cos(a) * d), 'miolo');
+  assert.ok(u === PAD.u && v === PAD.v && h > 20 && PAD.r - base > 25);
+  for (let a = 0; a < 6.28; a += 0.05) for (let d = 0; d < PAD.r - 1; d += 0.5) assert.equal(surfaceKind(u + Math.sin(a) * d, v + Math.cos(a) * d), 'pista');
   assert.ok(base < r);
 });
