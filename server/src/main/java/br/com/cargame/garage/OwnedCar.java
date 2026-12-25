@@ -71,6 +71,9 @@ public class OwnedCar {
     /** Pisca-pisca de Natal: "cores:efeito" (null: sem). */
     private String fairyLights;
 
+    /** Skin exclusiva da trilha do Guru do Drift aplicada por cima da pintura (null: a pintura do carro). */
+    private String skin;
+
     /** Nível do turbo instalado (0: original, 1 básico, 2 intermediário, 3 avançado). */
     private int turbo;
 
@@ -155,6 +158,8 @@ public class OwnedCar {
     public void setNeonEnabled(boolean neonEnabled) { this.neonEnabled = neonEnabled; }
     public String getNeonColor() { return neonColor == null ? "#2563eb" : neonColor; }
     public void setNeonColor(String neonColor) { this.neonColor = neonColor; }
+    public String getSkin() { return skin; }
+    public void setSkin(String skin) { this.skin = skin; }
     public String getFairyLights() { return fairyLights; }
     public void setFairyLights(String fairyLights) { this.fairyLights = fairyLights; }
     public int getTurbo() { return turbo; }

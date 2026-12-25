@@ -1,3 +1,4 @@
+import { ARENAS } from '../environment/maps/arena/arenas.config.js';
 import { $ } from '../utils/Helpers.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { engineFor } from '../vehicles/engine/EngineModel.js';
@@ -5,7 +6,7 @@ import { Garage } from './Garage.js';
 import { levelStars, levelTheme } from '../systems/TaxiSystem.js';
 import { appBridge } from '../platform/AppBridge.js';
 
-const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol' };
+const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', ...Object.fromEntries(Object.values(ARENAS).map(a => [a.id, a.name])) };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /**
@@ -146,6 +147,8 @@ export class Interface {
     $('logout').addEventListener('click', () => this.game.logout());
     $('play-global').addEventListener('click', () => this.#play(() => this.game.playRoom('global')));
     $('play-solo').addEventListener('click', () => this.#play(() => this.game.playSolo(this.soloMap)));
+    $('solo-map').insertAdjacentHTML('beforeend', Object.values(ARENAS).map(a => `<button data-map="${a.id}">${a.name}</button>`).join(''));
+    $('room-map').insertAdjacentHTML('beforeend', `<optgroup label="Arenas de drift">${Object.values(ARENAS).map(a => `<option value="${a.id}">${a.name}</option>`).join('')}</optgroup>`);
     $('solo-map').addEventListener('click', e => {
       const b = e.target.closest('button[data-map]');
       if (!b) return;

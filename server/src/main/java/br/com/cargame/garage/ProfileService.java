@@ -46,6 +46,7 @@ public class ProfileService {
      * partsOwned: opções já compradas (bits por categoria); boost: pressão ajustada na ECU programável (null: a do kit);
      * neonEnabled e neonColor: estado e cor do neon inferior; thrusters: nível dos ultra propulsores instalados (0: nenhum;
      * os outros veem as turbinas); thrustersOwned: maior nível comprado; engine: motor trocado (null: o original);
+     * skin: skin exclusiva da trilha do Guru por cima da pintura (null: sem);
      * fairyLights: pisca-pisca de Natal, "cores:efeito" (null: sem);
      * enginesOwned: motores já comprados para o carro. parts também guarda as peças de chassi (freios, pneus,
      * transmissão e suspensão).
@@ -56,7 +57,7 @@ public class ProfileService {
                        double nitro, Map<String, Integer> parts, Map<String, Integer> partsOwned, Double boost,
                        boolean neonEnabled, String neonColor, int thrusters, int thrustersOwned, String engine, List<String> enginesOwned,
                        String wheelsRear, Integer rimFront, Integer rimRear, List<Integer> rimsOwned, String wheelColor, String wheelColorRear,
-                       String tireLook, String tireLookRear, List<String> tireLooksOwned, String fairyLights) {}
+                       String tireLook, String tireLookRear, List<String> tireLooksOwned, String fairyLights, String skin) {}
 
     /**
      * selectedCar: id do carro em uso; garages: garagens do jogador; fuel e odometer: litros no tanque e km rodados
@@ -65,18 +66,22 @@ public class ProfileService {
     public record Profile(String username, long coins, String selectedCar, boolean needsStarter,
                           List<Look> cars, List<String> garages, long bestDrift, long totalDriftPoints, Map<String, Double> fuel,
                           Map<String, Double> odometer, SavedPosition position, List<CaughtFish> fishBox,
-                          SavedTrailer trailer) {}
+                          SavedTrailer trailer, Trail trail) {}
+
+    /** Trilha do Guru do Drift: level: último nível concluído; best: melhor pontuação por nível ("n12"); skins: as exclusivas já ganhas. */
+    public record Trail(int level, Map<String, Long> best, List<String> skins) {}
 
     public Profile profile(String userId) {
         UserAccount u = user(userId);
         List<Look> owned = u.getCars().stream().map(ProfileService::look).toList();
         return new Profile(u.getUsername(), u.getCoins(), u.getSelectedCar(), owned.isEmpty(), owned, List.copyOf(u.getGarages()),
                 u.getBestDrift(), u.getTotalDriftPoints(), fuel.levels(u), fuel.odometers(u), u.getLastPosition(),
-                List.copyOf(u.getFishBox()), u.getSavedTrailer());
+                List.copyOf(u.getFishBox()), u.getSavedTrailer(),
+                new Trail(u.getTrailLevel(), Map.copyOf(u.getTrailBest()), List.copyOf(u.getSkins())));
     }
 
     private static Look emptyLook(String carId) {
-        return new Look(null, carId, null, null, Map.of(), 0, List.of(), List.of(), null, List.of(), 0, 0, false, 0, Map.of(), Map.of(), null, false, "#2563eb", 0, 0, null, List.of(), null, null, null, List.of(), null, null, null, null, List.of(), null);
+        return new Look(null, carId, null, null, Map.of(), 0, List.of(), List.of(), null, List.of(), 0, 0, false, 0, Map.of(), Map.of(), null, false, "#2563eb", 0, 0, null, List.of(), null, null, null, List.of(), null, null, null, null, List.of(), null, null);
     }
 
     /** Aparência do carro em uso (usada nas salas multiplayer). */
@@ -98,8 +103,11 @@ public class ProfileService {
                 car.isNeonEnabled(), car.getNeonColor(), car.getThrusters(), car.getThrustersOwned(),
                 car.getEngine(), List.copyOf(car.getEnginesOwned()), car.getWheelsRear(), car.getRimFront(), car.getRimRear(),
                 List.copyOf(car.getRimsOwned()), car.getWheelColor(), car.getWheelColorRear(),
-                car.getTireLook(), car.getTireLookRear(), List.copyOf(car.getTireLooksOwned()), car.getFairyLights());
+                car.getTireLook(), car.getTireLookRear(), List.copyOf(car.getTireLooksOwned()), car.getFairyLights(), car.getSkin());
     }
+
+    /** Documento do jogador para as outras regras do jogo (trilha do Guru). */
+    public UserAccount account(String userId) { return user(userId); }
 
     /** Documento do jogador, já no formato das garagens (contas antigas são convertidas e gravadas aqui). */
     UserAccount user(String userId) {

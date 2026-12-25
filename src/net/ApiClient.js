@@ -67,6 +67,10 @@ export class ApiClient {
   neon(carId, enabled, color) { return this.request('POST', '/garage/neon', { carId, enabled, color }); }
   /** Pisca-pisca de Natal: "cores:efeito" (vehicles/FairyLights.js) ou null para tirar. */
   fairyLights(carId, style) { return this.request('POST', '/garage/fairy-lights', { carId, style }); }
+  /** Trilha do Guru do Drift: largar um nível, entregar o resultado e usar uma skin ganha (null: volta à pintura do carro). */
+  trailStart(level) { return this.request('POST', '/trail/start', { level }); }
+  trailFinish(report) { return this.request('POST', '/trail/finish', report); }
+  skin(carId, skin) { return this.request('POST', '/garage/skin', { carId, skin }); }
   bodyKit(carId, installed) { return this.request('POST', '/garage/bodykit', { carId, installed }); }
   /** Rodas: { wheels, wheelsRear, rimFront, rimRear, wheelColor, wheelColorRear, tireLook, tireLookRear } (modelo, aro, cor e pneu de cada eixo; ver WheelSize.js). */
   wheels(carId, setup) { return this.request('POST', '/garage/wheels', { carId, ...setup }); }

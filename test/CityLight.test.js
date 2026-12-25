@@ -32,7 +32,7 @@ test('rua iluminada tem mais cidade em volta do que a estrada escura', () => {
 });
 
 test('o shader dos carros recebe a luz da cidade (os trechos trocados ainda existem no Three.js)', () => {
-  const shader = { uniforms: {}, fragmentShader: ShaderLib.physical.fragmentShader };
+  const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
   cityLight(shader);
   assert.equal(shader.fragmentShader.match(/carEnvironment\(/g).length, 3);      // a macro e os dois usos (difuso e reflexo)
   assert.match(shader.fragmentShader, /texelFetch\(uLampGrid/);
@@ -52,7 +52,7 @@ test('materiais do carro: com a luz continuam podendo ser fundidos; o pneu perde
 });
 
 test('a pintura reflete um ambiente próprio, com o mesmo shader; os outros materiais ficam como eram', () => {
-  const build = paint => { const s = { uniforms: {}, fragmentShader: ShaderLib.physical.fragmentShader }; cityLight(s, paint); return s; };
+  const build = paint => { const s = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader }; cityLight(s, paint); return s; };
   const car = build(true), other = build(false);
   assert.equal(car.fragmentShader, other.fragmentShader);
   assert.notEqual(car.uniforms.uCarEnv, other.uniforms.uCarEnv);

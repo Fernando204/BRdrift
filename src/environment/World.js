@@ -20,7 +20,7 @@ export class World {
     if (this.map && this.map.id === id) return this.map;
     const config = MAPS[id];
     if (!config) throw new Error(`Mapa desconhecido: ${id}`);
-    const next = await config.create(this.assets, config);
+    const next = await config.create(this.assets, config, this.environment);
 
     const previous = this.map;
     if (previous) {
@@ -32,7 +32,8 @@ export class World {
     this.map = next;
     this.environment.scene.add(next.group);
     this.environment.setGroundScale(next.groundScale);
-    this.environment.setGroundVisible(!next.terrain?.active);
+    this.environment.setGroundVisible(!next.terrain?.active && !next.hidesGround);
+    this.environment.setAtmosphere(next.atmosphere || null);
     this.environment.setMapFogFar(next.fogFar);
     this.environment.setSeaClip(next.seaClip || null);
     next.setNight(this.environment.night);

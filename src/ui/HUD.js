@@ -88,6 +88,8 @@ export class HUD {
     this.messageTimer = seconds;
   }
 
+  clearMessage() { this.messageTimer = 0, $('msg').style.opacity = 0; }
+
   /** Conta o tempo das mensagens (só enquanto o jogo roda, como antes). */
   tick(dt) {
     if (this.messageTimer > 0 && (this.messageTimer -= dt) <= 0) $('msg').style.opacity = 0;

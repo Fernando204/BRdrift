@@ -448,7 +448,7 @@ body.app *{-webkit-tap-highlight-color:transparent}
 /* tecla 9: tela limpa, só o jogo. Some tudo o que fica por cima da cena durante a partida (HUD, botões,
    controles de toque, nomes dos jogadores, avisos e o painel F3); o que o jogador abre de propósito
    (pausa, oficina, mapa do GPS, peixaria, resultado da corrida de táxi, personalização) continua. */
-body.ui-hidden #hud > :not(#caixa):not(#taxi-result):not(#garagem):not(#transporte):not(#concessionaria):not(#guru),
+body.ui-hidden #hud > :not(#caixa):not(#taxi-result):not(#garagem):not(#transporte):not(#concessionaria):not(#guru):not(#desafio-fim):not(#conquista),
 body.ui-hidden #dest,
 body.ui-hidden #tags,
 body.ui-hidden #touch,

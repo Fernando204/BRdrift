@@ -22,8 +22,16 @@ export class Lighting {
     this.setDaylight(night ? 0 : 1, 0);
   }
 
+  /** Clima próprio de um mapa (Environment.setAtmosphere): sunColor e sunPower fixos; null volta à hora do dia. */
+  setAtmosphere(a) {
+    this.atmosphere = a;
+    if (this.last) this.setDaylight(...this.last);
+  }
+
   /** Luz do ciclo de dia e noite: lua fraca e azulada (0) até o sol pleno (1), alaranjado no nascer/pôr. */
   setDaylight(light, tint) {
+    this.last = [light, tint];
+    if (this.atmosphere) return void (this.sun.intensity = this.atmosphere.sunPower, this.sun.color.set(this.atmosphere.sunColor));
     this.sun.intensity = 0.15 + (2.6 - 0.15) * light;
     this.sun.color.lerpColors(MOON, SUN, light).lerp(DAWN, tint * light * 0.8);
   }

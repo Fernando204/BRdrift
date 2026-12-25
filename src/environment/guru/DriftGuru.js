@@ -32,8 +32,12 @@ export class DriftGuru {
 
   setMap(map) {
     this.reset();
-    this.site = map?.workshop?.guru ? map.workshop : null;
-    this.spot = this.site && this.site.frame.worldPoint(GURU_SPOT.u, GURU_SPOT.v);
+    const shop = map?.workshop?.guru ? map.workshop : null;
+    this.map = map;
+    // na Ilha, na frente da oficina dele; nas arenas, no lugar que o mapa diz (map.guruSpot)
+    this.site = shop ? { floor: () => (shop.root?.position.y || 0) + WORKSHOP_FLOOR_Y, rest: shop.frame.heading(0, 1), stack: shop.frame.heading(1, 0) }
+      : map?.guruSpot ? { floor: () => map.guruSpot.y, rest: map.guruSpot.rest, stack: map.guruSpot.stack } : null;
+    this.spot = shop ? shop.frame.worldPoint(GURU_SPOT.u, GURU_SPOT.v) : map?.guruSpot;
   }
 
   reset() {
@@ -41,18 +45,29 @@ export class DriftGuru {
     this.#remove();
   }
 
-  get #floor() { return (this.site?.root?.position.y || 0) + WORKSHOP_FLOOR_Y; }
+  get #floor() { return this.site?.floor() ?? 0; }
 
-  /** Botão FALAR COM O GURU DO DRIFT: a pé, perto dele. */
+  /**
+   * Botões do Guru: FALAR COM ELE (a pé, perto; ou de dentro do carro parado ao lado) e, no painel da praça da Ilha,
+   * VER AS PISTAS. De dentro do carro eles não usam a tecla de ação, que continua sendo a de sair.
+   */
   availableAction() {
     const g = this.game;
-    if (!this.npc || this.open || !g.playing || g.player.inVehicle || g.player.inPassengerSeat || g.boating.active) return null;
+    if (this.open || !g.playing || g.trail.active || g.player.inPassengerSeat || g.boating.active) return null;
+    if (g.player.inVehicle) {
+      const s = g.controller.state;
+      if (Math.hypot(s.vx, s.vz) > 3) return null;
+      if (this.npc && Math.hypot(s.x - this.spot.x, s.z - this.spot.z) < 9) return ['guru', 'FALAR COM O GURU DO DRIFT', ''];
+      return this.map?.atTerminal?.(s.x, s.z) ? ['guru-pistas', 'VER PISTAS DE DRIFT', ''] : null;
+    }
+    if (this.map?.atTerminal?.(g.player.body.x, g.player.body.z)) return ['guru-pistas', 'VER PISTAS DE DRIFT', g.input.label('acao')];
+    if (!this.npc) return null;
     const b = g.player.body;
     return Math.hypot(b.x - this.spot.x, b.z - this.spot.z) < TALK_RANGE ? ['guru', 'FALAR COM O GURU DO DRIFT', g.input.label('acao')] : null;
   }
 
-  run() {
-    if (this.availableAction()) this.panel.show();
+  run(id) {
+    if (this.availableAction()?.[0] === id) this.panel.show(id === 'guru-pistas' ? 'pistas' : 'trilha');
   }
 
   update(dt) {
@@ -108,7 +123,7 @@ export class DriftGuru {
     wrench.add(jaw);
     char.holdInHand('l', wrench);
     char.lookAtViewer = true;
-    const tag = nameTag(owned), rest = this.site.frame.heading(0, 1), stack = this.site.frame.heading(1, 0);
+    const tag = nameTag(owned), { rest, stack } = this.site;
     char.standIn(this.game.scene, this.spot.x, this.spot.z, rest, this.#floor);
     tag.position.set(this.spot.x, this.#floor + 2.16, this.spot.z);
     this.game.scene.add(tag);

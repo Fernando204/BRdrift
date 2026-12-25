@@ -1,6 +1,8 @@
 import { TrackMap } from './TrackMap.js';
 import { CityMap } from './CityMap.js';
 import { HighwayMap } from './HighwayMap.js';
+import { ArenaMap } from './arena/ArenaMap.js';
+import { ARENAS } from './arena/arenas.config.js';
 
 /**
  * Mapas disponíveis. Para adicionar um mapa: crie uma classe com a mesma interface de
@@ -117,4 +119,6 @@ export const MAPS = {
     parking: true,
     create: (assets, config) => CityMap.create(assets, config),
   },
+  // arenas de drift (arena/arenas.config.js): pelo Guru do Drift, pelo terminal da Ilha do Drift ou no treino solo
+  ...Object.fromEntries(Object.values(ARENAS).map(a => [a.id, { id: a.id, name: a.name, title: a.name, create: (_assets, config, environment) => ArenaMap.create(config, environment) }])),
 };

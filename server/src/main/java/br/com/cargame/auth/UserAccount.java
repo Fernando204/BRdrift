@@ -8,9 +8,12 @@ import br.com.cargame.freight.ActiveFreight;
 import br.com.cargame.freight.SavedTrailer;
 import br.com.cargame.garage.OwnedCar;
 import br.com.cargame.taxi.TaxiRideRecord;
+import br.com.cargame.trail.TrailRun;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Version;
@@ -75,6 +78,11 @@ public class UserAccount {
     /** Linha na água (peixe sorteado ao lançar); null: nada na linha. */
     private FishBite fishBite;
     private Instant lastCastAt;
+    /** Trilha do Guru do Drift: último nível concluído, melhor pontuação de cada um, skins exclusivas ganhas e o desafio em andamento. */
+    private int trailLevel;
+    private Map<String, Long> trailBest = new LinkedHashMap<>();
+    private List<String> skins = new ArrayList<>();
+    private TrailRun trailRun;
     private Instant createdAt = Instant.now();
 
     /** Carros do jogador, na ordem em que foram conseguidos (cada um guardado numa das garagens). */
@@ -158,6 +166,15 @@ public class UserAccount {
     public void setFishBite(FishBite fishBite) { this.fishBite = fishBite; }
     public Instant getLastCastAt() { return lastCastAt; }
     public void setLastCastAt(Instant lastCastAt) { this.lastCastAt = lastCastAt; }
+
+    public int getTrailLevel() { return trailLevel; }
+    public void setTrailLevel(int trailLevel) { this.trailLevel = trailLevel; }
+    public Map<String, Long> getTrailBest() { return trailBest == null ? (trailBest = new LinkedHashMap<>()) : trailBest; }
+    public long trailBest(int level) { return getTrailBest().getOrDefault("n" + level, 0L); }
+    public void setTrailBest(int level, long points) { getTrailBest().put("n" + level, points); }
+    public List<String> getSkins() { return skins == null ? (skins = new ArrayList<>()) : skins; }
+    public TrailRun getTrailRun() { return trailRun; }
+    public void setTrailRun(TrailRun trailRun) { this.trailRun = trailRun; }
 
     public List<OwnedCar> getCars() { return cars; }
 

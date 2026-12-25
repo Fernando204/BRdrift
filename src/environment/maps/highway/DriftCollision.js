@@ -13,13 +13,16 @@ const key = (i, j) => (i + 512) * 1024 + (j + 512);
 const { cos, sin, abs, hypot, max, min, sign } = Math;
 
 export class DriftCollision {
-  /** @param extra retângulos a mais [{ u, v, hw, hd, rot, tag }] (a oficina). */
-  constructor(extra = []) {
+  /**
+   * @param extra retângulos a mais [{ u, v, hw, hd, rot, tag }] (a oficina)
+   * @param solids { rects, circles, walls } de outro lugar (as arenas); sem isso, os da Ilha do Drift
+   */
+  constructor(extra = [], solids = { rects: solidRects(), circles: solidCircles(), walls: solidWalls() }) {
     this.grid = new Map();
     this.items = [];
-    for (const r of [...solidRects(), ...extra]) this.#add({ kind: 0, u: r.u, v: r.v, c: cos(r.rot || 0), s: sin(r.rot || 0), hw: r.hw, hd: r.hd, ends: true, tag: r.tag });
-    for (const c of solidCircles()) this.#add({ kind: 1, u: c.u, v: c.v, r: c.r, tag: c.tag });
-    const walls = solidWalls(), joint = (a, b) => a && b && hypot(a[2] - b[0], a[3] - b[1]) < 0.01;
+    for (const r of [...solids.rects, ...extra]) this.#add({ kind: 0, u: r.u, v: r.v, c: cos(r.rot || 0), s: sin(r.rot || 0), hw: r.hw, hd: r.hd, ends: true, tag: r.tag });
+    for (const c of solids.circles) this.#add({ kind: 1, u: c.u, v: c.v, r: c.r, tag: c.tag });
+    const walls = solids.walls, joint = (a, b) => a && b && hypot(a[2] - b[0], a[3] - b[1]) < 0.01;
     walls.forEach((w, i) => {
       const du = w[2] - w[0], dv = w[3] - w[1], L = hypot(du, dv) || 1;
       // eixo local z ao longo do muro, x para o lado; só os muros dos portões têm ponta livre (o resto acaba em outro muro)

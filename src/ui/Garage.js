@@ -225,6 +225,7 @@ export class Garage {
   #preview() {
     const look = this.look;
     this.game.vehicle?.applyLook({
+      skin: Object.keys(this.#wanted()).length ? null : look.skin,      // pintar tira a skin da trilha (ela fica no inventário)
       colors: { ...look.colors, ...this.#wanted() },
       lowering: this.lowering,
       kit: this.kit,

@@ -37,6 +37,7 @@ const COAT_F0 = 0.085, PAINT_F0 = 0.075;
 const UNDER_COAT = 0.75;
 
 const uniforms = {
+  uPaintTime: { value: 0 },                                  // s: as skins lendárias se mexem devagar
   uCoatF0: { value: COAT_F0 }, uUnderCoat: { value: 0 },
   uLampsOn: { value: 0 },                                    // cena do mundo, com lâmpada acesa por perto
   uCarEnv: { value: null }, uCarEnvPower: { value: new Vector3() },   // o que os carros refletem na cena que está sendo desenhada
@@ -111,6 +112,30 @@ if (uLampsOn > 0.5) {
 
 /** Pintura perolizada: a cor muda com o ângulo. O tipo chega ao shader (também nas malhas fundidas) pela força do verniz. */
 export const PEARL_COAT = 0.9;
+/** Skins lendárias (trilha do Guru): cada uma tem o seu código, no mesmo canal da perolizada. */
+export const LEGEND_COATS = Object.freeze({ fenix: 0.84, aurora: 0.8, nebulosa: 0.76, kintsugi: 0.72 });
+const LEGEND_PARS = `
+#ifdef USE_CLEARCOAT
+varying vec3 vPaint;
+uniform float uPaintTime;
+float lh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float ln(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(lh(i), lh(i + vec3(1, 0, 0)), f.x), mix(lh(i + vec3(0, 1, 0)), lh(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(lh(i + vec3(0, 0, 1)), lh(i + vec3(1, 0, 1)), f.x), mix(lh(i + vec3(0, 1, 1)), lh(i + 1.0), f.x), f.y), f.z);
+}
+float lf(vec3 p) { return ln(p) * 0.55 + ln(p * 2.1 + 5.0) * 0.3 + ln(p * 4.3 + 11.0) * 0.15; }
+// distância à emenda entre os cacos mais próximos (laca partida)
+float shard(vec3 p) {
+  vec3 i = floor(p); float a = 9.0, b = 9.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+    vec3 c = i + vec3(x, y, z), q = c + 0.15 + 0.7 * vec3(lh(c), lh(c + 19.0), lh(c + 47.0)) - p; float d = dot(q, q);
+    if (d < a) b = a, a = d; else b = min(b, d);
+  }
+  return sqrt(b) - sqrt(a);
+}
+#endif
+`;
 const PAINT = `
 #ifdef USE_CLEARCOAT
 float covered = uUnderCoat * material.clearcoat * (1.0 - metalnessFactor);
@@ -122,6 +147,36 @@ if (abs(material.clearcoat - ${PEARL_COAT.toFixed(2)}) < 0.012) {
   material.diffuseColor = mix(material.diffuseColor, mica * (body + 0.12), 0.04 + 0.20 * smoothstep(0.1, 0.8, turn));
   material.specularColor += mica * 0.05;
 }
+if (material.clearcoat > 0.70 && material.clearcoat < 0.86) {
+  float turn = 1.0 - saturate(dot(normal, normalize(vViewPosition))), code = material.clearcoat;
+  vec3 at = vPaint;
+  if (code > 0.82) {                                          // Fênix: holográfico com chamas da frente para trás
+    float lick = lf(vec3(at.x * 1.5, at.y * 2.4, at.z * 0.85 + uPaintTime * 0.10)), f = lick + (at.y - 0.62) * -0.42 + sin(at.z * 1.1) * 0.04;
+    float flame = smoothstep(0.50, 0.56, f), core = smoothstep(0.62, 0.74, f), edge = flame * (1.0 - smoothstep(0.56, 0.62, f));
+    vec3 holo = 0.5 + 0.5 * cos(6.2832 * (turn * 1.25 + at.y * 0.35 + at.z * 0.12 + lick * 0.5 + vec3(0.0, 0.33, 0.67)));
+    vec3 body = mix(vec3(0.10, 0.004, 0.012), vec3(0.45, 0.02, 0.01), lick), fire = mix(vec3(0.95, 0.10, 0.01), vec3(1.0, 0.62, 0.05), core);
+    material.diffuseColor = mix(body, fire, flame) * 0.55;
+    material.specularColor = mix(mix(body, holo, 0.55 + 0.35 * turn), mix(fire, holo, 0.42), flame) * 0.9;
+    totalEmissiveRadiance += vec3(1.0, 0.55, 0.12) * edge * 0.22 + fire * flame * 0.05;
+  } else if (code > 0.78) {                                   // Cromo Aurora: metal líquido com cortinas de luz
+    float w = lf(vec3(at.x * 0.8, at.y * 0.9, at.z * 0.55 + uPaintTime * 0.05)), veil = pow(0.5 + 0.5 * sin((at.z * 1.4 + w * 6.0 + at.y * 1.2) + uPaintTime * 0.25), 3.0);
+    vec3 glowC = mix(vec3(0.10, 1.0, 0.62), vec3(0.45, 0.25, 1.0), smoothstep(0.35, 0.65, w + turn * 0.25));
+    material.diffuseColor *= 0.15;
+    material.specularColor = mix(vec3(0.90, 0.94, 0.98), glowC, veil * 0.62 + turn * 0.18);
+    totalEmissiveRadiance += glowC * veil * 0.055;
+  } else if (code > 0.74) {                                   // Nebulosa: galáxia por baixo do verniz, com profundidade
+    vec3 deep = at + normalize(vViewPosition) * 0.12; float a = lf(deep * 1.5 + vec3(0.0, 0.0, uPaintTime * 0.02)), b = lf(deep * 3.2 + a * 1.6 + 7.0);
+    vec3 cloud = mix(vec3(0.10, 0.02, 0.32), mix(vec3(0.85, 0.08, 0.55), vec3(0.06, 0.45, 0.95), smoothstep(0.4, 0.62, b)), smoothstep(0.42, 0.68, a));
+    vec3 cell = floor(deep * 38.0); float h = lh(cell), star = step(0.975, h) * smoothstep(0.42, 0.1, length(fract(deep * 38.0) - 0.5)) * (0.6 + 0.4 * sin(uPaintTime * (1.0 + 3.0 * fract(h * 91.0)) + h * 400.0));
+    material.diffuseColor = cloud * 0.12;
+    totalEmissiveRadiance += cloud * smoothstep(0.38, 0.72, a) * 0.16 + vec3(0.9, 0.95, 1.0) * star * 0.75;
+  } else {                                                    // Kintsugi: laca negra emendada com ouro
+    float d = shard(at * vec3(1.5, 1.9, 1.15) + (lf(at * 2.0) - 0.5) * 0.7), w = fwidth(d) + 0.004, gold = 1.0 - smoothstep(0.022, 0.022 + w * 1.5, d), halo = exp(-d * 14.0);
+    material.diffuseColor = mix(vec3(0.009, 0.007, 0.007) + vec3(0.05, 0.004, 0.004) * lf(at * 1.2), vec3(0.42, 0.22, 0.03), gold);
+    material.specularColor = mix(material.specularColor, vec3(1.0, 0.66, 0.22), gold), material.roughness = mix(material.roughness, 0.16, gold);
+    totalEmissiveRadiance += vec3(1.0, 0.55, 0.12) * (gold * (0.10 + 0.08 * sin(uPaintTime * 0.8 + at.z * 3.0)) + halo * 0.012);
+  }
+}
 #endif
 `;
 
@@ -129,8 +184,9 @@ if (abs(material.clearcoat - ${PEARL_COAT.toFixed(2)}) < 0.012) {
 export function cityLight(shader, paint = false) {
   Object.assign(shader.uniforms, paint ? paintUniforms : uniforms);
   bindCabinLight(shader);
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPaint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = position;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <envmap_physical_pars_fragment>', PARS + CABIN_PARS + ENV_CHUNK)
+    .replace('#include <envmap_physical_pars_fragment>', PARS + LEGEND_PARS + CABIN_PARS + ENV_CHUNK)
     .replace('#include <lights_fragment_begin>', PAINT + '#include <lights_fragment_begin>\n' + LAMPS + CABIN_LIGHT);
 }
 
@@ -204,8 +260,9 @@ class Mixer {
 export function useCityLight(scene) {
   const city = scene === world && mixer;
   uniforms.uLampsOn.value = city ? lampsOn : 0;
-  uniforms.uCarEnv.value = city ? mixer.target.texture : scene.environment;
-  paintUniforms.uCarEnv.value = city ? paintMixer.target.texture : scene.environment;
+  const own = city && field?.surroundings;                 // arenas: os reflexos do tema
+  uniforms.uCarEnv.value = own ? own.texture : city ? mixer.target.texture : scene.environment;
+  paintUniforms.uCarEnv.value = own ? own.texture : city ? paintMixer.target.texture : scene.environment;
   uniforms.uCarEnvPower.value.setScalar(city ? 1 : scene.environmentIntensity);
 }
 
@@ -224,7 +281,9 @@ export function updateCityLight(lamps, focus, env, dt) {
   night += Math.max(-dt / 0.8, Math.min(dt / 0.8, target - night));        // os postes acendem em menos de um segundo
   density += (near - density) * Math.min(1, dt * 1.2);
   lampsOn = night > 0 || always ? 1 : 0;
-  uniforms.uLampColors.value.forEach((c, k) => c.copy(LAMP_COLORS[k]).multiplyScalar(k === LAMP.TUNNEL ? 1 : night));
+  const colors = lamps?.palette || LAMP_COLORS;            // [Color, Color, Color]: a luz própria de uma arena
+  uniforms.uPaintTime.value = (uniforms.uPaintTime.value + dt) % 3600;
+  uniforms.uLampColors.value.forEach((c, k) => c.copy(colors[k]).multiplyScalar(k === LAMP.TUNNEL ? 1 : night));
   const tint = (env.tint || 0) * 0.8, day = DAY_STRENGTH * env.daylight, dark = NIGHT_STRENGTH * (1 - env.daylight) * (0.4 + 0.6 * density);
   _day.set(1 + (DAWN.r - 1) * tint, 1 + (DAWN.g - 1) * tint, 1 + (DAWN.b - 1) * tint).multiplyScalar(day);
   mixer?.set(_day, dark), paintMixer?.set(_day, dark);
@@ -315,14 +374,21 @@ const NIGHT_PAINT = `
   colour = mix(ground, sky, smoothstep(-0.05, 0.03, h));
 `;
 
+/** Reflexos de um lugar com céu próprio (arenas de drift). Quem pede descarta: { texture, dispose() }. */
+export function themeSurroundings(renderer, noise, body) {
+  const pmrem = new PMREMGenerator(renderer), target = surroundings(pmrem, body, 0.03, noise, true);
+  pmrem.dispose();
+  return target;
+}
+
 /** blur (rad): à noite as janelas acesas viram manchas macias, e não quadradinhos na lataria. */
-function surroundings(pmrem, body, blur = 0) {
+function surroundings(pmrem, body, blur = 0, noise = NOISE, whole = false) {
   const material = new ShaderMaterial({
     side: BackSide, depthWrite: false, toneMapped: false,
     vertexShader: 'varying vec3 vDir;\nvoid main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec3 vDir;${NOISE}
+    fragmentShader: `varying vec3 vDir;${noise}
 void main() {
-  vec3 d = normalize(vDir), colour;
+  vec3 d = normalize(vDir), colour = vec3(0.0);
   float h = d.y, a = atan(d.z, d.x) / 6.2831853 + 0.5;
   ${body}
   gl_FragColor = vec4(colour, 1.0);
@@ -330,9 +396,9 @@ void main() {
   });
   const scene = new Scene(), dome = new Mesh(new SphereGeometry(50, 64, 32), material);
   scene.add(dome);
-  const { texture } = pmrem.fromScene(scene, blur);
+  const target = pmrem.fromScene(scene, blur);
   dome.geometry.dispose(), material.dispose();
-  return texture;
+  return whole ? target : target.texture;
 }
 
 // ------------------------------------------------------------------ pintura

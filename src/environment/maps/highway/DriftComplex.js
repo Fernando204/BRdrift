@@ -1,4 +1,4 @@
-import { Group, HemisphereLight, Sphere, Vector3 } from 'three';
+import { Group, HemisphereLight, MeshStandardMaterial, Sphere, Vector3 } from 'three';
 import { addVehicleLight, removeVehicleLight } from '../../../core/VehicleLights.js';
 import { Interchange } from './Interchange.js';
 import { createDriftMaterials, ColorBuf } from './DriftKit.js';
@@ -11,8 +11,9 @@ import { DriftParked } from './DriftParked.js';
 import { DriftWorkshop } from '../../workshop/DriftWorkshop.js';
 import { DriftCollision } from './DriftCollision.js';
 import { LAMP } from '../../LampField.js';
+import { TERMINAL, buildTerminal } from '../arena/ArenaTerminal.js';
 import { drawDriftMap, drawDriftLabel } from './DriftMap.js';
-import { DRIFT_EXIT, FLOOR_Y, CENTER, ISLAND_R, PAVED, surfaceKind, inPerimeter, respawnAt, visitRoute, NPC_STALLS, MOUTH, WORKSHOP_SITE, PLINTH } from './DriftLayout.js';
+import { DRIFT_EXIT, FLOOR_Y, CENTER, ISLAND_R, PAVED, surfaceKind, inPerimeter, respawnAt, visitRoute, NPC_STALLS, MOUTH, WORKSHOP_SITE, PLINTH, GANTRY, polar, ring } from './DriftLayout.js';
 
 /**
  * Ilha do Drift: o complexo de drift da Rodovia do Mar (km 1,7, à direita da ida), com pista de raio variável, pátio de
@@ -71,12 +72,14 @@ export class DriftComplex {
     buildStands(this);
     buildFacilities(this);
     buildXmasTree(this);
+    buildTerminal(this, this.terminalBuf = new ColorBuf());           // painel das arenas (Drift Tour)
+    this.add(this.terminalBuf.mesh(new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })), 'mid');
     this.workshop = new DriftWorkshop(this, WORKSHOP_SITE);
     this.crowd = new DriftCrowd(this);
     this.parked = new DriftParked(this.group);
     this.add(this.lampBuf.mesh(this.mat.lamp, { cast: false }), 'mid');
     for (const [buf, mat] of [[this.decalBuf, this.mat.decals], [this.signBuf, this.mat.signs]]) this.add(buf.mesh(mat), 'near');
-    this.collision = new DriftCollision([...this.workshop.solids()]);
+    this.collision = new DriftCollision([...this.workshop.solids(), { ...TERMINAL, rot: 0, tag: 'painel' }]);
     // refletores sobre o carro do jogador (que tem camada e luzes próprias): existe sempre, com a força em zero fora daqui,
     // para nenhum shader ser refeito ao entrar
     this.carLight = new HemisphereLight(0xe9f1ff, 0x6a6d74, 0);
@@ -135,6 +138,24 @@ export class DriftComplex {
       this.collision.resolve(p, car ? body.h - F.rot : 0, car ? half : null, radius, (nu, nv, d) => pushDir(body, nu * F.c + nv * F.s, -nu * F.s + nv * F.c, d));
     }
     return this.inter.collide(body, extent, pushDir) || inIt;
+  }
+
+  /** Largada dos desafios do Guru: na pista, debaixo do pórtico. */
+  get startLine() {
+    const p = polar(GANTRY.phi, ring.rc(GANTRY.phi)), r = respawnAt(p.u, p.v, 0), w = this.frame.world(r.u, r.v);
+    return { x: w.x, z: w.z, h: r.h + this.frame.rot };
+  }
+
+  /** Chegada de quem volta de uma arena: no bulevar, ao lado do painel. */
+  get arrival() {
+    const w = this.frame.world(TERMINAL.arrival.u, TERMINAL.arrival.v);
+    return { x: w.x, z: w.z, h: Math.PI / 2 + this.frame.rot };
+  }
+
+  /** Está diante do painel das arenas? */
+  atTerminal(x, z) {
+    const { u, v } = this.frame.local(x, z, this.#l);
+    return v < TERMINAL.v + 1 && Math.hypot(u - TERMINAL.u, v - TERMINAL.v) < TERMINAL.range;
   }
 
   /** "Voltar à pista" dentro do complexo. */

@@ -18,7 +18,7 @@ import { Openings } from './Openings.js';
 import { EngineBay } from './engine/EngineBay.js';
 import { electricalState } from './VehicleElectrics.js';
 import { copyMaterial, lightCar, polishPaint } from './CityLight.js';
-import { paintMaterial } from './Finishes.js';
+import { paintMaterial, legendPaint } from './Finishes.js';
 import { lodsOf, mapLods, mergeLods, setLods } from './GeometryLods.js';
 
 const KEEP_ATTRIBUTES = ['position', 'normal', 'uv'];
@@ -693,7 +693,7 @@ export class Vehicle {
    * @param look { colors: {peça: '#rrggbb' ou '#rrggbb:tipo' (Finishes.js)}, kit: ['aerofolio', ...], lowering: 0..1, neonEnabled: boolean, neonColor: '#rrggbb', fairyLights: 'colorido:pisca' ou null }
    */
   applyLook(look) {
-    const colors = look?.colors || {};
+    const skin = this.skin = this.config.id !== 'actros' && look?.skin || null, colors = skin ? this.#skinColors(skin) : look?.colors || {};
     for (const part of this.customizableParts) {
       const hex = colors[part.objectName] || part.originalColor;
       for (const m of part.paintMaterials) paintMaterial(m, hex);
@@ -705,6 +705,19 @@ export class Vehicle {
     this.setFairyLights(look?.fairyLights);        // depois do kit e da altura: as lâmpadas seguem a lataria montada
     this.setThrusters(look?.thrusters);
     this.setEngine(look);
+  }
+
+  /** Skin lendária da trilha do Guru (id) por cima da pintura, na lataria toda e nas peças do kit; null: volta às cores originais. */
+  setSkin(id) {
+    this.skin = id;
+    const colors = id ? this.#skinColors(id) : {};
+    for (const part of this.customizableParts) for (const m of part.paintMaterials) paintMaterial(m, colors[part.objectName] || part.originalColor);
+    this.setBodyKit([...this.bodyKitInstalled || []], colors);
+  }
+
+  #skinColors(id) {
+    const paint = legendPaint(id);
+    return paint ? Object.fromEntries([...this.customizableParts.map(p => p.objectName), ...this.bodyKit.filter(k => k.paintFrom).map(k => k.id)].map(k => [k, paint])) : {};
   }
 
   /** Ultra propulsores instalados (0 = nenhum): as turbinas só são montadas na primeira vez que aparecem. */

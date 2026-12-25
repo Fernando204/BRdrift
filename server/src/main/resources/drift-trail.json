@@ -1,0 +1,747 @@
+{
+ "version": 1,
+ "milestone": 50,
+ "chapters": [
+  {
+   "name": "Primeiros ângulos",
+   "from": 1,
+   "to": 10
+  },
+  {
+   "name": "Mão no volante",
+   "from": 11,
+   "to": 20
+  },
+  {
+   "name": "Consistência",
+   "from": 21,
+   "to": 30
+  },
+  {
+   "name": "Pressão",
+   "from": 31,
+   "to": 40
+  },
+  {
+   "name": "Lenda",
+   "from": 41,
+   "to": 50
+  }
+ ],
+ "skins": [
+  {
+   "id": "fenix",
+   "level": 50,
+   "name": "Fênix Holográfica",
+   "tagline": "Película holográfica com chamas que mudam de cor conforme o ângulo.",
+   "paint": "#d6361f:lenda-fenix",
+   "colors": [
+    "#ff4d1f",
+    "#ffc24a",
+    "#33e0ff"
+   ]
+  },
+  {
+   "id": "aurora",
+   "level": 100,
+   "name": "Cromo Aurora",
+   "tagline": "Metal líquido espelhado, com ondas de aurora boreal correndo pela lataria.",
+   "paint": "#cfd8e2:lenda-aurora",
+   "colors": [
+    "#7dffcf",
+    "#5b8cff",
+    "#d58bff"
+   ]
+  },
+  {
+   "id": "nebulosa",
+   "level": 150,
+   "name": "Nebulosa",
+   "tagline": "Preto profundo com uma galáxia viva por baixo do verniz.",
+   "paint": "#0b0820:lenda-nebulosa",
+   "colors": [
+    "#2a0f5e",
+    "#ff4fc3",
+    "#43c6ff"
+   ]
+  },
+  {
+   "id": "kintsugi",
+   "level": 200,
+   "name": "Samurai Kintsugi",
+   "tagline": "Laca negra partida e emendada com veios de ouro.",
+   "paint": "#14100e:lenda-kintsugi",
+   "colors": [
+    "#14100e",
+    "#ffc24a",
+    "#7a1010"
+   ]
+  }
+ ],
+ "levels": [
+  {
+   "n": 1,
+   "name": "Soltando a traseira",
+   "arena": "ilha",
+   "time": 90,
+   "goals": {
+    "points": 1500
+   },
+   "reward": 120,
+   "tip": "Segunda marcha, gira o volante e dá um toque no freio de mão. O resto é acelerador."
+  },
+  {
+   "n": 2,
+   "name": "Um atrás do outro",
+   "arena": "ilha",
+   "time": 90,
+   "goals": {
+    "points": 2400,
+    "drifts": {
+     "n": 3,
+     "min": 300
+    }
+   },
+   "reward": 130,
+   "tip": "Não precisa ser longo. Três drifts curtos e certinhos já contam."
+  },
+  {
+   "n": 3,
+   "name": "Segura mais um pouco",
+   "arena": "ilha",
+   "time": 80,
+   "goals": {
+    "points": 3000,
+    "hold": 4
+   },
+   "reward": 150,
+   "tip": "Quatro segundos no mesmo drift: volante para o lado da rabeira e pé constante."
+  },
+  {
+   "n": 4,
+   "name": "Pétalas na pista",
+   "arena": "sakura",
+   "time": 90,
+   "goals": {
+    "points": 4000
+   },
+   "reward": 170,
+   "tip": "Curvas largas. Entre cedo e deixe o carro escorregar até a saída."
+  },
+  {
+   "n": 5,
+   "name": "Combo dobrado",
+   "arena": "sakura",
+   "time": 85,
+   "goals": {
+    "points": 5000,
+    "combo": 2
+   },
+   "reward": 190,
+   "tip": "O combo sobe a cada dois segundos sem alinhar. Quem alinha perde o embalo."
+  },
+  {
+   "n": 6,
+   "name": "Sem encostar no muro",
+   "arena": "sakura",
+   "time": 85,
+   "goals": {
+    "points": 5200,
+    "clean": true
+   },
+   "reward": 220,
+   "tip": "Bateu, acabou. Prefira menos ângulo e mais controle."
+  },
+  {
+   "n": 7,
+   "name": "Luz de letreiro",
+   "arena": "neon",
+   "time": 85,
+   "goals": {
+    "points": 6200
+   },
+   "reward": 240,
+   "tip": "Esquina de 90 graus pede freio de mão antes da curva, não no meio dela."
+  },
+  {
+   "n": 8,
+   "name": "Cinco esquinas",
+   "arena": "neon",
+   "time": 90,
+   "goals": {
+    "points": 7000,
+    "drifts": {
+     "n": 5,
+     "min": 700
+    }
+   },
+   "reward": 260,
+   "tip": "Cada esquina é um drift. Alinhe na reta e recomece."
+  },
+  {
+   "n": 9,
+   "name": "De lado e ligeiro",
+   "arena": "neon",
+   "time": 80,
+   "goals": {
+    "points": 7600,
+    "speed": {
+     "kmh": 50,
+     "secs": 6
+    }
+   },
+   "reward": 290,
+   "tip": "Só valem os segundos de lado acima de 50 por hora."
+  },
+  {
+   "n": 10,
+   "name": "Primeira noite de show",
+   "arena": "show",
+   "time": 80,
+   "goals": {
+    "points": 9500,
+    "single": 3500
+   },
+   "reward": 580,
+   "tip": "Casa cheia! Um drift só, longo, valendo 3.500. Use o oval inteiro."
+  },
+  {
+   "n": 11,
+   "name": "Volta no reator",
+   "arena": "orbita",
+   "time": 80,
+   "goals": {
+    "points": 10000
+   },
+   "reward": 350,
+   "tip": "No miolo da estação, gire em volta do reator sem soltar o acelerador."
+  },
+  {
+   "n": 12,
+   "name": "Ângulo aberto",
+   "arena": "orbita",
+   "time": 80,
+   "goals": {
+    "points": 10500,
+    "angle": {
+     "deg": 30,
+     "secs": 8
+    }
+   },
+   "reward": 380,
+   "tip": "Trinta graus ou mais. Se rodar, foi acelerador demais."
+  },
+  {
+   "n": 13,
+   "name": "Sete segundos no vácuo",
+   "arena": "orbita",
+   "time": 75,
+   "goals": {
+    "points": 11500,
+    "hold": 7
+   },
+   "reward": 410,
+   "tip": "Curva de raio constante é feita para segurar."
+  },
+  {
+   "n": 14,
+   "name": "Porta do inferno",
+   "arena": "inferno",
+   "time": 85,
+   "goals": {
+    "points": 13500
+   },
+   "reward": 450,
+   "tip": "Raio longo, terceira marcha. A lava fica do lado de fora do muro, relaxe."
+  },
+  {
+   "n": 15,
+   "name": "Brasa acesa",
+   "arena": "inferno",
+   "time": 80,
+   "goals": {
+    "points": 13800,
+    "speed": {
+     "kmh": 60,
+     "secs": 9
+    }
+   },
+   "reward": 480,
+   "tip": "Aqui a velocidade paga mais que o ângulo."
+  },
+  {
+   "n": 16,
+   "name": "Travessia limpa",
+   "arena": "inferno",
+   "time": 80,
+   "goals": {
+    "points": 14200,
+    "clean": true
+   },
+   "reward": 520,
+   "tip": "Sem bater. Olhe para a saída da curva, não para o muro."
+  },
+  {
+   "n": 17,
+   "name": "Combo triplo",
+   "arena": "sakura",
+   "time": 80,
+   "goals": {
+    "points": 15000,
+    "combo": 3
+   },
+   "reward": 560,
+   "tip": "Oito segundos sem alinhar. Emende os esses trocando o peso de lado."
+  },
+  {
+   "n": 18,
+   "name": "Ritmo de tambor",
+   "arena": "sakura",
+   "time": 80,
+   "goals": {
+    "points": 15500,
+    "drifts": {
+     "n": 6,
+     "min": 1500
+    }
+   },
+   "reward": 600,
+   "tip": "Seis batidas, uma por curva."
+  },
+  {
+   "n": 19,
+   "name": "Chuva de letreiros",
+   "arena": "neon",
+   "time": 75,
+   "goals": {
+    "points": 16000,
+    "angle": {
+     "deg": 32,
+     "secs": 11
+    }
+   },
+   "reward": 640,
+   "tip": "Asfalto molhado ajuda o ângulo. Dose o pé."
+  },
+  {
+   "n": 20,
+   "name": "Bis!",
+   "arena": "show",
+   "time": 75,
+   "goals": {
+    "points": 19500,
+    "single": 8000
+   },
+   "reward": 1220,
+   "tip": "A plateia quer um drift de 8.000. Contorne os dois palcos num oito só."
+  },
+  {
+   "n": 21,
+   "name": "Sem pausa",
+   "arena": "ilha",
+   "time": 75,
+   "goals": {
+    "points": 19500,
+    "combo": 3
+   },
+   "reward": 720,
+   "tip": "A ilha de novo, agora sem respirar entre as curvas."
+  },
+  {
+   "n": 22,
+   "name": "Dez segundos",
+   "arena": "ilha",
+   "time": 70,
+   "goals": {
+    "points": 19500,
+    "hold": 10
+   },
+   "reward": 770,
+   "tip": "O pátio de 360 graus é seu amigo."
+  },
+  {
+   "n": 23,
+   "name": "Três pontas",
+   "arena": "orbita",
+   "time": 70,
+   "goals": {
+    "points": 20500,
+    "drifts": {
+     "n": 4,
+     "min": 3500
+    }
+   },
+   "reward": 820,
+   "tip": "Quatro drifts grandes. Use as pontes para trocar de lado."
+  },
+  {
+   "n": 24,
+   "name": "Órbita limpa",
+   "arena": "orbita",
+   "time": 70,
+   "goals": {
+    "points": 21000,
+    "combo": 3,
+    "clean": true
+   },
+   "reward": 860,
+   "tip": "Combo alto e lataria inteira."
+  },
+  {
+   "n": 25,
+   "name": "Lava na janela",
+   "arena": "inferno",
+   "time": 70,
+   "goals": {
+    "points": 22000,
+    "speed": {
+     "kmh": 65,
+     "secs": 12
+    }
+   },
+   "reward": 910,
+   "tip": "Doze segundos de lado acima de 65. Não levante o pé."
+  },
+  {
+   "n": 26,
+   "name": "Coração da cratera",
+   "arena": "inferno",
+   "time": 65,
+   "goals": {
+    "points": 21500,
+    "angle": {
+     "deg": 35,
+     "secs": 13
+    }
+   },
+   "reward": 960,
+   "tip": "A praça do meio aceita ângulo de sobra."
+  },
+  {
+   "n": 27,
+   "name": "Esquina perfeita",
+   "arena": "neon",
+   "time": 70,
+   "goals": {
+    "points": 23000,
+    "drifts": {
+     "n": 6,
+     "min": 2200
+    }
+   },
+   "reward": 1020,
+   "tip": "Seis esquinas valendo 2.200 cada."
+  },
+  {
+   "n": 28,
+   "name": "Combo máximo",
+   "arena": "neon",
+   "time": 70,
+   "goals": {
+    "points": 24500,
+    "combo": 4
+   },
+   "reward": 1070,
+   "tip": "Doze segundos de lado, sem alinhar. É o teto do combo."
+  },
+  {
+   "n": 29,
+   "name": "Portal vermelho",
+   "arena": "sakura",
+   "time": 70,
+   "goals": {
+    "points": 25500,
+    "hold": 11
+   },
+   "reward": 1120,
+   "tip": "Rodeie o pagode sem perder a pose."
+  },
+  {
+   "n": 30,
+   "name": "Noite de gala",
+   "arena": "show",
+   "time": 65,
+   "goals": {
+    "points": 28500,
+    "single": 15000,
+    "clean": true
+   },
+   "reward": 2120,
+   "tip": "Um drift de 15.000 e nenhum arranhão."
+  },
+  {
+   "n": 31,
+   "name": "Relógio curto",
+   "arena": "ilha",
+   "time": 55,
+   "goals": {
+    "points": 23000
+   },
+   "reward": 1240,
+   "tip": "Menos de um minuto. A primeira curva já tem de contar."
+  },
+  {
+   "n": 32,
+   "name": "Sangue frio",
+   "arena": "orbita",
+   "time": 55,
+   "goals": {
+    "points": 23500,
+    "hold": 9,
+    "clean": true
+   },
+   "reward": 1300,
+   "tip": "O vazio está logo ali. Sem pressa e sem bater."
+  },
+  {
+   "n": 33,
+   "name": "Fogo cruzado",
+   "arena": "inferno",
+   "time": 55,
+   "goals": {
+    "points": 24500,
+    "drifts": {
+     "n": 4,
+     "min": 4500
+    }
+   },
+   "reward": 1360,
+   "tip": "Quatro drifts de 4.500 em menos de um minuto."
+  },
+  {
+   "n": 34,
+   "name": "Atalho da praça",
+   "arena": "neon",
+   "time": 55,
+   "goals": {
+    "points": 25000,
+    "angle": {
+     "deg": 38,
+     "secs": 13
+    }
+   },
+   "reward": 1420,
+   "tip": "Entre pela praça e abra o ângulo."
+  },
+  {
+   "n": 35,
+   "name": "Vento nas cerejeiras",
+   "arena": "sakura",
+   "time": 55,
+   "goals": {
+    "points": 25500,
+    "speed": {
+     "kmh": 68,
+     "secs": 13
+    }
+   },
+   "reward": 1480,
+   "tip": "Rápido e de lado, o caminho todo."
+  },
+  {
+   "n": 36,
+   "name": "Dois palcos",
+   "arena": "show",
+   "time": 55,
+   "goals": {
+    "points": 27500,
+    "combo": 4
+   },
+   "reward": 1550,
+   "tip": "Combo cheio dando a volta nos dois."
+  },
+  {
+   "n": 37,
+   "name": "Quatorze segundos",
+   "arena": "ilha",
+   "time": 55,
+   "goals": {
+    "points": 28000,
+    "hold": 14
+   },
+   "reward": 1610,
+   "tip": "Respire. É só manter."
+  },
+  {
+   "n": 38,
+   "name": "Gravidade zero",
+   "arena": "orbita",
+   "time": 55,
+   "goals": {
+    "points": 28500,
+    "angle": {
+     "deg": 40,
+     "secs": 14
+    },
+    "clean": true
+   },
+   "reward": 1680,
+   "tip": "Muito ângulo e zero erro."
+  },
+  {
+   "n": 39,
+   "name": "Erupção",
+   "arena": "inferno",
+   "time": 55,
+   "goals": {
+    "points": 29500,
+    "single": 17000
+   },
+   "reward": 1750,
+   "tip": "Junte tudo num drift só."
+  },
+  {
+   "n": 40,
+   "name": "Encore",
+   "arena": "show",
+   "time": 50,
+   "goals": {
+    "points": 30000,
+    "single": 18000,
+    "combo": 4
+   },
+   "reward": 3280,
+   "tip": "Cinquenta segundos para calar a arena."
+  },
+  {
+   "n": 41,
+   "name": "Quarenta segundos",
+   "arena": "neon",
+   "time": 40,
+   "goals": {
+    "points": 21500
+   },
+   "reward": 1890,
+   "tip": "Não dá tempo de aquecer. Largou, virou."
+  },
+  {
+   "n": 42,
+   "name": "Lâmina",
+   "arena": "sakura",
+   "time": 50,
+   "goals": {
+    "points": 29500,
+    "combo": 4,
+    "clean": true
+   },
+   "reward": 1960,
+   "tip": "Combo cheio, muro longe."
+  },
+  {
+   "n": 43,
+   "name": "Velocidade de fuga",
+   "arena": "orbita",
+   "time": 50,
+   "goals": {
+    "points": 30500,
+    "speed": {
+     "kmh": 72,
+     "secs": 15
+    }
+   },
+   "reward": 2040,
+   "tip": "Quinze segundos de lado acima de 72."
+  },
+  {
+   "n": 44,
+   "name": "Rio de lava",
+   "arena": "inferno",
+   "time": 50,
+   "goals": {
+    "points": 31500,
+    "drifts": {
+     "n": 3,
+     "min": 9000
+    }
+   },
+   "reward": 2120,
+   "tip": "Três drifts de 9.000. Não desperdice nenhum."
+  },
+  {
+   "n": 45,
+   "name": "Curto-circuito",
+   "arena": "neon",
+   "time": 50,
+   "goals": {
+    "points": 32000,
+    "angle": {
+     "deg": 42,
+     "secs": 17
+    }
+   },
+   "reward": 2190,
+   "tip": "Quase de costas, a cidade inteira."
+  },
+  {
+   "n": 46,
+   "name": "Mestre da ilha",
+   "arena": "ilha",
+   "time": 50,
+   "goals": {
+    "points": 33000,
+    "hold": 18
+   },
+   "reward": 2270,
+   "tip": "Dezoito segundos no mesmo drift, em casa."
+  },
+  {
+   "n": 47,
+   "name": "Sem rede",
+   "arena": "orbita",
+   "time": 45,
+   "goals": {
+    "points": 31000,
+    "single": 20000,
+    "clean": true
+   },
+   "reward": 2350,
+   "tip": "Um drift de 20.000 e nada de muro."
+  },
+  {
+   "n": 48,
+   "name": "Último portal",
+   "arena": "sakura",
+   "time": 45,
+   "goals": {
+    "points": 32000,
+    "combo": 4,
+    "angle": {
+     "deg": 40,
+     "secs": 18
+    }
+   },
+   "reward": 2430,
+   "tip": "Tudo o que você aprendeu, em 45 segundos."
+  },
+  {
+   "n": 49,
+   "name": "Olho do vulcão",
+   "arena": "inferno",
+   "time": 45,
+   "goals": {
+    "points": 33500,
+    "speed": {
+     "kmh": 70,
+     "secs": 16
+    },
+    "clean": true
+   },
+   "reward": 2520,
+   "tip": "Rápido, limpo e quente."
+  },
+  {
+   "n": 50,
+   "name": "A Fênix",
+   "arena": "show",
+   "time": 60,
+   "goals": {
+    "points": 48000,
+    "single": 30000,
+    "combo": 4,
+    "clean": true
+   },
+   "reward": 7800,
+   "tip": "É aqui que nasce uma lenda. A casa está cheia por sua causa."
+  }
+ ]
+}

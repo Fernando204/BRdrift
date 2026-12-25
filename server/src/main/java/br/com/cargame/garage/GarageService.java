@@ -175,6 +175,7 @@ public class GarageService {
             car.parts().forEach(p -> colors.put(p.id(), fullColor.toLowerCase()));
             owned.getKit().stream().filter(id -> paintable(car, id)).forEach(id -> colors.put(id, fullColor.toLowerCase()));
         } else wanted.forEach((part, hex) -> colors.put(part, hex.toLowerCase()));
+        owned.setSkin(null);                       // a tinta nova aparece: a skin volta para o inventário
         users.save(user);
         return cost;
     }

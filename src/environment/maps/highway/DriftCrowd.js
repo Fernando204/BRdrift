@@ -100,9 +100,13 @@ export function plazaCrowd() {
 }
 
 export class DriftCrowd {
-  constructor(cx) {
+  /**
+   * @param options outro lugar (as arenas): people (a lista), caps (figuras por nível de detalhe), far (m até onde aparecem),
+   *   light (shader) => void no lugar da luz da Ilha e plaza: false (sem os personagens completos da praça)
+   */
+  constructor(cx, { people = [...standCrowd(), ...plazaCrowd()], caps = CAP, far = 0, light = null, plaza = true } = {}) {
     this.cx = cx;
-    this.people = [...standCrowd(), ...plazaCrowd()];
+    this.people = people, this.caps = caps, this.far = far, this.light = light, this.plaza = plaza;
     this.uniforms = { uTime: { value: 0 }, uCheer: { value: 0 }, uFocus: { value: { x: 0, y: 0 } } };
     this.cheer = 0, this.time = 0, this.stamp = -1;
     this.agents = [], this.active = false;
@@ -114,7 +118,7 @@ export class DriftCrowd {
   #material(g) {
     const m = new MeshLambertMaterial({ color: 0xffffff, side: DoubleSide }), U = this.uniforms, [sy, sz] = g.userData.shoulder, [ny, nz] = g.userData.neck;
     m.onBeforeCompile = shader => {
-      patchLit(shader, 0.9, true);
+      this.light ? this.light(shader) : patchLit(shader, 0.9, true);
       Object.assign(shader.uniforms, U);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
         attribute vec2 aPart; attribute vec3 aShirt, aPants, aSkin, aHair; attribute vec4 aLook;
@@ -155,7 +159,7 @@ export class DriftCrowd {
           }`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint;').replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vTint;');
     };
-    m.customProgramCacheKey = () => `drift-crowd-${sy}-${sz}`;
+    m.customProgramCacheKey = () => `drift-crowd-${this.light ? 'arena-' : ''}${sy}-${sz}`;
     return m;
   }
 
@@ -163,7 +167,7 @@ export class DriftCrowd {
     this.sets = [];
     ['near', 'mid', 'far'].forEach((name, lod) => {
       for (const seated of [true, false]) {
-        const g = person(seated, lod), cap = seated ? CAP[name] : Math.ceil(CAP[name] * (lod ? 0.35 : 0.8)), mesh = new InstancedMesh(g, this.#material(g), cap), data = {};
+        const g = person(seated, lod), cap = seated ? this.caps[name] : Math.ceil(this.caps[name] * (lod ? 0.35 : 0.8)), mesh = new InstancedMesh(g, this.#material(g), cap), data = {};
         for (const [k, n] of [['aShirt', 3], ['aPants', 3], ['aSkin', 3], ['aHair', 3], ['aLook', 4]]) { data[k] = new InstancedBufferAttribute(new Float32Array(cap * n), n), data[k].setUsage(DynamicDrawUsage), g.setAttribute(k, data[k]); }
         mesh.instanceMatrix.setUsage(DynamicDrawUsage);
         mesh.count = 0, mesh.visible = false, mesh.boundingSphere = this.cx.bounds, mesh.castShadow = false, mesh.receiveShadow = lod < 2;
@@ -197,7 +201,7 @@ export class DriftCrowd {
     if (moved < 0.4 && turned > 0.9998) return;
     if (now - L.t < 0.12 && moved < 6 && turned > 0.97) return;
     L.u = cam.u, L.v = cam.v, L.du = du, L.dv = dv, L.t = now;
-    const cos = Math.cos(Math.min(1.45, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + 0.3)), M = this.M, T = this.T, far = this.cx.night ? NIGHT_FAR : FAR, y = camera.position.y;
+    const cos = Math.cos(Math.min(1.45, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + 0.3)), M = this.M, T = this.T, far = this.far || (this.cx.night ? NIGHT_FAR : FAR), y = camera.position.y;
     for (const s of this.sets) s.n = 0;
     for (let i = 0; i < this.people.length; i++) {
       const o = i * 16, dx = M[o + 12] - cam.u, dz = M[o + 14] - cam.v, dy = M[o + 13] - y, r = Math.hypot(dx, dz);
@@ -235,7 +239,7 @@ export class DriftCrowd {
     this.burst = Math.max(0, (this.burst || 0) - dt / 5);
     this.cheer += (Math.max(want, this.burst * 0.9) - this.cheer) * Math.min(1, dt * (want > this.cheer ? 1.6 : 0.7));
     U.uCheer.value = this.cheer;
-    this.#characters(dt, game, focus);
+    if (this.plaza) this.#characters(dt, game, focus);
   }
 
   // ------------------------------------------------------------------ personagens completos na praça

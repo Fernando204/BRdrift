@@ -73,6 +73,8 @@ import { CITY_FRAME } from '../environment/workshop/WorkshopLayout.js';
 import { CLUB_HEADING_TO_BUILDING, clubWorldPoint } from '../environment/club/ClubLayout.js';
 import { ResidenceManager } from '../environment/residence/ResidenceManager.js';
 import { GarageManager } from '../environment/garage/GarageManager.js';
+import { ARENAS, ARENA_IDS } from '../environment/maps/arena/arenas.config.js';
+import { DriftTrail } from '../drift/DriftTrail.js';
 import { DriftGuru } from '../environment/guru/DriftGuru.js';
 import { DealerManager } from '../environment/dealer/DealerManager.js';
 import { TrailerSystem } from '../systems/TrailerSystem.js';
@@ -85,10 +87,10 @@ import { updateCabinLight } from '../vehicles/CabinLight.js';
 import { FINISHES, withType } from '../vehicles/Finishes.js';
 import { deviceName } from '../input/wheel/deviceId.js';
 
-const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora' };
+const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora', ...Object.fromEntries(Object.values(ARENAS).map(a => [a.id, a.name])) };
 const CABIN_LIGHT_AFTER_EXIT = 8;   // s
 const TRAVEL_MIN_MS = 1800;
-const TUNNEL_MAPS = ['salto', 'praia', 'rodovia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora'];   // ligados por túneis (dentro de uma sala dá para ir de um ao outro)
+const TUNNEL_MAPS = ['salto', 'praia', 'rodovia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora', ...ARENA_IDS];   // ligados por túneis (dentro de uma sala dá para ir de um ao outro)
 const SAVE_POSITION_EVERY = 15;           // s: grava a posição online de tempos em tempos   // a tela do túnel fica pelo menos isso (dá tempo de ver a animação)
 
 const LOGIN_AGAIN = 'Entrar de novo';      // botão do aviso de conexão quando a sessão expirou
@@ -189,6 +191,7 @@ export class Game {
     this.trailer = new TrailerSystem(this);       // carreta do caminhão: engate, desengate e física articulada
     this.freight = new FreightSystem(this);       // transporte de cargas: centros logísticos, contratos, carga na carreta e GPS
     this.delivery = new DeliverySystem(this);     // entregas de comida: restaurantes, pedidos, retirada, entrega e carreira
+    this.trail = new DriftTrail(this);           // trilha de desafios do Guru (níveis, pistas e skins)
     this.guru = new DriftGuru(this);             // Guru do Drift: avalia o carro na Ilha do Drift
     this.dealer = new DealerManager(this);       // concessionária: vitrine do dia e compra de carros
     this.race = new RaceSystem(this);            // corridas de rua: largadas na cidade, grid com NPCs e resultado
@@ -200,7 +203,7 @@ export class Game {
     // fechou a aba: grava o que resta no tanque e, online, onde o jogador estava
     addEventListener('pagehide', () => { this.nitro.stop(true); this.fuel.flush(true); this.#savePosition(true); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.nitro.stop(true), this.fuel.flush(true), this.#savePosition(true); });
-    this.drift.onBank = (points, duration) => { this.race.onDriftBank(points); this.#bankDrift(points, duration); };
+    this.drift.onBank = (points, duration) => { if (this.trail.onBank(points)) return void this.hud.driftBanked(points); this.race.onDriftBank(points); this.#bankDrift(points, duration); };
     this.drift.onFail = () => this.hud.driftFail();
     this.mp.onPlayerJoin = p => { this.remote.add(p); this.iface.toast(`${p.name} entrou na sala`); };
     this.mp.onPlayerLeave = id => {
@@ -380,7 +383,7 @@ export class Game {
   get playing() { return this.started && this.vehicleReady && !this.paused; }
 
   /** Tela da peixaria, da garagem ou da concessionária aberta (o jogo fica parado atrás dela). */
-  get panelOpen() { return !!(this.fishShop?.open || this.garages?.open || this.dealer?.open || this.guru?.open || this.race?.panel.open || this.freight?.panel.open || this.delivery?.panel.open); }
+  get panelOpen() { return !!(this.fishShop?.open || this.garages?.open || this.dealer?.open || this.guru?.open || this.trail?.open || this.race?.panel.open || this.freight?.panel.open || this.delivery?.panel.open); }
 
   /** Posição seguida pela câmera, minimapa, GPS e sombras (o carro ou o jogador a pé). */
   get focus() {
@@ -471,12 +474,19 @@ export class Game {
     else this.applyProfileLook();
   }
 
+  /** Desfaz uma prévia de skin: a aparência que o carro tem de verdade. */
+  restoreLook() {
+    if (this.session.loggedIn) this.applyProfileLook();
+    else this.vehicle?.setSkin(this.trail.worn), this.trail.worn || this.setColor(this.settings.colorIndex);
+  }
+
   /** Pintura e altura compradas (online) aplicadas ao seu carro. */
   applyProfileLook() {
     if (this.session.loggedIn && this.vehicle) this.vehicle.applyLook(this.session.look(this.carKey));
     else if (this.vehicle) {
       const neon = this.settings.neon[this.vehicleId];
       this.vehicle.setNeon(neon?.enabled || false, neon?.color || DEFAULT_NEON_COLOR);
+      if (this.trail.worn) this.vehicle.setSkin(this.trail.worn);
       this.vehicle.setFairyLights(this.settings.fairyLights[this.vehicleId]);
     }
     this.applyTuning();
@@ -760,6 +770,7 @@ export class Game {
     this.garages.reset();
     this.dealer.reset();
     this.guru.reset();
+    this.trail.stop();
     this.boating.reset();
     this.fuel.setEnabled(false);
     this.mode = null;
@@ -787,6 +798,7 @@ export class Game {
    */
   #enterTunnel(tunnel) {
     // sem internet o mapa do outro lado não carregaria
+    if (this.trail.running) this.trail.stop();
     const reason = this.reconnector.active ? 'Sem conexão: o túnel abre quando a internet voltar'
       : this.taxi.busy ? 'Termine a corrida antes de pegar o túnel' : null;
     if (!reason) return void this.travelTo(tunnel.to, tunnel);
@@ -1016,6 +1028,10 @@ export class Game {
         if (code === 'Escape') e.preventDefault(), this.delivery.panel.closeRestaurant(), this.delivery.panel.closeResult();
         return true;
       }
+      if (this.trail.open) {                    // resultado do desafio ou conquista: Esc fecha
+        if (code === 'Escape') e.preventDefault(), this.trail.hud.escape();
+        return code !== 'Enter' && code !== 'Tab' && code !== 'Space';
+      }
       if (this.guru.open) {                     // avaliação do Guru do Drift: Esc fecha
         if (code === 'Escape') e.preventDefault(), this.guru.panel.close();
         return true;
@@ -1209,6 +1225,7 @@ export class Game {
     this.loadingMap = true;
     try {
       const map = await this.world.setMap(id);
+      this.lighting.setAtmosphere(map.atmosphere || null);
       await this.traffic.setMap(map);
       this.remote.setBoat(map.coast?.vessel || null);
       this.club.setMap(map);
@@ -1217,6 +1234,7 @@ export class Game {
       this.garages.setMap(map);
       this.dealer.setMap(map);
       this.guru.setMap(map);
+      if (this.trail.running) this.trail.stop();   // saiu da pista no meio do desafio
       this.environment.setRenderDistance(this.settings.renderDistance);
       this.applyWorldDetail();
       this.settings.mapId = id;
@@ -1329,6 +1347,7 @@ export class Game {
     const n = this.vehicleColors.length;
     this.settings.colorIndex = ((index % n) + n) % n;
     this.vehicle?.setColor(withType(this.vehicleColors[this.settings.colorIndex], this.settings.paintType));
+    if (!this.session?.loggedIn && this.trail?.worn) this.vehicle?.setSkin(this.trail.worn);
   }
 
   /** Predefinição Baixa/Média/Alta: ajusta todos os itens gráficos (cada um pode ser mudado depois). */
@@ -1590,7 +1609,7 @@ export class Game {
     if (id.startsWith('residencia-')) return void this.residence.run(id);
     if (id.startsWith('garagem')) return void this.garages.run(id);
     if (id === 'concessionaria') return void this.dealer.run();
-    if (id === 'guru') return void this.guru.run();
+    if (id === 'guru' || id === 'guru-pistas') return void this.guru.run(id);
     if (id.startsWith('frete')) return void this.freight.runAction(id);
     if (id.startsWith('entrega')) return void this.delivery.runAction(id);
     if (id.startsWith('corrida')) return void this.race.run(id);
@@ -1654,7 +1673,7 @@ export class Game {
     const garage = this.garages.outsideAction(), dealer = this.dealer.availableAction();
     if (dealer) list.unshift(dealer);
     const guru = this.guru.availableAction();
-    if (guru) list.unshift(guru);
+    if (guru) guru[2] ? list.unshift(guru) : list.push(guru);
     if (garage) list.unshift(garage), list.push(...this.garages.transportAction(garage));
     if (this.refuel.filling) list.push(['parar', 'Parar de abastecer', '']);
     if (this.#needsTow()) list.push(['guincho', 'Chamar guincho', '']);
@@ -1728,6 +1747,7 @@ export class Game {
       if (bench?.running) bench.afterPhysics();
       if (this.remote.count && !this.garages.stored) this.remote.collideLocal(ctrl.state);
       this.drift.update(dt, ctrl, this.player.inVehicle);
+      this.trail.update(dt);
       this.fuel.update(dt, ctrl);
       if (this.matchRoom && (this.positionTimer = (this.positionTimer ?? SAVE_POSITION_EVERY) - dt) <= 0) {
         this.positionTimer = SAVE_POSITION_EVERY;
@@ -1855,6 +1875,7 @@ export class Game {
     else if (inGarage) this.garages.constrainCamera(this.cameraController.camera);
     else this.residence.constrainCamera(this.cameraController.camera);   // dentro do prédio; na garagem, abaixo da laje
     if (this.workshop.active) this.workshop.updateCamera(this.cameraController.camera, dt);
+    if (this.trail.open) this.trail.hud.camera(this.cameraController.camera, ctrl.state);   // conquista: gira em volta do carro
     characterManager.update(dt, this.cameraController.camera);   // animações, LOD, mãos no volante
     this.vehicleCustomization.update(dt);
     const focus = this.focus;
@@ -1898,7 +1919,7 @@ export class Game {
     if (this.workshop.active) return;           // na oficina o carro é movido pela própria oficina
     if (this.garages.stored) return;            // carro guardado num galpão: fora do mundo
     const ctrl = this.controller, input = this.input, driving = this.player.inVehicle, inp = this.physicsInput;
-    const held = this.race.frozen || this.freight.holding;               // no grid até o "VAI": pode acelerar parado (giro), mas não sai
+    const held = this.race.frozen || this.trail.phase === 'count' || this.freight.holding;               // no grid até o "VAI": pode acelerar parado (giro), mas não sai
     inp.accel = driving ? input.value('accel') : 0;      // com o motor desligado a física ignora os pedais de torque
     inp.brake = driving ? input.value('brake') : 0;
     inp.handbrake = !driving || held || input.isDown('hb');

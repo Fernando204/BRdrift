@@ -21,6 +21,8 @@ const _sun = new Vector3(), _moon = new Vector3(), _below = new Vector3();
 /** Cena 3D base: céu (sol, lua, estrelas e nuvens), mapa de reflexos, neblina e o gramado infinito. */
 export class Environment {
   constructor(renderer) {
+    this.renderer = renderer;          // as arenas desenham o céu e os reflexos delas ao serem montadas
+    this.atmosphere = null;            // clima fixo do mapa (setAtmosphere)
     this.scene = new Scene();
     this.scene.fog = new Fog(DAY.fog, DAY.fogNear, 700);
     this.sunDirection = new Vector3(...SUN_DIRECTION).normalize();
@@ -73,6 +75,17 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
     this.renderDistance = null;
   }
 
+  /**
+   * Clima próprio de um mapa (arenas de drift): substitui a hora do dia enquanto ele estiver carregado; null volta ao normal.
+   * @param a { daylight, tint, sun: [x, y, z], fog, near, far, env } fog: cor da neblina; near e far em m; env: força dos reflexos do cenário
+   */
+  setAtmosphere(a) {
+    if (a === this.atmosphere) return;
+    this.atmosphere = a;
+    this.sky.mesh.visible = !a;
+    if (this.last) this.setDaylight(...this.last);
+  }
+
   /** O gramado acompanha o tamanho do mapa (a cidade é maior que o circuito). */
   setGroundScale(scale) {
     this.ground.scale.setScalar(scale);
@@ -117,6 +130,9 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
    * @param moonPhase fase da lua: 0 nova, 0,5 cheia
    */
   setDaylight(light, tint, sun, glow = sun, moonPhase = this.moonPhase) {
+    this.last = [light, tint, [sun[0] ?? sun.x, sun[1] ?? sun.y, sun[2] ?? sun.z], [glow[0] ?? glow.x, glow[1] ?? glow.y, glow[2] ?? glow.z], moonPhase];
+    const own = this.atmosphere;
+    if (own) light = own.daylight, tint = own.tint ?? 0, sun = own.sun;
     this.daylight = light;
     this.tint = tint;
     this.night = light < NIGHT_BELOW;
@@ -129,6 +145,7 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
     _sun.set(glow[0] ?? glow.x, glow[1] ?? glow.y, glow[2] ?? glow.z).normalize();
     _moon.copy(_sun).negate();                       // a lua fica do lado oposto ao sol
     this.sky.set(light, tint, _sun, _moon, moonPhase);
+    if (own) this.scene.environmentIntensity = own.env, fog.color.set(own.fog), fog.near = own.near;
     this.#applyFog();
   }
 
@@ -139,7 +156,7 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
 
   #applyFog() {
     const fog = this.scene.fog;
-    fog.far = this.renderDistance ?? NIGHT.fogFar + (this.mapFogFar - NIGHT.fogFar) * this.daylight;
+    fog.far = this.atmosphere ? Math.min(this.atmosphere.far, Math.max(this.renderDistance ?? 1e4, 420)) : this.renderDistance ?? NIGHT.fogFar + (this.mapFogFar - NIGHT.fogFar) * this.daylight;
     this.sky.setFog(fog.color, fog.far);
   }
 }

@@ -1,5 +1,6 @@
 import { evaluateDrift, guruSpeech, DRIFT_CLASSES } from '../vehicles/DriftAdvisor.js';
 import { $ } from '../utils/Helpers.js';
+import { TrailPanel } from './TrailPanel.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const coins = v => v.toLocaleString('pt-BR');
@@ -19,16 +20,25 @@ export class GuruPanel {
     this.open = false;
     this.visits = 0;
     this.last = new Map();
+    this.trail = new TrailPanel(game, this);
+    $('guru-abas').addEventListener('click', e => { const b = e.target.closest('button[data-aba]'); if (b) this.tab(b.dataset.aba); });
     $('guru-close').addEventListener('click', () => this.close());
     $('guru-leave').addEventListener('click', () => this.close());
     $('guru-recs').addEventListener('click', e => {
       const b = e.target.closest('button[data-go]');
       if (b) this.#goTo(b.dataset.go);
     });
-    game.session.onChange(() => { if (this.open) this.render(); });
+    game.session.onChange(() => { if (this.open) this.render(), this.trail.renderTrail(), this.trail.renderSkins(); });
   }
 
-  show() {
+  /** Troca de aba: 'trilha', 'pistas', 'skins' ou 'carro' (a avaliação). */
+  tab(name) {
+    for (const b of $('guru-abas').children) b.classList.toggle('on', b.dataset.aba === name), b.setAttribute('aria-selected', b.dataset.aba === name);
+    for (const [id, aba] of [['trilha', 'trilha'], ['pistas', 'pistas'], ['skins', 'skins'], ['guru-body', 'carro']]) $(id).hidden = aba !== name;
+    $(name === 'carro' ? 'guru-body' : name).scrollTop = 0;
+  }
+
+  show(tab = 'trilha') {
     const g = this.game;
     if (!g.vehicle) return;
     this.open = true;
@@ -36,7 +46,8 @@ export class GuruPanel {
     if (g.player.firstPerson.pointerLocked) g.player.firstPerson.exitPointerLock();
     $('guru').hidden = false;
     this.render(true);
-    $('guru-body').scrollTop = 0;
+    this.trail.render();
+    this.tab(tab);
   }
 
   close() {

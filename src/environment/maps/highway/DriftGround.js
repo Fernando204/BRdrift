@@ -35,6 +35,14 @@ function noisePixels() {
   return data;
 }
 
+/** Só o ruído, numa textura que se repete (piso das arenas). */
+export function createNoiseTexture() {
+  const t = new DataTexture(noisePixels(), NOISE, NOISE, RGBAFormat);
+  t.magFilter = LinearFilter, t.minFilter = LinearMipmapLinearFilter, t.generateMipmaps = true, t.anisotropy = 4;
+  t.wrapS = t.wrapT = RepeatWrapping, t.needsUpdate = true;
+  return t;
+}
+
 /**
  * Mapa do terreno: R o quanto se está perto do encontro de pavimento com terra (terra batida, poeira), G borracha nas ligações,
  * B chão sem grama ao pé das árvores. kinds: o piso em cada ponto (para plantar as touceiras).

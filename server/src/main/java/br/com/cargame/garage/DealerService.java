@@ -214,7 +214,7 @@ public class DealerService {
         CarCatalog.Rarity rarity = d.rarityOf(car.id()).orElse(new CarCatalog.Rarity("comum", "Comum", Map.of()));
         ProfileService.Look look = new ProfileService.Look(null, car.id(), null, null, colors, lowering, List.copyOf(kit), List.copyOf(kit),
                 wheels, wheels == null ? List.of() : List.of(wheels), turbo, turbo, nitroKit, nitro, Map.of(), Map.of(), null,
-                neon, neonColor, 0, 0, null, List.of(), null, null, null, List.of(), null, null, null, null, List.of(), null);
+                neon, neonColor, 0, 0, null, List.of(), null, null, null, List.of(), null, null, null, null, List.of(), null, null);
         return new Offer(slot, car.id(), car.name(), rarity.id(), rarity.name(), color, tuned, List.copyOf(mods), price, look);
     }
 }

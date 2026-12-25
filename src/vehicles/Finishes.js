@@ -1,4 +1,5 @@
-import { PEARL_COAT } from './CityLight.js';
+import { LEGEND_COATS, PEARL_COAT } from './CityLight.js';
+import TRAIL from '../drift/trail.json' with { type: 'json' };
 
 /**
  * Acabamentos metálicos da pintura (carroceria, peças e rodas). Cada um é uma cor reservada da paleta: o que se guarda na conta,
@@ -23,7 +24,16 @@ export const PAINT_TYPES = Object.freeze([
   { id: 'metalica', name: 'Metálica', surface: { metalness: 0.72, roughness: 0.4, clearcoat: 1 } },
   { id: 'perolizada', name: 'Perolizada', surface: { metalness: 0.3, roughness: 0.36, clearcoat: PEARL_COAT } },
 ]);
-const byType = new Map(PAINT_TYPES.map(t => [t.id, t]));
+/** Skins lendárias da trilha do Guru do Drift: tipos reservados ("lenda-*"), que não se compram (o servidor recusa pintar com eles). */
+const LEGENDS = [
+  { id: 'lenda-fenix', name: 'Fênix Holográfica', surface: { metalness: 0.55, roughness: 0.24, clearcoat: LEGEND_COATS.fenix } },
+  { id: 'lenda-aurora', name: 'Cromo Aurora', surface: { metalness: 1, roughness: 0.07, clearcoat: LEGEND_COATS.aurora } },
+  { id: 'lenda-nebulosa', name: 'Nebulosa', surface: { metalness: 0.1, roughness: 0.3, clearcoat: LEGEND_COATS.nebulosa } },
+  { id: 'lenda-kintsugi', name: 'Samurai Kintsugi', surface: { metalness: 0.05, roughness: 0.3, clearcoat: LEGEND_COATS.kintsugi } },
+];
+const byType = new Map([...PAINT_TYPES, ...LEGENDS].map(t => [t.id, t]));
+/** Pintura ("#cor:lenda-...") de uma skin pelo id, ou null. */
+export const legendPaint = skin => TRAIL.skins.find(s => s.id === skin)?.paint || null;
 const SHEEN = {   // brilho da amostra de cada tipo, por cima da cor
   brilhante: 'radial-gradient(circle at 32% 28%,#fff 0 10%,rgba(255,255,255,.35) 18%,transparent 42%)',
   perolizada: 'linear-gradient(135deg,rgba(255,120,220,.45),rgba(255,255,255,.55) 40%,rgba(90,220,255,.45) 75%,rgba(120,90,255,.4))',
@@ -34,7 +44,7 @@ export const hexOf = paint => String(paint).split(':')[0];
 export const typeOf = paint => byType.get(String(paint).split(':')[1]) || PAINT_TYPES[0];
 export const finishOf = paint => byHex.get(hexOf(paint).toLowerCase()) || null;
 /** A cor com o tipo de pintura (id de PAINT_TYPES); prateado, cromado e dourado ficam como são. */
-export const withType = (paint, type) => (type && type !== 'normal' && byType.has(type) && !finishOf(paint) ? `${hexOf(paint)}:${type}` : hexOf(paint));
+export const withType = (paint, type) => (type && type !== 'normal' && PAINT_TYPES.some(t => t.id === type) && !finishOf(paint) ? `${hexOf(paint)}:${type}` : hexOf(paint));
 /** Fundo CSS de uma amostra de cor. */
 export const swatchOf = paint => finishOf(paint)?.swatch || (SHEEN[typeOf(paint).id] ? `${SHEEN[typeOf(paint).id]},${hexOf(paint)}` : hexOf(paint));
 export const colorName = paint => finishOf(paint)?.name || (typeOf(paint).surface ? `${hexOf(paint)} (${typeOf(paint).name.toLowerCase()})` : hexOf(paint));

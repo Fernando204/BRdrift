@@ -1,3 +1,4 @@
+import { isArena } from './arena/arenas.config.js';
 import {
   Group, Mesh, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, MeshBasicMaterial, DoubleSide,
   BoxGeometry, CylinderGeometry, ConeGeometry, PlaneGeometry, InstancedMesh, Matrix4, Vector3, Quaternion, Color,
@@ -791,10 +792,15 @@ export class HighwayMap {
 
   /** Quem chega por uma das cidades reaparece na pista de volta, em frente à saída; os demais, na boca do túnel. */
   tunnelArrival(from) {
+    if (isArena(from)) return this.driftway.arrival;
     const ex = this.exits.find(e => e.id === from);
     if (from === this.end.id) return this.end.tunnel.arrival();
     return ex ? ex.arrival() : this.tunnel.arrival();
   }
+
+  /** Largada dos desafios do Guru e o painel que leva às arenas (Ilha do Drift). */
+  get startLine() { return this.driftway.startLine; }
+  atTerminal(x, z) { return this.driftway.atTerminal(x, z); }
 
   addObstacle(o) {
     this.rects.push(o);
