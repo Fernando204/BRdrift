@@ -258,6 +258,8 @@ export class CharacterModel {
 
   dispose() {
     this.scene.removeFromParent();
+    // a textura dos ossos é deste personagem: sem liberar, cada troca de mapa deixava algumas para trás
+    this.scene.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); });
     if (!this.custom) releaseBodyMaterial(this.look);
     // geometrias e texturas são da biblioteca (compartilhadas): não são liberadas aqui
   }

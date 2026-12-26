@@ -46,7 +46,7 @@ export class DriftTrail {
     const g = this.game;
     if (this.online) {
       g.session.set(await g.api.skin(g.carKey, id));
-      return g.applyProfileLook();
+      return g.onLookChanged();                 // aplica no carro e avisa a sala: os outros também veem
     }
     this.saved.worn[g.vehicleId] = id || undefined, this.#write();
     g.vehicle.setSkin(this.worn);
