@@ -234,6 +234,3 @@ export const APARTMENT_DOOR_LEAVES = Object.freeze({
   bath: Object.freeze([5.54, 2.165, 6.34, 2.2]),        // dobradiça em (5,54; 2,2), abre para o banheiro
   bedroom: Object.freeze([5.54, 2.7, 6.34, 2.735]),     // dobradiça em (5,54; 2,7), abre para o quarto
 });
-
-/** Teto do apartamento (câmera em 3ª pessoa). */
-export const APARTMENT_CEILING = APARTMENT.height;

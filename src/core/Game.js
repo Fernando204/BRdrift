@@ -1047,7 +1047,7 @@ export class Game {
         if (code === 'Escape') e.preventDefault(), this.guru.panel.close();
         return true;
       }
-      if (this.garages.open || this.dealer.open || this.race.panel.open) {   // garagem, concessionária e corrida: o mesmo
+      if (this.garages.open || this.dealer.open || this.race.panel.open || this.freight.panel.open) {   // garagem, concessionária, corrida e fretes: o mesmo
         if (code === 'Escape') e.preventDefault(), this.garages.closePanels(), this.dealer.panel.close(), this.race.panel.close(), this.freight.panel.close();
         return true;
       }

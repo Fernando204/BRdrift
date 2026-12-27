@@ -97,7 +97,7 @@ export class ClubManager {
     );
     // compila já os materiais do exterior (inclusive os que só aparecem à noite): anoitecer não engasga
     const { renderer, cameraController, scene } = this.game;
-    renderer.renderer.compileAsync(this.site.root, cameraController.camera, scene).catch(() => {});
+    renderer.compile(this.site.root, cameraController.camera, scene).catch(() => {});
   }
 
   /** Vaga ocupada pelo carro do jogador ou pelo próprio jogador (carros não aparecem sobrepostos). */
@@ -196,11 +196,11 @@ export class ClubManager {
   }
 
   async #compile(interior) {
-    const r = this.game.renderer.renderer, camera = this.game.cameraController.camera;
-    await r.compileAsync(interior.scene, camera);
+    const r = this.game.renderer, camera = this.game.cameraController.camera;   // compile() seguro: não trava se um material for descartado no meio
+    await r.compile(interior.scene, camera);
     // o personagem do jogador também vai para o interior: seus materiais com as luzes de lá
     const root = this.game.player.character.root;
-    if (root) await r.compileAsync(root, camera, interior.scene);
+    if (root) await r.compile(root, camera, interior.scene);
   }
 
   #releaseInterior() {
@@ -218,8 +218,8 @@ export class ClubManager {
     interior.crowd.setAuthority(!this.game.mp.inRoom || this.hostId === this.game.mp.you);
     interior.update(0, this.game.player.body);
     this.#applyPendingSnapshot();
-    const r = this.game.renderer.renderer, camera = this.game.cameraController.camera;
-    for (const root of interior.crowd.roots()) await r.compileAsync(root, camera, interior.scene).catch(() => {});
+    const r = this.game.renderer, camera = this.game.cameraController.camera;   // compile() seguro: não trava se um material for descartado no meio
+    for (const root of interior.crowd.roots()) await r.compile(root, camera, interior.scene).catch(() => {});
   }
 
   // ------------------------------------------------------------------ entrar e sair

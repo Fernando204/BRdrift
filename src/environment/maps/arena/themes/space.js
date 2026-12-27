@@ -5,7 +5,7 @@ import { along, centerOf, instancesByCell, rockGeometry } from './common.js';
 
 /** Estação Órbita: anel suspenso no espaço, com um planeta embaixo, o reator no miolo, naves atracadas e a galáxia em volta. */
 const { sin, cos, PI, atan2 } = Math;
-const HULL = '#8d95a6', HULL2 = '#6a7286', DARK = '#23283a', DEEP = '#141828', BLUE = '#4f9bff', VIOLET = '#a45cff', ICE = '#cfe4ff';
+const HULL = '#8d95a6', HULL2 = '#6a7286', DARK = '#23283a', DEEP = '#141828', BLUE = '#4f9bff', VIOLET = '#a45cff';
 
 const SKY = `
   vec3 ax = normalize(vec3(0.32, 0.84, 0.44)); float lat = dot(d, ax), n = fbm3(d * 3.1 + 5.0), m = fbm3(d * 7.0 + n * 2.2), q = fbm3(d * 1.6 + 21.0);
@@ -61,7 +61,7 @@ export const space = {
   },
 
   build(cx) {
-    const { L, U, group, solid, steel, neon, rand, glow } = cx, F = L.field, C = centerOf(cx);
+    const { L, U, solid, neon, rand, glow } = cx, F = L.field, C = centerOf(cx);
     // casco: a pista tem espessura, com uma passarela técnica e luzes por fora do muro
     const S = solid.at(0, 0), G = neon.at(0, 0);
     for (const w of L.walls) {

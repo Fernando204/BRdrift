@@ -575,7 +575,7 @@ export class HighwayMap {
       concrete.vert(C.x + sx * (RING.face + 0.4), -DECK_DEPTH, C.z + cz * (RING.face + 0.4));
       if (k) grass.upTri(c0, c0 + k, c0 + k + 1), concrete.upTri(b0, b0 + k, b0 + k + 1);
     }
-    const col = this.column, box = this.box;
+    const col = this.column;
     for (let k = 0; k < 6; k++) {
       const [sx, cz] = dir(back + Math.PI / 6 + k * Math.PI / 3);
       concrete.add(col, placed(C.x + sx * 26, (WATER - 5 - DECK_DEPTH) / 2, C.z + cz * 26, 0, 1.2, -DECK_DEPTH - WATER + 5, 1.2));

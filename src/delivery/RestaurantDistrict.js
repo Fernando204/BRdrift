@@ -62,7 +62,8 @@ export class RestaurantDistrict {
 
   surface(x, z, out) {
     for (const e of this.list) {
-      if (!inLot(e.site, x, z)) continue;
+      const s = e.site, R = e.reach ??= Math.hypot(s.w / 2, s.d) + 2;      // o alcance de nearSite, calculado uma vez
+      if (!(Math.abs(x - s.x) < R && Math.abs(z - s.z) < R) || !inLot(s, x, z)) continue;
       let y = e.floorY;
       if (y > ROAD_Y + 0.05) {        // pátio acima da rua: rampa na entrada do estacionamento
         const p = frameOf(e.site).toLocal(x, z), d = siteLayout(e.site).drive;

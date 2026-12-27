@@ -360,4 +360,3 @@ void main() {
 }
 
 export const vec2 = (x, y) => new Vector2(x, y);
-export const lerpHex = (a, b, t) => '#' + _c.set(a).lerp(new Color(b), t).getHexString();

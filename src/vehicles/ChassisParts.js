@@ -9,15 +9,6 @@
  * do pneu, relações de câmbio), não de "+X% de desempenho".
  */
 
-/** Grupos de chassi na oficina (categorias da aba Desempenho). */
-export const CHASSIS_GROUPS = [
-  { id: 'brakes', name: 'Freios' },
-  { id: 'tires', name: 'Pneus' },
-  { id: 'transmission', name: 'Transmissão' },
-  { id: 'suspension', name: 'Suspensão' },
-  { id: 'steering', name: 'Direção' },
-];
-
 export const CHASSIS_CATEGORIES = [
   // ------------------------------------------------------------------ freio de pé
   {

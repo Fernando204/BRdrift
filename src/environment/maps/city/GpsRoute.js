@@ -85,6 +85,9 @@ export class GpsRoute {
     this.timer = RECALC_INTERVAL;
     const origin = this.network.project(focus.x, focus.z);
     if (!origin) return;
+    // parado no mesmo lugar, com o mesmo destino: a rota, a faixa e o texto já são estes
+    if (this.route && this.routeFound && this.routedTo === this.destination && this.routedX === focus.x && this.routedZ === focus.z && this.routedAuto === this.autoClear) return;
+    this.routedTo = this.destination, this.routedX = focus.x, this.routedZ = focus.z, this.routedAuto = this.autoClear;
     const r = this.network.route(origin, this.destination);
     if (!r) {
       this.label = 'Sem caminho até o destino';

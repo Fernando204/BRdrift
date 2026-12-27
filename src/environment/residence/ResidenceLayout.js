@@ -100,12 +100,6 @@ export function placeResidence(site) {
   HEADING_TO_BUILDING = residenceHeading(0, -1);
 }
 
-/** Retângulo do lote [u0, v0, u1, v1] no formato de obstáculo do CityMap. */
-export function residenceRect(u0, v0, u1, v1) {
-  const c = residenceWorldPoint((u0 + u1) / 2, (v0 + v1) / 2);
-  return [c.x, c.z, COS, -SIN, Math.abs(u1 - u0) / 2, Math.abs(v1 - v0) / 2];
-}
-
 const near = (x, z, d = 40) => Math.abs(x - RESIDENCE_LAYOUT.x) < d && Math.abs(z - RESIDENCE_LAYOUT.z) < d;
 const inRect = (r, u, v, m = 0) => u > r.u0 - m && u < r.u1 + m && v > r.v0 - m && v < r.v1 + m;
 

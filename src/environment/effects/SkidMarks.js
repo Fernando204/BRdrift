@@ -20,6 +20,7 @@ class MarkBuffer {
     this.geometry.setAttribute('position', new BufferAttribute(this.positions, 3).setUsage(DynamicDrawUsage));
     this.geometry.setAttribute('color', new BufferAttribute(this.colors, 4).setUsage(DynamicDrawUsage));
     this.geometry.setIndex(index);
+    this.geometry.setDrawRange(0, 0);      // só o que já foi riscado é desenhado (o material continua visível: shader pronto)
     this.mesh = new Mesh(this.geometry, new MeshBasicMaterial({
       vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
@@ -37,6 +38,7 @@ class MarkBuffer {
 
   /** Quadrilátero entre a posição anterior (L0,R0) e a atual (L1,R1) das bordas do pneu. */
   addQuad(l0x, l0z, r0x, r0z, l1x, l1z, r1x, r1z, alpha0, alpha1, y0 = 0.04, y1 = y0) {
+    if (this.next < this.capacity) this.geometry.setDrawRange(0, (this.next + 1) * 6);
     const a = this.next++ % this.capacity, p = a * 12, c = a * 16, [r, g, b] = this.color;
     const P = this.positions, C = this.colors;
     P[p] = l0x, P[p + 1] = y0, P[p + 2] = l0z, P[p + 3] = r0x, P[p + 4] = y0, P[p + 5] = r0z;
@@ -51,6 +53,9 @@ class MarkBuffer {
   }
 
   clear() {
+    if (!this.next) return;
+    this.next = 0;
+    this.geometry.setDrawRange(0, 0);
     this.positions.fill(0);
     const pos = this.geometry.attributes.position;
     pos.clearUpdateRanges();     // o buffer inteiro é enviado

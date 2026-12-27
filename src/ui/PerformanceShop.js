@@ -547,7 +547,7 @@ export class PerformanceShop {
 
   /** O motor escolhido na lista: ficha técnica no carro, compatibilidade, avisos e o botão. */
   #swapDetail(config, setup, E, id) {
-    const orig = originalEngineId(config), target = swapId(config, id);
+    const target = swapId(config, id);
     const installed = (swapId(config, setup.engine) || null) === (target || null);
     const cmp = { ...setup, engine: target || undefined, boost: undefined };
     const T = engineFor(config, cmp), now = this.#metrics(config, setup), after = this.#metrics(config, cmp);
@@ -633,7 +633,6 @@ export class PerformanceShop {
   }
 
   #nitroView(config, setup, E) {
-    const cmp = this.#compareSetup(config, setup);
     const boost = E ? `+${E.spec.nitroShotCv} cv com o botão (acima de ${int(E.nitroFromRpm)} rpm)` : `+${Math.round(config.tuning.nitro.gain * 100)}% de torque com o botão`;
     let html = '';
     html += `<div class="section-title"><span class="ws-st">${icon('nitro')}Nitro</span> <span class="muted small perf-hint">segure <kbd>${this.game.input.label('nitro')}</kbd> acelerando</span></div>`

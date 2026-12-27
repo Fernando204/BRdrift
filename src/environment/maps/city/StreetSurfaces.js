@@ -94,7 +94,7 @@ export class StreetSurfaces {
   buildPlazas(buckets, plates) {
     const q = {};
     for (const rec of this.D.areas || []) {
-      const tipo = rec[0], pts = [];
+      const pts = [];
       let x = rec[1], z = rec[2];
       pts.push(x / 10, z / 10);
       for (let k = 3; k < rec.length; k += 2) x += rec[k], z += rec[k + 1], pts.push(x / 10, z / 10);

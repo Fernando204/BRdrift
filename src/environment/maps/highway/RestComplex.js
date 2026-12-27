@@ -7,7 +7,7 @@ import {
   S0, PLATFORM, FACE, F_WIDTH, STRIP_CENTER, AVENUE_B, RING, ROAD_W, VIA_W, DECEL, ACCEL, leftStrip, rightStrip, RIGHT_TAPER, NOSE_A, NOSE_B,
   buildViaductA, mirrorReverse, stationIn, CAR_LOT, CAR_ROWS, TRUCK_LOT, carStalls, truckStalls, RESTAURANT, SHOP, CANOPY,
 } from './RestLayout.js';
-import { Mapper, put, ribbon, stripe, fan, annulus, rectXZ, segDist } from './RestKit.js';
+import { Mapper, put, ribbon, stripe, fan, annulus, segDist } from './RestKit.js';
 import { ISLAND_TOP, CURB_REACH, circleCurbNormal, curbBand } from './Islands.js';
 import { buildBuildings } from './RestBuildings.js';
 import { HighwayStations } from './RestStations.js';
@@ -76,7 +76,7 @@ export class RestComplex {
 
   // ------------------------------------------------------------------ construção
   #build() {
-    const { Buf } = this.kit, M = this.M;
+    const { Buf } = this.kit;
     const names = ['asphalt', 'plaza', 'paint', 'yellow', 'red', 'curb', 'grass', 'concrete', 'metal', 'lamp', 'pool', 'stripes'];
     this.B = Object.fromEntries(names.map(n => [n, new Buf()]));
     this.box = new BoxGeometry(1, 1, 1);
@@ -474,7 +474,7 @@ export class RestComplex {
 
   // ------------------------------------------------------------------ placas nos pórticos de aviso
   #signage() {
-    const { hw, M, box } = this, B = this.B;
+    const { hw, box } = this, B = this.B;
     const gantry = (s, title, sub, dirSign) => {
       const p = hw.world(s, 0), h = p.h;
       for (const side of [-1, 1]) {
@@ -513,7 +513,6 @@ export class RestComplex {
   }
 
   // ------------------------------------------------------------------ física
-  #va = { d: 0, y: 0, half: 0 };
 
   /** Viaduto mais perto de (x, z) no nível y: { y, lat, d } ou null. */
   viaductAt(x, z, level = 0, slack = 0) {

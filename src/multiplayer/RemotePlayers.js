@@ -596,10 +596,10 @@ export class RemotePlayers {
       const driver = p.passengerDriverId && this.players.get(p.passengerDriverId);
       const localVehicle = p.passengerDriverId && this.localDriverVehicles.get(p.passengerDriverId);
       const state = (p.boatRole && this.boat?.state) || driver?.proxy.state || (localVehicle && {
-        x: localVehicle.root.position.x, z: localVehicle.root.position.z,
+        x: localVehicle.root.position.x, z: localVehicle.root.position.z, groundY: localVehicle.root.position.y,
       }) || p.proxy.state;
       if (p.onFoot && !driver) _v.set(p.foot.x, p.foot.y + p.character.height + 0.35, p.foot.z);
-      else _v.set(state.x, 2.0, state.z);
+      else _v.set(state.x, (state.groundY || 0) + 2, state.z);   // no relevo e nos andares, em cima do carro (não enterrado)
       const dist = _v.distanceTo(cam.position);
       _v.project(cam);
       const show = visible && p.vehicle && p.snapshots.length && this.#here(p) && _v.z < 1 && dist < LABEL_RANGE;

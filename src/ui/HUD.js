@@ -153,14 +153,13 @@ export class HUD {
 
   /** Destino do GPS ("◆ Rua X · 1,2 km"). */
   setDestination(gps) {
+    const html = !gps || !gps.hasDestination || !gps.label ? null : gps.routeFound ? "<span style='color:#d48cff'>◆</span> " + gps.label : gps.label;
+    // compara com o último texto escrito: o innerHTML lido volta com outras aspas e nunca era igual (refazia o DOM a cada quadro)
+    if (html === this.destinationHtml) return;
+    this.destinationHtml = html;
     const el = $('dest');
-    if (!gps || !gps.hasDestination || !gps.label) {
-      el.hidden = true;
-      return;
-    }
-    el.hidden = false;
-    const html = gps.routeFound ? "<span style='color:#d48cff'>◆</span> " + gps.label : gps.label;
-    if (el.innerHTML !== html) el.innerHTML = html;
+    el.hidden = html === null;
+    if (html !== null) el.innerHTML = html;
   }
 
   /** Setas e farol no painel (escreve no DOM só quando algo muda). */

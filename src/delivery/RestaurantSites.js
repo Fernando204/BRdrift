@@ -101,13 +101,6 @@ export function inLot(site, x, z, margin = 0) {
   return inRect(siteLayout(site).lot, p.u, p.v, margin);
 }
 
-/** Dentro do salão (paredes para dentro)? */
-export function inBuilding(site, x, z, margin = 0) {
-  if (!nearSite(site, x, z)) return false;
-  const p = frameOf(site).toLocal(x, z), B = siteLayout(site).building;
-  return inRect(B, p.u, p.v, margin);
-}
-
 /**
  * A pé: na calçada da porta (até 3,2 m dela, do lado de fora) ou dentro do salão diante do balcão. É onde aparece o
  * botão do restaurante.
@@ -130,12 +123,6 @@ export function carAtRestaurant(site, x, z, speed = 0) {
 export function entrancePoint(site) {
   const L = siteLayout(site);
   return frameOf(site).toWorld(L.drive.u, -(site.walk || 2.6) - 2);
-}
-
-/** Centro da vaga de retirada no mundo e o rumo de quem estaciona nela (de frente para o fundo do lote). */
-export function pickupSpot(site) {
-  const L = siteLayout(site), f = frameOf(site), b = L.pickupBay;
-  return { ...f.toWorld(b.u, b.v), h: f.heading(0, 1) };
 }
 
 /** Rebaixo do meio-fio na entrada do estacionamento: [x, z, meia largura, k, rampa] (formato dos Curbs). */
@@ -207,9 +194,4 @@ export function lotOverlaps(site, rect, shrink = 0.2) {
     if (a1 - shrink <= b0 || b1 - shrink <= a0) return false;
   }
   return true;
-}
-
-/** O lote (com margem) é deste restaurante: construções, árvores e mobiliário gerados pelo mapa não entram. */
-export function siteBlocks(site, x, z, r = 0) {
-  return inLot(site, x, z, r);
 }

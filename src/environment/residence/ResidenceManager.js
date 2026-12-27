@@ -62,7 +62,7 @@ export class ResidenceManager {
     this.site = map?.residence || null;
     if (!this.site) return this.#release();
     const { renderer, cameraController, scene } = this.game;
-    renderer.renderer.compileAsync(this.site.root, cameraController.camera, scene).catch(() => {});
+    renderer.compile(this.site.root, cameraController.camera, scene).catch(() => {});
   }
 
   // ------------------------------------------------------------------ por quadro
@@ -154,11 +154,11 @@ export class ResidenceManager {
   }
 
   async #compile(interior) {
-    const r = this.game.renderer.renderer, camera = this.game.cameraController.camera;
+    const r = this.game.renderer, camera = this.game.cameraController.camera;   // compile() seguro: não trava se um material for descartado no meio
     try {
-      await r.compileAsync(interior.scene, camera);
+      await r.compile(interior.scene, camera);
       const root = this.game.player.character.root;   // o personagem também vai para o interior
-      if (root) await r.compileAsync(root, camera, interior.scene);
+      if (root) await r.compile(root, camera, interior.scene);
     } catch (err) {
       console.warn('Residência: shaders do interior serão compilados na entrada.', err);
     }

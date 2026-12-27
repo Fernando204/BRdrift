@@ -146,9 +146,6 @@ export function nextHop(map, target) {
   return { kind: 'tunnel', to: map === 'praia' ? 'salto' : 'rodovia' };
 }
 
-/** A cidade do mapa (a rodovia não é cidade). */
-export const isCityMap = id => CITIES.includes(id);
-
 /**
  * Km que faltam até o centro de descarga de `target`, para o painel (o GPS mede o trecho do mapa atual: `routeKm`).
  * `map` é o mapa onde o jogador está; `s` (m), na rodovia, a posição dele nela.

@@ -161,7 +161,7 @@ export function buildLayout(spec) {
   const { line, length } = measure(spec.line);
   // boxes: retângulo da fachada (x, z) para trás, com o rumo da frente
   const pits = spec.pits.map(p => {
-    const w = p.w || 7, d = p.d || 10, rot = p.rot, back = local(p, 0, -d / 2);
+    const w = p.w || 7, d = p.d || 10, back = local(p, 0, -d / 2);
     return { ...p, w, d, width: p.n * w, cx: back.x, cz: back.z, hw: p.n * w / 2, hd: d / 2 };
   });
   const shapes = [...(spec.half ? [{ path: spec.line, half: spec.half, closed: true }] : []), ...spec.areas], b = { x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 };

@@ -79,7 +79,10 @@ export class FishShop {
   /** Fim de partida / troca de mapa: fecha a tela e tira o peixeiro da cena. */
   reset() {
     this.close();
-    this.seller?.char.dispose();
+    if (this.seller) {
+      this.seller.char.dispose();
+      for (const o of this.seller.owned) o.dispose();      // avental e touca: o personagem não os libera
+    }
     this.seller = null;
   }
 
@@ -116,7 +119,7 @@ export class FishShop {
     const cap = new Mesh(new CylinderGeometry(0.105, 0.112, 0.09, 14), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }));
     char.attach('Head', cap, new Vector3(0, 1.77, -0.01));
     char.standIn(this.game.scene, m.seller.x, m.seller.z, m.seller.h);
-    this.seller = { char, market: m, x: m.seller.x, z: m.seller.z, heading: m.seller.h, phase: 0 };
+    this.seller = { char, market: m, x: m.seller.x, z: m.seller.z, heading: m.seller.h, phase: 0, owned: [apron.geometry, apron.material, cap.geometry, cap.material] };
   }
 
   // ------------------------------------------------------------------ tela

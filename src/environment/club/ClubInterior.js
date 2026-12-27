@@ -1,5 +1,5 @@
 import {
-  Scene, FogExp2, Group, Mesh, InstancedMesh, Color, Matrix4, Vector3, Quaternion, Euler,
+  Scene, FogExp2, Group, Mesh, InstancedMesh, Color, Matrix4,
   MeshStandardMaterial, MeshBasicMaterial, ShaderMaterial, AdditiveBlending, DoubleSide, BackSide,
   BoxGeometry, PlaneGeometry, CylinderGeometry, CircleGeometry, TorusGeometry, IcosahedronGeometry,
   PMREMGenerator,

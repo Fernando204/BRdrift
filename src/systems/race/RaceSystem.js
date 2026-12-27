@@ -353,6 +353,7 @@ export class RaceSystem {
     this.panel.close();
     this.markers.setRoute(track);
     this.markers.setGates(null, null);
+    this.gateKey = null;                       // senão o 1º portal não aparecia ao trocar de corrida sem passar por nenhum
     if (this.my.mode === 'race') this.rivals.preload(rivalCars(e.class || this.myClass).slice(0, 4));
   }
 
@@ -602,6 +603,7 @@ export class RaceSystem {
     let top = {};
     if (g.session.loggedIn) {
       try { this.records = await g.api.raceRecords(); top = this.records.top || {}; } catch { /* sem servidor */ }
+      if (g.world.map?.parking !== parking) return;      // trocou de mapa durante a consulta: este prédio já foi liberado
     }
     const rows = defs.map(def => {
       const best = top[def.id]?.[0], drift = raceMode(def) === 'drift';

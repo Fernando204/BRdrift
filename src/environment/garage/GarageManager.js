@@ -247,8 +247,8 @@ export class GarageManager {
       await idle();
       const interior = new GarageInterior();
       interior.scene.environment = this.game.scene.environment;   // reflexo da pintura dos carros
-      const r = this.game.renderer.renderer, camera = this.game.cameraController.camera;
-      try { await r.compileAsync(interior.scene, camera); } catch { /* compila na entrada */ }
+      const r = this.game.renderer, camera = this.game.cameraController.camera;   // compile() seguro: não trava se um material for descartado no meio
+      try { await r.compile(interior.scene, camera); } catch { /* compila na entrada */ }
       this.interior = interior;
       return interior;
     })().finally(() => { this.preparing = null; });

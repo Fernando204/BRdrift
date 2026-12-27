@@ -215,8 +215,28 @@ export class Gauges {
     }
   }
 
-  #dial(cx, cy, radius, value, max, step, majorEvery, redFrom, text, unit) {
-    const g = this.g, start = Math.PI * 0.75, ang = t => start + Math.PI * 1.5 * t;
+  /**
+   * Os dois mostradores sem os ponteiros (arco, faixa vermelha, traços e números), desenhados uma vez numa tela à parte:
+   * só mudam com o motor ou o carro. Por quadro sobram os ponteiros e os textos.
+   */
+  #drawFace(scale, speed) {
+    const { width, height } = this.canvas, key = width + '|' + height + '|' + scale.max + '|' + scale.red + '|' + speed.max;
+    if (key !== this.faceKey) {
+      this.faceKey = key;
+      const face = this.face ||= document.createElement('canvas'), f = face.getContext('2d');
+      face.width = width, face.height = height;        // também limpa
+      f.setTransform(this.ratio * this.scale, 0, 0, this.ratio * this.scale, 0, 0);
+      this.#dialFace(f, 80, 86, 74, scale.max, 1, 1, scale.red);
+      this.#dialFace(f, 260, 86, 74, speed.max, 20, speed.major, 0);
+    }
+    const g = this.g;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(this.face, 0, 0);
+    g.setTransform(this.ratio * this.scale, 0, 0, this.ratio * this.scale, 0, 0);
+  }
+
+  #dialFace(g, cx, cy, radius, max, step, majorEvery, redFrom) {
+    const ang = t => Math.PI * 0.75 + Math.PI * 1.5 * t;
     g.save();
     g.translate(cx, cy);
     g.lineWidth = 6, g.strokeStyle = 'rgba(255,255,255,.2)';
@@ -229,6 +249,15 @@ export class Gauges {
       g.beginPath(), g.moveTo(c * (radius - 12), s * (radius - 12)), g.lineTo(c * (radius - (major ? 20 : 17)), s * (radius - (major ? 20 : 17))), g.stroke();
       if (major) g.fillText(d * step, c * (radius - 31), s * (radius - 31));
     }
+    g.restore();
+  }
+
+  /** Ponteiro e valor de um mostrador, por cima da face (drawFace). */
+  #dial(cx, cy, radius, value, max, text, unit) {
+    const g = this.g, ang = t => Math.PI * 0.75 + Math.PI * 1.5 * t;
+    g.save();
+    g.translate(cx, cy);
+    g.textAlign = 'center', g.textBaseline = 'middle';
     const a = ang(Math.min(value / max, 1.04));
     g.strokeStyle = '#ff4d3a', g.lineWidth = 3;
     g.beginPath(), g.moveTo(-Math.cos(a) * 8, -Math.sin(a) * 8), g.lineTo(Math.cos(a) * (radius - 14), Math.sin(a) * (radius - 14)), g.stroke();
@@ -286,10 +315,10 @@ export class Gauges {
       this.#drawStrip(ctrl, nitro);
       return;
     }
-    const scale = this.#rpmScale(ctrl);
-    this.#dial(80, 86, 74, rpm / 1e3, scale.max, 1, 1, scale.red, (rpm / 1e3).toFixed(1), 'x1000 rpm');
-    const speed = this.#speedScale(ctrl);
-    this.#dial(260, 86, 74, kmh, speed.max, 20, speed.major, 0, Math.round(kmh), 'km/h');
+    const scale = this.#rpmScale(ctrl), speed = this.#speedScale(ctrl);
+    this.#drawFace(scale, speed);
+    this.#dial(80, 86, 74, rpm / 1e3, scale.max, (rpm / 1e3).toFixed(1), 'x1000 rpm');
+    this.#dial(260, 86, 74, kmh, speed.max, Math.round(kmh), 'km/h');
     g.textAlign = 'center', g.textBaseline = 'middle', g.fillStyle = '#fff', g.font = '700 40px system-ui,sans-serif';
     g.fillText(ctrl.parked ? 'P' : ctrl.gear < 0 ? 'R' : ctrl.gear === 0 ? 'N' : ctrl.gear, 170, 78);
     g.font = '600 11px system-ui,sans-serif', g.fillStyle = ctrl.manual ? '#ffb020' : '#9fe870';

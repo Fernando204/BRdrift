@@ -172,11 +172,6 @@ function build(config, setup) {
   };
 }
 
-/** Eixo dianteiro do carro (peso na frente, fração) com o motor da configuração: para a lista de motores. */
-export function frontWeight(config, setup) {
-  return chassisFor(config, setup).mass.frontPct;
-}
-
 /**
  * Rendimento indicado aproximado do motor (do modelo: combustão × ciclo Otto pela taxa × acerto da ECU ×
  * mistura do sistema de alimentação), para a escala do consumo.

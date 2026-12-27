@@ -13,7 +13,7 @@ import { DRIFT_GARAGE as D, GURU_SPOT, driftWorkshopFrame, driftWorkshopRects } 
  * abertos, recepção de vidro, dois elevadores, bancadas, painéis de ferramentas, pneus, motor no cavalete, peças de
  * carroceria e um carro de drift em montagem.
  */
-const B = D.building, F = B.v1, [G1, G2] = D.gates, [L1, L2] = D.lifts, R = D.rack, O = D.office;
+const B = D.building, F = B.v1, [G1, G2] = D.gates, [L1, L2] = D.lifts, O = D.office;
 const PANEL = '#2a2e36', PANEL2 = '#343943', STEEL = '#8d949c', DARK = '#23262c', RUB = '#151618', WHITE = '#eceae4', WOOD = '#9a6a3c', RIM = ['#c9ccd0', '#d8a51f', '#1c1d20', '#c9232a'];
 const { sin, cos, PI } = Math;
 

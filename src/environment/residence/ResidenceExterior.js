@@ -183,10 +183,6 @@ export class ResidenceExterior {
     return this.gates[id]?.target === 1;
   }
 
-  get gatesMoving() {
-    return Object.values(this.gates).some(g => g.open !== g.target);
-  }
-
   /** Anima as folhas (chamado a cada quadro pelo ResidenceManager). */
   tick(dt) {
     let moved = false;
@@ -405,7 +401,7 @@ export class ResidenceExterior {
 
   // ------------------------------------------------------------------ muros, pilares da frente, mureta e gradil
   #walls() {
-    const m = this.m, b = new MeshBatcher(), bars = new MeshBatcher(), y = Y0, gl = GATE_LINE, lot = L.lot;
+    const m = this.m, b = new MeshBatcher(), bars = new MeshBatcher(), gl = GATE_LINE, lot = L.lot;
     const H = 2.55, HR = 2.6;
     // muro esquerdo: frente (até a fachada) e fundos (depois do prédio); o meio é a empena do prédio
     b.span(m.white, -5.5, 0, gl - 0.2, -5.3, H, G.v1);

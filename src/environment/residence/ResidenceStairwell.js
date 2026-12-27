@@ -229,7 +229,7 @@ export class ResidenceStairwell {
 
   // ------------------------------------------------------------------ portas
   #doors() {
-    const m = this.m, b = new MeshBatcher();
+    const b = new MeshBatcher();
     for (const d of STAIR_DOORS) {
       if (d.kind === 'aluminio') this.#aluminiumDoor(b, d);
       else this.#woodDoor(b, d);
@@ -272,7 +272,7 @@ export class ResidenceStairwell {
       const [x0, z0] = P(aa, o0), [x1, z1] = P(ab, o1);
       b.span(mat, Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1));
     };
-    const w = a1 - a0, mid = (a0 + a1) / 2;
+    const mid = (a0 + a1) / 2;
     box(m.doorWood, a0, a1, base, base + DH, 0.0, 0.035);                          // folha
     box(m.frameWood, a0 - 0.07, a0, base, base + DH + 0.07, 0, 0.05);              // batente
     box(m.frameWood, a1, a1 + 0.07, base, base + DH + 0.07, 0, 0.05);

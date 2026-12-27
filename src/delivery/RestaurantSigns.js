@@ -1,5 +1,5 @@
 import { CanvasTexture, SRGBColorSpace, ClampToEdgeWrapping } from 'three';
-import { RULES, CATEGORY_NAMES } from './DeliveryRules.js';
+import { RULES } from './DeliveryRules.js';
 
 /**
  * Identidade visual de cada restaurante desenhada num único canvas (atlas de 1024 × 1024): uma textura por restaurante
@@ -351,9 +351,6 @@ export function drawLogo(g, kind, s, fill, accent, dark) {
   }
   g.restore();
 }
-
-/** Nome da categoria em maiúsculas (selo nos painéis). */
-export const categoryLabel = cat => (CATEGORY_NAMES[cat] || cat).toUpperCase();
 
 /** Ícone pequeno (minimapa e mapa do GPS): círculo da cor da marca com o logotipo. */
 export function drawMapIcon(g, rest, x, y, r, locked = false) {

@@ -41,7 +41,7 @@ export class TerrainMesh {
       for (let j = Math.floor(-E / S); j * S < E; j++) {
         const x0 = Math.max(i * S, -E), x1 = Math.min((i + 1) * S, E), z0 = Math.max(j * S, -E), z1 = Math.min((j + 1) * S, E);
         // a de longe também só quando a região fica visível (as do horizonte quase nunca são montadas)
-        this.entries.push({ chunk: chunks.at((x0 + x1) / 2, (z0 + z1) / 2), x0, x1, z0, z1, far: null, mid: null, near: null, used: 0 });
+        this.entries.push({ chunk: chunks.at((x0 + x1) / 2, (z0 + z1) / 2), x0, x1, z0, z1, far: null, mid: null, near: null, shown: null, used: 0 });
       }
     }
   }
@@ -52,16 +52,17 @@ export class TerrainMesh {
    */
   update(cx, cz) {
     this.frame++;
+    const dist2 = e => Math.max(e.x0 - cx, 0, cx - e.x1) ** 2 + Math.max(e.z0 - cz, 0, cz - e.z1) ** 2, R2 = NEAR_RADIUS ** 2;
     const dist = e => Math.hypot(Math.max(e.x0 - cx, 0, cx - e.x1), Math.max(e.z0 - cz, 0, cz - e.z1));
     let pending = null;
     for (const e of this.entries) {
       const visible = e.chunk.group.visible, lod = visible && e.chunk.near === true;
       // a de longe, na primeira vez que a região aparece (barato: ~0,5 ms cada)
       if (visible && !e.far) e.far = this.#add(e, terrainGeometry(this.terrain, e.x0, e.x1, e.z0, e.z1, FAR_STEP, true));
-      const wantNear = lod && dist(e) <= NEAR_RADIUS, wantMid = lod && !wantNear;
+      const wantNear = lod && dist2(e) <= R2, wantMid = lod && !wantNear;
       // o que aparece: a de perto (se pedida e pronta), senão a do meio (pronta), senão a de longe
       const show = wantNear && e.near ? e.near : (wantNear || wantMid) && e.mid ? e.mid : e.far;
-      for (const m of [e.near, e.mid, e.far]) if (m) m.visible = m === show;
+      if (show !== e.shown) this.#show(e, show);      // a visibilidade só é escrita quando a malha muda
       if (show && show !== e.far) e.used = this.frame;
       if ((wantNear && !e.near) || (wantMid && !e.mid)) (pending ||= []).push(e);
     }
@@ -69,16 +70,24 @@ export class TerrainMesh {
     pending.sort((a, b) => dist(a) - dist(b));
     const t0 = performance.now();
     for (const e of pending) {
-      const near = dist(e) <= NEAR_RADIUS, step = near ? NEAR_STEP : MID_STEP;
+      const near = dist2(e) <= R2, step = near ? NEAR_STEP : MID_STEP;
       const mesh = this.#add(e, terrainGeometry(this.terrain, e.x0, e.x1, e.z0, e.z1, step, near ? false : MID_DROP));
       if (near) e.near = mesh, this.nearCount++;
       else e.mid = mesh, this.midCount++;
-      for (const m of [e.near, e.mid, e.far]) if (m) m.visible = m === mesh;
+      this.#show(e, mesh);
       e.used = this.frame;
       // o primeiro quadro (ainda na tela de carregamento) monta tudo em volta; depois, aos poucos
       if (this.frame > 1 && performance.now() - t0 > BUILD_MS) break;
     }
     if (this.nearCount > NEAR_KEEP || this.midCount > NEAR_KEEP) this.#evict();
+  }
+
+  /** Só uma das malhas da região aparece. */
+  #show(e, mesh) {
+    e.shown = mesh;
+    if (e.near) e.near.visible = e.near === mesh;
+    if (e.mid) e.mid.visible = e.mid === mesh;
+    if (e.far) e.far.visible = e.far === mesh;
   }
 
   #add(e, geometry) {

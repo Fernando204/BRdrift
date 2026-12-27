@@ -47,7 +47,7 @@ export class Refueling {
   /** Fim de partida / troca de mapa: tira os frentistas da cena. */
   reset() {
     if (this.job && this.state !== 'paying') this.game.fuel.liters = this.job.start;   // bomba interrompida: nada foi cobrado
-    for (const crew of this.crews.values()) for (const a of crew.members) a.char.dispose();
+    for (const crew of this.crews.values()) this.#disposeCrew(crew);
     this.crews.clear();
     this.state = 'idle';
     this.job = null;
@@ -93,7 +93,7 @@ export class Refueling {
       let crew = this.crews.get(station.id);
       if (!crew && d < SPAWN_RADIUS) this.crews.set(station.id, crew = this.#spawnCrew(st, station));
       else if (crew && d > DESPAWN_RADIUS && this.job?.station !== station) {
-        for (const a of crew.members) a.char.dispose();
+        this.#disposeCrew(crew);
         this.crews.delete(station.id);
         continue;
       }
@@ -115,15 +115,23 @@ export class Refueling {
       cap.add(visor);
       char.attach('Head', cap, new Vector3(0, top, -0.005));
       // no espaço do osso da mão: y aponta para os dedos
-      const nozzle = new Mesh(new BoxGeometry(0.05, 0.26, 0.06), new MeshStandardMaterial({ color: 0x23272d, roughness: 0.5 }));
+      const nozzleMat = new MeshStandardMaterial({ color: 0x23272d, roughness: 0.5 }), nozzle = new Mesh(new BoxGeometry(0.05, 0.26, 0.06), nozzleMat);
       nozzle.position.set(0, 0.1, 0.03);
       nozzle.visible = false;
       char.attach('hand_r', nozzle);
       const p = st.toWorld(station, u, v), h = face ?? st.heading(station, 0, -1);
       char.standIn(this.game.scene, p.x, p.z, h);
-      return { char, nozzle, x: p.x, z: p.z, heading: h, home: { x: p.x, z: p.z, h }, target: null, face: 0, arrived: true, filling: false, phase: 0, index };
+      return { char, nozzle, owned: [capMat, nozzleMat, cap.geometry, visor.geometry, nozzle.geometry], x: p.x, z: p.z, heading: h, home: { x: p.x, z: p.z, h }, target: null, face: 0, arrived: true, filling: false, phase: 0, index };
     });
     return { members };
+  }
+
+  /** O personagem não libera o que está preso a ele: o boné e o bico da bomba são daqui. */
+  #disposeCrew(crew) {
+    for (const a of crew.members) {
+      a.char.dispose();
+      for (const o of a.owned) o.dispose();
+    }
   }
 
   #animate(a, dt) {

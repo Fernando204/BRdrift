@@ -2,7 +2,7 @@ import {
   Group, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, MeshBasicMaterial, CylinderGeometry, DoubleSide,
   AdditiveBlending, CanvasTexture, SRGBColorSpace, InstancedMesh, Matrix4, Quaternion, Vector3, Color,
 } from 'three';
-import { MeshBatcher, canvasTexture, neonTextTexture, radialGlowTexture } from '../club/ClubGeometry.js';
+import { MeshBatcher, neonTextTexture, radialGlowTexture } from '../club/ClubGeometry.js';
 import { buildStaticCar } from '../club/ClubParking.js';
 import { ParkedCarsLod } from '../../vehicles/CarLod.js';
 import { VEHICLES } from '../../vehicles/vehicles.config.js';
@@ -275,7 +275,7 @@ export class ParkingStructure {
   // ------------------------------------------------------------------ partes
   /** Pátio asfaltado entre a calçada e o prédio, guarita e cancela. */
   #lot(B, m) {
-    const w = LOT.u1 - LOT.u0, d = LOT.v1 - LOT.v0, y = BASE_Y - 0.005;
+    const y = BASE_Y - 0.005;
     B.main.add(m.asphalt, quad([LOT.u0, y, LOT.v0], [LOT.u1, y, LOT.v0], [LOT.u1, y, LOT.v1], [LOT.u0, y, LOT.v1], [0, 1, 0], 4));
     const mid = (ENTRANCE.u0 + ENTRANCE.u1) / 2;
     B.detail.add(m.arrow, quad(...rectAt(mid - 1.3, (LOT.v0 + LOT.v1) / 2 - 2, 2.6, 4, BASE_Y + 0.012, Math.PI / 2), [0, 1, 0], 0, true));
@@ -291,7 +291,7 @@ export class ParkingStructure {
 
   /** Laje do andar k (com o vão das rampas), pintura do piso, pilares, muretas, luminárias e placas. */
   #level(B, m, k) {
-    const y = levelY(k), accent = k;
+    const y = levelY(k);
     for (const r of slabRects(k)) {
       B.main.add(m.floor, quad([r[0], y, r[1]], [r[2], y, r[1]], [r[2], y, r[3]], [r[0], y, r[3]], [0, 1, 0], 4));
       if (k > 0) {

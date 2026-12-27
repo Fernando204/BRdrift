@@ -1,6 +1,5 @@
 import { Group, Matrix4, Quaternion, Vector3 } from 'three';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
-import { RENDER_LAYERS } from '../utils/Constants.js';
 import { CollisionSystem } from './CollisionSystem.js';
 import { bakeCar } from '../vehicles/CarBake.js';
 import { copyMaterial, lightCar, polishPaint } from '../vehicles/CityLight.js';
@@ -80,6 +79,7 @@ export class TrafficSystem {
     this.#deactivate();
     this.map = null;
     this.routes = null;
+    this.edgesById = this.drivableEdges = [];     // não segura as ruas da cidade anterior na memória
     this.junctionOwners = new Int32Array(0);
 
     if (!TRAFFIC.TRAFFIC_ENABLED) {
@@ -165,7 +165,7 @@ export class TrafficSystem {
       const other = car.state;
       const contact = CollisionSystem.vehicleVsVehicle(state, halfSize, other, car.halfSize);
       if (!contact) continue;
-      const beforeX = other.x, beforeZ = other.z, beforeVx = other.vx, beforeVz = other.vz, beforeR = other.r || 0;
+      const beforeX = other.x, beforeZ = other.z, beforeR = other.r || 0;
       CollisionSystem.resolveVehicleContact(state, vehicleConfig.physics, other, VEHICLES[car.vehicleId].physics, contact);
       const heading = other.h, hx = Math.sin(heading), hz = Math.cos(heading);
       const alongRoad = Math.min(TRAFFIC.TRAFFIC_MAX_SPEED, Math.max(0, other.vx * hx + other.vz * hz));   // (o nome errado dava NaN e a tela ficava preta)

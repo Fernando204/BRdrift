@@ -1,5 +1,5 @@
 import {
-  Group, Mesh, InstancedMesh, BufferGeometry, Float32BufferAttribute, PlaneGeometry, BoxGeometry, CylinderGeometry,
+  Mesh, InstancedMesh, BufferGeometry, Float32BufferAttribute, PlaneGeometry, BoxGeometry, CylinderGeometry,
   ConeGeometry, SphereGeometry, IcosahedronGeometry, MeshStandardMaterial, MeshBasicMaterial, DoubleSide, Color,
   Matrix4, Quaternion, Vector3, Euler, AdditiveBlending,
 } from 'three';

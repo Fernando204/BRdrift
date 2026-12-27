@@ -36,7 +36,6 @@ const EVENING_COLORS = [0x111114, 0x7a0f26, 0x1d2f5c, 0xd4af37, 0xf2f2f0, 0x5b2a
  */
 export const GUTO_HEIGHT = 1.76;
 
-const _v = new Vector3();
 
 export class ClubCrowd {
   constructor(scene, { quality = 'medium', seed = null } = {}) {

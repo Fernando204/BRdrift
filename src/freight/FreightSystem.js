@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { HUB } from './FreightSites.js';
 import {
-  RULES, CITY_NAMES, cargoName, validate, nextHop, remainingKm, stopPay, stopDeadlineMin, tonsAtLeg, rewardOf, abandonPenalty,
+  CITY_NAMES, cargoName, validate, nextHop, remainingKm, stopPay, stopDeadlineMin, tonsAtLeg, abandonPenalty,
 } from './FreightRules.js';
 import { CargoMeshes } from './CargoModels.js';
 import { FreightPanel } from '../ui/FreightPanel.js';
@@ -113,7 +113,8 @@ export class FreightSystem {
     const inCarga = m.hubs.carga.inLot(K.x, K.z, 5), inDesc = m.hubs.descarga.inLot(K.x, K.z, 5);
     if (!inCarga && !inDesc) return null;
     if (!this.run) {
-      if (inCarga) return this.problem(m.hubs.carga) ? ['', this.problem(m.hubs.carga)] : ['frete-central', 'CENTRAL DE FRETES'];
+      const problem = inCarga && this.problem(m.hubs.carga);
+      if (inCarga) return problem ? ['', problem] : ['frete-central', 'CENTRAL DE FRETES'];
       return ['', 'Vá ao centro de CARGA para pegar um contrato'];
     }
     if (this.run && inCarga && !inDesc) return ['', 'Contrato em andamento: siga o GPS até a entrega'];

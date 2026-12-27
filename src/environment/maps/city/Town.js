@@ -1,7 +1,7 @@
 import {
   Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, BufferGeometry, Float32BufferAttribute, CylinderGeometry, CircleGeometry,
   PlaneGeometry, ExtrudeGeometry, Shape, ShapeUtils, Vector2, Vector3, CatmullRomCurve3, TubeGeometry, DoubleSide, AdditiveBlending,
-  Matrix4, Quaternion, ConeGeometry, SphereGeometry,
+  Matrix4, ConeGeometry, SphereGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCanvasTexture, noiseFill } from '../../textures.js';
@@ -526,7 +526,6 @@ const BUILDERS = {
     const r = m.r || 6, style = m.estilo || 'classico';
     if (style === 'jatos') return BUILDERS.chafarizJatos.call(this, F, m);
     if (style === 'espelho') return BUILDERS.chafarizEspelho.call(this, F, m);
-    const steps = style === 'monumental' ? 3 : 1;
     F.cyl(r + 0.9, r + 0.9, 0.12, 0, 0, 0, K.stoneL, 40);
     F.lathe([[0, 0.05], [r + 0.55, 0.05], [r + 0.55, 0.78], [r + 0.3, 0.82], [r + 0.05, 0.8], [r - 0.05, 0.62], [0, 0.62]], 0, 0, 0, K.stone, 40);
     F.torus(r + 0.28, 0.1, 0, 0.8, 0, K.stoneL, 40);
@@ -756,7 +755,6 @@ const BUILDERS = {
   // ---------------------------------------------------------------- jardins
   jardim(F, m) {
     const style = m.estilo || 'canteiro', round = !!m.r;
-    const hedge = style === 'rosas' ? 0x2f6a35 : 0x356f36;
     const tex = BUILDERS.flowerTex.call(this, style);
     const geo = round ? new CircleGeometry(m.r - 0.45, 48) : new PlaneGeometry(m.w - 0.9, m.d - 0.9);
     const y0 = style === 'aneis' ? 0.14 : FLOOR_Y + 0.12 - (F.y - FLOOR_Y);
@@ -907,7 +905,7 @@ const BUILDERS = {
   },
 
   anfiteatro(F, m) {
-    const r = m.r, rows = 7;
+    const rows = 7;
     for (let i = 0; i < rows; i++) {                    // arquibancada: meios-anéis subindo para longe do palco
       const r0 = 12 + i * 3.1, hgt = 0.3 + i * 0.32;
       F.lathe([[r0, 0], [r0 + 3.1, 0], [r0 + 3.1, hgt], [r0, hgt], [r0, 0]], 0, 0, 0, i % 2 ? 0x6fa352 : 0x5f9748, 40, 'solid', 0, -Math.PI / 2, Math.PI);

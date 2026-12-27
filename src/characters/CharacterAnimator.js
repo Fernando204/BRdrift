@@ -31,6 +31,7 @@ export class CharacterAnimator {
       action.clampWhenFinished = true;
       this.actions[name] = action;
     }
+    this.actionList = Object.values(this.actions);   // o mesmo conjunto até o fim (percorrido a cada quadro)
     const s = characterLibrary.speeds;
     this.walkClip = model.look.walkStyle === 'formal' && this.actions.walkFormal ? 'walkFormal' : 'walk';
     this.points = [                                   // [clipe, velocidade em que ele está puro]
@@ -74,7 +75,7 @@ export class CharacterAnimator {
 
   /** Avança a animação. dt pode ser maior que um quadro (personagens distantes atualizam menos vezes). */
   update(dt) {
-    for (const a of Object.values(this.actions)) a.target = 0;
+    for (const a of this.actionList) a.target = 0;
     const A = this.actions;
     switch (this.state) {
       case 'move': this.#move(dt); break;
@@ -94,12 +95,12 @@ export class CharacterAnimator {
 
     let sum = 0;
     const k = Math.min(1, dt * FADE);
-    for (const a of Object.values(A)) {
+    for (const a of this.actionList) {
       a.weight += (a.target - a.weight) * k;
       if (a.target === 0 && a.weight < 0.01) a.weight = 0;
       sum += a.weight;
     }
-    for (const a of Object.values(A)) {
+    for (const a of this.actionList) {
       const w = sum > 0 ? a.weight / sum : 0;    // pesos somam 1: nunca mistura com a pose de referência
       if (w > 0) {
         if (!a.isRunning() && !(a.loop === LoopOnce && a.time > 0)) a.play();
@@ -177,13 +178,6 @@ export class CharacterAnimator {
 
   #clipSpeed(clip) {
     return this.points.find(p => p[0] === clip)?.[1] || 1;
-  }
-
-  /** Terminou o clipe de entrar/sair (ou o clipe de uma vez só do estado pose)? */
-  get oneShotDone() {
-    const a = this.state === 'enter' ? this.actions.sitEnter : this.state === 'exit' ? this.actions.sitExit
-      : this.state === 'pose' && ONE_SHOTS.has(this.pose) ? this.actions[this.pose] : null;
-    return !a || this.oneShotTime >= a.getClip().duration;
   }
 
   dispose() {

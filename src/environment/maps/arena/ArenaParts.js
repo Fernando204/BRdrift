@@ -1,7 +1,7 @@
 import { BufferGeometry, Color, DataUtils, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial, ShapeUtils, Vector2, Vector3 } from 'three';
 import { createCanvasTexture } from '../../textures.js';
 import { Atlas, PanelBuf, fitText, ColorBuf } from '../highway/DriftKit.js';
-import { CELL, ROW, SEAT, STAND_BASE, WALL_AT, place, rowY } from './ArenaLayout.js';
+import { CELL, ROW, SEAT, WALL_AT, place, rowY } from './ArenaLayout.js';
 import { FX, GlowBuf, chunked, glowMaterial, halfTexture, patchGlow } from './ArenaKit.js';
 
 /** Peças que toda arena tem: piso, zebras, muros, arquibancadas, boxes, pórticos e placas. O tema (cx.theme.style) dá as cores e os remates. */
@@ -242,7 +242,7 @@ export function buildGate(cx) {
 
 /** Setas nas curvas, faixas de patrocinador atrás do muro e as pinturas do pátio. */
 export function buildSigns(cx) {
-  const { L, theme, signs, steel, paint } = cx, n = L.line.length, F = L.field, free = (x, z, r) => !L.stands.some(s => hypot(s.x - x, s.z - z) < s.w / 2 + r) && !L.pits.some(p => hypot(p.cx - x, p.cz - z) < p.hw + 6);
+  const { L, signs, steel, paint } = cx, n = L.line.length, F = L.field, free = (x, z, r) => !L.stands.some(s => hypot(s.x - x, s.z - z) < s.w / 2 + r) && !L.pits.some(p => hypot(p.cx - x, p.cz - z) < p.hw + 6);
   if (L.spec.half) for (let i = 0; i < n; i += 5) {
     const a = L.line[(i + n - 6) % n], b = L.line[(i + 6) % n], p = L.line[i], turn = atan2(sin(b.h - a.h), cos(b.h - a.h)) / 24, out = turn > 0 ? -1 : 1, nx = cos(p.h) * out, nz = -sin(p.h) * out;
     const d = toEdge(F, p.x, p.z, nx, nz) + 0.95, x = p.x + nx * d, z = p.z + nz * d;

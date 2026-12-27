@@ -133,12 +133,6 @@ export const CAR_LOT = { a0: -44, a1: 50, b0: 22, b1: 66 };
 export const CAR_ROWS = [[22, 1], [40.8, -1], [40.8, 1], [59.6, -1]];   // [borda do fundo da fileira (b), sentido da vaga]
 export const TRUCK_LOT = { a0: -110, a1: 130, b0: 150, b1: 226 };
 
-/** Posição do mundo (a, b) -> usada com o referencial local de cada peça. */
-export function lanePoints(path, offset) {
-  // deslocamento lateral (à direita de quem anda, offset > 0) de um caminho {a, b, psi}
-  return path.map(p => ({ a: p.a + Math.sin(p.psi) * offset, b: p.b - Math.cos(p.psi) * offset, psi: p.psi, y: p.y || 0, d: p.d }));
-}
-
 // ------------------------------------------------------------------ bombas, vagas e funcionários
 /** Vagas de abastecimento: 3 ilhas x 2 lados x 2 bombas = 12. u ao longo de a, v ao longo de b (a partir do centro da cobertura). */
 export function pumpBays() {

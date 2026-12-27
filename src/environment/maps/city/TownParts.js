@@ -120,11 +120,6 @@ export class Frame {
     flat.computeVertexNormals();
     this.P.add('solid', flat, this.mat(px, py, pz, ry), color);
   }
-
-  /** Empena (frontão) triangular de espessura t, frente para +z. */
-  pediment(w, h, t, px, py, pz, color, ry = 0) {
-    this.gable(w, h, t, px, py, pz, color, ry);
-  }
 }
 
 /** Material de peças pintadas por vértice; o "glow" acende à noite (a cor do vértice tinge a emissão). */

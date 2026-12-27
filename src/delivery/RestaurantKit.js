@@ -1,6 +1,6 @@
 import {
   BoxGeometry, PlaneGeometry, CylinderGeometry, ConeGeometry, SphereGeometry, IcosahedronGeometry, BufferGeometry, Float32BufferAttribute,
-  Mesh, Matrix4, Quaternion, Euler, Vector3, Color, MeshStandardMaterial, MeshBasicMaterial, DoubleSide, AdditiveBlending,
+  Mesh, Matrix4, Quaternion, Euler, Vector3, Color, MeshStandardMaterial, DoubleSide,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvasTexture, noise, radialGlowTexture } from '../environment/club/ClubGeometry.js';
@@ -322,8 +322,4 @@ function litInside(mat, lighting) {
   };
   mat.customProgramCacheKey = () => 'litInside';
   lighting.entries.push([mat, 0.12, 0.2]);   // a luz de verdade vem do teto (RestaurantLife); isto é só o "rebote" das paredes
-}
-
-export function glowMaterialBasic(color) {
-  return new MeshBasicMaterial({ color, transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true });
 }

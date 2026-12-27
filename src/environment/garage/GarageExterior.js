@@ -1,4 +1,4 @@
-import { Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, PlaneGeometry, CylinderGeometry, Shape, ShapeGeometry, Color, DoubleSide } from 'three';
+import { Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, PlaneGeometry, CylinderGeometry, Shape, ShapeGeometry, DoubleSide } from 'three';
 import { MeshBatcher, canvasTexture, radialGlowTexture, noise } from '../club/ClubGeometry.js';
 import { disposeObject3D } from '../../utils/Helpers.js';
 import { ExteriorLighting } from '../club/ClubLighting.js';

@@ -61,11 +61,6 @@ export class Exit {
     this.hw.group.add(group);
   }
 
-  /** Distância ao longo do túnel (negativa antes da boca) de um ponto do mundo. */
-  tunnelD(x, z) {
-    return this.tunnel.local(x, z).d;
-  }
-
   /** Ilha de rocha sob o morro do túnel: o morro termina a -1,5 m e o mar fica a -7 m. */
   pedestal(X = 110, Z0 = -34, Z1 = 172, salt = 0) {
     const T = this.tunnel, rand = seededRandom(900 + this.s + salt), pos = [], colr = [], idx = [], c = new Color();

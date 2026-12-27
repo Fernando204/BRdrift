@@ -565,7 +565,7 @@ export function parkedCars() {
 const L2 = 2.35;
 /** Visita do trânsito: da boca do trevo até a vaga (a parar de frente) e de volta. Pontos [u, v, limite (m/s)]. */
 export function visitRoute(stall) {
-  const B = BOULEVARD.v, a = LOT.throats[0], b = LOT.throats[1], x = stall.u;
+  const B = BOULEVARD.v, x = stall.u;
   return {
     enter: [[-L2, MOUTH - 2, 7], [-L2, 214, 7], [-3, 222, 7], [-3, 258, 8], ...arc(9, 257.2, 12.15, -PI / 2, 0, 6), [12, B + L2, 6], ...arc(16.4, 263.05, 6.3, 0, PI / 2, 5), [22.7, 254, 5], ...arc(27.2, 249.8, 4.5, -PI / 2, -PI, 4).slice(1), [x - 12, 245.3, 5], [x - 5.2, 245.4, 4], ...arc(x - 5.2, 250.6, 5.2, PI, PI / 2, 3)],
     stop: [x, stall.v + 0.3, 3],

@@ -11,7 +11,7 @@ export class AudioSystem {
   }
 
   init() {
-    if (this.ctx) return;
+    if (this.ctx) return this.resume();       // segunda partida: o contexto ficou suspenso ao sair da primeira
     try {
       const ctx = (this.ctx = new (window.AudioContext || window.webkitAudioContext)());
       ctx.resume?.();

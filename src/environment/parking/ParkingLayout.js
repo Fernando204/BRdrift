@@ -65,8 +65,6 @@ export function toLocal(x, z, out = {}) {
   out.v = dx * SIN + dz * COS;
   return out;
 }
-/** Rumo no mundo de uma direção local de ângulo a (a = 0: +u; a = π/2: +v). */
-export const worldHeading = a => Math.atan2(Math.cos(a) * COS + Math.sin(a) * SIN, -Math.cos(a) * SIN + Math.sin(a) * COS);
 
 // ---------------------------------------------------------------------- pisos
 /** Rampa k (0..5) liga o nível k ao k+1: par na faixa A (sobe para +u), ímpar na faixa B (sobe para -u). */

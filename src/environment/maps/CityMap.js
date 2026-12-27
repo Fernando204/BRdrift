@@ -160,6 +160,9 @@ export class CityMap {
     if (config.parking) this.features.push(this.parking = new ParkingStructure(this));          // edifício-garagem VERTICAL PARK (Av. Vicente Leme dos Santos)
     if (RACES.some(r => r.map === config.id)) this.features.push(this.raceStarts = new RaceStarts(this));   // largadas das corridas de rua
     if (restaurantsIn(config.id).length) this.features.push(this.restaurants = new RestaurantDistrict(this, config.id));   // restaurantes (entregas de comida)
+    // quem responde a cada gancho chamado a cada quadro ou passo da física (na mesma ordem): a física pergunta várias vezes por passo
+    const having = hook => this.features.filter(f => f[hook]);
+    this.hooks = { update: having('update'), surface: having('surface'), ceiling: having('ceiling'), collide: having('collide'), limit: having('limit'), isOutside: having('isOutside') };
     this.buildTimes.rede = Math.round(performance.now() - t0);
   }
 
@@ -592,7 +595,7 @@ export class CityMap {
     this.shadowCasters.update(focus.x, focus.z);
     const now = performance.now(), t = now / 1000;
     this.furniture?.update(now);
-    for (const f of this.features) f.update?.(t, camera);
+    for (const f of this.hooks.update) f.update(t, camera);
   }
 
   /** Monta já todo o chão que ficou para depois (benchmark: medir sem a montagem aos poucos). */
@@ -657,7 +660,7 @@ export class CityMap {
     const base = this.terrain.heightAt(state.x, state.z);
     this.#ground(state.x, state.z, out);
     const ref = state.groundY === undefined ? undefined : state.groundY - base;
-    for (const f of this.features) f.surface?.(state.x, state.z, out, ref);
+    for (const f of this.hooks.surface) f.surface(state.x, state.z, out, ref);
     out.height += base;
     out.base = base;
     return out;
@@ -678,7 +681,7 @@ export class CityMap {
     const out = this.#surface, base = this.terrain.heightAt(x, z);
     this.#ground(x, z, out);
     const ref = refY === undefined ? undefined : refY - base;
-    for (const f of this.features) f.surface?.(x, z, out, ref);
+    for (const f of this.hooks.surface) f.surface(x, z, out, ref);
     return out.height + base;
   }
 
@@ -687,7 +690,7 @@ export class CityMap {
     const out = this.#surface;
     this.#ground(x, z, out);
     const ref = refY === undefined ? undefined : refY - this.terrain.heightAt(x, z);
-    for (const f of this.features) f.surface?.(x, z, out, ref);
+    for (const f of this.hooks.surface) f.surface(x, z, out, ref);
     return !!out.onRoad;
   }
 
@@ -695,7 +698,7 @@ export class CityMap {
   ceilingAt(x, z, refY) {
     const base = this.terrain.heightAt(x, z), ref = refY === undefined ? undefined : refY - base;
     let c = Infinity;
-    for (const f of this.features) if (f.ceiling) c = Math.min(c, f.ceiling(x, z, ref));
+    for (const f of this.hooks.ceiling) c = Math.min(c, f.ceiling(x, z, ref));
     return c + base;
   }
 
@@ -756,7 +759,7 @@ export class CityMap {
       const vn = body.vx * nx + body.vz * nz;
       if (vn < 0) body.vx = (body.vx - 1.3 * vn * nx) * 0.8, body.vz = (body.vz - 1.3 * vn * nz) * 0.8, body.r *= 0.6;
     }
-    for (const f of this.features) f.collide?.(body);   // obstáculos que mudam (carros estacionados da boate)
+    for (const f of this.hooks.collide) f.collide(body);   // obstáculos que mudam (carros estacionados da boate)
     this.limit(body);
   }
 
@@ -776,7 +779,7 @@ export class CityMap {
         if (vn > 0) body.vx -= 1.3 * vn * nx, body.vz -= 1.3 * vn * nz;
       }
     }
-    for (const f of this.features) f.limit?.(body);
+    for (const f of this.hooks.limit) f.limit(body);
   }
 
   /**
@@ -787,7 +790,7 @@ export class CityMap {
     const L = this.half - 12;
     if (Math.abs(x) > L || Math.abs(z) > L) return true;
     if (this.boundary && x * x + z * z > (this.boundary + 4) ** 2) return true;
-    for (const f of this.features) if (f.isOutside?.(x, z, onFoot)) return true;
+    for (const f of this.hooks.isOutside) if (f.isOutside(x, z, onFoot)) return true;
     return false;
   }
 

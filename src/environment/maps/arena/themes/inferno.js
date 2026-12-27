@@ -61,7 +61,7 @@ export const inferno = {
   },
 
   build(cx) {
-    const { L, U, group, solid, neon, rand, glow } = cx, n = noise2(5), C = centerOf(cx), white = { vertexColors: true, roughness: 1 };
+    const { U, group, solid, neon, rand, glow } = cx, n = noise2(5), C = centerOf(cx), white = { vertexColors: true, roughness: 1 };
     // terreno: chão queimado que afunda em canais de lava e sobe na borda da cratera
     const lava = (x, z) => { const c = clearance(cx, x, z); if (c < 5) return 0; const r = abs(n(x * 0.0125 + 3, z * 0.0125, 2) - 0.5) * 2, lake = hypot(x + 24, z + 12) < 34 ? 1 : 0; return smooth(5, 11, c) * max(smooth(0.2, 0.09, r), lake * smooth(36, 22, hypot(x + 24, z + 12))); };
     const rim = (x, z) => { const r = hypot((x - C.x) / 1.2, z - C.z); return smooth(165, 300, r) * (62 + 62 * n(x * 0.012, z * 0.012, 4)) * (1 - 0.35 * smooth(330, 440, r)); };

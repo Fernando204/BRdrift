@@ -110,7 +110,6 @@ export class GarageInterior {
   }
 
   #materials() {
-    const std = (color, extra = {}) => this.#mat(new MeshStandardMaterial({ color, roughness: 0.8, ...extra }));
     const lit = (color, map = null, k = 0.25, extra = {}) => this.#mat(new MeshStandardMaterial({
       color, map, emissive: new Color(color).multiplyScalar(k), emissiveMap: map, roughness: 0.8, ...extra,
     }));
