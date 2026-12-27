@@ -1,5 +1,6 @@
 import { $ } from '../utils/Helpers.js';
 import { ARENAS } from '../environment/maps/arena/arenas.config.js';
+import { frame, outline } from './TrackOutline.js';
 import { TRAIL, LAST, LEVELS, SKINS, chapterOf, clock, colorOf, goalsOf, levelAt, mapOf, nextMilestone, nf, placeOf, skinAt, skinById, skinReachable } from '../drift/Trail.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -105,7 +106,3 @@ export class TrailPanel {
     }).join('');
   }
 }
-/** Enquadramento da capa: o traçado com folga. */
-function frame(a) { const X = a.line.map(p => p[0]), Z = a.line.map(p => p[1]), x = Math.min(...X), z = Math.min(...Z), w = Math.max(...X) - x, h = Math.max(...Z) - z, m = Math.max(w, h) * 0.16; return [x - m, z - m, w + 2 * m, h + 2 * m].map(v => v.toFixed(0)).join(' '); }
-/** Traçado da pista para a capa, a partir do eixo dela. */
-function outline(a) { return 'M' + a.line.filter((_, i) => i % 2 === 0).map(([x, z]) => `${x.toFixed(0)} ${z.toFixed(0)}`).join('L') + 'Z'; }

@@ -130,7 +130,7 @@ export class FishShop {
     $('caixa-count').textContent = `${box.length}/${this.boxSize} peixes`;
     $('caixa-hint').textContent = sell
       ? 'Marque os peixes que quer vender. O peixeiro paga pelo peso.'
-      : 'Venda na peixaria da Enseada do Sol (ícone 🐟 no mapa). Soltar abre espaço na caixa.';
+      : 'Venda na peixaria da Enseada do Sol (ícone de peixe no mapa). Soltar abre espaço na caixa.';
     $('caixa-all').checked = box.length > 0 && this.selected.size === box.length;
     $('caixa-all').disabled = !box.length;
     $('caixa-list').innerHTML = box.length ? box.map(f => {
@@ -190,7 +190,7 @@ export class FishShop {
   /** Botão 🐟 n/10 no HUD: na praia ou com peixe na caixa (logado, jogando). */
   #chip() {
     const g = this.game, show = g.started && this.session.loggedIn && (!!this.market || this.box.length > 0);
-    const text = show ? `🐟 ${this.box.length}/${this.boxSize}` : '';
+    const text = show ? `${this.box.length}/${this.boxSize}` : '';
     if (text === this.chipText) return;
     this.chipText = text;
     $('peixes').hidden = !show;

@@ -1,0 +1,221 @@
+/* JANELAS DA CIDADE: garagem, transporte, concessionária, corridas, fretes, peixaria, resultado do táxi, cor da peça e mapa.
+   Todas usam o mesmo cartão (.caixa-card): título em cima, conteúdo que rola, decisão embaixo. */
+.painel-cidade,#caixa,#taxi-result{z-index:30;display:flex;align-items:center;justify-content:center;padding:max(14px,env(safe-area-inset-top,0px)) 14px max(14px,env(safe-area-inset-bottom,0px));background:rgba(9,10,11,.62)}
+.caixa-card{width:min(520px,100%);max-height:100%;overflow:auto;padding:24px 26px;border-radius:2px;background:var(--asfalto-1);font-size:14.5px;animation:entra-baixo .2s cubic-bezier(.16,.84,.32,1)}
+.caixa-head{display:flex;align-items:center;gap:4px 14px}
+.caixa-head b{font:800 28px/1.05 var(--f-placa);text-transform:uppercase}
+.caixa-head>span{flex:1;font-size:14px}
+.garagem-card .caixa-head{display:grid;grid-template-columns:1fr auto}
+.garagem-card .fechar{grid-area:1/2/3}
+.loja-red{color:var(--placa)}
+.caixa-fala{margin:12px 0 0;font-size:16px}
+.caixa-fala:empty{display:none}
+.garagem-foot,.caixa-foot{display:flex;align-items:center;gap:8px;margin-top:20px}
+:is(.garagem-foot,.caixa-foot)>span{flex:1;font-size:15px}
+:is(.garagem-foot,.caixa-foot) .coins{margin-left:4px;font-size:22px}
+.garagem-card p{margin:14px 0;line-height:1.5}
+.tag-uso{padding:6px 10px 5px;border-radius:2px;background:var(--ok);color:var(--tinta);font:800 13px/1 var(--f-placa);text-transform:uppercase;white-space:nowrap}
+
+/* linhas de escolha (garagens, carros, peixes) */
+.loja-garagens,#caixa-list{display:flex;flex-direction:column;gap:3px}
+:is(.loja-garagens label,#caixa-list .peixe,.caixa-all){display:flex;align-items:center;gap:12px;min-height:46px;padding:8px 13px;border-radius:2px;background:var(--asfalto-2);font-size:15px;cursor:pointer;transition:background var(--rapido)}
+:is(.loja-garagens label,#caixa-list .peixe,.caixa-all):hover{background:var(--asfalto-3)}
+:is(.loja-garagens label,#caixa-list .peixe):has(input:checked){background:var(--asfalto-3);box-shadow:inset 0 0 0 2px var(--placa)}
+.loja-garagens label.cheia{color:var(--giz-3);cursor:default}
+.loja-garagens label.cheia:hover{background:var(--asfalto-2)}
+.loja-garagens label>span:not(.car-foto){flex:1}
+.loja-garagens small{color:var(--giz-2);font-size:13px}
+.loja-garagens small .coins{font-size:16px}
+
+/* ---------------------------------------------------------------- concessionária */
+.loja-card{width:min(1080px,100%)}
+.loja-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:10px;margin:18px 0 0}
+.oferta{--rar:var(--giz-2);position:relative;display:flex;flex-direction:column;gap:8px;padding:0 16px 16px;border-radius:2px;background:var(--asfalto-2);transition:background var(--rapido)}
+.oferta:hover{background:var(--asfalto-3)}
+.oferta.incomum{--rar:var(--info)}.oferta.fixo{--rar:var(--ok)}.oferta.raro{--rar:var(--placa)}
+.oferta .car-foto{width:calc(100% + 32px);height:124px;margin:0 -16px 2px}
+.oferta.vendida .car-foto{opacity:.35}
+.oferta.escolhida{box-shadow:inset 0 0 0 3px var(--placa)}
+.o-top{display:flex;align-items:center;gap:8px}
+.o-top b{flex:1;font:800 20px/1.05 var(--f-placa);text-transform:uppercase}
+.o-tags{position:absolute;left:0;top:0;display:flex;gap:2px}
+.o-tags i{padding:5px 9px 4px;font:800 12px/1 var(--f-placa)}
+.o-tags .rar{background:var(--rar);color:var(--tinta)}
+.o-tags .tun{background:var(--zebra);color:#fff}
+.o-mods{margin:0;padding:0;list-style:none;color:var(--giz-2);font-size:13px;line-height:1.5}
+.o-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:8px}
+.o-foot .coins{font-size:20px}
+.o-foot .btn-primary{padding:8px 16px}
+.loja-buy{position:sticky;bottom:-24px;margin:14px -26px -24px;padding:18px 26px 22px;background:var(--asfalto);animation:entra-baixo .2s cubic-bezier(.16,.84,.32,1)}
+.loja-buy>p{margin-bottom:12px;font-size:16px}
+.loja-buy .loja-garagens{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.loja-buy .garagem-foot{margin-top:14px}
+
+/* transporte */
+.transporte-card{width:min(860px,100%);display:flex;flex-direction:column}
+.transporte-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:22px;min-height:0;margin-top:20px}
+.transporte-cols section{display:flex;flex-direction:column;min-height:0}
+.transporte-cols h3{margin-bottom:10px}
+.transporte-cols h4{margin:10px 0 3px;color:var(--giz-2)}
+.transporte-cols h4:first-child{margin-top:0}
+#transporte-cars{overflow:auto;max-height:52vh}
+#transporte-cars .car-foto{flex:none;width:84px;height:42px;margin:-4px 0}
+
+/* peixaria e caixa térmica */
+.caixa-all{margin:16px 0 8px;background:none;min-height:36px}
+#caixa-hint{margin-top:8px}
+#caixa-list{overflow:auto;max-height:44vh}
+#caixa-list .pnome{flex:1}
+#caixa-list .ppeso{color:var(--giz-2)}
+#caixa-list .pvalor{display:flex;align-items:center;justify-content:flex-end;gap:7px;min-width:58px;font:800 18px/1 var(--f-placa)}
+#caixa-list .pvalor::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--ouro);box-shadow:inset 0 0 0 2px #b98500}
+
+/* ---------------------------------------------------------------- central de fretes */
+.central-card{width:min(1000px,100%)}
+.central-body{display:grid;grid-template-columns:minmax(260px,1fr) minmax(280px,1.15fr);gap:18px;margin-top:18px}
+.central-list{display:flex;flex-direction:column;gap:3px;max-height:58vh;overflow:auto}
+.contrato{flex:none;display:flex;flex-direction:column;gap:5px;padding:13px 15px;border:0;border-radius:2px;background:var(--asfalto-2);color:var(--giz);text-align:left;transition:background var(--rapido)}
+.contrato:hover{background:var(--asfalto-3)}
+.contrato .c-top{display:flex;justify-content:space-between;gap:10px;font:800 18px/1.1 var(--f-placa);text-transform:uppercase}
+.contrato .c-sub{color:var(--giz-2);font-size:14px}
+.c-tags{display:flex;gap:12px;color:var(--giz-2);font-size:13px}
+.c-tags i{font-style:normal}
+.c-tags .urg{padding:2px 7px 1px;background:var(--zebra);color:#fff;font:800 12px/1.2 var(--f-placa)}
+.contrato.sel{background:var(--placa);color:var(--tinta)}
+.contrato.sel :is(.c-sub,.c-tags){color:var(--tinta)}
+.d-pay{display:inline-flex;align-items:center;gap:6px}
+.contrato .d-pay::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--ouro);box-shadow:inset 0 0 0 2px #b98500}
+.central-detail{padding:18px 20px;border-radius:2px;background:var(--asfalto-2)}
+.central-detail h4{font-size:21px;font-weight:800}
+/* o percurso como uma estrada: paradas numa linha só */
+.central-detail ol{margin:16px 0;padding:0;list-style:none}
+.central-detail li{position:relative;padding:0 0 14px 28px;line-height:1.4}
+.central-detail li::before{content:"";position:absolute;left:3px;top:3px;width:12px;height:12px;border:3px solid var(--placa);border-radius:50%;background:var(--asfalto-2);z-index:1}
+.central-detail li:not(:last-child)::after{content:"";position:absolute;left:8px;top:6px;bottom:-4px;width:3px;background:repeating-linear-gradient(var(--giz-3) 0 6px,transparent 6px 10px)}
+.central-detail li:last-child{padding-bottom:0}
+.d-grid{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;padding-top:14px;border-top:1px solid var(--guia)}
+.d-grid span{color:var(--giz-2)}
+.d-grid b{text-align:right}
+.d-grid .d-pay{justify-content:flex-end;font:800 24px/1 var(--f-placa)}
+.d-warn{margin-top:12px;padding:9px 12px;background:#4a3a06;color:#ffe08a;font-size:14px}
+.central-detail>button{position:relative;isolation:isolate;width:100%;min-height:46px;margin-top:16px;border:0;background:none;color:var(--tinta);font:800 18px/1 var(--f-placa);text-transform:uppercase}
+.central-detail>button::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--placa);transform:skewX(-9deg);border-radius:2px;transition:background var(--rapido)}
+.central-detail>button:hover::before{background:var(--giz)}
+.central-detail>button:disabled{color:var(--giz-3);cursor:not-allowed}
+.central-detail>button:disabled::before{background:var(--asfalto-3)}
+
+/* ---------------------------------------------------------------- corridas: cartaz da prova e resultado */
+.corrida-card{width:min(600px,100%);padding-top:0}
+.corrida-card::before{content:"";display:block;height:10px;margin:0 -26px 20px;background:repeating-linear-gradient(90deg,var(--zebra) 0 26px,var(--giz) 26px 52px)}
+.corrida-card .caixa-head{float:right}
+.corrida-card .corrida-tag{display:none}
+.corrida-card h3{font-size:34px;font-weight:800}
+#cp-sub{font-size:15px}
+.cp-blurb{margin:14px 0;font-size:15px;line-height:1.5}
+.cp-facts,.tr-grid,.ent-stats,.ent-res-grade{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0}
+:is(.cp-facts,.tr-grid,.ent-stats,.ent-res-grade) b{display:block;font:800 20px/1.1 var(--f-placa);text-transform:uppercase}
+:is(.cp-facts,.tr-grid,.ent-stats,.ent-res-grade) span{color:var(--giz-2);font-size:13px}
+.cp-classe{display:flex;align-items:center;gap:14px;margin:16px 0}
+.cp-classe>.classe{padding:9px 16px 7px;font-size:30px}
+.cp-classe b{font-size:16px}
+.cp-classe small{display:block;margin-top:3px;color:var(--giz-2);font-size:14px;line-height:1.5}
+.cp-prizes{display:flex;flex-wrap:wrap;align-items:stretch;gap:4px;margin:18px 0}
+.cp-prizes>span{flex:1 1 100%;color:var(--giz-2)}
+.cp-prizes>b{--m:#c98a4b;flex:1;padding:11px 14px 10px;border-radius:2px;background:var(--asfalto-2);font:800 18px/1.25 var(--f-placa);text-transform:uppercase;box-shadow:inset 0 -4px 0 var(--m)}
+.cp-prizes>.p1{--m:var(--ouro)}.cp-prizes>.p2{--m:#cfd6d5}
+.cp-prizes i{font-style:normal}
+.cp-recs{margin:16px 0}
+.cp-recs>span{color:var(--giz-2)}
+.cp-recs ol{margin:6px 0 0;padding:0;list-style:none;counter-reset:pos}
+.cp-recs li{display:flex;align-items:baseline;gap:10px;padding:7px 0;border-top:1px solid var(--asfalto-3);counter-increment:pos}
+.cp-recs li::before{content:counter(pos);width:18px;color:var(--giz-2);font:800 16px/1 var(--f-placa)}
+.cp-recs small{flex:1;color:var(--giz-2)}
+.cp-recs i,.cp-class i{font:600 17px/1 var(--f-placa)}
+.cp-open{margin:14px 0;padding:11px 14px;background:var(--ok);color:var(--tinta);font-size:15px}
+.cp-open.run{background:var(--zebra);color:#fff}
+.cp-podium{--m:var(--giz);display:flex;align-items:baseline;justify-content:space-between;gap:16px;clear:both;margin:20px 0 6px;font-family:var(--f-placa);text-transform:uppercase}
+.cp-podium b{color:var(--m);font-size:46px;line-height:1;font-weight:800;animation:entra-esq .35s cubic-bezier(.16,.84,.32,1)}
+.cp-podium span{font-size:28px;font-weight:600;line-height:1}
+.cp-podium.p1{--m:var(--ouro)}.cp-podium.p2{--m:#dfe6e5}.cp-podium.p3{--m:#e0a066}
+#cp-body .tr-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.cp-class{margin:16px 0;padding:0;list-style:none}
+.cp-class li{display:flex;align-items:center;gap:12px;padding:9px 12px;border-top:1px solid var(--asfalto-3);font-size:15px}
+.cp-class b{width:32px;font:800 18px/1 var(--f-placa)}
+.cp-class span{flex:1}
+.cp-class :is(em,small){color:var(--giz-2);font-style:normal;font-size:13px}
+.cp-class i{min-width:92px;text-align:right}
+.cp-class .eu{border-top-color:transparent;background:var(--placa);color:var(--tinta)}
+.cp-class .eu small{color:var(--tinta)}
+
+/* resultado da corrida de táxi */
+.taxi-card{width:min(480px,100%);max-height:100%;overflow:auto;padding:26px 28px;border-radius:2px;background:var(--asfalto-1);animation:entra-baixo .2s cubic-bezier(.16,.84,.32,1)}
+.taxi-card h3{margin:14px 0 4px;font-size:32px;font-weight:800}
+.tr-badge{display:inline-block;padding:5px 10px 4px;border-radius:2px;background:var(--lv,var(--placa));color:var(--tinta);font:800 14px/1.1 var(--f-placa)}
+.taxi-card .tr-grid{grid-template-columns:1fr 1fr}
+.tr-levelup{margin:0 0 16px;padding:12px 14px;background:var(--lv,var(--placa));color:var(--tinta);font:800 18px/1.2 var(--f-placa);text-transform:uppercase;animation:entra-esq .4s cubic-bezier(.16,.84,.32,1)}
+.tr-progress{margin:0 0 20px;color:var(--giz-2);font-size:13px}
+.tr-bar{height:12px;margin-bottom:7px;background:var(--asfalto-3);-webkit-mask:var(--faixa);mask:var(--faixa);overflow:hidden}
+.tr-bar i{display:block;width:0;height:100%;background:var(--lv,var(--placa));transition:width .9s cubic-bezier(.16,.84,.32,1)}
+
+/* ---------------------------------------------------------------- cor da peça (Personalização no jogo) */
+#customPanel{position:fixed;z-index:30;right:24px;top:50%;width:min(330px,calc(100vw - 28px));padding:20px;border-radius:2px;background:var(--asfalto-1);transform:translateY(-50%)}
+.custom-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px}
+.custom-head small{color:var(--giz-2);font-size:13px}
+.custom-head h2{margin-top:2px;font-size:24px}
+.custom-color-row,.custom-hex-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0;color:var(--giz-2)}
+#customHex{width:112px;height:36px;padding:0 10px;border:1px solid var(--guia);border-radius:2px;background:var(--asfalto);color:var(--giz);font-size:15px;text-transform:uppercase}
+.custom-palette{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:16px 0}
+.custom-palette button{width:100%;height:32px;border:0;border-radius:2px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);transition:transform var(--rapido)}
+.custom-palette button:hover{transform:translateY(-3px)}
+#customPanel>.btn{width:100%;margin-top:8px}
+
+/* ---------------------------------------------------------------- mapa em tela cheia (GPS) */
+#gps{position:fixed;inset:0;z-index:40;background:#1d2a1f;touch-action:none}
+#gpscv{display:block;width:100%;height:100%;cursor:crosshair}
+#gpsinfo{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top,0px));max-width:min(92vw,900px);padding:10px 18px;transform:translateX(-50%);text-align:center;font-size:14px}
+#gpsbtns{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom,0px));display:flex;gap:8px}
+#gpszoom{position:fixed;right:20px;top:50%;display:flex;flex-direction:column;gap:3px;transform:translateY(-50%)}
+#gpszoom .btn{width:50px;min-height:50px;padding:0;font-size:26px}
+#gpszoom .btn::before{transform:none}
+#gpsosm{position:fixed;left:12px;bottom:8px;padding:2px 6px;background:var(--hud);color:var(--giz-2);font-size:11px}
+
+/* ---------------------------------------------------------------- viagem pelo túnel e cortes de cena */
+#fade{position:fixed;inset:0;z-index:90;background:#000;opacity:0;pointer-events:none}
+#fade.on{animation:corte .65s ease-out}
+@keyframes corte{0%{opacity:.9}100%{opacity:0}}
+#travel{position:fixed;inset:0;z-index:100;overflow:hidden;background:#070605;color:var(--giz);opacity:0;transition:opacity .35s}
+#travel.on{opacity:1}
+.travel-tunnel{position:absolute;left:50%;top:52%;width:0;height:0}
+.travel-tunnel i{position:absolute;left:-160px;top:-150px;width:320px;height:240px;border:4px solid var(--placa);border-bottom:0;border-radius:160px 160px 0 0;opacity:0;animation:tunel 1.8s linear infinite}
+.travel-tunnel i:nth-child(2){animation-delay:.3s}.travel-tunnel i:nth-child(3){animation-delay:.6s}.travel-tunnel i:nth-child(4){animation-delay:.9s}.travel-tunnel i:nth-child(5){animation-delay:1.2s}.travel-tunnel i:nth-child(6){animation-delay:1.5s}
+@keyframes tunel{0%{transform:scale(.08);opacity:0}25%{opacity:.9}100%{transform:scale(4.2);opacity:0}}
+/* a placa de destino, como as da rodovia */
+.travel-text{position:absolute;left:50%;bottom:12%;display:flex;flex-direction:column;gap:6px;padding:16px 30px 16px 26px;background:#006b3f;border-radius:3px;box-shadow:inset 0 0 0 3px var(--asfalto),inset 0 0 0 5px var(--giz);transform:translateX(-50%);text-align:left;white-space:nowrap}
+.travel-text small{font-size:15px}
+.travel-text b{font:800 38px/1 var(--f-placa);text-transform:uppercase}
+.travel-bar{display:block;height:6px;margin-top:6px;overflow:hidden}
+.travel-bar span{display:block;width:200%;height:100%;background:repeating-linear-gradient(90deg,var(--giz) 0 20px,transparent 20px 34px);animation:faixa-anda .5s linear infinite}
+@keyframes faixa-anda{to{transform:translateX(-34px)}}
+
+@media (max-width:760px){
+  .caixa-card{padding:18px 16px}
+  .transporte-cols,.central-body{grid-template-columns:1fr}
+  #transporte-cars,.central-list{max-height:none}
+  .loja-grid{grid-template-columns:1fr 1fr;gap:6px}
+  .loja-buy{margin:12px -16px -18px;padding:14px 16px;bottom:-18px}
+  .corrida-card{padding-top:0}.corrida-card::before{margin-inline:-16px}
+  .cp-podium b{font-size:32px}.cp-podium span{font-size:22px}
+  .garagem-foot{flex-wrap:wrap}.garagem-foot>span:not(:empty){flex:1 1 100%}
+  #customPanel{right:14px;top:auto;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:none}
+  #gpsinfo{font-size:12.5px;padding:8px 12px}
+  .travel-text b{font-size:26px}
+}
+@media (max-width:440px){.loja-grid{grid-template-columns:1fr}}
+@media (max-height:500px){
+  .caixa-card,.taxi-card{padding-block:14px}
+  .corrida-card{padding-top:0}.corrida-card::before{margin-bottom:12px}
+  .caixa-head b{font-size:23px}
+  #customPanel{max-height:calc(100% - 16px);overflow:auto;padding:14px}
+  .custom-palette{margin:10px 0}
+}
+@media (max-width:620px){.caixa-head{flex-wrap:wrap}.caixa-head>:is(h2,h3,b){flex:1}.caixa-head>span{order:3;flex:1 0 100%}}

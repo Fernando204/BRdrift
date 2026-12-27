@@ -1076,7 +1076,7 @@ export class Game {
         this.player.firstPerson.exitPointerLock();
         return;
       }
-      if (this.menu.handleEscape() || !this.started) return;
+      if (this.iface.closeDrawer() || this.menu.handleEscape() || !this.started) return;   // gaveta do menu aberta: Esc fecha só ela
       if (!this.paused) this.pause();
       else if (this.iface.screen === 'hub') this.iface.showPause(this.matchDescription());   // opções abertas na pausa
       else this.resume();
@@ -1125,6 +1125,7 @@ export class Game {
       this.input.onEscape();
       return true;
     }
+    if (this.iface.closeDrawer()) return true;
     if (this.iface.screen === 'hub' && this.iface.tab !== 'play') {
       this.iface.showTab('play');
       return true;
@@ -1524,7 +1525,7 @@ export class Game {
     this.editMode = enabled;
     this.vehicleCustomization.setEditMode(enabled);
     const button = $('editMode');
-    button.textContent = enabled ? '✎ Edição: ligada' : '✎ Edição: desligada';
+    button.textContent = enabled ? 'Edição: ligada' : 'Edição: desligada';
     button.setAttribute('aria-pressed', String(enabled));
     this.updateHelp();
     if (!silent) this.hud.message(enabled ? 'Modo edição ativado' : 'Modo edição desativado', 1.5);

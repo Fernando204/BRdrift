@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Drift BR</title>
+<title>BRdrift</title>
+<link rel="stylesheet" href="src/styles/fonts.css">
 <link rel="stylesheet" href="src/styles/main.css">
-<link rel="stylesheet" href="src/styles/menus.css">
-<link rel="stylesheet" href="src/styles/hud.css">
 <link rel="stylesheet" href="src/styles/interface.css">
+<link rel="stylesheet" href="src/styles/panels.css">
+<link rel="stylesheet" href="src/styles/workshop.css">
+<link rel="stylesheet" href="src/styles/hud.css">
 <link rel="stylesheet" href="src/styles/trail.css">
 <link rel="stylesheet" href="src/styles/gamepad.css">
 </head>
@@ -33,6 +35,7 @@
     <symbol id="ti-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 1 1 9.4 4.5a6.2 6.2 0 0 0 10.1 10.1z"/></symbol>
     <symbol id="ti-paint" viewBox="0 0 24 24"><path d="M12 3.5s-6 6.4-6 10.3a6 6 0 0 0 12 0c0-3.9-6-10.3-6-10.3z"/><path d="M9.3 14.3a2.8 2.8 0 0 0 2.4 2.6"/></symbol>
     <symbol id="ti-up" viewBox="0 0 24 24"><path d="M12 18.5v-13M6.5 11 12 5.5l5.5 5.5"/></symbol>
+    <symbol id="ti-exit" viewBox="0 0 24 24"><path d="M14 4.5H6v15h8M10.5 12h9.5M16.5 8 20.5 12l-4 4"/></symbol>
     <symbol id="ti-down" viewBox="0 0 24 24"><path d="M12 5.5v13M6.5 13 12 18.5l5.5-5.5"/></symbol>
   </defs>
 </svg>
@@ -42,7 +45,7 @@
   <div class="ui-shade" aria-hidden="true"></div>
 
   <header class="topbar" id="topbar" hidden>
-    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>DRIFT <b>BR</b></div>
+    <span class="marca" role="img" aria-label="BRdrift"><b>BR</b><i>Drift</i></span>
     <nav class="tabs" id="tabs" aria-label="Menu principal">
       <button data-tab="play" class="on">Jogar</button>
       <button data-tab="ranking" class="online-only">Ranking</button>
@@ -53,23 +56,23 @@
       <span class="avatar" id="chip-avatar" aria-hidden="true"></span>
       <span class="chip-name" id="chip-name"></span>
       <span class="coins online-only" id="chip-coins" title="Moedas">0</span>
-      <button class="icon-btn" id="logout" title="Sair da conta" aria-label="Sair da conta">⏻</button>
+      <button class="icon-btn" id="logout" title="Sair da conta" aria-label="Sair da conta"><svg class="ico"><use href="#ti-exit"/></svg></button>
     </div>
   </header>
 
   <!-- Entrar / criar conta -->
-  <section id="screen-auth" class="screen center" hidden>
-    <div class="card auth-card">
-      <div class="brand big"><span class="brand-mark" aria-hidden="true"></span>DRIFT <b>BR</b></div>
+  <section id="screen-auth" class="screen entrada" hidden>
+    <div class="auth-card">
+      <span class="marca" role="img" aria-label="BRdrift"><b>BR</b><i>Drift</i></span>
       <p class="muted">Drift nas ruas de Salto de Pirapora</p>
-      <div class="seg-tabs" id="auth-tabs" role="tablist">
+      <div class="abas" id="auth-tabs" role="tablist">
         <button data-mode="login" class="on" role="tab">Entrar</button>
         <button data-mode="register" role="tab">Criar conta</button>
       </div>
       <form id="auth-form" novalidate>
         <label class="field"><span>Nome de usuário</span><input id="auth-user" autocomplete="username" maxlength="20" spellcheck="false" required></label>
         <label class="field"><span>Senha</span><input id="auth-pass" type="password" autocomplete="current-password" maxlength="72" required></label>
-        <p class="hint-line" id="auth-hint">3 a 20 caracteres: letras, números, ponto, hífen ou _. Senha com 6 ou mais.</p>
+        <p class="muted small" id="auth-hint">3 a 20 caracteres: letras, números, ponto, hífen ou _. Senha com 6 ou mais.</p>
         <p class="form-error" id="auth-error" role="alert"></p>
         <button class="btn-primary wide" id="auth-submit" type="submit">Entrar</button>
       </form>
@@ -79,60 +82,68 @@
   </section>
 
   <!-- Primeiro acesso: carro inicial -->
-  <section id="screen-starter" class="screen center" hidden>
-    <div class="starter">
-      <h1 class="title">Escolha seu primeiro carro</h1>
-      <p class="muted">Ele é seu de graça e fica na sua Garagem 1, em Salto de Pirapora. Os outros carros você compra na concessionária da cidade, com moedas ganhas fazendo drift.</p>
-      <div class="car-cards" id="starter-cards"></div>
-    </div>
+  <section id="screen-starter" class="screen escolha" hidden>
+    <h1>Escolha seu primeiro carro</h1>
+    <p class="muted">Ele é seu de graça e fica na sua Garagem 1, em Salto de Pirapora. Os outros você compra na concessionária da cidade, com moedas ganhas fazendo drift.</p>
+    <div class="car-cards" id="starter-cards"></div>
   </section>
 
   <!-- Menu principal -->
-  <section id="screen-hub" class="screen hub" hidden>
-    <div class="panel" id="tab-play">
-      <h2>Jogar</h2>
-      <div class="mode-card resume-card" id="resume-card" hidden>
-        <div class="mode-icon global" aria-hidden="true"></div>
-        <div class="mode-text"><h3>Partida em andamento</h3><p class="muted" id="resume-info"></p></div>
-        <button class="btn-primary" id="resume-play">Continuar</button>
-        <button class="btn danger" id="resume-exit">Sair</button>
-      </div>
-      <div class="mode-card app-online-card" id="app-online-card" hidden>
-        <div class="mode-icon global" aria-hidden="true"></div>
-        <div class="mode-text"><h3>Jogar online</h3><p class="muted">Você está na versão offline do app: treino solo nos três mapas, sem conta. Com internet, entre na sala global e salve moedas, carros e a carreira de taxista.</p></div>
-        <button class="btn-primary" id="app-go-online" type="button">Conectar</button>
-      </div>
-      <div class="mode-card online-only">
-        <div class="mode-icon global" aria-hidden="true"></div>
-        <div class="mode-text"><h3>Sala global</h3><p class="muted"><span id="global-count">0</span> jogando agora · Salto de Pirapora e, pelo túnel, a Enseada do Sol · gasta combustível</p></div>
-        <button class="btn-primary" id="play-global">Entrar</button>
-      </div>
-      <div class="mode-card">
-        <div class="mode-icon solo" aria-hidden="true"></div>
-        <div class="mode-text"><h3>Treino solo</h3><p class="muted"><span class="online-only">Sem outros jogadores, sem combustível e sem moedas: só para treinar.</span><span class="offline-only">Modo offline: nada é salvo.</span></p>
-          <div class="chips" id="solo-map"><button data-map="circuito" class="on">Circuito</button><button data-map="salto">Salto de Pirapora</button><button data-map="praia">Enseada do Sol</button></div>
-        </div>
-        <button class="btn" id="play-solo">Treinar</button>
-      </div>
-      <div class="offline-only">
-        <div class="section-title">Carro</div>
+  <section id="screen-hub" class="screen hub" data-tab="play" hidden>
+    <div class="car-caption" id="car-caption"></div>
+
+    <div class="palco" id="tab-play">
+      <div class="offline-only troca-carro">
+        <span class="muted small">Trocar de carro</span>
         <div class="chips" id="offline-cars"></div>
       </div>
-      <div class="online-only">
-        <div class="section-title">Salas privadas <button class="btn-small" id="rooms-refresh" type="button">Atualizar</button></div>
+      <p class="form-error" id="play-error" role="alert"></p>
+      <div class="docas">
+        <div class="doca resume-card" id="resume-card" hidden>
+          <h3>Partida em andamento</h3><p id="resume-info"></p>
+          <div class="doca-pe"><button class="btn danger" id="resume-exit">Sair</button><button class="btn-primary" id="resume-play">Continuar</button></div>
+        </div>
+        <div class="doca" id="app-online-card" hidden>
+          <h3>Jogar online</h3><p>Esta é a versão offline do app. Com internet, entre na sala global e salve moedas, carros e a carreira de taxista.</p>
+          <div class="doca-pe"><button class="btn" id="app-go-online" type="button">Conectar</button></div>
+        </div>
+        <div class="doca doca-global online-only">
+          <h3>Sala global</h3><p>Salto de Pirapora e, pelo túnel, a Enseada do Sol. Gasta combustível.</p>
+          <div class="doca-pe"><span class="ao-vivo"><b id="global-count">0</b> jogando agora</span><button class="btn-primary" id="play-global">Entrar</button></div>
+        </div>
+        <div class="doca doca-solo">
+          <div class="doca-pista" id="solo-pista" aria-hidden="true"></div>
+          <h3>Treino solo</h3><p id="solo-nome" class="doca-escolha">Circuito</p>
+          <p><span class="online-only">Sem outros jogadores, sem combustível e sem moedas: só para treinar.</span><span class="offline-only">Modo offline: nada é salvo.</span></p>
+          <div class="doca-pe"><button class="btn" type="button" data-gaveta="pistas">Trocar pista</button><button class="btn-primary" id="play-solo">Treinar</button></div>
+        </div>
+        <div class="doca doca-salas online-only">
+          <h3>Salas privadas</h3><p id="salas-resumo">Com senha, para correr só com os amigos.</p>
+          <div class="doca-pe"><button class="btn" type="button" data-gaveta="salas">Ver e criar salas</button></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- gavetas do Jogar: escolher a pista do treino e as salas privadas -->
+    <aside class="gaveta" id="gaveta-pistas" aria-labelledby="gaveta-pistas-t" hidden>
+      <header><h2 id="gaveta-pistas-t">Pista do treino</h2><button class="fechar" type="button" data-gaveta="" aria-label="Fechar">✕</button></header>
+      <div class="gaveta-corpo"><div class="pista-grade" id="solo-map"><button data-map="circuito" class="on">Circuito</button><button data-map="salto">Salto de Pirapora</button><button data-map="praia">Enseada do Sol</button></div></div>
+    </aside>
+    <aside class="gaveta" id="gaveta-salas" aria-labelledby="gaveta-salas-t" hidden>
+      <header><h2 id="gaveta-salas-t">Salas privadas</h2><button class="btn-small" id="rooms-refresh" type="button">Atualizar</button><button class="fechar" type="button" data-gaveta="" aria-label="Fechar">✕</button></header>
+      <div class="gaveta-corpo">
         <div class="room-list" id="room-list"><p class="muted small">Nenhuma sala aberta.</p></div>
         <form class="create-room" id="create-room">
-          <div class="section-subtitle">Criar sala</div>
+          <h3>Criar sala</h3>
+          <label class="field"><span>Nome</span><input id="room-name" maxlength="24" placeholder="Racha da madrugada" required></label>
           <div class="form-grid">
-            <label class="field"><span>Nome</span><input id="room-name" maxlength="24" placeholder="Racha da madrugada" required></label>
             <label class="field"><span>Senha</span><input id="room-pass" type="password" maxlength="32" autocomplete="new-password" required></label>
             <label class="field"><span>Mapa</span><select id="room-map"><option value="salto">Salto de Pirapora</option><option value="praia">Enseada do Sol</option><option value="circuito">Circuito</option></select></label>
           </div>
-          <button class="btn-primary" type="submit">Criar e entrar</button>
+          <button class="btn-primary wide" type="submit">Criar e entrar</button>
         </form>
       </div>
-      <p class="form-error" id="play-error" role="alert"></p>
-    </div>
+    </aside>
 
     <div class="panel" id="tab-ranking" hidden>
       <h2>Ranking de drift</h2>
@@ -143,72 +154,86 @@
 
     <div class="panel" id="tab-options" hidden>
       <h2>Opções</h2>
-      <div class="row graphic-row"><span>Qualidade gráfica</span><div class="seg" id="o-quality"><button data-v="0">Baixa</button><button data-v="1">Média</button><button data-v="2">Alta</button></div></div>
-      <div class="row graphic-row"><span>Sombras</span><div class="seg" id="o-shadow"><button data-v="0">Sem</button><button data-v="1">Baixa</button><button data-v="2">Média</button><button data-v="3">Alta</button></div></div>
-      <div class="row graphic-row"><span>Efeitos de velocidade</span><div class="seg" id="o-speedfx"><button data-v="0">Desligados</button><button data-v="1">Reduzidos</button><button data-v="2">Completos</button></div></div>
-      <div class="row graphic-row"><label for="o-res">Resolução</label><span class="distance-control"><input id="o-res" type="range" min="50" max="100" step="5"><output id="o-res-value" for="o-res">100%</output></span></div>
-      <div class="row graphic-row"><label for="o-distance">Distância de visão</label><span class="distance-control"><input id="o-distance" type="range" min="250" max="1200" step="50"><output id="o-distance-value" for="o-distance">700 m</output></span></div>
-      <div class="row graphic-row"><span>Painel de desempenho (F3)</span><div class="seg" id="o-diag"><button data-v="0">Oculto</button><button data-v="1">Visível</button></div></div>
-      <div class="row"><span>Câmbio</span><div class="seg" id="o-gb"><button data-v="0">Automático</button><button data-v="1">Manual</button></div></div>
-      <div class="row"><span>Direção</span><div class="seg" id="o-dm"><button data-v="0">Normal</button><button data-v="1">Drift</button></div></div>
-      <div class="row" id="o-nt-row"><span>Horário</span><div class="seg" id="o-nt"><button data-v="0">Dia</button><button data-v="1">Noite</button></div></div>
-      <div class="row" id="o-nt-online" hidden><span>Horário</span><span class="muted small">Online: dia de 20 min, igual para todos</span></div>
-      <div class="row offline-only"><span>Cor do carro</span><div class="sw" id="o-col"></div></div>
-      <div class="row graphic-row offline-only"><label for="o-low">Rebaixamento</label><span class="distance-control"><input id="o-low" type="range" min="0" max="100" step="5"><output id="o-low-value" for="o-low">Original</output></span></div>
-      <div class="row"><label for="o-vol">Volume dos efeitos</label><input id="o-vol" type="range" min="0" max="100"></div>
-      <div class="row"><label for="o-music">Volume do rádio</label><input id="o-music" type="range" min="0" max="100"></div>
-      <div class="row"><label for="o-station">Estação do rádio</label><select id="o-station"></select></div>
-      <div class="row"><label for="o-song">Música</label><select id="o-song"></select></div>
-      <div class="row"><span id="o-now" class="muted small"></span><div class="seg"><button id="o-next">⏭ Próxima</button></div></div>
+      <div class="grupos">
+        <section><h3>Vídeo</h3>
+          <div class="row graphic-row"><span>Qualidade gráfica</span><div class="seg" id="o-quality"><button data-v="0">Baixa</button><button data-v="1">Média</button><button data-v="2">Alta</button></div></div>
+          <div class="row graphic-row"><span>Sombras</span><div class="seg" id="o-shadow"><button data-v="0">Sem</button><button data-v="1">Baixa</button><button data-v="2">Média</button><button data-v="3">Alta</button></div></div>
+          <div class="row graphic-row"><span>Efeitos de velocidade</span><div class="seg" id="o-speedfx"><button data-v="0">Desligados</button><button data-v="1">Reduzidos</button><button data-v="2">Completos</button></div></div>
+          <div class="row graphic-row"><label for="o-res">Resolução</label><span class="distance-control"><input id="o-res" type="range" min="50" max="100" step="5"><output id="o-res-value" for="o-res">100%</output></span></div>
+          <div class="row graphic-row"><label for="o-distance">Distância de visão</label><span class="distance-control"><input id="o-distance" type="range" min="250" max="1200" step="50"><output id="o-distance-value" for="o-distance">700 m</output></span></div>
+          <div class="row graphic-row"><span>Painel de desempenho (F3)</span><div class="seg" id="o-diag"><button data-v="0">Oculto</button><button data-v="1">Visível</button></div></div>
+        </section>
+        <section><h3>Direção</h3>
+          <div class="row "><span>Câmbio</span><div class="seg" id="o-gb"><button data-v="0">Automático</button><button data-v="1">Manual</button></div></div>
+          <div class="row "><span>Direção</span><div class="seg" id="o-dm"><button data-v="0">Normal</button><button data-v="1">Drift</button></div></div>
+          <div class="row" id="o-nt-row"><span>Horário</span><div class="seg" id="o-nt"><button data-v="0">Dia</button><button data-v="1">Noite</button></div></div>
+          <div class="row" id="o-nt-online" hidden><span>Horário</span><span class="muted small">Online: dia de 20 min, igual para todos</span></div>
+          <div class="row offline-only"><span>Cor do carro</span><div class="sw" id="o-col"></div></div>
+          <div class="row graphic-row offline-only"><label for="o-low">Rebaixamento</label><span class="distance-control"><input id="o-low" type="range" min="0" max="100" step="5"><output id="o-low-value" for="o-low">Original</output></span></div>
+        </section>
+        <section><h3>Som</h3>
+          <div class="row"><label for="o-vol">Volume dos efeitos</label><input id="o-vol" type="range" min="0" max="100"></div>
+          <div class="row"><label for="o-music">Volume do rádio</label><input id="o-music" type="range" min="0" max="100"></div>
+          <div class="row"><label for="o-station">Estação do rádio</label><select id="o-station"></select></div>
+          <div class="row"><label for="o-song">Música</label><select id="o-song"></select></div>
+          <div class="row"><span id="o-now" class="muted small"></span><div class="seg"><button id="o-next">Próxima ›</button></div></div>
+        </section>
+      </div>
     </div>
 
     <div class="panel" id="tab-controls" hidden>
       <h2>Controles</h2>
-      <p class="muted small">Clique numa tecla e pressione a nova (Esc cancela, Delete limpa). Cada ação tem duas teclas.</p>
-      <div id="ctlList"></div>
-      <p id="ctlmsg" class="muted small"></p>
-      <button class="btn" id="ctlreset">Restaurar padrão</button>
-      <div class="controller-settings" id="wheel-settings"></div>
-      <div class="controller-settings">
-        <h3>Controle Xbox</h3>
-        <!-- lista de comandos: montada por PadHints a partir do mesmo mapa que o jogo usa (PadMapping) -->
-        <div id="pad-sheet" class="pad-sheet" tabindex="0" role="region" aria-label="Comandos do controle"></div>
-        <div class="row"><label for="pad-camera">Sensibilidade da câmera</label><span class="distance-control"><input id="pad-camera" type="range" min="0.25" max="3" step="0.05"><output id="pad-camera-value"></output></span></div>
-        <div class="row"><label for="pad-deadzone">Zona morta dos analógicos</label><span class="distance-control"><input id="pad-deadzone" type="range" min="0" max="0.5" step="0.01"><output id="pad-deadzone-value"></output></span></div>
-        <div class="row"><label for="pad-steering">Sensibilidade da direção</label><span class="distance-control"><input id="pad-steering" type="range" min="0.25" max="2" step="0.05"><output id="pad-steering-value"></output></span></div>
-        <label class="controller-invert"><input id="pad-invert-y" type="checkbox"> Inverter eixo vertical da câmera</label>
-        <label class="controller-invert"><input id="pad-rumble" type="checkbox"> Vibração (batidas, nitro e peixe na linha)</label>
-        <button class="btn" id="pad-reset" type="button">Restaurar configurações do controle</button>
+      <div class="grupos">
+        <section><h3>Teclado</h3>
+          <p class="muted small">Clique numa tecla e pressione a nova (Esc cancela, Delete limpa). Cada ação tem duas teclas.</p>
+          <div id="ctlList"></div>
+          <p id="ctlmsg" class="muted small" role="status"></p>
+          <button class="btn" id="ctlreset">Restaurar padrão</button>
+        </section>
+        <section class="controller-settings" id="wheel-settings"></section>
+        <section class="controller-settings">
+          <h3>Controle Xbox</h3>
+          <!-- lista de comandos: montada por PadHints a partir do mesmo mapa que o jogo usa (PadMapping) -->
+          <div id="pad-sheet" class="pad-sheet" tabindex="0" role="region" aria-label="Comandos do controle"></div>
+          <div class="row "><label for="pad-camera">Sensibilidade da câmera</label><span class="distance-control"><input id="pad-camera" type="range" min="0.25" max="3" step="0.05"><output id="pad-camera-value" for="pad-camera"></output></span></div>
+          <div class="row "><label for="pad-deadzone">Zona morta dos analógicos</label><span class="distance-control"><input id="pad-deadzone" type="range" min="0" max="0.5" step="0.01"><output id="pad-deadzone-value" for="pad-deadzone"></output></span></div>
+          <div class="row "><label for="pad-steering">Sensibilidade da direção</label><span class="distance-control"><input id="pad-steering" type="range" min="0.25" max="2" step="0.05"><output id="pad-steering-value" for="pad-steering"></output></span></div>
+          <label class="controller-invert"><input id="pad-invert-y" type="checkbox"> Inverter eixo vertical da câmera</label>
+          <label class="controller-invert"><input id="pad-rumble" type="checkbox"> Vibração (batidas, nitro e peixe na linha)</label>
+          <button class="btn" id="pad-reset" type="button">Restaurar configurações do controle</button>
+        </section>
       </div>
     </div>
-
-    <div class="car-caption" id="car-caption"></div>
   </section>
 
   <!-- Pausa -->
-  <section id="screen-pause" class="screen center" hidden>
-    <div class="card pause-card">
+  <section id="screen-pause" class="screen pausa" hidden>
+    <div class="pause-card">
+      <i class="zebra" aria-hidden="true"></i>
       <h2>Pausado</h2>
       <p class="muted" id="pause-info"></p>
-      <button class="btn-primary wide" id="pause-resume">Continuar</button>
-      <button class="btn wide" id="pause-restart">Voltar à largada</button>
-      <button class="btn wide" id="pause-options">Opções</button>
-      <button class="btn wide" id="pause-controls">Comandos do controle</button>
-      <button class="btn wide danger" id="pause-exit">Sair para o menu</button>
+      <nav>
+        <button id="pause-resume">Continuar</button>
+        <button id="pause-restart">Voltar à largada</button>
+        <button id="pause-options">Opções</button>
+        <button id="pause-controls">Comandos do controle</button>
+        <button class="sair" id="pause-exit">Sair para o menu</button>
+      </nav>
     </div>
   </section>
 
-  <div class="loading" id="loading" hidden><div class="spinner" aria-hidden="true"></div><span id="loading-text">Carregando…</span></div>
+  <div class="loading" id="loading" hidden><span class="marca" role="img" aria-label="BRdrift"><b>BR</b><i>Drift</i></span><span class="divisas" aria-hidden="true"><i></i><i></i><i></i></span><span id="loading-text">Carregando…</span></div>
 </div>
 <!-- Oficina física (Auto Mecânica Pirapora): preparação completa do carro que está no elevador -->
 <div id="workshop" class="ui workshop" hidden>
   <section class="panel workshop-panel" aria-labelledby="workshop-title">
     <div class="workshop-head">
-      <div><small>OFICINA</small><h2 id="workshop-title">Auto Mecânica Pirapora</h2><p class="muted small" id="workshop-car"></p></div>
+      <div><h2 id="workshop-title">Auto Mecânica Pirapora</h2><p class="muted" id="workshop-car"></p></div>
       <span class="coins" id="workshop-coins" title="Moedas"></span>
     </div>
     <div class="seg ws-tabs" id="workshop-tabs" role="tablist"><button type="button" data-tab="look" class="on" role="tab">Estética</button><button type="button" data-tab="perf" role="tab">Desempenho</button></div>
     <nav class="ws-sub" id="ws-sub" role="tablist" aria-label="Categorias da oficina"></nav>
+    <div class="ws-corpo">
     <div id="workshop-online">
       <div data-sub="paint">
         <div class="section-title">Pintura <span class="muted small" id="paint-note"></span></div>
@@ -273,10 +298,9 @@
       </div>
       <div class="cart">
         <div class="cart-lines" id="cart-lines"></div>
-        <div class="cart-total"><span>Total</span><b class="coins" id="garage-total">0</b></div>
-        <div class="cart-actions"><button class="btn" id="garage-undo" type="button">Desfazer</button><button class="btn-primary" id="garage-confirm" type="button">Confirmar</button></div>
+        <p class="form-error" id="garage-error" role="alert"></p>
+        <div class="cart-actions"><span class="cart-total">Total <b class="coins" id="garage-total">0</b></span><button class="btn" id="garage-undo" type="button">Desfazer</button><button class="btn-primary" id="garage-confirm" type="button">Confirmar</button></div>
       </div>
-      <p class="form-error" id="garage-error" role="alert"></p>
     </div>
     <div id="workshop-offline" hidden>
       <p class="muted small">Modo offline: cor, altura, neon, pisca-pisca e todo o desempenho são gratuitos e ficam só neste navegador. Pintura por peça, body-kit e rodas são pagos com moedas e ficam na conta: entre online para usá-los.</p>
@@ -310,9 +334,10 @@
       <div id="perf-view"></div>
       <p class="form-error" id="perf-error" role="alert"></p>
     </div>
+    </div>
     <div class="workshop-foot">
+      <button class="btn" id="workshop-exit" type="button">Sair da oficina (Esc)</button>
       <p class="muted small">Arraste na tela para girar a câmera · roda do mouse aproxima</p>
-      <button class="btn wide" id="workshop-exit" type="button">Sair da oficina (Esc)</button>
     </div>
   </section>
   <!-- ficha do carro, fixa do outro lado da tela: os números ficam à vista enquanto o carro é modificado -->
@@ -320,7 +345,7 @@
 </div>
 <div id="toasts" aria-live="polite"></div>
 <div id="conexao" class="conexao" role="status" aria-live="polite" hidden>
-  <span class="spinner" aria-hidden="true"></span>
+  <span class="divisas" aria-hidden="true"><i></i><i></i><i></i></span>
   <div class="conexao-corpo"><b id="conexao-titulo"></b><span id="conexao-texto"></span><small id="conexao-detalhe" aria-live="off"></small></div>
   <div class="conexao-botoes"><button class="btn" id="conexao-tentar" type="button">Tentar agora</button><button class="btn" id="conexao-sair" type="button">Sair para o menu</button></div>
 </div>
@@ -335,17 +360,18 @@
 <!-- Painel durante o jogo -->
 <div id="hud">
   <div id="hudtl">
-  <div id="top" class="p"><span class="mPista">Volta <span id="lap">1</span></span><span class="mCidade" id="city-name">📍 Salto de Pirapora · SP</span><span id="clock" hidden></span><b id="time">0:00.000</b><span class="mPista">Melhor: <span id="best">–</span></span><small class="mCidade osm" id="city-credit">Ruas © colaboradores do OpenStreetMap</small></div>
+  <div id="top" class="p"><span class="mPista">Volta <span id="lap">1</span></span><span class="mCidade" id="city-name">Salto de Pirapora · SP</span><span id="clock" hidden></span><b id="time">0:00.000</b><span class="mPista">Melhor: <span id="best">–</span></span><small class="mCidade osm" id="city-credit">Ruas © colaboradores do OpenStreetMap</small></div>
   <div id="hudbtns">
-    <button id="pbtn" class="p">☰ Menu</button>
-    <button id="bmodo" class="p">🚗 Modo normal</button>
-    <button id="btaxi" class="p" hidden aria-pressed="false">🚕 Modo táxi: desligado</button>
-    <button id="bchamar" class="p" hidden>🚖 Chamar táxi</button>
-    <button id="editMode" class="p" aria-pressed="true">✎ Edição: ligada</button>
-    <button id="peixes" class="p" type="button" hidden title="Caixa térmica">🐟 0/10</button>
+    <button id="pbtn" class="p">Menu</button>
+    <button id="bmodo" class="p">Modo normal</button>
+    <button id="btaxi" class="p" hidden aria-pressed="false">Modo táxi: desligado</button>
+    <button id="bchamar" class="p" hidden>Chamar táxi</button>
+    <button id="editMode" class="p" aria-pressed="true">Edição: ligada</button>
+    <button id="peixes" class="p" type="button" hidden title="Caixa térmica">0/10</button>
   </div>
+  <div id="hudtr">
   <div id="taxi" class="p" hidden>
-    <div class="taxi-head"><span class="taxi-tag">TÁXI</span><span id="taxi-level" class="taxi-level"></span></div>
+    <div class="taxi-head"><span class="taxi-tag placa">Táxi</span><span id="taxi-level" class="taxi-level"></span></div>
     <div id="taxi-title"></div>
     <div id="taxi-sub"></div>
     <div id="taxi-info"></div>
@@ -358,7 +384,7 @@
     </div>
   </div>
   <div id="frete" class="p" hidden>
-    <div class="frete-head"><span class="frete-tag">FRETE</span><span id="frete-ganho" class="frete-ganho"></span></div>
+    <div class="frete-head"><span class="frete-tag placa">Frete</span><span id="frete-ganho" class="frete-ganho"></span></div>
     <div id="frete-title"></div>
     <div id="frete-sub"></div>
     <div id="frete-steps" class="frete-steps"></div>
@@ -369,23 +395,23 @@
     </div>
   </div>
   <div id="corrida" class="p" hidden>
-    <div class="corrida-head"><span class="corrida-tag">CORRIDA</span><b id="corrida-nome"></b></div>
+    <div class="corrida-head"><span class="corrida-tag placa">Corrida</span><b id="corrida-nome"></b></div>
     <div id="corrida-espera" hidden></div>
     <div id="corrida-main" class="corrida-main" hidden><div class="corrida-pos"><b id="corrida-pos">–</b><small id="corrida-de"></small></div><div class="corrida-info"><b id="corrida-tempo">0:00.000</b><span id="corrida-volta"></span><span id="corrida-cp"></span></div></div>
     <ol id="corrida-lista"></ol>
   </div>
   </div>
-  <canvas id="mini" class="p" width="140" height="140"></canvas>
-  <div id="sp" class="p"><canvas id="gg" width="340" height="170"></canvas><canvas id="gt" width="340" height="56" hidden></canvas>
-    <button id="jet" class="jet" type="button" tabindex="-1" hidden title="Ultra propulsores: liga/desliga"><b>ULTRA PROPULSORES</b><span id="jet-level"></span><span id="jet-state">DESLIGADO</span><i class="jet-track"><i id="jet-bar"></i></i><small id="jet-fuel"></small></button></div>
+  </div>
+  <canvas id="mini" class="p" width="176" height="176"></canvas>
+  <div id="sp" class="p"><div id="sg" aria-hidden="true"><span id="sl"></span><span id="hl"><svg><use href="#ti-lights"/></svg></span><span id="sr"></span></div><canvas id="gg" width="384" height="172"></canvas><canvas id="gt" width="384" height="42" hidden></canvas>
+    <button id="jet" class="jet" type="button" tabindex="-1" hidden title="Ultra propulsores: liga/desliga"><b>Ultra propulsores</b><span id="jet-level"></span><span id="jet-state">DESLIGADO</span><i class="jet-track"><i id="jet-bar"></i></i><small id="jet-fuel"></small></button></div>
   <div id="help" class="p">Q/E setas · H alerta · L faróis · N noite · Shift/Ctrl marchas · T manual · P cor · R pista</div>
-  <div id="sg"><span id="sl">◀</span><span id="hl">💡</span><span id="sr">▶</span></div>
   <div id="aim" hidden aria-hidden="true"></div>
-  <div id="drift" class="drift" hidden><div class="drift-points" id="drift-points">0</div><div class="drift-combo"><span id="drift-combo">x1</span><i><b id="drift-bar"></b></i></div><div class="drift-label">DRIFT</div></div>
+  <div id="drift" class="drift" hidden><div class="drift-points" id="drift-points">0</div><div class="drift-combo"><span id="drift-combo">x1</span><i><b id="drift-bar"></b></i></div><div class="drift-label">Drift</div></div>
   <div id="hud-coins" class="hud-coins coins" hidden>0</div>
-  <div id="barco" class="p" hidden><div class="barco-tag">BARCO</div><b id="barco-speed">0 nós</b><span id="barco-sub"></span></div>
+  <div id="barco" class="p" hidden><div class="barco-tag">Barco</div><b id="barco-speed">0 nós</b><span id="barco-sub"></span></div>
   <div id="pesca" class="p" hidden>
-    <div class="pesca-tag">PESCA</div>
+    <div class="pesca-tag">Pesca</div>
     <div id="pesca-title"></div>
     <div id="pesca-sub"></div>
     <div id="pesca-bars" hidden>
@@ -492,7 +518,7 @@
   <div id="semaforo" hidden aria-live="assertive"><div class="luzes"><i></i><i></i><i></i></div><b id="semaforo-txt">3</b></div>
   <div id="caixa" class="ui" hidden>
     <div class="caixa-card" role="dialog" aria-labelledby="caixa-title">
-      <div class="caixa-head"><b id="caixa-title">Peixaria</b><span id="caixa-count" class="muted small"></span><button id="caixa-close" type="button" aria-label="Fechar">✕</button></div>
+      <div class="caixa-head"><b id="caixa-title">Peixaria</b><span id="caixa-count" class="muted small"></span><button id="caixa-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>
       <p id="caixa-fala" class="caixa-fala"></p>
       <p id="caixa-hint" class="muted small"></p>
       <label class="caixa-all"><input type="checkbox" id="caixa-all"> Selecionar todos</label>
@@ -501,7 +527,7 @@
       <p id="caixa-error" class="form-error" role="alert"></p>
     </div>
   </div>
-  <div id="posto" class="p" hidden><div class="posto-tag">POSTO</div><div id="posto-title"></div><div id="posto-sub"></div></div>
+  <div id="posto" class="p" hidden><div class="posto-tag">Posto</div><div id="posto-title"></div><div id="posto-sub"></div></div>
   <div id="taxi-result" class="ui" hidden>
     <div class="taxi-card" role="dialog" aria-labelledby="tr-title">
       <div class="tr-badge" id="tr-badge"></div>
@@ -519,11 +545,11 @@
 <div id="dest" class="p" hidden></div>
 <pre id="diag" hidden aria-live="off"></pre>
 <aside id="customPanel" hidden aria-labelledby="customTitle">
-  <div class="custom-head"><div><small>PERSONALIZAÇÃO</small><h2 id="customTitle"></h2></div><button id="customClose" class="custom-x" type="button" aria-label="Concluir e fechar">×</button></div>
+  <div class="custom-head"><div><small>Cor da peça</small><h2 id="customTitle"></h2></div><button id="customClose" class="custom-x fechar" type="button" aria-label="Concluir e fechar">✕</button></div>
   <label class="custom-color-row"><span>Cor da peça</span><input id="customColor" type="color" value="#e7e7e3" aria-label="Selecionar cor"></label>
   <label class="custom-hex-row"><span>Hexadecimal</span><input id="customHex" type="text" value="#E7E7E3" maxlength="7" spellcheck="false" aria-label="Código hexadecimal da cor"></label>
   <div id="customPalette" class="custom-palette" aria-label="Paleta de cores"></div>
-  <button id="customReset" class="custom-reset" type="button">Restaurar cor original</button>
+  <button id="customReset" class="btn custom-reset" type="button">Restaurar cor original</button>
   <button id="customDone" class="btn pri" type="button">Concluir</button>
 </aside>
 

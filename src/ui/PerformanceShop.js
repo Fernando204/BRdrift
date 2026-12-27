@@ -217,9 +217,8 @@ export class PerformanceShop {
     this.compareKey = null;
     this.confirm = null;
     this.render();
-    const panel = this.root?.closest('.panel');
-    const anchor = $('ws-sub');
-    if (panel && anchor && panel.scrollTop > anchor.offsetTop) panel.scrollTop = anchor.offsetTop - 8;
+    const body = this.root?.closest('.ws-corpo');
+    if (body) body.scrollTop = 0;
   }
 
   /**
@@ -422,7 +421,7 @@ export class PerformanceShop {
   #statsPanel(config, setup) {
     const cmp = this.#compareSetup(config, setup);
     const hint = cmp ? '' : '<p class="ws-stats-hint">Escolha uma peça ou um motor para comparar antes e depois.</p>';
-    return `<div class="ws-stats-head"><small>FICHA DO CARRO</small><b>${config.name}</b></div>`
+    return `<div class="ws-stats-head"><b>${config.name}</b></div>`
       + `<div class="ws-sheet">${this.#sheet(config, setup, cmp)}</div>` + this.#bars(config, setup, cmp) + hint;
   }
 
@@ -916,8 +915,8 @@ export class PerformanceShop {
 
   /** Rola o painel até o elemento (o detalhe do motor escolhido). */
   #scrollTo(selector) {
-    const el = this.view?.querySelector(selector), panel = this.root?.closest('.panel');
-    if (el && panel) panel.scrollTop = Math.max(0, el.offsetTop - 70);
+    const el = this.view?.querySelector(selector), panel = this.root?.closest('.ws-corpo');
+    if (el && panel) panel.scrollTop = Math.max(0, el.offsetTop - 16);
   }
 
   /**

@@ -91,6 +91,7 @@ export class GamepadNavigator {
     if (this.keyboard.open) return { id: 'keyboard', roots: [this.keyboard.root], back: () => this.keyboard.close() };
     if (this.color.open) return { id: 'color', roots: [this.color.root], back: () => this.color.close() };
     if (!$('#loading')?.hidden) return { id: 'loading', roots: [] };
+    if (g.iface?.screen === 'hub' && g.iface.drawer) return { id: g.iface.drawer.id, roots: [g.iface.drawer], first: '.gaveta:not([hidden]) .on', back: () => g.iface.closeDrawer() };
     if (g.iface?.screen === 'hub') return { id: 'hub-' + g.iface.tab, roots: [$('#screen-hub'), $('#topbar')], tabs: '#tabs button', first: this.#hubFirst(), back: () => this.#hubBack() };
     if (g.iface?.screen) {
       const s = g.iface.screen;
@@ -104,7 +105,7 @@ export class GamepadNavigator {
     if (g.fishShop?.open) return { id: 'fish', roots: [$('#caixa')], first: '#caixa-list input', back: () => g.fishShop.close() };
     if (g.garages?.transport.open) return { id: 'transport', roots: [$('#transporte')], first: '#transporte-cars input:not(:disabled)', back: () => g.garages.transport.close() };
     if (g.garages?.open) return { id: 'garage', roots: [$('#garagem')], first: '#garagem-body button', back: () => g.garages.panel.close() };
-    if (g.guru?.open) return { id: 'guru', roots: [$('#guru-body'), $('#guru .garagem-foot')], first: '#guru-leave', back: () => g.guru.panel.close() };
+    if (g.guru?.open) return { id: 'guru', roots: [$('#guru .guru-body:not([hidden])'), $('#guru .garagem-foot')], tabs: '#guru-abas button', first: '#guru-leave', back: () => g.guru.panel.close() };
     if (g.dealer?.open) return { id: 'dealer', roots: [$('#concessionaria')], first: '#loja-cars button', back: () => this.#dealerBack() };
     if (g.race?.panel.open) return { id: 'race', roots: [$('#corrida-painel')], first: '#cp-body .btn-primary', back: () => g.race.panel.close() };
     if (g.freight?.panel.open) return { id: 'freight', roots: [$('#central')], first: '#central-list button', back: () => g.freight.panel.close() };

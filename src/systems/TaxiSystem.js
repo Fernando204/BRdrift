@@ -404,11 +404,11 @@ export class TaxiSystem {
     b.hidden = !inRoom;
     c.hidden = !inRoom || this.on || !!this.ride;
     const on = this.on;
-    b.textContent = on ? '🚕 Modo táxi: ligado' : '🚕 Modo táxi: desligado';
+    b.textContent = on ? 'Modo táxi: ligado' : 'Modo táxi: desligado';
     b.classList.toggle('on', on);
     b.classList.toggle('work', on && !!this.ride);
     b.setAttribute('aria-pressed', String(on));
-    c.textContent = this.myReq ? '✖ Cancelar pedido' : '🚖 Chamar táxi';
+    c.textContent = this.myReq ? 'Cancelar pedido' : 'Chamar táxi';
     this.shown = '';
   }
 

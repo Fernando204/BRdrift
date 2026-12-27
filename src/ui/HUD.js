@@ -78,7 +78,7 @@ export class HUD {
   setClock(text) {
     const el = $('clock');
     el.hidden = !text;
-    if (text) el.textContent = '\u{1F552} ' + text;
+    if (text) el.textContent = text;
   }
 
   message(text, seconds = 3) {
@@ -110,12 +110,12 @@ export class HUD {
   setCarPanel(show) {
     if (show === this.carPanel) return;
     this.carPanel = show;
-    for (const id of ['sp', 'sg']) $(id).style.display = show ? '' : 'none';
+    $('sp').style.display = show ? '' : 'none';
   }
 
   setMapMode(map) {
     document.body.classList.toggle('cidade', map.bodyClass === 'cidade');
-    if (map.title) $('city-name').textContent = '\u{1F4CD} ' + map.title, $('city-credit').textContent = map.credit || '';
+    if (map.title) $('city-name').textContent = map.title, $('city-credit').textContent = map.credit || '';
   }
 
   setLap(lap) {
@@ -148,7 +148,8 @@ export class HUD {
   }
 
   setDriveModeButton(drift) {
-    $('bmodo').textContent = drift ? '💨 Modo drift' : '🚗 Modo normal';
+    $('bmodo').classList.toggle('on', drift);
+    $('bmodo').textContent = drift ? 'Modo drift' : 'Modo normal';
   }
 
   /** Destino do GPS ("◆ Rua X · 1,2 km"). */

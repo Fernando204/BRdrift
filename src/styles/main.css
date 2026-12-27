@@ -1,20 +1,130 @@
-/* Base: variáveis, página, painéis e botões compartilhados */
-:root{--ink:#fff;--panel:rgba(12,16,24,.62);--accent:#ff4d3a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--panel:rgba(8,10,16,.72)}}
-:root[data-theme="dark"]{--panel:rgba(8,10,16,.72)}
-html,body{height:100%;margin:0;overflow:hidden;background:#9db8d0;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+/* BASE DA INTERFACE: cores, fontes, página e os componentes que todas as telas usam.
+   A linguagem vem da estrada e da competição: asfalto fosco, amarelo de placa, faixa tracejada e zebra de pista.
+   - placa: o que está escolhido ou é a ação principal (amarelo com texto preto)
+   - faixa: progresso e medidores, em traços como os da pista
+   - zebra (vermelho e branco): só competição, perigo e pausa
+   Ordem dos arquivos: fonts, main, interface (menus), panels (janelas da cidade), workshop, hud, trail, gamepad, delivery. */
+:root{
+  --asfalto:#0d0f10;--asfalto-1:#131617;--asfalto-2:#1b1f21;--asfalto-3:#262b2e;--guia:#363d40;
+  --giz:#f4f2ec;--giz-2:#b3b9b8;--giz-3:#7f8786;
+  --placa:#ffc400;--placa-2:#ffd84d;--tinta:#14130f;
+  --zebra:#ff4230;--ok:#3fdc86;--info:#62bdff;--ouro:#ffcf3f;
+  --hud:rgba(13,15,16,.8);                     /* fundo dos painéis por cima da rua */
+  --f-placa:"BR Drift","Bahnschrift","Arial Narrow",sans-serif;
+  --f-texto:"Bahnschrift","DIN Alternate","Roboto Condensed","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --faixa:repeating-linear-gradient(100deg,#000 0 9px,transparent 9px 12px);   /* máscara dos medidores tracejados */
+  --rapido:.12s cubic-bezier(.2,.7,.3,1);--entra:.22s cubic-bezier(.16,.84,.32,1);
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--asfalto);color:var(--giz);font:400 14px/1.4 var(--f-texto);user-select:none;-webkit-user-select:none;touch-action:none}
 canvas{display:block;-webkit-user-drag:none;user-drag:none;-webkit-touch-callout:none}
 [hidden]{display:none!important}
-.p{background:var(--panel);backdrop-filter:blur(6px);border-radius:14px;padding:10px 14px}
-h1{margin:0 0 6px;font-size:28px}
-h2{margin:0 0 8px;font-size:22px}
-kbd{background:rgba(255,255,255,.18);border-radius:5px;padding:1px 6px;font-size:12px}
-.hint{font-size:12px;opacity:.8;margin:10px 0 0!important}
-.btn{display:block;width:100%;margin:9px 0 0;padding:11px 16px;font-size:16px;font-weight:600;border:0;border-radius:10px;background:rgba(255,255,255,.14);color:#fff;cursor:pointer;font-family:inherit}
-.btn.pri{background:var(--accent);font-size:18px}
-.btn:disabled{opacity:.5;cursor:wait}
-.btn:hover:not(:disabled){filter:brightness(1.18)}
+button,input,select,textarea{font-family:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3,h4{margin:0;font-family:var(--f-placa);font-weight:800;line-height:1.08;text-transform:uppercase}
+h2{font-size:28px}h3{font-size:19px}h4{font-size:15px;font-weight:600}
+p{margin:0}
+.muted{color:var(--giz-2)}
+.small{font-size:12.5px}
+.icons{position:absolute;width:0;height:0;overflow:hidden}
 .tc,#rot{display:none}
 body.touch .tc{display:block}
 body.touch .kb{display:none}
-@media (orientation:portrait){body.touch #rot{display:block}}
+
+/* camada de telas: só os filhos recebem o mouse, para o jogo continuar por baixo */
+.ui{position:fixed;inset:0;z-index:20;color:var(--giz);pointer-events:none;scrollbar-width:thin;scrollbar-color:var(--guia) transparent}
+.ui>*{pointer-events:auto}
+.ui ::-webkit-scrollbar{width:9px;height:9px}
+.ui ::-webkit-scrollbar-thumb{background:var(--guia);border:2px solid transparent;background-clip:padding-box}
+.ui ::-webkit-scrollbar-track{background:transparent}
+
+/* ---------------------------------------------------------------- botões */
+/* a forma inclinada fica no ::before: a caixa do botão segue reta (área de clique e contorno de foco inteiros) */
+.btn,.btn-primary{position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;margin:0;padding:9px 24px;border:0;background:none;
+  color:var(--giz);font:600 16px/1.1 var(--f-placa);text-transform:uppercase;text-align:center;text-decoration:none;white-space:nowrap;transition:color var(--rapido),transform .07s}
+.btn::before,.btn-primary::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-9deg);border-radius:2px;background:var(--asfalto-3);box-shadow:inset 0 0 0 1px var(--guia);transition:background var(--rapido),box-shadow var(--rapido)}
+.btn:hover::before{background:var(--giz);box-shadow:none}
+.btn:hover{color:var(--tinta)}
+.btn-primary,.btn.pri{color:var(--tinta);font-weight:800}
+.btn-primary::before,.btn.pri::before{background:var(--placa);box-shadow:none}
+.btn-primary:hover::before,.btn.pri:hover::before{background:var(--giz)}
+.btn:active,.btn-primary:active{transform:translateY(2px)}
+.btn.danger{color:#ff9c90}
+.btn.danger::before{box-shadow:inset 0 0 0 1px #7a332b}
+.btn.danger:hover{color:#fff}
+.btn.danger:hover::before{background:#c42d1e}
+.btn:disabled,.btn-primary:disabled{color:var(--giz-3);cursor:not-allowed;transform:none}
+.btn:disabled::before,.btn-primary:disabled::before{background:var(--asfalto-2);box-shadow:inset 0 0 0 1px var(--asfalto-3)}
+.wide{display:flex;width:100%}
+.btn-small{padding:6px 12px;border:1px solid var(--guia);border-radius:2px;background:none;color:var(--giz-2);font:600 12.5px/1.2 var(--f-placa);text-transform:uppercase;transition:color var(--rapido),border-color var(--rapido)}
+.btn-small:hover{color:var(--giz);border-color:var(--giz-2)}
+.btn-link{padding:8px 0;border:0;background:none;color:var(--giz-2);text-decoration:underline;text-underline-offset:3px;font-size:14px}
+.btn-link:hover{color:var(--placa)}
+.fechar{flex:none;display:grid;place-items:center;width:38px;height:38px;margin:0;padding:0;border:1px solid var(--guia);border-radius:2px;background:none;color:var(--giz-2);font:600 15px/1 var(--f-texto);transition:background var(--rapido),color var(--rapido)}
+.fechar:hover{background:var(--zebra);border-color:var(--zebra);color:#fff}
+:is(button,input,select,textarea,[tabindex]):focus-visible{outline:2px solid var(--placa);outline-offset:3px}
+
+/* ---------------------------------------------------------------- placas, moedas, teclas */
+.placa{display:inline-block;padding:3px 8px 2px;border-radius:2px;background:var(--cor,var(--placa));color:var(--tinta);font:800 12px/1.15 var(--f-placa);text-transform:uppercase;white-space:nowrap}
+.coins{display:inline-flex;align-items:center;gap:7px;font-family:var(--f-placa);font-weight:800;color:var(--giz);white-space:nowrap}
+.coins::before{content:"";flex:none;width:.82em;height:.82em;border-radius:50%;background:var(--ouro);box-shadow:inset 0 0 0 .13em #b98500,inset 0 0 0 .2em var(--ouro)}
+kbd{display:inline-block;min-width:20px;padding:1px 6px;border:1px solid var(--giz-3);border-radius:3px;background:var(--asfalto);color:var(--giz);font:600 12px/1.45 var(--f-texto);text-align:center;white-space:nowrap}
+/* selo de classe do carro (corridas) */
+.classe{display:inline-flex;align-items:center;gap:6px;padding:3px 7px 2px;border-radius:2px;background:#aab2b1;color:var(--tinta);font:800 13px/1.15 var(--f-placa);vertical-align:middle}
+.classe i{padding-left:6px;border-left:1px solid rgba(0,0,0,.35);font-style:normal;font-weight:600}
+.classe-C{background:#57d18b}.classe-B{background:#62bdff}.classe-A{background:#ff9d2e}.classe-S{background:#ff5a4a}
+/* medidor em faixas, como as da pista: a máscara corta o preenchimento em traços inclinados */
+.faixa{display:block;height:10px;background:var(--asfalto-3);-webkit-mask:var(--faixa);mask:var(--faixa);overflow:hidden}
+.faixa>:first-child{display:block;height:100%;width:0;background:var(--cor,var(--placa))}
+/* faixa de zebra (competição, pausa) */
+.zebra{background:repeating-linear-gradient(90deg,var(--zebra) 0 26px,var(--giz) 26px 52px)}
+
+/* ---------------------------------------------------------------- formulários e seletores */
+.field{display:flex;flex-direction:column;gap:6px;min-width:0;text-align:left}
+.field>span{color:var(--giz-2);font-size:13px}
+.field input,.field select,.panel select{width:100%;min-width:0;height:44px;padding:0 13px;border:1px solid var(--guia);border-radius:2px;background:var(--asfalto);color:var(--giz);font-size:16px;outline:none;transition:border-color var(--rapido)}
+.field input:hover,.field select:hover,.panel select:hover{border-color:var(--giz-3)}
+.field input:focus,.field select:focus,.panel select:focus{border-color:var(--placa);box-shadow:inset 0 -3px 0 var(--placa)}
+select option,select optgroup{background:var(--asfalto-1);color:var(--giz)}
+::placeholder{color:var(--giz-3)}
+.form-error{min-height:20px;margin:8px 0;color:#ff9184;font-size:14px;text-align:left}
+.seg{display:flex;gap:3px}
+.seg button{min-height:36px;padding:7px 13px;border:0;border-radius:2px;background:var(--asfalto-3);color:var(--giz-2);font:600 14px/1.1 var(--f-placa);text-transform:uppercase;transition:background var(--rapido),color var(--rapido)}
+.seg button:hover{background:var(--guia);color:var(--giz)}
+.seg button.on{background:var(--placa);color:var(--tinta)}
+.seg button:disabled{opacity:.4;cursor:default}
+input[type=range]{appearance:none;-webkit-appearance:none;width:170px;height:26px;margin:0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;background:repeating-linear-gradient(90deg,var(--giz-3) 0 8px,transparent 8px 12px)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:24px;margin-top:-9px;border:0;border-radius:2px;background:var(--placa);transform:skewX(-9deg)}
+input[type=range]:hover::-webkit-slider-thumb{background:var(--giz)}
+input[type=range]::-moz-range-track{height:6px;background:repeating-linear-gradient(90deg,var(--giz-3) 0 8px,transparent 8px 12px)}
+input[type=range]::-moz-range-thumb{width:14px;height:24px;border:0;border-radius:2px;background:var(--placa)}
+input[type=checkbox],input[type=radio]{appearance:none;-webkit-appearance:none;flex:none;display:grid;place-items:center;width:20px;height:20px;margin:0;border:2px solid var(--giz-3);border-radius:2px;background:var(--asfalto);cursor:pointer}
+input[type=radio]{border-radius:50%}
+input[type=checkbox]:checked,input[type=radio]:checked{border-color:var(--placa);background:var(--placa)}
+input[type=checkbox]:checked::before{content:"";width:6px;height:11px;margin-top:-3px;border:solid var(--tinta);border-width:0 3px 3px 0;transform:rotate(42deg)}
+input[type=radio]:checked::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--tinta)}
+input:is([type=checkbox],[type=radio]):disabled{opacity:.4;cursor:default}
+input[type=color]{width:52px;height:34px;padding:0;border:1px solid var(--giz-3);border-radius:2px;background:none;cursor:pointer}
+input[type=color]::-webkit-color-swatch-wrapper{padding:3px}
+input[type=color]::-webkit-color-swatch{border:0;border-radius:1px}
+.distance-control{display:flex;align-items:center;gap:12px}
+.distance-control output{min-width:66px;text-align:right;font:600 15px/1 var(--f-placa)}
+.kbtn{min-width:84px;min-height:32px;padding:5px 10px;border:1px solid var(--guia);border-radius:3px;background:var(--asfalto);color:var(--giz);font:600 13px/1.2 var(--f-texto);transition:border-color var(--rapido)}
+.kbtn:hover{border-color:var(--giz-2)}
+.kbtn.cap,.kbtn.on{border-color:var(--placa);background:var(--placa);color:var(--tinta)}
+
+/* ---------------------------------------------------------------- movimento */
+@keyframes entra-esq{from{opacity:0;transform:translateX(-26px)}}
+@keyframes entra-dir{from{opacity:0;transform:translateX(26px)}}
+@keyframes entra-baixo{from{opacity:0;transform:translateY(20px)}}
+@keyframes estica{from{transform:scaleX(0)}}
+@keyframes chevron{0%,55%,100%{opacity:.18}20%{opacity:1}}
+@keyframes erro{25%{transform:translateX(-7px)}60%{transform:translateX(5px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* três divisas acendendo em sequência: espera e carregamento */
+.divisas{display:inline-flex;gap:3px}
+.divisas i{width:.62em;height:1em;background:var(--placa);clip-path:polygon(0 0,45% 0,100% 50%,45% 100%,0 100%,55% 50%);animation:chevron .9s linear infinite}
+.divisas i:nth-child(2){animation-delay:.12s}.divisas i:nth-child(3){animation-delay:.24s}

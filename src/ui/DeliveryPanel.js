@@ -8,7 +8,17 @@ import { drawMapIcon } from '../delivery/RestaurantSigns.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = v => Math.round(v).toLocaleString('pt-BR');
-const FOOD = { hamburguer: '🍔', pizza: '🍕', marmita: '🍱', mexicano: '🌮', japones: '🍣', lanches: '🥪', bebidas: '🥤' };
+/** Desenho de cada tipo de comida (traço, 24 × 24). */
+const FOOD = {
+  hamburguer: 'M4 11a8 6 0 0 1 16 0zM3 14h18M5 17h14a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z',
+  pizza: 'M3 6c6-3 12-3 18 0L12 21zM9 9.5h.01M14 9h.01M12 14h.01',
+  marmita: 'M3 9h18v10H3zM3 9l2-4h14l2 4M12 9v10M12 14h9',
+  mexicano: 'M3 18a9 9 0 0 1 18 0zM6 11c0-3 3-2 4-4 2 1 3-1 5 0 0 2 3 1 3 4',
+  japones: 'M3 11h18a9 9 0 0 1-6 8H9a9 9 0 0 1-6-8zM9 3l3 8M14 3l1 8',
+  lanches: 'M3 8l9-4 9 4-9 3zM3 12l9 4 9-4M3 16l9 4 9-4',
+  bebidas: 'M6 8h12l-2 13H8zM12 8l2-6h3M7 13h10',
+};
+const foodIcon = kind => `<svg class="ent-comida" viewBox="0 0 24 24" aria-hidden="true"><path d="${FOOD[kind] || FOOD.marmita}"/></svg>`;
 const SIZE = ['individual', 'para 2', 'família', 'grande', 'festa'];
 /** Cinco estrelas preenchidas até a nota (meia estrela também), pintadas com um degradê recortado no texto. */
 const stars = v => `<span class="ent-stars" style="--p:${Math.max(0, Math.min(5, v)) / 5 * 100}%" aria-label="${String(v).replace('.', ',')} de 5">★★★★★</span>`;
@@ -61,9 +71,8 @@ export class DeliveryPanel {
     <p id="ent-erro" class="form-error" role="alert"></p>
   </div>
 </div>
-<div id="ent-oferta" class="p ent-oferta" hidden aria-live="polite"></div>
-<div id="ent-hud" class="p ent-hud" hidden aria-live="polite"></div>
 <div id="ent-resultado" class="ui painel-cidade" hidden><div class="caixa-card ent-res" role="dialog" aria-labelledby="ent-res-titulo"></div></div>`);
+    ($('hudtr') || hud).insertAdjacentHTML('beforeend', '<div id="ent-oferta" class="p ent-oferta" hidden aria-live="polite"></div><div id="ent-hud" class="p ent-hud" hidden aria-live="polite"></div>');
     $('ent-fechar').addEventListener('click', () => this.closeRestaurant());
     $('ent-painel').addEventListener('click', e => { if (e.target.id === 'ent-painel') this.closeRestaurant(); });
     $('ent-painel').querySelector('.ent-abas').addEventListener('click', e => {
@@ -168,7 +177,7 @@ export class DeliveryPanel {
     const locked = r.minLevel > c.level;
     const working = s.working;
     $('ent-trabalho').innerHTML = locked
-      ? `<p class="ent-trava">🔒 Restaurante exclusivo para <b>${esc(levelInfo(r.minLevel).name.toLowerCase())}</b> ou acima. Faça entregas nos outros restaurantes para subir de nível.</p>`
+      ? `<p class="ent-trava">Restaurante exclusivo para <b>${esc(levelInfo(r.minLevel).name.toLowerCase())}</b> ou acima. Faça entregas nos outros restaurantes para subir de nível.</p>`
       : working
         ? `<p>Você está <b>trabalhando como entregador</b>. Os pedidos chegam na tela enquanto você dirige; aqui você pode pegar um destes.</p><button type="button" class="btn ent-parar" data-work="stop">Encerrar o trabalho</button>`
         : `<p>Trabalhe como entregador: retire a comida aqui e leve até o cliente. O pagamento depende da distância, do tamanho do pedido e do prazo.</p><button type="button" class="btn pri" data-work="start">Começar a trabalhar como entregador</button>`;
@@ -195,12 +204,12 @@ export class DeliveryPanel {
     const special = o.special ? `<span class="ent-especial">${esc(RULES.specials[o.special].name)}</span>` : '';
     const pay = estimatePay(o, s.career.level), total = o.prep + deadlineOf(o);
     return `<div class="ent-pedido${o.special ? ' especial' : ''}" style="--marca:${rest.colors[0]}">
-      <div class="ent-comida" aria-hidden="true">${FOOD[o.kind] || '🍽️'}</div>
+      ${foodIcon(o.kind)}
       <div class="ent-info">
         <b>${esc(o.items)}</b> ${special}
         <span>${esc(KIND_NAMES[o.kind])} · pedido ${SIZE[o.size - 1]} · cliente ${esc(customerName(o))}</span>
-        <span>📍 ${esc(spot.address)}</span>
-        <span>🛣️ ${formatDistance(o.meters)} · ${distanceBand(o.meters)} · ⏱ ~${clock(total)} (preparo ${o.prep} s + entrega ${clock(deadlineOf(o))})</span>
+        <span>${esc(spot.address)}</span>
+        <span>${formatDistance(o.meters)} · ${distanceBand(o.meters)} · ~${clock(total)} (preparo ${o.prep} s + entrega ${clock(deadlineOf(o))})</span>
       </div>
       <div class="ent-valor"><b class="coins">${n(pay)}</b><small>${reais(pay)}</small>
         <button type="button" class="btn pri" data-aceitar="${esc(o.id)}"${busy ? ' disabled' : ''}>Aceitar</button></div>
@@ -240,7 +249,7 @@ export class DeliveryPanel {
     const el = $('ent-oferta');
     el.style.setProperty('--marca', rest.colors[0]);
     el.innerHTML = `<div class="ent-tag">NOVO PEDIDO${o.special ? ' · ' + esc(RULES.specials[o.special].name.toUpperCase()) : ''}</div>
-      <div class="ent-of-rest"><span class="ent-comida">${FOOD[o.kind] || '🍽️'}</span><div><b>${esc(rest.name)}</b><small>${esc(o.items)}</small></div></div>
+      <div class="ent-of-rest">${foodIcon(o.kind)}<div><b>${esc(rest.name)}</b><small>${esc(o.items)}</small></div></div>
       <div class="ent-linhas"><span>Entrega</span><b>${esc(spot.address)}</b><span>Distância</span><b>${formatDistance(o.meters)} · ${distanceBand(o.meters).toLowerCase()}</b>
       <span>Tempo</span><b>~${clock(o.prep + deadlineOf(o))}</b><span>Valor</span><b class="coins">${n(pay)} (${reais(pay)})</b></div>
       <div class="ent-botoes"><button type="button" class="btn pri" data-oferta="aceitar">Aceitar <kbd>${esc(key)}</kbd></button><button type="button" class="btn" data-oferta="recusar">Recusar</button></div>
@@ -267,7 +276,7 @@ export class DeliveryPanel {
       const prep = s.prepLeft();
       title = `Retirar no ${rest.name}`;
       sub = prep > 0 ? `Preparando… pronto em ${Math.ceil(prep)} s` : 'Pedido pronto: retire no balcão ou na vaga de retirada';
-      timeLabel = 'Preparo', timeText = prep > 0 ? clock(prep) : 'pronto ✓';
+      timeLabel = 'Preparo', timeText = prep > 0 ? clock(prep) : 'pronto';
     } else {
       const left = s.timeLeft();
       late = left < 0;
@@ -283,7 +292,7 @@ export class DeliveryPanel {
     el.style.setProperty('--marca', rest.colors[0]);
     el.classList.toggle('atrasado', late);
     el.innerHTML = `<div class="ent-tag">${o.phase === 'pickup' ? 'RETIRADA' : 'ENTREGA'}${o.special ? ' · ' + esc(RULES.specials[o.special].name.toUpperCase()) : ''}</div>
-      <b class="ent-hud-titulo">${FOOD[o.kind] || '🍽️'} ${esc(title)}</b><span class="ent-hud-sub">${esc(sub)}</span>
+      <b class="ent-hud-titulo">${esc(title)}</b><span class="ent-hud-sub">${esc(sub)}</span>
       <div class="ent-linhas"><span>${o.phase === 'pickup' ? 'Restaurante' : 'Endereço'}</span><b>${esc(o.phase === 'pickup' ? rest.site.street : spot.address)}</b>
       <span>Distância</span><b>${formatDistance(dist)}</b><span>${timeLabel}</span><b class="ent-tempo-txt">${timeText}</b>
       <span>Valor</span><b class="coins">~${n(pay)}</b>${o.impacts ? `<span>Batidas</span><b>${o.impacts}</b>` : ''}</div>
@@ -300,7 +309,7 @@ export class DeliveryPanel {
     const span = next ? next.minXp - L.minXp : 1, pct = next ? Math.max(0, Math.min(100, (career.xp - L.minXp) / span * 100)) : 100;
     el.style.setProperty('--lv', LEVEL_COLORS[career.level - 1]);
     if (outcome !== 'done' || !result) {
-      el.innerHTML = `<div class="ent-res-icone">⌛</div><h3 id="ent-res-titulo">Pedido vencido</h3>
+      el.innerHTML = `<h3 id="ent-res-titulo">Pedido vencido</h3>
         <p class="muted">O cliente desistiu de esperar. Sem pagamento, e a avaliação caiu para ${career.rating.toFixed(2).replace('.', ',')}.</p>
         <div class="ent-botoes"><button type="button" class="btn pri" data-res="ok">Continuar</button></div>`;
     } else {

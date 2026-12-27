@@ -1,6 +1,6 @@
 import { $ } from '../utils/Helpers.js';
-import { swatchOf } from '../vehicles/Finishes.js';
 import { carName } from './GaragePanel.js';
+import { carPhoto } from './CarSheet.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = v => Math.round(v).toLocaleString('pt-BR');
@@ -83,7 +83,7 @@ export class TransportPanel {
       const blocked = !this.dest || street || here || (!on && count >= free);
       const note = street ? 'em uso, na rua' : here ? 'já está no destino' : this.dest ? `<b class="coins">${n(s.transportPrice(g, this.dest))}</b>` : '';
       return `<label class="${blocked ? 'cheia' : ''}"><input type="checkbox" name="transporte-carro" value="${esc(car.id)}" ${on ? 'checked' : ''} ${blocked ? 'disabled' : off}>` +
-        `<i class="cor" style="background:${esc(swatchOf(this.#color(car)))}"></i><span>${esc(carName(s, car.carId))}</span><small>${note}</small></label>`;
+        `${carPhoto(car.carId, this.#color(car).split(':')[0])}<span>${esc(carName(s, car.carId))}</span><small>${note}</small></label>`;
     }).join('')).join('');
     const cost = this.#cost(), missing = cost - s.coins;
     const info = !this.dest ? 'Todas as suas garagens estão cheias: compre mais uma para abrir vaga.'

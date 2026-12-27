@@ -175,9 +175,10 @@ export class WorkshopManager {
     this.#placeCamera(false, dt);
     camera.position.copy(this.camPos);
     camera.lookAt(this.camLook);
-    camera.fov = 50;
-    // no serviço, com tela larga, o carro fica à direita do painel
-    if (this.inService && innerWidth >= 900) camera.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.17, 0, innerWidth, innerHeight);
+    camera.fov = innerHeight > innerWidth ? 72 : 50;
+    // no serviço, com tela larga, o carro fica à direita do painel e acima da ficha
+    if (this.inService && innerWidth >= innerHeight) camera.setViewOffset(innerWidth, innerHeight, -innerWidth * (innerWidth > 1180 ? 0.2 : 0.24), innerHeight * (innerWidth < 1000 ? 0.06 : 0.13), innerWidth, innerHeight);
+    else if (this.inService && innerHeight > innerWidth) camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.24, innerWidth, innerHeight);   // em pé: painel embaixo
     else if (camera.view?.enabled) camera.clearViewOffset();
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
