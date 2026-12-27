@@ -15,6 +15,10 @@ public class Player {
     private volatile String map;              // mapa em que o jogador está (muda ao atravessar o túnel)
     private volatile int stateFlags;
     private volatile double[] stateValues;
+    private volatile String playerId;         // ID público (social/PlayerIds)
+    private volatile String soloMap;          // fora de uma sala: o mapa do treino solo (o jogo dele informa)
+    private volatile String place;            // lugar dentro do mapa mostrado aos amigos
+    private volatile long signalAt = System.currentTimeMillis();
     private long windowStart;
     private int messagesInWindow;
 
@@ -27,6 +31,15 @@ public class Player {
 
     public String userId() { return userId; }
     public String username() { return username; }
+    public String playerId() { return playerId; }
+    public void playerId(String playerId) { this.playerId = playerId; }
+    public String soloMap() { return soloMap; }
+    public void soloMap(String map) { this.soloMap = map; }
+    public String place() { return place; }
+    public void place(String place) { this.place = place; }
+    /** Última notícia da conexão (mensagem do jogo ou resposta ao ping do servidor). */
+    public long signalAt() { return signalAt; }
+    public void signal() { signalAt = System.currentTimeMillis(); }
     public WebSocketSession session() { return session; }
     public Look look() { return look; }
     public void look(Look look) { this.look = look; }

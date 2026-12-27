@@ -1,0 +1,165 @@
+/* AMIGOS E DISPUTAS COMBINADAS: aba Amigos, preparação da corrida/drift, perfil, avisos de convite e quadro durante o jogo.
+   Usa os componentes de main.css; aqui só fica o arranjo. */
+
+/* ---------------------------------------------------------------- abas e nome do jogador */
+.aba-n{display:inline-block;min-width:18px;margin-left:8px;padding:3px 5px 2px;border-radius:2px;background:var(--ok);color:var(--tinta);font:800 12px/1.1 var(--f-placa);font-style:normal;text-align:center;vertical-align:1px}
+[data-tab=friends]{white-space:nowrap}
+.aba-n.pedido{background:var(--zebra);color:#fff}
+.chip-eu{display:flex;align-items:center;gap:14px;padding:0;border:0;background:none;color:inherit}
+.chip-eu:hover .avatar{background:var(--placa)}
+.car-foto.vazia{background:var(--asfalto-2)}.car-foto.vazia::after{display:none}
+
+/* ---------------------------------------------------------------- aba Amigos */
+.am-topo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 24px;margin-bottom:20px}
+.am-topo h2{font-size:38px}
+.am-id{display:flex;align-items:center;gap:10px}
+.am-id span{color:var(--giz-2)}
+.am-id b,.pf-id b{color:var(--placa);font:800 20px/1 var(--f-placa);letter-spacing:.04em;user-select:text;-webkit-user-select:text}
+.am-barra{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 28px}
+#am-busca{display:flex;align-items:flex-end;gap:12px;flex:1 1 320px;max-width:440px}
+#am-busca .field{flex:1}
+#am-busca input{text-transform:uppercase}
+#am-busca input::placeholder{color:var(--giz-3)}
+.am-criar{display:flex;flex-wrap:wrap;gap:10px}
+.am-secao{margin-bottom:26px}
+.am-secao>h3{margin-bottom:6px}
+:is(.am-secao,.lb-pilotos)>h3 i{margin-left:6px;color:var(--giz-2);font-style:normal;font-weight:600}
+.am-secao.online>h3 i{color:var(--ok)}
+.am-linha{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:58px;padding:7px 0;border-top:1px solid var(--asfalto-3)}
+.am-linha .car-foto{flex:none;width:112px;height:54px}
+.am-linha.fora{min-height:48px}.am-linha.fora b{color:var(--giz-2)}
+.am-quem{flex:1 1 180px;min-width:0;padding:4px 0;border:0;background:none;text-align:left}
+.am-quem b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px}
+.am-quem small{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px;margin-top:3px;color:var(--giz-2);font-size:13.5px}
+.am-quem em{font-style:normal}
+.am-linha.on em{color:var(--ok)}
+.am-quem .ruim{color:#ff9184}
+.am-quem:hover b{color:var(--placa)}
+.am-botoes{display:flex;align-items:center;gap:8px}
+.am-espera{color:var(--giz-2);font-size:14px}.am-espera b{color:var(--giz)}
+.am-opcoes{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 8px}
+.am-opcoes>button{flex:1 1 170px;padding:11px 14px;border:0;border-radius:2px;background:var(--asfalto-2);text-align:left;transition:background var(--rapido),color var(--rapido)}
+.am-opcoes b{display:block;font:800 17px/1.1 var(--f-placa);text-transform:uppercase}
+.am-opcoes small{color:var(--giz-2);font-size:13px}
+.am-opcoes>button:is(:hover,:focus-visible):not(:disabled){background:var(--placa);color:var(--tinta)}
+.am-opcoes>button:is(:hover,:focus-visible):not(:disabled) small{color:var(--tinta)}
+.am-opcoes>button:disabled{color:var(--giz-3);cursor:not-allowed}
+.am-aviso{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px;padding:14px 16px;background:var(--asfalto-2)}
+.am-vazio{max-width:560px;padding:14px 0 26px}
+.am-vazio p{margin-top:8px;color:var(--giz-2);font-size:15px}
+
+/* ---------------------------------------------------------------- preparação */
+.hub .panel.disputa{width:min(1240px,82vw)}
+.hub[data-tab=party]:not([data-tab=play])::before{width:min(1240px,82vw)}
+.lb-colunas{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr);gap:28px 40px;align-items:start}
+.lb-pista{display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:20px;margin-bottom:14px}
+.lb-pista h3{font-size:26px}
+.lb-pista p{margin-top:6px;font-size:14.5px}
+.lb-pista .lb-lugar,.lb-nota{color:var(--giz-2)}
+.lb-nota b{color:var(--giz)}
+.lb-pista .btn{margin-top:14px}
+.tracado{display:block;width:100%;height:100%;max-height:190px;overflow:visible}
+.tracado path{fill:none;stroke:var(--giz);stroke-width:4;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.lb-escolha{max-height:min(420px,52vh);margin-bottom:14px;padding:4px 10px 12px 0;overflow:auto;border-block:1px solid var(--guia)}
+.lb-escolha h4{margin:14px 0 6px;color:var(--giz-2)}
+.pista-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:4px;margin-top:6px}
+.pista-grade button{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:12px;min-height:62px;padding:8px 10px;border:0;border-radius:2px;background:var(--asfalto-2);text-align:left;transition:background var(--rapido),color var(--rapido)}
+.pista-grade .tracado{height:46px}.pista-grade path{stroke-width:2.5}
+.pista-grade span{font:600 16px/1.15 var(--f-placa)}
+.pista-grade small{display:block;margin-top:3px;color:var(--giz-2);font:400 12.5px/1.25 var(--f-texto)}
+.pista-grade button:is(:hover,:focus-visible){background:var(--asfalto-3)}
+.pista-grade button.on{background:var(--placa);color:var(--tinta)}
+.pista-grade .on path{stroke:var(--tinta)}.pista-grade .on small{color:var(--tinta)}
+.lb-lista{margin-bottom:10px}
+.lb-lista .row{flex-wrap:wrap}
+.lb-lista .seg{flex-wrap:wrap}
+.lb-valor{font:600 17px/1 var(--f-placa)}
+.lb-passo{display:flex;align-items:center;gap:6px}
+.lb-passo b{min-width:38px;font:800 20px/1 var(--f-placa);text-align:center}
+.lb-passo button{width:38px;height:36px;padding:0;font-size:18px}
+.lb-passo button:disabled{opacity:.35;cursor:default}
+.lb-membros,.lb-chamar{margin:8px 0 18px;padding:0;list-style:none}
+.lb-membros li{display:flex;align-items:center;gap:12px;min-height:60px;padding:5px 0;border-top:1px solid var(--asfalto-3)}
+.lb-membros .car-foto{flex:none;width:92px;height:46px}
+.lb-membros .desconectado{opacity:.55}
+.lb-estado{padding:4px 8px 3px;border-radius:2px;background:var(--asfalto-3);color:var(--giz-2);font:600 13px/1.1 var(--f-placa);text-transform:uppercase;white-space:nowrap}
+.pronto .lb-estado{background:var(--ok);color:var(--tinta)}
+.lb-chamar li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px;border-top:1px solid var(--asfalto-3)}
+.lb-chamar small{color:var(--giz-2)}
+.lb-pe{position:sticky;bottom:0;padding:12px 0 4px;background:var(--asfalto)}
+.lb-pe>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.lb-pe .btn-primary{flex:1;min-height:50px;font-size:20px}
+.lb-ultima{max-width:720px;margin-top:26px}
+
+/* ---------------------------------------------------------------- perfil e resultado */
+#social-modal{z-index:58}
+.pf-id{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0 14px}
+.pf-id span{color:var(--giz-2)}
+.pf-agora{display:flex;align-items:center;gap:18px;min-height:76px}
+.pf-agora .car-foto{flex:none;width:170px;height:84px}
+.pf-agora em{color:var(--giz-2);font:800 16px/1.2 var(--f-placa);font-style:normal;text-transform:uppercase}
+.pf-agora em.on{color:var(--ok)}
+.pf-numeros{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 18px;margin:16px 0 20px}
+.pf-numeros b{display:block;font:800 25px/1.1 var(--f-placa)}
+.pf-numeros span{color:var(--giz-2);font-size:13px;line-height:1.3}
+.pf-lista{margin:6px 0 0;padding:0;list-style:none}
+.pf-lista li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--asfalto-3)}
+.pf-lista b{width:30px;font:800 18px/1 var(--f-placa)}
+.pf-lista span{flex:1}
+.pf-lista small{display:block;color:var(--giz-2);font-size:12.5px}
+.pf-lista i{font:600 16px/1 var(--f-placa)}
+.perfil-card .garagem-foot{flex-wrap:wrap}
+.btn.danger.armado{color:#fff}.btn.danger.armado::before{background:#c42d1e}
+.dp-class small{display:block}
+.dp-class i{white-space:nowrap}
+
+/* ---------------------------------------------------------------- avisos (convites e pedidos) */
+#avisos{position:fixed;z-index:59;left:20px;top:calc(178px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:8px;width:min(330px,calc(100vw - 40px))}
+#ui:not([hidden])~#avisos{left:auto;right:20px;top:auto;bottom:22px}
+.aviso{padding:13px 15px 12px;border-radius:2px;background:var(--asfalto-1);animation:entra-esq .2s cubic-bezier(.16,.84,.32,1)}
+.aviso p{font-size:15.5px;line-height:1.3}
+.aviso small{display:block;margin-top:2px;color:var(--giz-2);font-size:13px}
+.aviso-botoes{display:flex;gap:10px;margin:11px 3px 12px}
+.aviso-botoes button{flex:1;min-height:38px;padding:7px 10px}
+.aviso .faixa{height:6px}
+.aviso .faixa>i{width:100%;animation:aviso-tempo linear both;transform-origin:0 0}
+@keyframes aviso-tempo{to{transform:scaleX(0)}}
+
+/* ---------------------------------------------------------------- quadro durante o jogo */
+#disputa-hud{pointer-events:auto}
+.dh-titulo{display:block;font:800 19px/1.1 var(--f-placa);text-transform:uppercase}
+.dh-sub{display:block;margin-top:3px;color:var(--giz-2);font-size:13.5px}
+.dh-tempo{display:flex;align-items:baseline;gap:8px;margin-top:8px}
+.dh-tempo b{font:800 34px/1 var(--f-placa);font-variant-numeric:tabular-nums}
+.dh-tempo small{color:var(--giz-2);font-size:13px}
+.dh-lista{margin:9px 0 0;padding:0;list-style:none;font-size:14px}
+.dh-lista li{display:flex;align-items:center;gap:9px;margin:0 -15px;padding:4px 15px}
+.dh-lista b{width:15px;color:var(--giz-2);font:800 15px/1 var(--f-placa)}
+.dh-lista span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh-lista em{margin-left:7px;color:var(--ok);font-style:normal;font-size:12.5px}
+.dh-lista i{font:600 15px/1 var(--f-placa);font-variant-numeric:tabular-nums}
+.dh-lista .fora{opacity:.55}.dh-lista .fora em{color:inherit}
+.dh-lista li.eu,.dh-lista li.eu :is(b,em){background:var(--placa);color:var(--tinta);font-weight:600}
+
+/* ---------------------------------------------------------------- telas menores e toque */
+@media (max-width:1180px){.hub .panel.disputa,.hub[data-tab=party]:not([data-tab=play])::before{width:100%}}
+@media (max-width:900px){
+  .lb-colunas{grid-template-columns:1fr}
+  .lb-pista{grid-template-columns:110px 1fr;gap:14px}
+  .am-topo h2{font-size:28px}
+  .am-linha .car-foto{width:84px;height:42px}
+  .pf-numeros{grid-template-columns:1fr 1fr}
+}
+@media (max-width:620px){
+  .pf-agora .car-foto{width:120px;height:60px}
+  .am-criar{width:100%}.am-criar .btn-primary{flex:1;padding-inline:10px}
+  .lb-membros .car-foto{width:64px;height:34px}
+}
+body.touch #ui[hidden]~#avisos{top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(300px,60vw)}
+body.touch .aviso{padding:9px 12px}
+body.touch .aviso-botoes{margin-block:8px}
+body.touch .dh-tempo b{font-size:24px}
+body.touch .dh-lista li{margin:0 -11px;padding:2px 11px}
+body.touch .dh-lista li:nth-child(n+5){display:none}
+body.ui-hidden #avisos{display:none!important}
+@media (prefers-reduced-motion:reduce){.aviso{animation:none}}

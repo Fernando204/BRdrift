@@ -186,7 +186,12 @@ test('toda ação do teclado tem um caminho pelo controle', () => {
   const direct = new Set(PAD_CONTEXTS.flatMap(c => [false, true].flatMap(manual => bindingsOf(c, { manual }).map(b => b[1]))));
   const wheel = new Set(wheelKeys(EVERYTHING));
   const analog = { left: 'steer', right: 'steer', acao: 'context' };
-  const missing = ACTIONS.map(a => a[0]).filter(id => !direct.has(analog[id] || id) && !wheel.has('key:' + id));
+  // o convite de um amigo só existe quando chega: entra na roda como ação do momento, nunca num toque só (ele leva a outro lugar)
+  const invite = assignActions([['convite-sim', 'ACEITAR'], ['convite-nao', 'RECUSAR']], 'car');
+  assert.equal(invite.context, null);
+  assert.equal(invite.list.length, 2);
+  const moment = new Set(['aceitar', 'recusar']);
+  const missing = ACTIONS.map(a => a[0]).filter(id => !direct.has(analog[id] || id) && !wheel.has('key:' + id) && !moment.has(id));
   assert.deepEqual(missing, []);
   // a pé também: o que não tem botão está na roda
   const onFoot = new Set(wheelKeys({ canEdit: true, city: true }));

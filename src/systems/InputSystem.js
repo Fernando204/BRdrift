@@ -36,6 +36,8 @@ export const ACTIONS = [
   ['pesca', 'Pescar / puxar a linha (barco)', ['Space', '']],
   ['radioEstacao', 'Rádio: trocar estação', ['Comma', '']],
   ['radioMusica', 'Rádio: próxima música', ['Period', '']],
+  ['aceitar', 'Convite de amigo: aceitar', ['Digit1', '']],
+  ['recusar', 'Convite de amigo: recusar', ['Digit2', '']],
   ['hud', 'Ocultar / mostrar a interface', ['Digit9', 'Numpad9']],
   ['diag', 'Painel de desempenho', ['F3', '']],
 ];

@@ -155,9 +155,9 @@ export class CameraController {
       this.heading += angleDiff(target, this.heading) * Math.min(1, dt * 3.5);
       const dist = ((ctx.chaseDistance ?? 6.8) + speed * 0.03) * this.zoom, yaw = this.heading - this.lookYaw, lookY = ctx.chaseLookY ?? 1.1;
       const pitch = clamp(0.2 + this.lookPitch + speed * 0.0015, 0.02, 1.3), c = Math.cos(pitch);
-      const ahead = Math.max(0, 1 - Math.abs(this.lookYaw) * 1.5) * 3, gy = ctx.forceChase ? 0 : K.groundY || 0;   // andar do carro
+      const ahead = Math.max(0, 1 - Math.abs(this.lookYaw) * 1.5) * 3, gy = ctx.forceChase && !ctx.watching ? 0 : K.groundY || 0;   // andar do carro
       cam.position.set(K.x - Math.sin(yaw) * c * dist, gy + lookY + Math.sin(pitch) * dist, K.z - Math.cos(yaw) * c * dist);
-      if (ctx.terrainAt && !ctx.forceChase) clearTerrain(cam.position, K.x, gy + lookY, K.z, ctx.terrainAt);
+      if (ctx.terrainAt && (!ctx.forceChase || ctx.watching)) clearTerrain(cam.position, K.x, gy + lookY, K.z, ctx.terrainAt);
       this.#underCeiling(ctx, gy + 1.3);
       cam.lookAt(K.x + Math.sin(this.heading) * ahead, gy + lookY, K.z + Math.cos(this.heading) * ahead);
       cam.fov = 62 + Math.min(speed, 50) * 0.4 + (ctx.fovKick || 0);

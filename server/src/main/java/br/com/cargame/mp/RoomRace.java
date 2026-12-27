@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 
@@ -73,6 +74,7 @@ public class RoomRace {
         long lastCpAt, finishMs = -1, onFootSince, finishAt, score = -1;
         long seenAt, activeAt;                          // último estado recebido; volta da última queda
         long awaySince;                                 // sem conexão desde (0: presente)
+        long bestLap, lapFrom;                          // corrida entre amigos: melhor volta (ms) e início da volta atual
         long gapFrom, gapAt;                            // última falha de sinal: de quando a quando
         long prevCpAt;                                  // checkpoint anterior ao último
         String out;
@@ -108,10 +110,17 @@ public class RoomRace {
         long startsAt, goAt, endAt, hardLimit;
         int seed, rank;                                 // rank: classe da corrida (0 = D)
         long parMs;
+        boolean attack;                                 // entre amigos: vale a melhor volta
+        Consumer<List<FriendRow>> onEnd;                // entre amigos: quem recebe o resultado (PartyHub)
         final Map<String, Entrant> entrants = new LinkedHashMap<>();
         final List<Npc> npcs = new ArrayList<>();
         final List<String> everyone = new ArrayList<>();   // quem participou (recebe o resultado final)
     }
+
+    /** Resultado de um piloto numa corrida entre amigos; ms ou bestLap ausentes: -1 e 0. */
+    public record FriendRow(String userId, String name, String carId, long ms, long bestLap, int cp, String out) {}
+
+    private static final long FRIENDS_LAST_MS = 60_000;     // depois que o primeiro chega, os outros têm pelo menos isto
 
     private final Room room;
     private final ObjectMapper json;
@@ -285,6 +294,53 @@ public class RoomRace {
         }
     }
 
+    // ------------------------------------------------------------------ corridas entre amigos
+    /**
+     * Larga uma corrida entre amigos (PartyHub: a preparação já aconteceu lá). Mesma medição das corridas de rua, sem NPCs,
+     * sem prêmio e sem recorde. Devolve a hora do "VAI"; onEnd recebe a classificação quando acabar.
+     */
+    synchronized long startFriends(RaceCatalog.Race race, List<Player> grid, String hostId, boolean attack, Consumer<List<FriendRow>> onEnd) {
+        cancelFriends();
+        for (Player p : grid) drop(p.userId(), "Entrou numa corrida entre amigos.");
+        long now = clock.getAsLong();
+        Event e = new Event();
+        e.id = UUID.randomUUID().toString().substring(0, 13);
+        e.race = race;
+        e.hostId = hostId;
+        e.attack = attack;
+        e.onEnd = onEnd;
+        e.phase = Phase.RUN;
+        e.startsAt = now;
+        e.goAt = now + cfg.countdownMs();
+        double slowest = 0;
+        for (Player p : grid) {
+            Entrant en = new Entrant(p.userId(), p.username(), carOf(p), catalog.classes().note(p.look()));
+            en.slot = e.entrants.size();
+            en.lastCpAt = en.prevCpAt = en.seenAt = en.lapFrom = e.goAt;
+            e.entrants.put(en.id, en);
+            e.everyone.add(en.id);
+            byPlayer.put(en.id, e);
+            slowest = Math.max(slowest, race.parFor(en.carId));
+        }
+        e.parMs = Math.round(slowest * 1000);
+        e.endAt = e.goAt;
+        e.hardLimit = e.goAt + Math.max(180_000, Math.round(slowest * 4000));
+        events.put(race.id(), e);
+        broadcast(eventMsg(e));
+        return e.goAt;
+    }
+
+    /** O anfitrião encerrou: a corrida some sem classificação. */
+    synchronized void cancelFriends() {
+        for (Event e : new ArrayList<>(events.values())) {
+            if (!e.race.friends()) continue;
+            e.onEnd = null;
+            events.remove(e.race.id(), e);
+            for (Entrant en : e.entrants.values()) byPlayer.remove(en.id, e);
+            broadcast(obj("race_event_del").put("id", e.id).put("race", e.race.id()));
+        }
+    }
+
     // ------------------------------------------------------------------ medição
     /** Estado do carro (relayState): checkpoints em ordem, chegada e tempo a pé. */
     public synchronized void onState(Player p) {
@@ -340,6 +396,11 @@ public class RoomRace {
         en.prevCpAt = en.lastCpAt;
         en.lastCpAt = at;
         sendToEntrants(e, obj("race_cp").put("id", e.id).put("user", en.id).put("cp", en.cp).put("ms", at - e.goAt));
+        if (en.cp % e.race.checkpoints().length == 0) {
+            long lap = at - en.lapFrom;
+            en.lapFrom = at;
+            if (e.race.friends() && lap > 0 && (en.bestLap == 0 || lap < en.bestLap)) en.bestLap = lap;
+        }
         if (en.cp >= e.race.totalCheckpoints()) finish(e, en, at);
     }
 
@@ -424,7 +485,14 @@ public class RoomRace {
         ObjectNode fin = obj("race_finish").put("id", e.id).put("user", en.id).put("name", en.name)
                 .put("ms", ms).put("place", place).put("valid", en.valid);
         if (race.drift()) fin.put("score", score);
+        if (en.bestLap > 0) fin.put("bestLap", en.bestLap);
         sendToEntrants(e, fin);
+        if (race.friends()) {                           // sem prêmio nem recorde; o primeiro a chegar põe prazo para os outros
+            long left = Math.max(FRIENDS_LAST_MS, ms / 2);
+            e.hardLimit = Math.min(e.hardLimit, clock.getAsLong() + left);
+            checkDone(e);
+            return;
+        }
         RaceService.Settlement s = new RaceService.Settlement(e.id, en.id, race.id(), en.carId, ms, place, prize, en.valid, score);
         settler.execute(() -> {
             ObjectNode res = obj("race_result").put("id", e.id).put("race", race.id()).put("ms", ms).put("place", finalPlace)
@@ -490,6 +558,9 @@ public class RoomRace {
         msg.set("results", results(e));
         for (String id : e.everyone) sendTo(id, msg);
         broadcast(obj("race_event_del").put("id", e.id).put("race", e.race.id()));
+        if (e.onEnd != null) e.onEnd.accept(e.entrants.values().stream()
+                .map(x -> new FriendRow(x.id, x.name, x.carId, x.valid ? x.finishMs : -1, x.valid ? x.bestLap : 0, x.cp,
+                        x.out != null ? x.out : x.valid ? null : "Tempo inválido.")).toList());
     }
 
     /** Classificação final: quem chegou (por tempo; jogadores com tempo inválido no fim) e depois quem não terminou. */
@@ -614,6 +685,7 @@ public class RoomRace {
         Entrant host = e.entrants.get(e.hostId);
         if (host != null) o.put("hostName", host.name);
         o.put("mode", e.race.mode());
+        if (e.race.friends()) o.put("friends", true).put("laps", e.race.laps()).put("attack", e.attack);
         if (e.race.npcs()) o.put("class", catalog.classes().classId(e.rank));
         if (e.phase == Phase.RUN) o.put("goAt", e.goAt).put("seed", e.seed).put("par", e.parMs);
         ArrayNode list = o.putArray("entrants");

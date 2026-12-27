@@ -178,8 +178,8 @@ export function padLabel(action, context, options) {
 
 /** Entrar e sair de carros e do barco: sempre no Ⓨ. */
 export const VEHICLE_ACTIONS = new Set(['entrar', 'sair', 'abrir', 'entrar-passageiro', 'sair-passageiro', 'barco', 'descer', 'garagem-sentar', 'garagem-levantar']);
-/** Ações que tiram algo do jogador (ou só fecham a porta): ficam na roda, nunca num toque só. */
-const WHEEL_ONLY = new Set(['corrida-sair', 'parar', 'fechar']);
+/** Ações que tiram algo do jogador (ou o levam para outro lugar, ou só fecham a porta): ficam na roda, nunca num toque só. */
+const WHEEL_ONLY = new Set(['corrida-sair', 'parar', 'fechar', 'convite-sim', 'convite-nao']);
 
 /** A ação pede a roda (nunca é disparada pelo botão de interagir)? */
 export function isWheelOnly([id, text = '']) {

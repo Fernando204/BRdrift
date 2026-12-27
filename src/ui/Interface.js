@@ -229,7 +229,7 @@ export class Interface {
     if (tab === 'garage' || tab === 'shop') tab = 'play';   // oficina, loja e garagem ficam na cidade
     this.tab = tab;
     for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
-    for (const t of ['play', 'ranking', 'options', 'controls']) $('tab-' + t).hidden = t !== tab;
+    for (const t of ['play', 'friends', 'party', 'ranking', 'options', 'controls']) $('tab-' + t).hidden = t !== tab;
     $('screen-hub').dataset.tab = tab;
     this.#closeDrawers();
     this.game.showroom?.compose(tab === 'play' ? 'hub' : 'folha');
@@ -240,6 +240,7 @@ export class Interface {
       this.#loadRooms();
       this.#renderOfflineCars();
     }
+    if (tab === 'friends' || tab === 'party') this.game.social.ui.opened(tab);
     if (tab === 'ranking') this.#loadRanking();
     if (tab === 'options') this.game.menu.refresh();
     if (tab === 'controls') this.game.menu.renderControls(), this.game.menu.refreshControllerSettings();
@@ -324,6 +325,7 @@ export class Interface {
       this.tab = 'options';
       this.show('hub');
     });
+    for (const tab of ['friends', 'party']) $('pause-' + tab).addEventListener('click', () => this.openTab(tab));
     // direto na lista de comandos do controle
     $('pause-controls').addEventListener('click', () => {
       this.tab = 'controls';
@@ -334,8 +336,16 @@ export class Interface {
     $('resume-exit').addEventListener('click', () => this.game.exitToMenu());
   }
 
+  /** Abre o menu numa aba; no meio da partida, ela fica pausada atrás. */
+  openTab(tab) {
+    if (this.game.started && !this.game.paused) this.game.pause();
+    this.tab = tab;
+    this.show('hub');
+  }
+
   showPause(info) {
     $('pause-info').textContent = info;
+    this.game.social.ui.pauseMenu();
     this.show('pause');
   }
 }

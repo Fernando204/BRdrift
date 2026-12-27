@@ -8,6 +8,8 @@ import { VEHICLES } from '../../vehicles/vehicles.config.js';
 import { formatLapTime } from '../../utils/MathUtils.js';
 import { RacePanel } from '../../ui/RacePanel.js';
 import { $ } from '../../utils/Helpers.js';
+import { circuitDef, circuitOf, circuitTrack, isFriendRace } from '../../social/Circuits.js';
+import { RaceBarriers } from '../../social/RaceBarriers.js';
 
 const START_RADIUS = 14;       // m da linha de largada para o botão aparecer
 const START_SPEED = 7;         // m/s: devagar o bastante
@@ -16,6 +18,7 @@ const LOCAL_LEAD_MS = 5000;    // offline: do botão ao "VAI"
 const NPC_PACE = [1.04, 1.24]; // offline: o mesmo ritmo do servidor (application.yml, game.race)
 const NPC_NAMES = ['Juninho', 'Rafa Turbo', 'Dudu', 'Bia Rocha', 'Léo Grau', 'Marcão', 'Kadu', 'Gabi Lima', 'Carol Nitro', 'Zeca'];
 const NPC_COLORS = ['#d62828', '#1d3557', '#f4a261', '#2a9d8f', '#e9c46a', '#264653', '#111111', '#6a4c93', '#ff7b00', '#3a86ff'];
+const WRONG_WAY_S = 1.2;       // s andando para trás no percurso antes do aviso de contramão
 const RESEND_MS = 3000;        // checkpoint sem resposta do servidor por este tempo: manda de novo
 const ord = n => n + 'º';
 
@@ -97,6 +100,7 @@ export class RaceSystem {
     this.held = false;            // correndo sem conexão, com a vaga guardada no servidor
     this.ended = null;            // corrida que acabou sem mim: mostra o resultado guardado
     this.left = null;             // corrida abandonada sem conexão: avisa o servidor na volta
+    this.barriers = null;         // corrida entre amigos: fechamentos da pista, só enquanto ela dura
   }
 
   get mp() { return this.game.mp; }
@@ -116,8 +120,24 @@ export class RaceSystem {
     return this.clock;
   }
   get starts() { return this.game.world.map?.raceStarts || null; }
-  def(raceId) { return RACES.find(r => r.id === raceId) || null; }
-  track(raceId) { return this.starts?.get(raceId)?.track || null; }
+  def(raceId) { return isFriendRace(raceId) ? circuitDef(raceId, this.#lapsOf(raceId)) : RACES.find(r => r.id === raceId) || null; }
+  track(raceId) { return isFriendRace(raceId) ? this.friendTrack(raceId, this.#lapsOf(raceId)) : this.starts?.get(raceId)?.track || null; }
+  /** As voltas de uma corrida entre amigos quem escolhe é o anfitrião: vêm no evento. */
+  #lapsOf(raceId) {
+    for (const e of this.events.values()) if (e.race === raceId) return e.laps;
+    return undefined;
+  }
+
+  /** Pista de uma disputa entre amigos, com as alturas certas no mapa montado. */
+  friendTrack(id, laps) {
+    const track = circuitTrack(id, laps), map = this.game.world.map;
+    if (track?.y && !track.sited && map?.siteY) {       // prédio no relevo: as alturas dos andares somam a cota do terreno dele
+      const p = track.sample(0), base = map.siteY(p.x, p.z) ?? 0;
+      for (let i = 0; i < track.y.length; i++) track.y[i] += base;
+      track.sited = true;
+    }
+    return track;
+  }
   /** Esperando a largada ou correndo (ainda sem chegar). */
   get busy() { return !!this.my && !this.my.finish && !this.my.out; }
   get racing() { return this.busy && this.event(this.my.id)?.phase === 'run'; }
@@ -347,6 +367,7 @@ export class RaceSystem {
       my.times.length = my.cp;
       my.placed = true;
       my.s = my.cp ? this.#cpS(my.cp - 1) : track.gridSlot(mine.slot).s;
+      my.lost = !!e.friends;                   // a página reabriu no meio da corrida entre amigos: volta para o último checkpoint
     }
     this.#syncTraffic();
     this.lastCount = null;
@@ -363,6 +384,8 @@ export class RaceSystem {
 
   #clearMine() {
     this.my = null;
+    this.barriers?.dispose();
+    this.barriers = null;
     this.#syncTraffic();
     this.markers.hide();
     this.#showBox(false);
@@ -388,6 +411,7 @@ export class RaceSystem {
     if (!ctrl.engineOn) ctrl.engineOn = true;
     g.cameraController.heading = slot.h;
     g.traffic.clearNear?.(slot.x, slot.z, 60);
+    g.boundary?.reset();
     my.placed = true;
     my.s = slot.s;
   }
@@ -477,9 +501,14 @@ export class RaceSystem {
     my.finish = { ms, place, valid };
     this.#syncTraffic();
     my.finishedAt = this.now();
+    const friends = this.event(my.id)?.friends;
     this.markers.hide();                 // chegou: o resultado fica no painel
     this.#showBox(false);
     this.#semaphore(null);
+    if (friends) {                       // o resultado sai quando todos chegarem (PartyMatch)
+      this.game.hud.message(valid === false ? 'Chegada: o tempo não foi aceito pelo servidor' : this.event(my.id).attack ? `Você terminou as voltas · melhor ${formatLapTime(this.#laps(my).best ?? ms)}` : `Chegada! ${ord(place)} lugar · ${formatLapTime(ms)}`, 4);
+      return;
+    }
     this.game.hud.message(valid === false ? `Chegada: ${formatLapTime(ms)} (tempo inválido)` : `Chegada! ${ord(place)} lugar · ${formatLapTime(ms)}`, 4);
     this.panel.showResults(my.id, my.raceId);
   }
@@ -495,7 +524,7 @@ export class RaceSystem {
   }
 
   #syncTraffic() {
-    this.game.traffic.setRaceActive(this.busy);
+    this.game.traffic.setRaceActive(this.busy || !!(this.my && this.event(this.my.id)?.friends));   // entre amigos, a pista fica fechada até o último
   }
 
   /** Checkpoint por checkpoint, igual ao servidor (distância até o centro do checkpoint menor que o raio). */
@@ -512,6 +541,7 @@ export class RaceSystem {
       const lo = my.cp ? this.#cpS(my.cp - 1) - 30 : my.track.minS, hi = this.#cpS(my.cp) + 25;
       const proj = my.track.project(s.x, s.z, my.s, lo, hi, gy);
       if (proj.d < 45) my.s = proj.s;
+      if (e.friends) this.#wrongWay(dt, s, proj);
       const c = my.cps[my.cp % n], last = my.lastPos || s;
       const level = !my.track.hasY || Math.abs(gy - c.y) < 3;     // prédio: no andar do checkpoint
       if (level && segmentDistance(c.x, c.z, last.x, last.z, s.x, s.z) <= c.r) {
@@ -533,6 +563,35 @@ export class RaceSystem {
       my.lastPos = { x: s.x, z: s.z };
     }
     this.#gates();
+  }
+
+  /** Contramão: o carro anda contra o sentido do percurso por mais de um instante. */
+  #wrongWay(dt, s, proj) {
+    const my = this.my, p = my.track.sample(proj.s, this.wayPoint ||= {});
+    const along = s.vx * Math.sin(p.h) + s.vz * Math.cos(p.h);
+    my.back = along < -4 && proj.d < 20 ? (my.back || 0) + dt : 0;
+    if (my.back > WRONG_WAY_S) my.back = -1.5, this.game.hud.message('Contramão! O percurso é para o outro lado', 2);
+  }
+
+  /** Tempos das voltas pelos checkpoints: { last, best } em ms (undefined antes de fechar a primeira). */
+  #laps(my) {
+    const n = my.cps.length, out = {};
+    for (let k = n; k <= my.times.length; k += n) {
+      const ms = my.times[k - 1] - (k > n ? my.times[k - n - 1] : 0);
+      if (!Number.isFinite(ms)) continue;
+      out.last = ms;
+      if (!(out.best < ms)) out.best = ms;
+    }
+    return out;
+  }
+
+  /** "Voltar à pista" na corrida entre amigos: no meio do percurso, onde o carro estava, virado para o lado certo. */
+  recover() {
+    const my = this.my, g = this.game;
+    if (!this.busy || !this.event(my.id)?.friends || !my.placed || this.now() < this.event(my.id).goAt) return false;
+    g.placeCar({ ...my.track.sample(my.s) }, my.track.hasY);
+    my.lastPos = null;
+    return true;
   }
 
   /** Distância de corrida do checkpoint k (contando as voltas). */
@@ -584,6 +643,8 @@ export class RaceSystem {
       if (this.my.out || this.my.finish || !this.event(this.my.id)) return void this.#showBox(false);
       const e = this.event(this.my.id);
       if (e.phase === 'run' && !this.my.placed && this.my.slot >= 0) this.#placeOnGrid();
+      if (e.friends && !this.barriers) this.barriers = new RaceBarriers(g.scene, g.world.map, circuitOf(e.race), this.my.track);
+      if (this.my.lost) this.my.lost = false, this.recover();
       this.#track(dt);
       this.#hud(e, now, dt);
     }
@@ -617,6 +678,7 @@ export class RaceSystem {
   /** Seu carro contra os carros dos NPCs (dentro do passo da física). */
   collide(state, halfSize) {
     if (this.rivals.list.length) this.rivals.collideVehicle(state, halfSize);
+    this.barriers?.collide(state, halfSize);
   }
 
   // ------------------------------------------------------------------ botões
@@ -709,7 +771,8 @@ export class RaceSystem {
     view('corrida-tempo').textContent = formatLapTime(shownMs);
     view('corrida-volta').textContent = my.mode === 'drift' ? this.#nextMedalText(my, 0, Math.round(my.driftBank))
       : my.mode === 'timeattack' ? this.#nextMedalText(my, shownMs, 0)
-        : my.track.closed ? `Volta ${lap}/${laps}` : 'Arrancada';
+        : e.friends && my.track.closed && my.cp >= n ? `Volta ${lap}/${laps} · melhor ${formatLapTime(this.#laps(my).best)}`
+          : my.track.closed ? `Volta ${lap}/${laps}` : 'Arrancada';
     const next = my.cps[my.cp % n], ctrl = this.game.controller;
     view('corrida-cp').textContent = my.finish || my.cp >= n * laps ? 'Chegou!' : next && ctrl
       ? `Checkpoint ${my.cp + 1}/${n * laps} · ${Math.round(Math.hypot(ctrl.state.x - next.x, ctrl.state.z - next.z))} m` : '';
@@ -758,7 +821,7 @@ export class RaceSystem {
   }
 
   #list(rows, ranked) {
-    const html = rows.slice(0, 6).map((r, i) => `<li class="${r.me ? 'eu' : ''}${r.npc ? ' npc' : ''}">` +
+    const html = rows.slice(0, 8).map((r, i) => `<li class="${r.me ? 'eu' : ''}${r.npc ? ' npc' : ''}">` +
       `${ranked ? `<b>${i + 1}</b>` : ''}<span>${escapeHtml(r.name)}</span>` +
       `${r.done !== undefined ? `<small>${formatLapTime(r.done)}</small>` : r.out ? '<small>fora</small>' : r.away ? '<small>sem sinal</small>' : ''}</li>`).join('');
     const el = $('corrida-lista');
@@ -770,6 +833,9 @@ export class RaceSystem {
     this.shownBox = show;
     $('corrida').hidden = !show;
   }
+
+  /** O mesmo semáforo, para as rodadas de drift entre amigos (t: segundos desde a largada; null apaga). */
+  countdown(t) { this.#semaphore(t); }
 
   /** Semáforo: 3, 2, 1 nos últimos segundos antes do "VAI" e o VAI! por um segundo. */
   #semaphore(t) {
@@ -827,6 +893,7 @@ export class RaceSystem {
       if (t.closed) g.closePath();
       g.stroke();
     }
+    this.barriers?.draw(g, P, full);
     if (!my.finish) {
       const c = my.cps[my.cp % my.cps.length], [x, y] = P(c.x, c.z);
       g.fillStyle = '#ff8a1a', g.strokeStyle = '#fff', g.lineWidth = 2;

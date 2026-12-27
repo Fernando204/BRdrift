@@ -84,6 +84,10 @@ public class UserAccount {
     private List<String> skins = new ArrayList<>();
     private TrailRun trailRun;
     private Instant createdAt = Instant.now();
+    /** ID público (social/PlayerIds): sorteado uma vez, único e sem rota para trocar. */
+    @Indexed(unique = true, sparse = true)
+    private String playerId;
+    private Instant lastSeenAt;
 
     /** Carros do jogador, na ordem em que foram conseguidos (cada um guardado numa das garagens). */
     private List<OwnedCar> cars = new ArrayList<>();
@@ -109,6 +113,11 @@ public class UserAccount {
 
     public String getId() { return id; }
     public String getUsername() { return username; }
+    public String getPlayerId() { return playerId; }
+    /** Só vale na primeira vez: depois de sorteado, o ID não muda. */
+    public void assignPlayerId(String id) { if (playerId == null) playerId = id; }
+    public Instant getLastSeenAt() { return lastSeenAt; }
+    public Instant getCreatedAt() { return createdAt; }
     public String getPasswordHash() { return passwordHash; }
     public long getCoins() { return coins; }
     public void setCoins(long coins) { this.coins = coins; }

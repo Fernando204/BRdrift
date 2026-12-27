@@ -10,6 +10,10 @@ const BOAT_SEND_INTERVAL = 1000 / 12;
 /** Sem internet o navegador demora minutos para fechar o WebSocket: o jogo pergunta a cada 5 s e desiste sem resposta. */
 export const HEARTBEAT = { every: 5000, timeout: 9000, tick: 1000 };
 const CONNECT_TIMEOUT = 10000, JOIN_TIMEOUT = 10000;
+/** Esperas para religar sozinho fora das salas (amigos e convites precisam da conexão aberta também no menu). */
+const REVIVE_DELAYS = [500, 2000, 5000, 10000, 20000];
+/** Número desta janela: o servidor distingue uma reconexão dela de outra aba com a mesma conta. */
+const WINDOW_ID = Math.random().toString(36).slice(2, 12);
 
 export class MultiplayerClient {
   constructor() {
@@ -43,8 +47,12 @@ export class MultiplayerClient {
     this.onRace = null;          // (mensagem race_*) corridas de rua: largadas abertas, corridas em andamento, resultados
     this.onNitro = null;         // ({carId, charge, tank, active, empty}) o servidor desligou ou recusou o nitro
     this.onDisconnect = null;    // (motivo, kicked) kicked: o servidor derrubou esta janela (conta aberta em outra)
+    this.onSocial = null;        // (mensagem) amigos, presença, convites e competições; também { t: 'offline' } e { t: 'kicked' }
     this.askedAt = 0;            // ping sem resposta desde quando (0: nada pendente)
     this.deadline = 0;
+    this.wanted = false;         // manter a conexão aberta mesmo fora das salas
+    this.opening = null;         // conexão sendo aberta: { promise, cancel }
+    this.reviveTries = 0;
   }
 
   get connected() { return this.ws?.readyState === WebSocket.OPEN; }
@@ -53,17 +61,40 @@ export class MultiplayerClient {
   /** Hora do servidor agora (ms desde 1970): a mesma para todos os jogadores (ciclo de dia e noite). */
   serverNow() { return Date.now() + this.clockOffset; }
 
+  /** Conta aberta: a conexão fica de pé no menu e no treino solo, e volta sozinha se cair (numa sala, quem cuida é o Reconnector). */
+  stayOnline() {
+    this.wanted = true;
+    this.reviveTries = 0;
+    this.#revive();
+  }
+
+  #revive() {
+    clearTimeout(this.reviveTimer);
+    if (!this.wanted || this.connected || this.opening) return;
+    const delay = REVIVE_DELAYS[Math.min(this.reviveTries++, REVIVE_DELAYS.length - 1)];
+    this.reviveTimer = setTimeout(() => { if (this.wanted && !this.connected) this.connect().catch(() => this.#revive()); }, delay);
+  }
+
+  /** Mensagem de amigos, convites e competições; false se não há conexão. */
+  social(message) {
+    this.#send(message);
+    return this.connected;
+  }
+
   connect() {
     if (this.connected) return Promise.resolve();
+    if (this.opening) return this.opening.promise;
     this.#drop(null);
-    return new Promise((resolve, reject) => {
-      const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/[^/]*$/, '') + 'ws';
+    let cancel;
+    const promise = new Promise((resolve, reject) => {
+      const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/[^/]*$/, '') + 'ws?w=' + WINDOW_ID;
       const ws = new WebSocket(url);
       this.ws = ws;
-      const fail = () => reject(new Error('Não foi possível conectar ao servidor multiplayer.'));
+      const fail = cancel = () => reject(new Error('Não foi possível conectar ao servidor multiplayer.'));
       const limit = setTimeout(() => { if (this.ws === ws) this.#drop(null); fail(); }, CONNECT_TIMEOUT);
       ws.onopen = () => {
         clearTimeout(limit);
+        this.reviveTries = 0;
         this.#startHeartbeat();
         resolve();
       };
@@ -71,11 +102,16 @@ export class MultiplayerClient {
       ws.onclose = () => { clearTimeout(limit); fail(); this.#drop('Conexão com o servidor perdida.'); };
       ws.onmessage = e => { this.askedAt = 0; this.#receive(e.data); };
     });
+    const opening = this.opening = { promise, cancel };
+    promise.catch(() => {}).finally(() => { if (this.opening === opening) this.opening = null; });
+    return promise;
   }
 
   /** Larga a conexão atual na hora (sem esperar o navegador fechar); message: avisa o jogo, se estava numa sala. */
   #drop(message) {
-    const ws = this.ws, wasInRoom = !!this.room, kicked = this.kickedMessage;
+    const ws = this.ws, wasInRoom = !!this.room, kicked = this.kickedMessage, opening = this.opening;
+    this.opening = null;
+    opening?.cancel();
     clearInterval(this.beat);
     this.ws = null;
     this.room = null;
@@ -89,7 +125,10 @@ export class MultiplayerClient {
     const pending = this.pending;
     this.pending = null;
     pending?.reject(new Error('Conexão encerrada.'));
+    if (kicked) this.wanted = false;               // a outra janela assumiu a conta: insistir derrubaria uma à outra sem parar
+    if (ws && message) this.onSocial?.(kicked ? { t: 'kicked', message: kicked } : { t: 'offline' });
     if (wasInRoom && message) this.onDisconnect?.(kicked || message, !!kicked);
+    else if (message) this.#revive();
   }
 
   #startHeartbeat() {
@@ -132,9 +171,11 @@ export class MultiplayerClient {
     if (this.connected && this.room) this.#send({ t: 'leave' });
     this.room = null;
     this.clubInfo = null;
+    this.#revive();                            // saiu da partida com a conexão caída: volta a tentar por conta própria
   }
 
   disconnect() {
+    this.wanted = false;
     this.leave();
     this.#drop(null);
   }
@@ -268,10 +309,16 @@ export class MultiplayerClient {
         break;
       case 'nitro': this.onNitro?.(m); break;
       case 'kicked': this.kickedMessage = m.message; break;
+      case 'hello':
+        this.you = m.you;
+        if (m.time) this.clockOffset = m.time - Date.now(), this.clockSamples = [];
+        this.onSocial?.(m);
+        break;
       case 'pong': if (m.time) this.#syncClock(m.time); break;
       default:
         if (m.t?.startsWith('taxi_')) this.onTaxi?.(m);
         else if (m.t?.startsWith('race_')) this.onRace?.(m);
+        else this.onSocial?.(m);
         break;
     }
   }

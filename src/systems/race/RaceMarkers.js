@@ -59,6 +59,7 @@ export class RaceMarkers {
     curtain.position.y = GATE_H / 2;
     const board = new Mesh(new PlaneGeometry(1, 1), sign);
     board.position.y = GATE_H + 0.55;
+    board.rotation.y = Math.PI;                       // de frente para quem chega (o portal olha para onde a pista vai)
     group.add(left, right, curtain, board);
     group.visible = false;
     return { group, left, right, curtain, board, sign };

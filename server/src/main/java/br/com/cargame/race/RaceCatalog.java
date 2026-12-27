@@ -19,6 +19,9 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class RaceCatalog {
+    /** Modo das corridas entre amigos (CircuitCatalog): sem NPCs, sem prêmio e sem recorde. */
+    public static final String FRIENDS = "friends";
+
     /**
      * checkpoints: [x, z, raio] de uma volta (o último é a chegada da volta); par: segundos de referência de cada carro,
      * saindo parado da linha; prize: moedas do 1º, 2º e 3º lugares (ou do ouro, da prata e do bronze).
@@ -33,6 +36,7 @@ public class RaceCatalog {
             if (mode == null) mode = "race";
         }
 
+        public boolean friends() { return FRIENDS.equals(mode); }
         public boolean npcs() { return "race".equals(mode); }
         public boolean drift() { return "drift".equals(mode); }
 

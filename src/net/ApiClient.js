@@ -114,4 +114,14 @@ export class ApiClient {
   raceRecords() { return this.request('GET', '/races/records'); }
   rooms() { return this.request('GET', '/rooms'); }
   createRoom(name, password, map) { return this.request('POST', '/rooms', { name, password, map }); }
+  // amigos (o outro jogador é sempre indicado pelo ID público dele)
+  friends() { return this.request('GET', '/friends'); }
+  playerProfile(id) { return this.request('GET', '/players/' + encodeURIComponent(id)); }
+  friendRequest(id) { return this.request('POST', '/friends/requests', { id }); }
+  /** what: 'accept' | 'decline' | 'cancel' */
+  friendAnswer(id, what) { return this.request('POST', `/friends/requests/${encodeURIComponent(id)}/${what}`); }
+  friendRemove(id) { return this.request('DELETE', '/friends/' + encodeURIComponent(id)); }
+  friendBlock(id, on) { return this.request(on ? 'POST' : 'DELETE', '/friends/blocks/' + encodeURIComponent(id)); }
+  /** Sala só para convidados, no mapa pedido (sem senha: entra quem for convidado). */
+  createSession(map) { return this.request('POST', '/rooms/session', { map }); }
 }

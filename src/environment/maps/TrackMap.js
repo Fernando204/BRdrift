@@ -9,7 +9,7 @@ import { formatLapTime } from '../../utils/MathUtils.js';
 import { STORAGE_KEYS } from '../../utils/Constants.js';
 import { TerrainField } from './terrain/TerrainField.js';
 
-const CONTROL_POINTS = [
+export const CONTROL_POINTS = [
   [0, -170], [95, -175], [175, -115], [185, -25], [120, 35], [135, 115], [65, 180],
   [-45, 150], [-75, 80], [-155, 60], [-195, -30], [-135, -120], [-60, -105],
 ];
@@ -283,6 +283,7 @@ export class TrackMap {
     const out = this.miniOut || (this.miniOut = [0, 0]);
     this.miniProject ||= (x, z) => (out[0] = (x - this.miniBounds.minX) * this.mini.scale + 10, out[1] = (z - this.miniBounds.minZ) * this.mini.scale + 10, out);
     drawPlayers(g, remote, this.miniProject, { size: 6 });
+    this.overlay?.(g, this.miniProject, s, false);   // corrida: barreiras, próximo checkpoint
     g.fillStyle = '#ff4d3a';
     g.beginPath();
     g.arc((focus.x - b.minX) * s + 10, (focus.z - b.minZ) * s + 10, 4.5, 0, 7);

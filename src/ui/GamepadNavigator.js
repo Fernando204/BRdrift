@@ -91,6 +91,7 @@ export class GamepadNavigator {
     if (this.keyboard.open) return { id: 'keyboard', roots: [this.keyboard.root], back: () => this.keyboard.close() };
     if (this.color.open) return { id: 'color', roots: [this.color.root], back: () => this.color.close() };
     if (!$('#loading')?.hidden) return { id: 'loading', roots: [] };
+    if (g.social?.ui.modal) return { id: 'social-' + g.social.ui.modal, roots: [$('#social-card')], first: '#social-card .btn-primary', back: () => g.social.ui.closeModal() };
     if (g.iface?.screen === 'hub' && g.iface.drawer) return { id: g.iface.drawer.id, roots: [g.iface.drawer], first: '.gaveta:not([hidden]) .on', back: () => g.iface.closeDrawer() };
     if (g.iface?.screen === 'hub') return { id: 'hub-' + g.iface.tab, roots: [$('#screen-hub'), $('#topbar')], tabs: '#tabs button', first: this.#hubFirst(), back: () => this.#hubBack() };
     if (g.iface?.screen) {

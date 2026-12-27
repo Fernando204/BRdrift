@@ -20,6 +20,9 @@ public class RoomService {
     public static final String GLOBAL_ID = "global";
     private static final Duration EMPTY_ROOM_KEPT = Duration.ofMinutes(5);
     private static final Set<String> MAPS = Set.of("circuito", "salto", "praia", "inferno", "orbita", "neon", "show", "sakura");
+    /** Mapas das salas de convidados: os das salas e os que têm pista de competição (Ilha do Drift e Monte Aurora). */
+    private static final Set<String> GUEST_MAPS = Set.of("circuito", "salto", "praia", "rodovia", "aurora", "jua", "tupi", "maraca", "pitanga",
+            "inferno", "orbita", "neon", "show", "sakura");
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -35,7 +38,7 @@ public class RoomService {
     public record RoomInfo(String id, String name, String map, int players, int maxPlayers, boolean isPrivate, boolean mine) {}
 
     public List<RoomInfo> list(String viewerId) {
-        return rooms.values().stream()
+        return rooms.values().stream().filter(r -> !r.inviteOnly())
                 .sorted(Comparator.comparing((Room r) -> !r.id().equals(GLOBAL_ID)).thenComparing(Room::createdAt))
                 .map(r -> info(r, viewerId)).toList();
     }
@@ -52,7 +55,7 @@ public class RoomService {
             throw ApiException.badRequest("invalid_room_password", "A senha da sala deve ter de 3 a 32 caracteres.");
         if (!MAPS.contains(map)) throw ApiException.badRequest("invalid_map", "Mapa desconhecido.");
         for (Room r : rooms.values()) {
-            if (ownerId.equals(r.ownerId())) {
+            if (ownerId.equals(r.ownerId()) && !r.inviteOnly()) {
                 if (r.size() > 0) throw ApiException.conflict("room_exists", "Você já tem uma sala aberta: " + r.name());
                 rooms.remove(r.id());
             }
@@ -64,11 +67,29 @@ public class RoomService {
         return room;
     }
 
+    /** Sala só para convidados: a sessão que um jogador abre para os amigos ou a de uma competição. */
+    public Room createForGuests(String ownerId, String name, String map, int maxPlayers) {
+        if (!GUEST_MAPS.contains(map)) throw ApiException.badRequest("invalid_map", "Mapa desconhecido.");
+        rooms.values().removeIf(r -> r.inviteOnly() && r.size() == 0 && ownerId.equals(r.ownerId()));
+        String id;
+        do id = randomId(); while (rooms.containsKey(id));
+        Room room = new Room(id, name, map, Math.min(maxPlayers, config.privateMaxPlayers()), null, ownerId, true);
+        room.allow(ownerId);
+        rooms.put(id, room);
+        return room;
+    }
+
+    boolean alive(Room room) { return rooms.get(room.id()) == room; }
+
     /** Valida a entrada (sala existe, senha, lotação). A inclusão em si é feita pelo handler do WebSocket. */
-    public Room checkJoin(String roomId, String password) {
+    public Room checkJoin(String roomId, String password) { return checkJoin(roomId, password, null); }
+
+    /** Quem foi convidado (Room.allow) entra sem senha. */
+    public Room checkJoin(String roomId, String password, String userId) {
         Room room = rooms.get(roomId);
         if (room == null) throw ApiException.notFound("room_not_found", "Sala não encontrada.");
-        if (room.isPrivate() && (password == null || !encoder.matches(password, room.passwordHash())))
+        if (room.inviteOnly() && !room.invited(userId)) throw ApiException.notFound("room_not_found", "Sala não encontrada.");
+        if (room.passwordHash() != null && !room.invited(userId) && (password == null || !encoder.matches(password, room.passwordHash())))
             throw ApiException.badRequest("wrong_password", "Senha da sala incorreta.");
         if (room.size() >= room.maxPlayers()) throw ApiException.badRequest("room_full", "A sala está cheia.");
         return room;

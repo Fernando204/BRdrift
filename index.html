@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="src/styles/hud.css">
 <link rel="stylesheet" href="src/styles/trail.css">
 <link rel="stylesheet" href="src/styles/gamepad.css">
+<link rel="stylesheet" href="src/styles/social.css">
 </head>
 <body>
 
@@ -48,13 +49,14 @@
     <span class="marca" role="img" aria-label="BRdrift"><b>BR</b><i>Drift</i></span>
     <nav class="tabs" id="tabs" aria-label="Menu principal">
       <button data-tab="play" class="on">Jogar</button>
+      <button data-tab="friends" class="online-only">Amigos<i class="aba-n" id="friends-count" hidden></i></button>
+      <button data-tab="party" class="online-only" id="tab-party-btn" hidden>Disputa</button>
       <button data-tab="ranking" class="online-only">Ranking</button>
       <button data-tab="options">Opções</button>
       <button data-tab="controls">Controles</button>
     </nav>
     <div class="player-chip">
-      <span class="avatar" id="chip-avatar" aria-hidden="true"></span>
-      <span class="chip-name" id="chip-name"></span>
+      <button class="chip-eu" id="chip-eu" type="button" title="Seu perfil"><span class="avatar" id="chip-avatar" aria-hidden="true"></span><span class="chip-name" id="chip-name"></span></button>
       <span class="coins online-only" id="chip-coins" title="Moedas">0</span>
       <button class="icon-btn" id="logout" title="Sair da conta" aria-label="Sair da conta"><svg class="ico"><use href="#ti-exit"/></svg></button>
     </div>
@@ -145,6 +147,23 @@
       </div>
     </aside>
 
+    <!-- Amigos: seu ID, pedidos, quem está online, convites (src/ui/social/FriendsPanel.js) -->
+    <div class="panel amigos" id="tab-friends" hidden>
+      <div class="am-topo">
+        <h2>Amigos</h2>
+        <div class="am-id"><span>Seu ID</span><b id="am-meu-id">–</b><button class="btn-small" type="button" data-copiar>Copiar</button><button class="btn-small" type="button" data-convidar-fora>Compartilhar</button></div>
+      </div>
+      <div class="am-barra">
+        <form id="am-busca" autocomplete="off"><label class="field"><span>Adicionar pelo ID</span><input id="am-busca-id" maxlength="60" placeholder="BR-XXXX-XXXX" spellcheck="false" autocapitalize="characters"></label><button class="btn" type="submit">Buscar</button></form>
+        <div class="am-criar"><button class="btn-primary" type="button" data-criar="race">Organizar corrida</button><button class="btn-primary" type="button" data-criar="drift">Organizar drift</button></div>
+      </div>
+      <p class="form-error" id="am-erro" role="alert"></p>
+      <div id="am-listas"></div>
+    </div>
+
+    <!-- Corrida ou drift entre amigos: preparação (src/ui/social/LobbyPanel.js) -->
+    <div class="panel disputa" id="tab-party" hidden></div>
+
     <div class="panel" id="tab-ranking" hidden>
       <h2>Ranking de drift</h2>
       <div class="stats" id="my-stats"></div>
@@ -215,6 +234,8 @@
       <nav>
         <button id="pause-resume">Continuar</button>
         <button id="pause-restart">Voltar à largada</button>
+        <button id="pause-party" hidden>Disputa entre amigos</button>
+        <button id="pause-friends" class="online-only">Amigos</button>
         <button id="pause-options">Opções</button>
         <button id="pause-controls">Comandos do controle</button>
         <button class="sair" id="pause-exit">Sair para o menu</button>
@@ -344,6 +365,10 @@
   <aside class="ws-stats" id="ws-stats" aria-live="polite" aria-label="Ficha do carro"></aside>
 </div>
 <div id="toasts" aria-live="polite"></div>
+<!-- Convites e pedidos de amizade (some sozinho; não para o jogo) -->
+<div id="avisos" aria-live="polite"></div>
+<!-- Perfil de um jogador ou resultado da disputa -->
+<div id="social-modal" class="ui painel-cidade" hidden><div class="caixa-card" id="social-card" role="dialog" aria-modal="true"></div></div>
 <div id="conexao" class="conexao" role="status" aria-live="polite" hidden>
   <span class="divisas" aria-hidden="true"><i></i><i></i><i></i></span>
   <div class="conexao-corpo"><b id="conexao-titulo"></b><span id="conexao-texto"></span><small id="conexao-detalhe" aria-live="off"></small></div>
@@ -394,6 +419,7 @@
       <button id="frete-abandon" type="button">Abandonar</button>
     </div>
   </div>
+  <div id="disputa-hud" class="p" hidden></div>
   <div id="corrida" class="p" hidden>
     <div class="corrida-head"><span class="corrida-tag placa">Corrida</span><b id="corrida-nome"></b></div>
     <div id="corrida-espera" hidden></div>

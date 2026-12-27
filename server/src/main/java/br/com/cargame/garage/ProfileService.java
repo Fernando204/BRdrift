@@ -8,6 +8,7 @@ import br.com.cargame.common.ApiException;
 import br.com.cargame.common.Retry;
 import br.com.cargame.fish.CaughtFish;
 import br.com.cargame.fuel.FuelService;
+import br.com.cargame.social.PlayerIds;
 import java.security.SecureRandom;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -66,7 +67,7 @@ public class ProfileService {
     public record Profile(String username, long coins, String selectedCar, boolean needsStarter,
                           List<Look> cars, List<String> garages, long bestDrift, long totalDriftPoints, Map<String, Double> fuel,
                           Map<String, Double> odometer, SavedPosition position, List<CaughtFish> fishBox,
-                          SavedTrailer trailer, Trail trail) {}
+                          SavedTrailer trailer, Trail trail, String playerId) {}
 
     /** Trilha do Guru do Drift: level: último nível concluído; best: melhor pontuação por nível ("n12"); skins: as exclusivas já ganhas. */
     public record Trail(int level, Map<String, Long> best, List<String> skins) {}
@@ -77,7 +78,7 @@ public class ProfileService {
         return new Profile(u.getUsername(), u.getCoins(), u.getSelectedCar(), owned.isEmpty(), owned, List.copyOf(u.getGarages()),
                 u.getBestDrift(), u.getTotalDriftPoints(), fuel.levels(u), fuel.odometers(u), u.getLastPosition(),
                 List.copyOf(u.getFishBox()), u.getSavedTrailer(),
-                new Trail(u.getTrailLevel(), Map.copyOf(u.getTrailBest()), List.copyOf(u.getSkins())));
+                new Trail(u.getTrailLevel(), Map.copyOf(u.getTrailBest()), List.copyOf(u.getSkins())), u.getPlayerId());
     }
 
     private static Look emptyLook(String carId) {
@@ -93,6 +94,10 @@ public class ProfileService {
 
     public String username(String userId) {
         return user(userId).getUsername();
+    }
+
+    public String playerId(String userId) {
+        return user(userId).getPlayerId();
     }
 
     static Look look(OwnedCar car) {
@@ -126,6 +131,10 @@ public class ProfileService {
     boolean migrate(UserAccount u) {
         CarCatalog.Garages g = catalog.garages();
         boolean changed = false;
+        if (u.getPlayerId() == null) {            // contas de antes das amizades: ganham o ID público aqui
+            u.assignPlayerId(PlayerIds.random());
+            changed = true;
+        }
         if (u.getGarages() == null) {
             u.setGarages(g.starting());
             changed = true;

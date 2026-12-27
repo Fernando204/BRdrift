@@ -9,13 +9,18 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PingMessage;
+import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
@@ -32,6 +37,8 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  *                        · kicked {message} · pong {time}
  * Corridas de rua (RoomRace): cliente -> race_open {race} · race_go · race_leave · race_score {points}; servidor -> race_world, race_event,
  * race_event_del, race_cp, race_finish, race_out, race_result, race_end, race_error.
+ * Amizades, convites e presença: SocialHub. Corridas e competições de drift entre amigos: PartyHub. A conexão abre logo
+ * depois do login, também no menu: estar conectado é estar online.
  * Estado "s": 10 números dirigindo (carro) ou 9 a pé (carro estacionado + personagem: posição, direção do
  * corpo e velocidade); os bits de f dizem se está a pé, no ar, com a porta aberta etc. O servidor não
  * interpreta os números, só limita a quantidade e arredonda.
@@ -46,6 +53,8 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 public class GameSocketHandler extends TextWebSocketHandler {
     private static final int MAX_STATE_VALUES = 16;   // 10 do carro + 4 da carreta (código, x, z, h)
     private static final int MAX_MESSAGES_PER_SECOND = 40;
+    /** Sem mensagem nem resposta ao ping do servidor por este tempo: a conexão morreu. */
+    private static final long SILENCE_MS = 50_000;
     private static final int MAX_CLUB_AGENTS = 40;
     private static final int MAX_BOAT_STATE_VALUES = 15;
     private static final int BOAT_PILOT_FLAG = 2048;
@@ -65,10 +74,17 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private final TaxiHub taxiHub;
     private final TaxiService taxiService;
     private final RaceHub raceHub;
-    private final Map<String, Player> online = new ConcurrentHashMap<>();
+    private final OnlinePlayers online;
+    private final SocialHub social;
+    private final PartyHub parties;
+    /**
+     * Outra janela da mesma conta, enquanto a primeira está numa sala ou competição: não a derruba. Assume quando pedir para
+     * entrar numa sala ou quando a primeira sair. Uma por conta.
+     */
+    private final Map<String, Player> standby = new ConcurrentHashMap<>();
 
     public GameSocketHandler(RoomService rooms, ProfileService profiles, ObjectMapper json, NitroService nitro,
-                             TaxiHub taxiHub, TaxiService taxiService, RaceHub raceHub) {
+                             TaxiHub taxiHub, TaxiService taxiService, RaceHub raceHub, OnlinePlayers online, SocialHub social, PartyHub parties) {
         this.rooms = rooms;
         this.profiles = profiles;
         this.json = json;
@@ -76,6 +92,10 @@ public class GameSocketHandler extends TextWebSocketHandler {
         this.taxiHub = taxiHub;
         this.taxiService = taxiService;
         this.raceHub = raceHub;
+        this.online = online;
+        this.social = social;
+        this.parties = parties;
+        online.onEvict(p -> leave(p));
     }
 
     @Override
@@ -83,18 +103,81 @@ public class GameSocketHandler extends TextWebSocketHandler {
         String userId = (String) raw.getAttributes().get(SocketAuthInterceptor.USER_ATTR);
         WebSocketSession session = new ConcurrentWebSocketSessionDecorator(raw, 5_000, 256 * 1024);
         Player player = new Player(userId, profiles.username(userId), session, profiles.selectedLook(userId));
-        Player previous = online.put(userId, player);
-        if (previous != null) {   // a mesma conta entrou de outro lugar: derruba a conexão antiga
+        player.playerId(profiles.playerId(userId));
+        Player current = online.get(userId);
+        boolean sameWindow = current != null && window(raw) != null && window(raw).equals(window(current.session()));   // voltou de uma queda
+        if (current != null && !sameWindow && current.session().isOpen() && (current.room() != null || parties.of(userId) != null)) {
+            Player waiting = standby.put(userId, player);
+            if (waiting != null) kick(waiting);
+            player.send(obj("hello").put("you", userId).put("playerId", player.playerId()).put("standby", true).put("time", System.currentTimeMillis()).toString());
+            return;
+        }
+        activate(player);
+    }
+
+    /** Número que o jogo sorteia por janela (?w= no endereço do WebSocket): distingue uma reconexão de outra aba. */
+    private static String window(WebSocketSession session) {
+        String query = session.getUri() == null ? null : session.getUri().getQuery();
+        return query != null && query.startsWith("w=") ? query : null;
+    }
+
+    /** A conexão passa a ser a da conta; a anterior, se houver, cai. */
+    private void activate(Player player) {
+        standby.remove(player.userId(), player);
+        Player previous = online.put(player);
+        if (previous != null && previous != player) {   // a mesma conta entrou de outro lugar: derruba a conexão antiga
             leave(previous, true);
-            previous.send(obj("kicked").put("message", "Sua conta entrou em outra janela.").toString());
-            closeQuietly(previous.session());
+            kick(previous);
+        }
+        social.connected(player);
+    }
+
+    private void kick(Player p) {
+        p.send(obj("kicked").put("message", "Sua conta entrou em outra janela.").toString());
+        closeQuietly(p.session());
+    }
+
+    /** Quem fechou o notebook ou perdeu a rede não avisa: o servidor pergunta (o navegador responde sozinho, mesmo em segundo plano) e fecha. */
+    @Scheduled(fixedDelay = 15_000)
+    public void checkConnections() {
+        long now = System.currentTimeMillis();
+        List<Player> all = new ArrayList<>(online.all());
+        all.addAll(standby.values());
+        for (Player p : all) {
+            if (now - p.signalAt() > SILENCE_MS) {
+                try {
+                    p.session().close(CloseStatus.SESSION_NOT_RELIABLE);
+                } catch (IOException ignored) {
+                    // já fechada
+                }
+                gone(p, true);                             // sem rede, o aviso de fechamento pode demorar minutos
+            } else {
+                try {
+                    if (p.session().isOpen()) p.session().sendMessage(new PingMessage());
+                } catch (IOException | IllegalStateException ignored) {
+                    // caindo: o fechamento cuida
+                }
+            }
         }
     }
 
     @Override
+    protected void handlePongMessage(WebSocketSession session, PongMessage message) {
+        Player p = playerOf(session);
+        if (p != null) p.signal();
+    }
+
+    private Player playerOf(WebSocketSession session) {
+        String userId = (String) session.getAttributes().get(SocketAuthInterceptor.USER_ATTR);
+        Player player = online.get(userId), waiting = standby.get(userId);
+        return player != null && sameSession(player, session) ? player : waiting != null && sameSession(waiting, session) ? waiting : null;
+    }
+
+    @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) throws IOException {
-        Player player = online.get((String) session.getAttributes().get(SocketAuthInterceptor.USER_ATTR));
-        if (player == null || !sameSession(player, session)) return;   // conexão antiga, já substituída
+        Player player = playerOf(session);
+        if (player == null) return;                       // conexão antiga, já substituída
+        player.signal();
         if (!player.allowMessage(MAX_MESSAGES_PER_SECOND)) return;
         if (message.getPayloadLength() > 16_384) return;
         JsonNode msg;
@@ -104,6 +187,11 @@ public class GameSocketHandler extends TextWebSocketHandler {
             return;
         }
         String type = msg.path("t").asText();
+        if (standby.get(player.userId()) == player) {     // em espera: só responde o ping, até querer entrar numa sala
+            if ("ping".equals(type)) player.send(obj("pong").put("time", System.currentTimeMillis()).toString());
+            if (!"join".equals(type) && !"takeover".equals(type)) return;
+            activate(player);
+        }
         try {
             switch (type) {
                 case "join" -> join(player, msg.path("room").asText(), msg.path("password").asText(null));
@@ -131,30 +219,41 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 case "look" -> refreshLook(player);
                 case "leave" -> leave(player);
                 case "ping" -> player.send(obj("pong").put("time", System.currentTimeMillis()).toString());
-                default -> { }
+                default -> social.handle(player, type, msg);
             }
         } catch (ApiException e) {
             String code = e.code() == null ? "" : e.code();
-            String kind = code.startsWith("taxi_") ? "taxi_error" : code.startsWith("race_") ? "race_error" : "error";
+            String kind = code.startsWith("taxi_") ? "taxi_error" : code.startsWith("race_") ? "race_error"
+                    : code.startsWith("invite_") || code.startsWith("party_") ? "social_error" : "error";
             player.send(obj(kind).put("code", code).put("message", e.getMessage()).toString());
         }
     }
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
-        String userId = (String) session.getAttributes().get(SocketAuthInterceptor.USER_ATTR);
-        Player player = online.get(userId);
-        if (player != null && sameSession(player, session)) {
-            online.remove(userId);
+        Player player = playerOf(session);
+        if (player != null) {
             // aba fechada (1001) ou saída normal (1000): foi embora; qualquer outra coisa é queda, e a sala dele espera
             boolean lost = status.getCode() != CloseStatus.NORMAL.getCode() && status.getCode() != CloseStatus.GOING_AWAY.getCode();
-            leave(player, lost);
-            nitro.stop(userId, System.currentTimeMillis());
+            // no meio de uma disputa entre amigos, recarregar a página também é queda: a vaga espera um pouco
+            if (status.getCode() == CloseStatus.GOING_AWAY.getCode() && social.competing(player.userId())) lost = true;
+            gone(player, lost);
         }
     }
 
+    private void gone(Player player, boolean lost) {
+        String userId = player.userId();
+        if (standby.remove(userId, player) || online.get(userId) != player) return;
+        online.remove(player);
+        leave(player, lost);
+        nitro.stop(userId, System.currentTimeMillis());
+        social.disconnected(player, lost);
+        Player waiting = standby.get(userId);
+        if (waiting != null) activate(waiting);           // a outra janela da conta assume
+    }
+
     private void join(Player player, String roomId, String password) {
-        Room room = rooms.checkJoin(roomId, password);
+        Room room = rooms.checkJoin(roomId, password, player.userId());
         if (player.room() == room) return;
         leave(player);
         player.look(profiles.selectedLook(player.userId()));
@@ -175,6 +274,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         ObjectNode joined = obj("join");
         joined.set("player", describe(player));
         broadcast(room, player, joined.toString());
+        social.touch(player.userId());
     }
 
     private RoomTaxi taxiRoom(Player player) {
@@ -218,6 +318,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         if ((flags & 128) != 0) broadcastUnseat(room, player.userId(), room.releaseDriver(player.userId()));
         taxiHub.of(room).onState(player);
         raceHub.of(room).onState(player);
+        parties.onState(player);
         ObjectNode out = obj("s").put("id", player.userId()).put("f", flags);
         ArrayNode values = out.putArray("p");
         for (double d : state) values.add(Math.round(d * 1000) / 1000.0);
@@ -250,6 +351,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 || passengerState.length < 5 || driverState.length < 3
                 || Math.hypot(passengerState[3] - driverState[0], passengerState[4] - driverState[1]) > 5
                 || taxiHub.of(room).hasNpcOnboard(driverId)   // o banco do passageiro já tem o passageiro NPC do táxi
+                || social.blocked(driverId, passenger.userId())
                 || !room.claimPassenger(driverId, passenger.userId())) {
             passenger.send(obj("seat_error").put("message", "O banco do passageiro não está disponível.").toString());
             return;
@@ -334,6 +436,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         player.map(map);
         taxiHub.of(room).onMapChange(player);
         raceHub.of(room).onMapChange(player);
+        social.touch(player.userId());
         broadcast(room, player, obj("map").put("id", player.userId()).put("map", map).toString());
         if ("praia".equals(map)) player.send(boatInfo(room).toString());
         if ("club".equals(map) || "club".equals(previousMap)) {
@@ -414,6 +517,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private void refreshLook(Player player) {
         nitro.stop(player.userId(), System.currentTimeMillis());   // pode ter trocado de carro
         player.look(profiles.selectedLook(player.userId()));
+        parties.lookChanged(player);
+        social.touch(player.userId());
         Room room = player.room();
         if (room == null) return;
         broadcastUnseat(room, player.userId(), room.releaseDriver(player.userId()));
@@ -438,6 +543,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
         taxiHub.of(room).onLeave(player);
         raceHub.of(room).onLeave(player, lost);
         player.room(null);
+        parties.leftRoom(player, room, lost);
+        social.touch(player.userId());
         broadcast(room, player, obj("leave").put("id", player.userId()).toString());
         room.electClubHost();
         broadcastClubInfo(room);

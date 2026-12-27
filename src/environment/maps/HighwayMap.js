@@ -50,7 +50,8 @@ const L = HIGHWAY_LENGTH, STEP = 10, N = L / STEP;
 const MEDIAN = 0.4, INNER = 1.4, LANE = 3.6, EDGE = INNER + 2 * LANE, ROAD = 11.1, FACE = 11.2, DECK = 11.6;
 const LANES = [-6.8, -3.2, 3.2, 6.8];
 const ROAD_Y = 0.04, WATER = -7, DECK_DEPTH = 2;
-const START_Z = -12450, SHORE_S = 220, SHORE_Z = START_Z + SHORE_S;   // até a linha d'água o eixo é reto, rumo +z
+export const START_Z = -12450;
+const SHORE_S = 220, SHORE_Z = START_Z + SHORE_S;   // até a linha d'água o eixo é reto, rumo +z
 const APRON = 27, FUNNEL_END = 95, APRON_W = 32.5;   // largo diante do túnel, que afunila até a largura da ponte
 const MEDIAN_START = 45, MEDIAN_END = L - 14;
 const RING = { r: 40, face: 39.4, island: 13 };        // retorno: anel de asfalto em volta da ilha do farol
@@ -80,7 +81,7 @@ const GRASS_Y = ISLAND_TOP + 0.01;   // gramado da ilha do farol, logo acima do 
 
 const smooth = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** Rumo do eixo em s: reto nos primeiros 700 m e nos últimos 600 m; no meio, curvas longas (raio > 2 km). */
-function headingAt(s) {
+export function headingAt(s) {
   const w = smooth((s - 700) / 900) * (1 - smooth((s - (L - 1500)) / 900)), u = s - 700;
   return w * (0.22 * Math.sin(2 * Math.PI * u / 11000) + 0.07 * Math.sin(2 * Math.PI * u / 3700 + 0.6));
 }
