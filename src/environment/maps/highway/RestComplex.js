@@ -5,7 +5,7 @@ import { createCanvasTexture, noiseFill } from '../../textures.js';
 import { seededRandom } from '../../../utils/MathUtils.js';
 import {
   S0, PLATFORM, FACE, F_WIDTH, STRIP_CENTER, AVENUE_B, RING, ROAD_W, VIA_W, DECEL, ACCEL, leftStrip, rightStrip, RIGHT_TAPER, NOSE_A, NOSE_B,
-  buildViaductA, mirrorReverse, CAR_LOT, CAR_ROWS, TRUCK_LOT, carStalls, truckStalls, RESTAURANT, SHOP, CANOPY,
+  buildViaductA, mirrorReverse, stationIn, CAR_LOT, CAR_ROWS, TRUCK_LOT, carStalls, truckStalls, RESTAURANT, SHOP, CANOPY,
 } from './RestLayout.js';
 import { Mapper, put, ribbon, stripe, fan, annulus, rectXZ, segDist } from './RestKit.js';
 import { ISLAND_TOP, CURB_REACH, circleCurbNormal, curbBand } from './Islands.js';
@@ -525,7 +525,9 @@ export class RestComplex {
         if (Math.abs(x - a.x) > 12 + Math.abs(b.x - a.x) || Math.abs(z - a.z) > 12 + Math.abs(b.z - a.z)) continue;
         const r = segDist(x, z, a, b);
         if (r.d > VIA_W / 2 + slack) continue;
-        const y = a.y + (b.y - a.y) * r.t;
+        const at = stationIn(x, z, a.x, a.z, a.h, b.x, b.z, b.h);
+        if (at < 0 ? i > 0 : at > 1 && i < pts.length - 2) continue;   // é do trecho vizinho
+        const y = a.y + (b.y - a.y) * Math.max(0, Math.min(1, at));
         if (Math.abs(y - level) > 2.6) continue;
         if (!best || r.d < best.lat) best = { y, lat: r.d, h: a.h, id: v.id };
       }
@@ -596,7 +598,7 @@ export class RestComplex {
     if (level < 2.2) {
       for (const o of this.rects) pushRect(body, o, radius);
       for (const c of this.circles) {
-        if (c[3] !== undefined && Math.abs(level - c[3]) > 2.4) continue;
+        if (c[3] !== undefined && level > c[3] / 2) continue;   // pilar de viaduto: só barra quem está embaixo dele, não quem passa por cima
         const dx = body.x - c[0], dz = body.z - c[1];
         if (Math.abs(dx) > c[2] + 3 || Math.abs(dz) > c[2] + 3) continue;
         const d = Math.hypot(dx, dz), need = c[2] + radius;

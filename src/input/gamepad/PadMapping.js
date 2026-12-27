@@ -219,7 +219,7 @@ export const WHEEL_SLOTS = 8;
 const LIGHTS = ['apagados', 'baixos', 'altos'];
 
 /**
- * Páginas da roda (até 8 ações cada): "Agora" (botões do momento e dos painéis do HUD), "Carro" e "Jogo".
+ * Páginas da roda (até 8 ações cada): "Agora" (botões do momento e dos painéis do HUD), "Carro", "Jogo" e "Rádio".
  * Cada item: { run: 'act:id' | 'key:ação' | 'hud:id', icon, text, keep } (keep: a roda continua aberta, para confirmar).
  * @param s estado do jogo (ver GamepadController.wheelState)
  */
@@ -253,8 +253,9 @@ export function wheelPages(s = {}) {
     key('diag', '📊', 'Painel de desempenho'),
     ...(s.services || []).map(h => ({ run: 'hud:' + h.id, icon: h.icon, text: h.text })),
   ];
+  const radio = [key('radioMusica', '⏭', 'Próxima música'), key('radioEstacao', '📻', 'Estação: ' + (s.radio || 'trocar'))];
   const pages = [];
-  for (const [title, items] of [['Agora', now], ['Carro', car], ['Jogo', game]]) {
+  for (const [title, items] of [['Agora', now], ['Carro', car], ['Jogo', game], ['Rádio', radio]]) {
     for (let i = 0; i < items.length; i += WHEEL_SLOTS) {
       pages.push({ title: title + (items.length > WHEEL_SLOTS ? ' ' + (i / WHEEL_SLOTS + 1) : ''), items: items.slice(i, i + WHEEL_SLOTS) });
     }

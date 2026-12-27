@@ -7,6 +7,7 @@ import { engineById } from '../vehicles/engine/Engines.js';
 import { thrusterLevel } from '../vehicles/Thrusters.js';
 import { DEFAULT_NEON_COLOR } from '../vehicles/Neon.js';
 import { normalizeFairyLights } from '../vehicles/FairyLights.js';
+import { RADIO_SONGS, RADIO_STATIONS } from '../systems/MusicSystem.js';
 
 /**
  * Opções do jogador salvas entre partidas.
@@ -20,6 +21,9 @@ export class Settings {
     this.colorIndex = Number.isInteger(saved.pi) && saved.pi >= 0 && saved.pi < colorCount ? saved.pi : 0;
     this.paintType = PAINT_TYPES.some(t => t.id === saved.ptype) ? saved.ptype : 'normal';   // tipo de pintura (jogo offline)
     this.volume = typeof saved.vol === 'number' ? clamp(saved.vol, 0, 1) : 0.7;
+    this.musicVolume = typeof saved.mus === 'number' ? clamp(saved.mus, 0, 1) : 0.45;   // volume do rádio
+    this.radioStation = Object.hasOwn(RADIO_STATIONS, saved.radio) ? saved.radio : 'mix';      // rádio: estação e música
+    this.radioSong = Object.hasOwn(RADIO_SONGS, saved.radioM) ? saved.radioM : 'random';
     // a Rodovia do Mar só se alcança pelo túnel de Salto: quem parou lá volta a Salto ao abrir o jogo
     this.mapId = ['circuito', 'salto', 'praia'].includes(saved.map) ? saved.map : saved.map === 'rodovia' || saved.map === 'aurora' || saved.mapa ? 'salto' : 'circuito';
     this.vehicleId = typeof saved.car === 'string' ? saved.car : null;   // validado pelo Game
@@ -103,6 +107,9 @@ export class Settings {
       pi: this.colorIndex,
       ptype: this.paintType,
       vol: this.volume,
+      mus: this.musicVolume,
+      radio: this.radioStation,
+      radioM: this.radioSong,
       mapa: this.mapId === 'circuito' ? 0 : 1,
       map: this.mapId,
       car: this.vehicleId,

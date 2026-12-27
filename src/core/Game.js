@@ -16,6 +16,7 @@ import { ThrusterSystem } from '../systems/ThrusterSystem.js';
 import { tuningFor } from '../vehicles/Tuning.js';
 import { InputSystem } from '../systems/InputSystem.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
+import { MusicSystem, RADIO_STATIONS, musicAt } from '../systems/MusicSystem.js';
 import { PhysicsSystem } from '../systems/PhysicsSystem.js';
 import { VehicleSystem } from '../systems/VehicleSystem.js';
 import { PlayerController } from '../player/PlayerController.js';
@@ -143,6 +144,11 @@ export class Game {
     this.skidMarks = new SkidMarks(this.scene, VEHICLES[this.vehicleId].tireContacts);
     this.input = new InputSystem(this.settings);
     this.audio = new AudioSystem(this.settings.volume);
+    this.music = new MusicSystem({   // rádio: a música de cada pista ou a que o jogador escolher
+      volume: this.settings.musicVolume, station: this.settings.radioStation, song: this.settings.radioSong,
+      onStart: title => this.hud.message('♪ ' + title, 3.5),
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.music.suspend(); });
     this.hud = new HUD();
     this.editModeButton = $('editMode');
     this.monitor = new PerformanceMonitor(this.renderer.renderer);
@@ -296,6 +302,10 @@ export class Game {
       setNight: night => { this.setNight(night); this.menu.refresh(); this.saveSettings(); },
       setColor: index => { this.setColor(index); this.menu.refresh(); this.saveSettings(); },
       setVolume: v => { this.settings.volume = v; this.audio.setVolume(v); this.saveSettings(); },
+      setMusicVolume: v => { this.settings.musicVolume = v; this.music.setVolume(v); this.saveSettings(); },
+      setRadioStation: id => { this.music.setStation(id); this.#saveRadio(); },
+      setRadioSong: id => { this.music.setSong(id); this.#saveRadio(); },
+      nextSong: () => this.nextSong(),
       setGraphicsQuality: quality => this.setGraphicsPreset(quality),
       setShadowQuality: quality => this.updateGraphics({ shadowQuality: quality }),
       setResolutionScale: scale => this.updateGraphics({ resolutionScale: scale }),
@@ -778,6 +788,7 @@ export class Game {
     this.paused = false;
     this.drift.reset();
     this.hud.hide();
+    this.music.stop();
     this.setInterfaceHidden(false);             // a próxima partida começa com a interface à vista
     if (this.gpsMap.open) this.gpsMap.hide();
     this.input.releaseAll();
@@ -1095,6 +1106,8 @@ export class Game {
     input.on('abertura', () => this.#useOpening());
     input.on('diag', () => { this.settings.diagnostics = this.diagnostics.toggle(); this.saveSettings(); });
     input.on('hud', () => this.setInterfaceHidden(!this.interfaceHidden));
+    input.on('radioEstacao', () => this.nextStation());
+    input.on('radioMusica', () => this.nextSong());
     input.on('modo', () => this.setDriveMode(!this.settings.driftMode, true));
     input.on('edit', () => { if (!this.player.inVehicle && !this.session.loggedIn) this.setEditMode(!this.editMode); });
   }
@@ -1725,6 +1738,7 @@ export class Game {
       monitor.frameEnd();
       return;
     }
+    this.#updateMusic(dt);
     const exploring = !this.player.inVehicle && !this.player.inPassengerSeat && !this.boating.active && this.started && !this.paused && !this.gpsMap.open && !this.panelOpen;
     const inClub = this.club.active, inHome = this.residence.active, inGarage = this.garages.active, indoors = inClub || inHome || inGarage;
     this.vehicleCustomization.setActive(exploring && !indoors);   // na boate e no prédio o carro ficou na rua
@@ -1891,6 +1905,35 @@ export class Game {
     monitor.end('render');
     monitor.frameEnd();
     bench?.endFrame();
+  }
+
+  #saveRadio() {
+    this.settings.radioStation = this.music.station;
+    this.settings.radioSong = this.music.song;
+    this.menu.refresh();
+    this.saveSettings();
+  }
+
+  /** Tecla do rádio: passa para a estação seguinte. */
+  nextStation() {
+    const ids = Object.keys(RADIO_STATIONS), id = ids[(ids.indexOf(this.music.station) + 1) % ids.length];
+    this.hud.message('📻 ' + (id === 'off' ? 'Rádio desligado' : RADIO_STATIONS[id]), 2.5);
+    this.music.setStation(id);                  // com música tocando, o nome dela substitui este aviso
+    this.#saveRadio();
+  }
+
+  nextSong() {
+    if (this.music.silent) return this.hud.message(this.music.station === 'off' ? '📻 Rádio desligado' : '📻 Rádio sem volume', 2.5);
+    this.music.next();
+    this.#saveRadio();
+  }
+
+  /** Rádio: nas pistas e dentro do carro; na boate, no prédio ou num galpão, silêncio. */
+  #updateMusic(dt) {
+    const f = this.focus, indoors = this.club.active || this.residence.active || this.garages.active;
+    const place = indoors || this.traveling ? null : musicAt(this.world.map, f.x, f.z, this.music.place);
+    const inCar = !indoors && (this.player.inVehicle || this.player.inPassengerSeat);
+    this.music.update(dt, place, inCar, this.playing && !document.hidden);
   }
 
   /**

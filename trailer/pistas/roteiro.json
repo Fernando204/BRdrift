@@ -1,0 +1,19 @@
+{
+  "fps": 30,
+  "pistas": {
+    "circuito": { "nome": "Circuito", "lugar": "Zebras, pinheiros e dia de sol", "musica": "Volta Rápida", "cor": "#ffd23f" },
+    "ilha": { "nome": "Ilha do Drift", "lugar": "Rodovia do Mar, km 1,7", "musica": "Maré de Lado", "cor": "#22d3ee" },
+    "autodromo": { "nome": "Autódromo", "lugar": "Monte Aurora", "musica": "Reta dos Boxes", "cor": "#ff5a4a" },
+    "inferno": { "nome": "Arena Inferno", "lugar": "Caldeira do vulcão", "musica": "Caldeira", "cor": "#ff8a3d" },
+    "orbita": { "nome": "Estação Órbita", "lugar": "Órbita de Kaiana", "musica": "Gravidade Zero", "cor": "#9db6ff" },
+    "neon": { "nome": "Distrito Neon", "lugar": "Setor 9, zona portuária", "musica": "Setor 9", "cor": "#ff5cc4" },
+    "show": { "nome": "Drift Show Arena", "lugar": "Ginásio da Capital", "musica": "Casa Cheia", "cor": "#ff5670" },
+    "sakura": { "nome": "Castelo das Cerejeiras", "lugar": "Vale de Hanami", "musica": "Pétalas na Pista", "cor": "#ffb3d1" }
+  },
+  "carros": {
+    "chevette": "Chevette SL", "saveiro": "Saveiro Robust", "mustang": "Mustang 1965", "civic": "Civic Cupê 1996", "porsche": "Porsche 911 Turbo 1975", "mustang_rtr": "Mustang GT RTR 2015",
+    "golf_gti": "Golf GTI 2014", "gol_g5": "Gol G5 1.6", "astra": "Astra Sedã 2.0", "escort_xr3": "Escort XR3 1986", "civic_type_r": "Civic Type R 2023", "actros": "Mercedes-Benz Actros"
+  },
+  "textos": { "pistas": ["8 PISTAS", ""], "carros": ["12 VEÍCULOS", ""], "musicas": ["CADA PISTA, UMA MÚSICA", ""], "escolha": ["ESCOLHA A SUA PISTA", ""] },
+  "ordem": ["show", "neon", "sakura", "inferno", "orbita", "autodromo", "circuito", "ilha"]
+}

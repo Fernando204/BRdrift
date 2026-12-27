@@ -1,3 +1,4 @@
+import { RADIO_SONGS, RADIO_STATIONS } from '../systems/MusicSystem.js';
 import { colorName, swatchOf } from '../vehicles/Finishes.js';
 import { $ } from '../utils/Helpers.js';
 import { ACTIONS } from '../systems/InputSystem.js';
@@ -12,7 +13,7 @@ const SPEED_FX = ['off', 'low', 'high'];
  */
 export class Menu {
   /**
-   * @param actions { start, resume, restart, pause, selectMap, setGearbox, setDriveMode, setNight, setColor, setVolume, setGraphicsQuality, setShadows, setRenderDistance }
+   * @param actions { start, resume, restart, pause, selectMap, setGearbox, setDriveMode, setNight, setColor, setVolume, setMusicVolume, setRadioStation, setRadioSong, nextSong, setGraphicsQuality, setShadows, setRenderDistance }
    */
   constructor(game, actions) {
     this.game = game;
@@ -31,6 +32,12 @@ export class Menu {
     $('o-speedfx').onclick = this.#segment(v => actions.setSpeedEffects(SPEED_FX[v]));
     $('o-distance').oninput = e => actions.setRenderDistance(+e.target.value);
     $('o-vol').oninput = e => actions.setVolume(e.target.value / 100);
+    $('o-music').oninput = e => actions.setMusicVolume(e.target.value / 100);
+    for (const [id, options, set] of [['o-station', RADIO_STATIONS, actions.setRadioStation], ['o-song', RADIO_SONGS, actions.setRadioSong]]) {
+      $(id).replaceChildren(...Object.entries(options).map(([value, label]) => new Option(label, value)));
+      $(id).onchange = e => set(e.target.value);
+    }
+    $('o-next').onclick = () => actions.nextSong();
     $('o-low').oninput = e => actions.setLowering(e.target.value / 100);
     $('ctlList').onclick = e => {
       const b = e.target.closest('.kbtn');
@@ -146,6 +153,10 @@ export class Menu {
     toggle('o-diag', v => (v === 1) === s.diagnostics);
     toggle('o-shadow', v => SHADOW_LEVELS[v] === s.shadowQuality);
     toggle('o-speedfx', v => SPEED_FX[v] === s.speedEffects);
+    $('o-station').value = s.radioStation;
+    $('o-song').value = s.radioSong;
+    $('o-song').disabled = $('o-next').disabled = s.radioStation === 'off';
+    $('o-now').textContent = this.game.music?.title || (s.radioStation === 'off' ? 'Rádio desligado' : s.radioSong === 'pista' ? 'Toca ao entrar numa pista' : 'Toca no carro e nas pistas');
     $('o-res').value = Math.round(s.resolutionScale * 100);
     $('o-res-value').value = Math.round(s.resolutionScale * 100) + '%';
     $('o-distance').value = s.renderDistance;
@@ -164,6 +175,7 @@ export class Menu {
     }
     [...swatches.children].forEach((b, i) => b.classList.toggle('on', i === s.colorIndex));
     $('o-vol').value = Math.round(s.volume * 100);
+    $('o-music').value = Math.round(s.musicVolume * 100);
     this.refreshLowering();
   }
 }

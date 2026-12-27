@@ -34,6 +34,8 @@ export const ACTIONS = [
   ['carreta', 'Engatar / desengatar carreta', ['KeyJ', '']],
   ['jato', 'Ultra propulsores (ligar / desligar)', ['KeyU', '']],
   ['pesca', 'Pescar / puxar a linha (barco)', ['Space', '']],
+  ['radioEstacao', 'Rádio: trocar estação', ['Comma', '']],
+  ['radioMusica', 'Rádio: próxima música', ['Period', '']],
   ['hud', 'Ocultar / mostrar a interface', ['Digit9', 'Numpad9']],
   ['diag', 'Painel de desempenho', ['F3', '']],
 ];
@@ -50,7 +52,7 @@ const WHEEL_COMMANDS = {
   acao: 'action', partida: 'ignition', cam: 'camera', nitro: 'nitro', up: 'shiftUp', dn: 'shiftDown', hb: 'handbrake',
   lights: 'lights', sigL: 'sigL', sigR: 'sigR', hazard: 'hazard', map: 'map',
 };
-const QUICK_COMMANDS = new Set(['partida', 'cam', 'lights', 'sigL', 'sigR', 'hazard', 'map', 'man', 'reset', 'modo', 'cabine', 'carreta', 'jato', 'paint', 'night', 'hud']);
+const QUICK_COMMANDS = new Set(['partida', 'cam', 'lights', 'sigL', 'sigR', 'hazard', 'map', 'man', 'reset', 'modo', 'cabine', 'carreta', 'jato', 'paint', 'night', 'hud', 'radioEstacao', 'radioMusica']);
 const PAD_NAMES = Object.keys(PAD_BUTTONS);
 const PAD_AWAKE_AXIS = 0.2, PAD_AWAKE_TRIGGER = 0.12;   // abaixo disso é ruído: não troca as dicas para o controle
 const SAMPLE_MS = 12;                                    // leitura do controle entre um quadro e outro

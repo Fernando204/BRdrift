@@ -387,8 +387,8 @@
 }
 
 /* Volante e controles personalizados (WheelSettings.js) */
-#wheel-settings select{background:rgba(255,255,255,.06);color:var(--ui-text);border:1px solid var(--ui-line);border-radius:8px;padding:6px 8px;max-width:60%}
-#wheel-settings select option{color:#111}
+#wheel-settings select,#tab-options select{background:rgba(255,255,255,.06);color:var(--ui-text);border:1px solid var(--ui-line);border-radius:8px;padding:6px 8px;max-width:60%}
+#wheel-settings select option,#tab-options select option{color:#111}
 .wh-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
 .wh-role{display:flex;align-items:center;gap:6px;font-size:13px}
 .wh-wizard{margin:12px 0;padding:12px;border:1px solid var(--ui-accent);border-radius:12px;background:rgba(255,77,58,.07)}

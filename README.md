@@ -258,6 +258,7 @@ src/
     CollisionSystem.js     colisões carro/jogador × obstáculos
     InputSystem.js         teclado, toque, Gamepad API e leitura centralizada de controles (mapa do controle Xbox em src/input/gamepad/)
     AudioSystem.js         motor, pneus, pisca, motor de arranque (Web Audio)
+    MusicSystem.js         rádio e música de cada pista (assets/music), com entrada e saída suaves
     VehicleSystem.js       cria e descarta veículos (modelos compartilhados com contagem de uso)
     TrafficSystem.js       trânsito urbano em pool, rotas da malha viária e colisões simplificadas
     DriftScoring.js        pontos e combo de drift
@@ -503,6 +504,18 @@ Nenhum outro arquivo precisa mudar: física, câmera, porta, luzes e colisões l
    - `gps`, opcional, para ter o mapa em tela cheia.
 2. **Dados.** Se o mapa usa dados externos, coloque-os em `assets/maps/<id>/` e carregue com `assets.loadJSON(config.data)`. Depois rode `npm run embed`.
 3. **Registro.** Registre o mapa em `src/environment/maps/maps.config.js`. Para aparecer no menu, adicione o botão em `#o-map` (`index.html`) e o id em `Menu`/`Settings`.
+
+## Rádio e música das pistas
+
+Cada pista tem uma música própria, em quatro versões: são as estações do rádio (Originais, Phonk, Phonk pesado e Batidão). Em Opções o jogador escolhe a estação (ou todas misturadas) e a música: a da pista, que só toca nas pistas, uma específica ou aleatória, que tocam também dentro do carro. De fábrica vem tudo misturado e aleatório. Teclas `,` (estação) e `.` (próxima música), ou a página Rádio da roda de ações.
+Elas são compostas por código (`tools/musicas/musicas.py`; remixes phonk em `remixes.py`, gravados em `assets/music/phonk`; segunda leva, mais agressiva, em `pesados.py`, gravada em `assets/music/phonk_pesado`, e a versão batidão dela (pancada curta, sem 808 comprido) em `assets/music/phonk_batidao`):
+
+```
+python tools/musicas/gerar.py <pasta dos wav> [--phonk | --pesado | --batidao] [nome ...]
+blender -b --factory-startup -P tools/musicas/mp3.py -- <pasta dos wav> assets/music
+```
+
+Pista nova: uma função em `musicas.py` com o id dela, os remixes em `remixes.py` e `pesados.py`, o nome em `TRACK_MUSIC` (`src/systems/MusicSystem.js`) e, se não for uma arena, o lugar em `musicAt`.
 
 ## Adicionar uma roda
 

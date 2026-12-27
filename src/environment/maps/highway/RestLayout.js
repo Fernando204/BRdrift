@@ -98,6 +98,16 @@ export function buildViaductA() {
   return { pts, total, over };
 }
 
+/**
+ * Fração (0 a 1) do trecho a -> b de um traçado em que está (x, z), medida entre as linhas transversais das duas pontas
+ * (ha, hb: rumo do traçado nelas). A linha da ponta é a mesma do trecho vizinho, então a altura da rampa passa de um para
+ * o outro sem degrau, também nas curvas e longe do eixo. Fora do trecho: < 0 ou > 1.
+ */
+export function stationIn(x, z, ax, az, ha, bx, bz, hb) {
+  const fromA = (x - ax) * Math.sin(ha) + (z - az) * Math.cos(ha), toB = (bx - x) * Math.sin(hb) + (bz - z) * Math.cos(hb);
+  return fromA < 0 ? fromA / Math.max(1e-6, toB) : fromA / Math.max(1e-6, fromA + toB);
+}
+
 /** O viaduto B é o A espelhado em a e percorrido ao contrário. */
 export function mirrorReverse(path) {
   const n = path.pts.length, pts = [];

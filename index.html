@@ -155,7 +155,11 @@
       <div class="row" id="o-nt-online" hidden><span>Horário</span><span class="muted small">Online: dia de 20 min, igual para todos</span></div>
       <div class="row offline-only"><span>Cor do carro</span><div class="sw" id="o-col"></div></div>
       <div class="row graphic-row offline-only"><label for="o-low">Rebaixamento</label><span class="distance-control"><input id="o-low" type="range" min="0" max="100" step="5"><output id="o-low-value" for="o-low">Original</output></span></div>
-      <div class="row"><span>Volume</span><input id="o-vol" type="range" min="0" max="100"></div>
+      <div class="row"><label for="o-vol">Volume dos efeitos</label><input id="o-vol" type="range" min="0" max="100"></div>
+      <div class="row"><label for="o-music">Volume do rádio</label><input id="o-music" type="range" min="0" max="100"></div>
+      <div class="row"><label for="o-station">Estação do rádio</label><select id="o-station"></select></div>
+      <div class="row"><label for="o-song">Música</label><select id="o-song"></select></div>
+      <div class="row"><span id="o-now" class="muted small"></span><div class="seg"><button id="o-next">⏭ Próxima</button></div></div>
     </div>
 
     <div class="panel" id="tab-controls" hidden>

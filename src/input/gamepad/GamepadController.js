@@ -1,3 +1,4 @@
+import { RADIO_STATIONS } from '../../systems/MusicSystem.js';
 import { $ } from '../../utils/Helpers.js';
 import { clamp } from '../../utils/MathUtils.js';
 import { GamepadNavigator } from '../../ui/GamepadNavigator.js';
@@ -207,7 +208,7 @@ export class GamepadController {
       city: !!g.world.map?.gps, drift: g.settings.driftMode,
       truck: g.trailer.active, thrusters: !!c?.tuning?.thrusters && dirigindo,
       canEdit: !dirigindo && !g.session.loggedIn && !g.boating.active && !g.player.inPassengerSeat, editing: g.editMode,
-      hudHidden: g.interfaceHidden,
+      hudHidden: g.interfaceHidden, radio: RADIO_STATIONS[g.music?.station],
     };
   }
 

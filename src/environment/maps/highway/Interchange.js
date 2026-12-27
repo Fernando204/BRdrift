@@ -1,5 +1,6 @@
 import { Mesh, BoxGeometry, CylinderGeometry, PlaneGeometry, MeshStandardMaterial } from 'three';
 import { Mapper, put } from './RestKit.js';
+import { stationIn } from './RestLayout.js';
 import { ISLAND_TOP, CURB_REACH, inTriangle, triangleCurbNormal, pushCapsule } from './Islands.js';
 import { createCanvasTexture } from '../../textures.js';
 import { TUBE_LENGTH } from '../city/Tunnel.js';
@@ -309,14 +310,16 @@ export class Interchange {
       const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
       const px = ax + dx * t, pz = az + dz * t, len = Math.sqrt(L2);
       const lat = ((x - px) * dz - (z - pz) * dx) / len;            // + = esquerda de quem anda no sentido do traçado
+      // cada ponto é de um trecho só (entre as linhas transversais das pontas): se um trecho passasse por cima do vizinho, a
+      // altura ficaria presa na dele e mudaria de uma vez, como um degrau atravessado na rampa. Só as pontas do traçado têm folga
+      const at = stationIn(x, z, ax, az, P.h[i], P.x[i + 1], P.z[i + 1], P.h[i + 1]), over = Math.max(-at, at - 1);
+      if (over > 0 && (over * len > 1.5 || (at < 0 ? i > 0 : i < P.n - 2))) continue;
+      const k = Math.max(0, Math.min(1, at));
       const hl = P.hl[i] + (P.hl[i + 1] - P.hl[i]) * t, hr = P.hr[i] + (P.hr[i + 1] - P.hr[i]) * t;
       if (lat > hl + slack || -lat > hr + slack) continue;
-      // fora das pontas do segmento (t preso) a distância ao longo também conta
-      const along = ((x - ax) * dx + (z - az) * dz) / len;
-      if (along < -1.5 || along > len + 1.5) continue;
-      const y = P.y[i] + (P.y[i + 1] - P.y[i]) * t, dy = Math.abs(y - level);
+      const y = P.y[i] + (P.y[i + 1] - P.y[i]) * k, dy = Math.abs(y - level);
       if (!anyLevel && dy > 2.6) continue;
-      if (dy < bestDy) bestDy = dy, best = this.#hit, best.y = y, best.lat = lat, best.pi = pi, best.i = i, best.t = t;
+      if (dy < bestDy) bestDy = dy, best = this.#hit, best.y = y, best.lat = lat, best.pi = pi, best.i = i, best.t = k;
     }
     return best;
   }
