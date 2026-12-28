@@ -14,3 +14,15 @@ services:
       # o Render pede o valor na criação; ele não fica no repositório
       - key: CARGAME_MONGODB_URI
         sync: false
+      # e-mail (cadastro e recuperação de senha): sem isto o jogo funciona, mas não aceita contas novas.
+      # O plano gratuito bloqueia as portas 25, 465 e 587: use a 2525. Ver docs/autenticacao/producao.md
+      - key: CARGAME_SMTP_HOST
+        sync: false
+      - key: CARGAME_SMTP_PORT
+        value: "2525"
+      - key: CARGAME_SMTP_USERNAME
+        sync: false
+      - key: CARGAME_SMTP_PASSWORD
+        sync: false
+      - key: CARGAME_MAIL_FROM
+        sync: false

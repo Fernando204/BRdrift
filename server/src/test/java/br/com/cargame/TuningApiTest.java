@@ -36,6 +36,7 @@ class TuningApiTest {
 
     @Autowired MockMvc mvc;
     @Autowired UserAccountRepository users;
+    @Autowired TestAccounts accounts;
     @Autowired AuthSessionRepository sessions;
     @Autowired NitroService nitro;
     @Autowired ObjectMapper json;
@@ -47,9 +48,9 @@ class TuningApiTest {
     }
 
     private Cookie playerWithChevette(String name, long coins) throws Exception {
-        var res = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + name + "\",\"password\":\"segredo1\"}"))
-                .andExpect(status().isCreated()).andReturn();
+        var res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(accounts.legacyLogin(name)))
+                .andExpect(status().isOk()).andReturn();
         Cookie c = res.getResponse().getCookie("CG_SESSION");
         mvc.perform(post("/api/garage/starter").cookie(c).contentType(MediaType.APPLICATION_JSON).content("{\"carId\":\"chevette\"}"))
                 .andExpect(status().isOk());

@@ -181,8 +181,6 @@
 .auth-card{display:flex;flex-direction:column;justify-content:center;width:min(500px,100%);height:100%;padding:28px max(48px,env(safe-area-inset-left,0px));overflow:auto;background:var(--asfalto);animation:entra-esq .3s cubic-bezier(.16,.84,.32,1)}
 .auth-card .marca{align-self:flex-start;margin-bottom:12px;font-size:74px}
 .auth-card>.muted{font-size:16px}
-#auth-form{display:grid;gap:16px}
-#auth-form .form-error{margin:0}
 #auth-status{margin-top:10px}
 #auth-offline{align-self:flex-start}
 .auth-card .btn-primary{min-height:52px;font-size:20px}
@@ -276,7 +274,7 @@
   .btn,.btn-primary{min-height:38px;font-size:14px}
   .troca-carro{margin-bottom:8px}.troca-carro .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.troca-carro .chips button{flex:none}
   .auth-card{justify-content:safe center;padding-top:14px;padding-bottom:14px}
-  .auth-card .marca{font-size:42px;margin-bottom:4px}.auth-card .btn-primary{min-height:42px}.abas{margin:10px 0 12px}#auth-form{gap:9px}
+  .auth-card .marca{font-size:42px;margin-bottom:4px}.auth-card .btn-primary{min-height:42px}.abas{margin:10px 0 12px}.auth-form{gap:9px}
   .escolha{justify-content:safe center;padding-top:14px}.escolha h1{font-size:26px}.escolha>p{font-size:13.5px}.car-cards{flex-wrap:nowrap;margin-top:12px}
   .car-card{display:grid;grid-template-columns:42% 1fr;gap:0 16px;flex-basis:0;padding:12px 16px 14px}.car-card .car-foto{grid-row:1/4}.car-card h2{margin:0 0 6px;font-size:22px}.car-card .medidas{margin-bottom:10px}.car-card .btn-primary{grid-column:1/-1}
   .gaveta header{padding:14px 20px 10px}

@@ -11,7 +11,7 @@ Com o servidor (pasta `server/`, Java + Spring Boot) o jogo tem conta, moedas, c
 
 ### Progresso online
 
-- **Conta:** só nome de usuário (único, 3 a 20 caracteres) e senha (6 ou mais). O login fica num cookie de sessão por 30 dias.
+- **Conta:** nome de usuário (único, 3 a 20 caracteres), e-mail confirmado por link e senha (8 ou mais). Contas novas entram com o e-mail; as antigas, só com usuário e senha, continuam entrando como sempre e podem adicionar um e-mail na aba **Conta** (aí entram com os dois e podem recuperar a senha). A aba também tem troca de senha, sessões abertas (encerrar uma ou todas as outras) e histórico de acesso. O login fica num cookie de sessão que vence após 30 dias sem uso (no máximo 90). Produção, e-mail e variáveis: [docs/autenticacao/producao.md](docs/autenticacao/producao.md).
 - **Primeiro carro:** no primeiro acesso você escolhe o Chevette ou a Saveiro de graça; ele fica na sua Garagem 1 de Salto de Pirapora. Os outros carros saem na concessionária (não há mais aba "Loja" no menu).
 - **Concessionária (DRIFT BR MOTORS):** fica na Rua Belarmino Cerqueira César, em Salto de Pirapora, perto da oficina (ícone vermelho com um carrinho no minimapa e no mapa do GPS). Dois carros ficam expostos no pátio e quatro em plataformas giratórias no salão de vidro; a pé, diante do balcão, **FALAR COM O VENDEDOR** abre o painel de compra. A vitrine tem **6 carros de modelo e cor sorteados, iguais para todos os jogadores** (o servidor sorteia pela semente do catálogo e pelo número do dia) e **muda a cada dia do jogo** (o ciclo de dia e noite de 20 minutos), às 6h da manhã; o painel mostra quanto falta. **Raridade:** cada modelo tem um peso (`catalog.json`, `dealer.rarities`): comuns (Gol, Chevette e Saveiro) aparecem muito mais, incomuns (Astra, Civic, Escort XR3 e Golf) menos, e os **raros (os dois Mustangs, o Porsche e o Civic Type R)** só de vez em quando (cerca de 7% de cada vaga). No máximo dois carros do mesmo modelo por dia, e o preço do dia varia ±8% em torno do preço do catálogo. **Tunados:** cada vaga tem 10% de chance de vir com um carro preparado: sempre com rodas esportivas e rebaixado e, às vezes, body-kit, turbo, kit de nitro com o cilindro cheio e neon; o preço inclui 75% do valor das peças. Cada jogador compra cada carro da vitrine uma vez por dia, e ao comprar escolhe para qual das suas garagens ele vai (precisa de vaga). Sem conta (offline) a vitrine é só de enfeite.
 - **Garagens:** 3 em Salto de Pirapora (Rua Benedito de Barros, Rodovia João Guimarães e Rua Olegário Guilherme da Rocha) e 3 na Enseada do Sol (Avenida Beira-Mar, Rua da Areia Branca e Rua das Algas), com ícone verde no mapa. Cada uma é um **galpão** com portão de enrolar para os carros e porta de pedestre, e guarda **4 carros**. Você começa com duas (a Garagem 1 de cada cidade); as outras custam **5.000 moedas** cada (placa À VENDA no pátio: o botão abre a compra). Com as 6, são até **24 carros**, e dá para ter vários do mesmo modelo (cada carro tem o seu id, a sua pintura, peças, tanque e hodômetro). Chegando perto, o botão do pátio leva para **dentro do galpão**, um cenário próprio onde ficam os carros daquela garagem estacionados lado a lado, cada um na sua vaga (vaga numerada no piso, guardada no servidor): **a pé**, junto à fachada, **ENTRAR NA GARAGEM N**; **de carro**, devagar diante do portão, **ENTRAR COM O CARRO**, que **guarda o carro** nesta garagem (você desce ao lado dele, na vaga). Se a garagem estiver cheia, de carro aparece **GARAGEM N CHEIA**: só dá para entrar a pé. Lá dentro, em primeira pessoa: chegue na porta do motorista de qualquer carro e **ENTRAR**; ao volante, **DAR PARTIDA** (tecla de partida, ou RT / direcional ← no controle) sai pelo portão com esse carro, de motor ligado (ou **SAIR DO CARRO**). Pela porta de pedestre, **SAIR A PÉ** volta ao pátio sem carro nenhum: se você tinha entrado com o carro, ele fica guardado (some da rua, os outros jogadores também não o veem, e continua guardado se você sair da sala) até você voltar a uma garagem e sair dirigindo. **O carro em uso conta como se estivesse na última garagem em que foi guardado** (a vaga dele fica reservada): se você estacionar na rua e entrar a pé em outra garagem para pegar outro carro, o que ficou na rua volta a contar na garagem dele. Contas de antes das garagens são convertidas sozinhas no primeiro acesso: ganham as duas garagens iniciais e, se tinham carros demais, as próximas de graça (ninguém perde carro).
@@ -175,8 +175,11 @@ cd server; mvn test
 
 | Coleção | Conteúdo |
 |---|---|
-| `users` | conta (nome, hash da senha), moedas, recordes, garagens (`garages`), compras do dia na concessionária e os carros: ficam dentro do documento, cada um com id próprio, garagem e box, cores das peças, altura, peças, tanque e hodômetro |
-| `sessions` | sessões de login (só o hash do token do cookie); um índice TTL apaga as vencidas |
+| `users` | conta (nome, e-mail, hash da senha), moedas, recordes, garagens (`garages`), compras do dia na concessionária e os carros: ficam dentro do documento, cada um com id próprio, garagem e box, cores das peças, altura, peças, tanque e hodômetro |
+| `sessions` | sessões de login (só o hash do token do cookie) com o aparelho e a validade; um índice TTL apaga as vencidas |
+| `auth_tokens` | links de confirmação e de senha nova (só o hash), de uso único e com prazo |
+| `access_events` | histórico de acesso de cada conta, por 180 dias |
+| `rate_limits` | contagem de tentativas por conta e por IP |
 | `race_records` | melhor tempo de cada jogador em cada percurso das corridas de rua (um documento por percurso e jogador) |
 
 Cada compra, pintura, ajuste de suspensão ou drift grava um único documento, então a operação é atômica sem transação. O campo `version` impede que duas requisições ao mesmo tempo gastem o mesmo saldo. Os índices (nome de usuário único, TTL e ranking) são criados sozinhos na primeira execução.
@@ -203,14 +206,23 @@ Para publicar no [Render](https://render.com): envie o repositório ao GitHub e,
 
 Os dados ficam no Atlas, então nada se perde a cada deploy.
 
+**E-mail:** cadastro e recuperação de senha precisam de um servidor SMTP (`CARGAME_SMTP_*` e `CARGAME_MAIL_FROM`). O plano gratuito do Render bloqueia as portas 25, 465 e 587: use a 2525. Passo a passo em [docs/autenticacao/producao.md](docs/autenticacao/producao.md).
+
 No plano gratuito o serviço também dorme após 15 minutos sem acesso, e o primeiro acesso depois disso demora cerca de um minuto.
 
 Preços e limites ficam em `server/src/main/resources/application.yml` (`game.economy`, `game.rooms`, `game.fishing`, `game.race`); carros, peças pintáveis, body-kit, rodas, peixes, garagens (`garages`: capacidade, preço, iniciais) e a concessionária (`dealer`: vagas, ciclo, raridades, chance de tunado, cores) em `catalog.json`.
 
 | Rota | O que faz |
 |---|---|
-| `POST /api/auth/register`, `/api/auth/login` | cria conta / entra (`{username, password}`); devolve o perfil e grava o cookie `CG_SESSION` |
-| `POST /api/auth/logout` | encerra a sessão |
+| `POST /api/auth/register` | cria a conta à espera da confirmação (`{username, email, password, passwordConfirm}`); não abre sessão |
+| `POST /api/auth/login` | entra (`{login, password}`: e-mail ou usuário); devolve o perfil e grava o cookie `CG_SESSION` |
+| `POST /api/auth/link`, `/confirm`, `/confirm/resend` | confere um link de e-mail, confirma o e-mail (`{token}`) e reenvia a confirmação (`{email}`) |
+| `POST /api/auth/password/forgot`, `/password/reset` | pede o link de senha nova (`{email}`; a resposta não diz se a conta existe) e troca a senha (`{token, password, passwordConfirm}`) |
+| `POST /api/auth/logout` | encerra a sessão no servidor |
+| `GET /api/account`, `/account/sessions`, `/account/history` | dados da conta, sessões abertas e histórico de acesso (`?page=&size=`) |
+| `POST /api/account/email`, `/account/email/resend`, `DELETE /api/account/email/pending` | vincula ou troca o e-mail (`{email, password}`), reenvia o link, desiste |
+| `POST /api/account/password` | troca a senha (`{currentPassword, password, passwordConfirm}`) e encerra as outras sessões |
+| `POST /api/account/sessions/{id}/revoke`, `/account/sessions/revoke-others` | encerra uma sessão ou todas as outras |
 | `GET /api/me` | perfil: moedas, carro em uso, carros com cores e altura, recordes |
 | `GET /api/catalog` | carros, peças, body-kit, rodas (`wheels`) e preços |
 | `POST /api/garage/starter` | escolhe o carro inicial (`{carId}`: o modelo); ele vai para a Garagem 1 de Salto |

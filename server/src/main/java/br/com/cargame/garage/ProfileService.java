@@ -62,12 +62,13 @@ public class ProfileService {
 
     /**
      * selectedCar: id do carro em uso; garages: garagens do jogador; fuel e odometer: litros no tanque e km rodados
-     * de cada carro (pelo id); position: onde parou no modo online; fishBox: peixes na caixa térmica; trailer: onde a carreta ficou.
+     * de cada carro (pelo id); position: onde parou no modo online; fishBox: peixes na caixa térmica; trailer: onde a carreta ficou;
+     * emailStatus: "verified", "pending" ou "none" (conta antiga sem e-mail: o menu sugere adicionar um).
      */
     public record Profile(String username, long coins, String selectedCar, boolean needsStarter,
                           List<Look> cars, List<String> garages, long bestDrift, long totalDriftPoints, Map<String, Double> fuel,
                           Map<String, Double> odometer, SavedPosition position, List<CaughtFish> fishBox,
-                          SavedTrailer trailer, Trail trail, String playerId) {}
+                          SavedTrailer trailer, Trail trail, String playerId, String emailStatus) {}
 
     /** Trilha do Guru do Drift: level: último nível concluído; best: melhor pontuação por nível ("n12"); skins: as exclusivas já ganhas. */
     public record Trail(int level, Map<String, Long> best, List<String> skins) {}
@@ -78,7 +79,7 @@ public class ProfileService {
         return new Profile(u.getUsername(), u.getCoins(), u.getSelectedCar(), owned.isEmpty(), owned, List.copyOf(u.getGarages()),
                 u.getBestDrift(), u.getTotalDriftPoints(), fuel.levels(u), fuel.odometers(u), u.getLastPosition(),
                 List.copyOf(u.getFishBox()), u.getSavedTrailer(),
-                new Trail(u.getTrailLevel(), Map.copyOf(u.getTrailBest()), List.copyOf(u.getSkins())), u.getPlayerId());
+                new Trail(u.getTrailLevel(), Map.copyOf(u.getTrailBest()), List.copyOf(u.getSkins())), u.getPlayerId(), u.emailStatus());
     }
 
     private static Look emptyLook(String carId) {

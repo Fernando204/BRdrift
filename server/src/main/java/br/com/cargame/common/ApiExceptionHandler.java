@@ -13,6 +13,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
+    @ExceptionHandler(TooManyRequestsException.class)
+    ResponseEntity<Map<String, Object>> tooMany(TooManyRequestsException e) {
+        return ResponseEntity.status(e.status()).header("Retry-After", String.valueOf(e.retryAfter()))
+                .body(Map.of("error", e.code(), "message", e.getMessage(), "retryAfter", e.retryAfter()));
+    }
+
     @ExceptionHandler(ApiException.class)
     ResponseEntity<Map<String, String>> api(ApiException e) {
         return ResponseEntity.status(e.status()).body(Map.of("error", e.code(), "message", e.getMessage()));

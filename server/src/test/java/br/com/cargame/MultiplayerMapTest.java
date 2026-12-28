@@ -3,6 +3,7 @@ package br.com.cargame;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import br.com.cargame.auth.AuthSessionRepository;
 import br.com.cargame.auth.UserAccountRepository;
@@ -12,7 +13,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -34,6 +34,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 class MultiplayerMapTest {
     @LocalServerPort int port;
     @Autowired UserAccountRepository users;
+    @Autowired TestAccounts accounts;
     @Autowired AuthSessionRepository sessions;
     @Autowired ObjectMapper json;
 
@@ -50,12 +51,12 @@ class MultiplayerMapTest {
         for (Client c : new Client[] {a, b, this.c, d, e}) if (c != null && c.session.isOpen()) c.session.close();
     }
 
-    /** Cria uma conta de teste (senha aleatória) e devolve o cookie de sessão. */
+    /** Cria uma conta de teste e devolve o cookie de sessão. */
     private String register(String name) throws Exception {
-        String body = json.createObjectNode().put("username", name).put("password", UUID.randomUUID().toString()).toString();
-        HttpResponse<String> res = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/register"))
-                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
-        assertEquals(201, res.statusCode());
+        String body = accounts.legacyLogin(name);
+        HttpResponse<String> res = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/login"))
+                .header("Content-Type", "application/json").header("X-BRdrift", "1").POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, res.statusCode());
         return res.headers().allValues("set-cookie").stream().filter(c -> c.startsWith("CG_SESSION=")).findFirst().orElseThrow().split(";")[0];
     }
 
@@ -115,6 +116,25 @@ class MultiplayerMapTest {
         assertNull(a.next("s", 600));
     }
 
+    /** Sair da conta (ou encerrar a sessão em outro aparelho) derruba a conexão aberta por ela, e o cookie não abre outra. */
+    @Test
+    void sessaoEncerradaDerrubaAConexaoDoJogo() throws Exception {
+        String cookie = register("Encerrado1");
+        a = connect(cookie);
+        b = connect(register("Encerrado2"));
+        a.send("{\"t\":\"join\",\"room\":\"global\"}");
+        a.next("welcome", 5000);
+        b.send("{\"t\":\"join\",\"room\":\"global\"}");
+        b.next("welcome", 5000);
+        HttpResponse<String> res = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/logout"))
+                .header("X-BRdrift", "1").header("Cookie", cookie).POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(204, res.statusCode());
+        JsonNode kicked = a.next("kicked", 3000);
+        assertTrue(kicked != null && kicked.path("session").asBoolean());
+        assertTrue(b.next("leave", 3000) != null, "os outros veem que ele saiu");
+        assertThrows(java.util.concurrent.ExecutionException.class, () -> connect(cookie));
+    }
+
     private JsonNode joinPrivate(Client c, String room) throws Exception {
         c.send("{\"t\":\"join\",\"room\":\"" + room + "\",\"password\":\"abc123\"}");
         for (int i = 0; i < 20; i++) {
@@ -130,7 +150,7 @@ class MultiplayerMapTest {
         String cookie = register("Caiu1");
         String body = "{\"name\":\"Sala do teste\",\"password\":\"abc123\",\"map\":\"salto\"}";
         HttpResponse<String> res = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/rooms"))
-                .header("Content-Type", "application/json").header("Cookie", cookie).POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+                .header("Content-Type", "application/json").header("X-BRdrift", "1").header("Cookie", cookie).POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(201, res.statusCode());
         String room = json.readTree(res.body()).path("id").asText();
         a = connect(cookie);

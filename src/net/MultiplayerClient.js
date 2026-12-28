@@ -308,7 +308,7 @@ export class MultiplayerClient {
         this.onClubSnapshot?.(m.agents);
         break;
       case 'nitro': this.onNitro?.(m); break;
-      case 'kicked': this.kickedMessage = m.message; break;
+      case 'kicked': this.kickedMessage = m.message, this.sessionClosed = !!m.session; break;
       case 'hello':
         this.you = m.you;
         if (m.time) this.clockOffset = m.time - Date.now(), this.clockSamples = [];

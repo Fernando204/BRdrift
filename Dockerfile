@@ -2,7 +2,7 @@
 # docker build -t drift-br .
 # docker run -p 8080:8080 -e CARGAME_MONGODB_URI=mongodb://host.docker.internal:27017/cargame drift-br
 
-# 1) compila o JavaScript do jogo (dist/game.js) a partir de src/
+# 1) compila o JavaScript do jogo (dist/game.js e dist/conta.js) a partir de src/
 FROM node:22-alpine AS web
 WORKDIR /build
 COPY package.json package-lock.json ./
@@ -23,7 +23,7 @@ FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 RUN addgroup -S jogo && adduser -S jogo -G jogo
 COPY --from=server /build/app.jar ./app.jar
-COPY index.html ./game/
+COPY index.html conta.html ./game/
 COPY assets ./game/assets
 COPY src/styles ./game/src/styles
 COPY --from=web /build/dist ./game/dist

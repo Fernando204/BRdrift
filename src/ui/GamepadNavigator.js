@@ -94,11 +94,17 @@ export class GamepadNavigator {
     if (g.social?.ui.modal) return { id: 'social-' + g.social.ui.modal, roots: [$('#social-card')], first: '#social-card .btn-primary', back: () => g.social.ui.closeModal() };
     if (g.iface?.screen === 'hub' && g.iface.drawer) return { id: g.iface.drawer.id, roots: [g.iface.drawer], first: '.gaveta:not([hidden]) .on', back: () => g.iface.closeDrawer() };
     if (g.iface?.screen === 'hub') return { id: 'hub-' + g.iface.tab, roots: [$('#screen-hub'), $('#topbar')], tabs: '#tabs button', first: this.#hubFirst(), back: () => this.#hubBack() };
+    if (g.iface?.screen === 'auth') {
+      const a = g.iface.auth, tabs = a.view === 'login' || a.view === 'register';
+      return {
+        id: tabs ? 'auth' : 'auth-' + a.view, roots: [$('#screen-auth')], tabs: tabs ? '#auth-tabs button' : null,
+        first: $('#auth-offline').hidden ? a.firstField : '#auth-offline', back: () => a.back(),
+      };
+    }
     if (g.iface?.screen) {
       const s = g.iface.screen;
       return {
-        id: s, roots: [$('#screen-' + s)], tabs: s === 'auth' ? '#auth-tabs button' : null,
-        first: s === 'auth' ? ($('#auth-offline').hidden ? '#auth-user' : '#auth-offline') : s === 'pause' ? '#pause-resume' : null,
+        id: s, roots: [$('#screen-' + s)], tabs: null, first: s === 'pause' ? '#pause-resume' : null,
         back: () => { if (s === 'pause') g.resume(); },
       };
     }
@@ -131,6 +137,7 @@ export class GamepadNavigator {
   #hubBack() {
     const g = this.game;
     if (g.menu.capture) g.menu.handleEscape();
+    else if (g.iface.stepBack()) return;
     else if (g.started && g.paused) g.iface.showPause(g.matchDescription());
     else if (g.iface.tab !== 'play') g.iface.showTab('play');
   }

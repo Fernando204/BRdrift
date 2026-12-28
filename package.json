@@ -5,8 +5,8 @@
   "description": "Jogo de carro 3D (Chevette SL) com circuito e mapa de Salto de Pirapora.",
   "type": "module",
   "scripts": {
-    "build": "esbuild src/main.js --bundle --format=iife --target=es2022 --minify --sourcemap --legal-comments=eof --outfile=dist/game.js",
-    "dev": "esbuild src/main.js --bundle --format=iife --target=es2022 --sourcemap --outfile=dist/game.js --watch --servedir=. --serve=8765",
+    "build": "esbuild game=src/main.js conta=src/conta.js --bundle --format=iife --target=es2022 --minify --sourcemap --legal-comments=eof --outdir=dist",
+    "dev": "esbuild game=src/main.js conta=src/conta.js --bundle --format=iife --target=es2022 --sourcemap --outdir=dist --watch --servedir=. --serve=8765",
     "test": "node --test",
     "optimize:chevette": "node tools/optimize_glb.mjs blender/export/chevette.glb assets/models/vehicles/chevette/chevette.glb",
     "embed": "python tools/embed_assets.py",

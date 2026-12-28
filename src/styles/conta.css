@@ -1,0 +1,78 @@
+/* CONTA: formulários da entrada, aviso de e-mail no menu, aba Conta e a página dos links de e-mail (conta.html). */
+.auth-form{display:grid;gap:16px}
+.auth-form .form-error,.conta-form .form-error{margin:0}
+.auth-form .btn-link{justify-self:start}
+.form-error:empty{min-height:0}
+.form-error.ok{color:var(--ok)}
+.auth-passo{margin-top:30px}
+.auth-passo h2{font-size:34px}
+.auth-passo .muted:not(.small){font-size:16px}
+.endereco{font-size:20px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.aviso-linha{margin-top:18px;padding:11px 14px;border-radius:2px;background:var(--giz);color:var(--tinta);font-size:15px}
+.aviso-linha:empty{display:none}
+.auth-card>.aviso-linha{color:var(--tinta)}
+:is(.btn,.btn-primary)[aria-busy] .divisas{font-size:.8em}
+.btn-primary[aria-busy] .divisas i{background:var(--giz)}
+
+/* menu: aviso da conta sem e-mail e marca na aba */
+.aviso-email{display:flex;align-items:center;gap:8px 18px;width:max-content;max-width:100%;margin-bottom:12px;padding:9px 18px 9px 16px;border-radius:2px;background:var(--asfalto-1);box-shadow:inset 5px 0 0 var(--placa);font-size:15px}
+.aviso-email p{min-width:0}
+.aviso-email :is(.btn,.btn-link){flex:none}
+.tabs button.pendente::after{content:"";position:absolute;right:4px;top:5px;width:7px;height:7px;background:var(--placa);transform:skewX(-9deg)}
+.tabs button.pendente.on::after{background:var(--tinta)}
+
+/* aba Conta */
+.conta-espera{display:flex;align-items:center;gap:14px;color:var(--giz-2);font-size:16px}
+.conta-espera .divisas{font-size:22px}
+.conta-corpo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 44px}
+.conta-corpo .larga{grid-column:1/-1}
+.conta-corpo h3{margin-bottom:12px;padding-bottom:10px;border-bottom:3px solid var(--giz)}
+.conta-corpo .muted{margin-bottom:12px;font-size:15px}
+.conta-corpo .muted.small{margin:0;font-size:13px}
+.conta-dados{margin:0 0 14px}
+.conta-dados>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 14px;padding:9px 0;border-bottom:1px solid var(--asfalto-3);font-size:15px}
+.conta-dados dt{color:var(--giz-2)}
+.conta-dados dd{min-width:0;margin:0;text-align:right;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.placa.ok{background:var(--ok)}
+.conta-pendente{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:14px;padding:14px 16px;border-radius:2px;background:var(--asfalto-1);box-shadow:inset 5px 0 0 var(--placa);font-size:15px}
+.conta-pendente p{flex:1 1 100%;overflow-wrap:anywhere}
+.conta-form{display:grid;gap:14px;padding:16px;border-radius:2px;background:var(--asfalto-1)}
+.conta-acoes{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+.conta-lista{margin:0 0 12px;padding:0;list-style:none}
+.conta-lista li{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--asfalto-3);font-size:15px}
+.conta-lista li>div{min-width:0;overflow-wrap:anywhere}
+.conta-lista b{display:block;font-weight:400}
+.conta-lista small{display:block;color:var(--giz-2);font-size:13px}
+.conta-lista :is(.placa,.btn-small,time){flex:none}
+.conta-lista time{color:var(--giz-2);font-size:14px}
+.conta-lista .alerta b{color:var(--placa)}
+.conta-paginas{display:flex;align-items:center;gap:16px;font:600 16px/1 var(--f-placa)}
+
+/* página dos links de e-mail */
+.pagina-conta,.pagina-conta body{height:auto;min-height:100%;overflow:auto;touch-action:auto}
+.pagina-conta body{display:flex;min-height:100vh;min-height:100dvh}
+.link-card{display:flex;flex-direction:column;justify-content:center;width:min(520px,100%);padding:36px max(32px,env(safe-area-inset-right,0px)) 36px max(48px,env(safe-area-inset-left,0px))}
+.link-card .marca{align-self:flex-start;margin-bottom:34px;font-size:58px}
+.link-card section{display:grid;gap:16px;justify-items:start}
+.link-card :is(form,.btn-primary){width:100%}
+.link-card h1{font-size:38px}
+.link-card p{font-size:17px;overflow-wrap:anywhere}
+.link-card .small{font-size:14px}
+.link-card form{display:grid;gap:16px}
+.link-card .btn-primary{min-height:52px;font-size:20px}
+.link-lado{flex:1;background:repeating-linear-gradient(100deg,var(--placa) 0 84px,var(--asfalto) 84px 168px);clip-path:polygon(36% 0,100% 0,100% 100%,20% 100%)}
+
+@media (max-width:1180px){.conta-corpo{grid-template-columns:1fr}}
+@media (max-height:620px){
+  .auth-lema{display:none}
+  .hub:has(#aviso-email:not([hidden])) .car-caption .medidas{display:none}   /* celular deitado: o aviso ocupa esse lugar */
+  .auth-passo{margin-top:12px}.auth-passo h2{font-size:24px}.auth-passo .muted:not(.small){font-size:14px}
+  .auth-form .field input{height:38px}
+  .aviso-linha{margin-top:8px;padding:7px 12px;font-size:14px}
+  .aviso-email{margin-bottom:8px;padding:4px 12px;font-size:13.5px}.aviso-email .btn{min-height:32px;padding:5px 14px;font-size:13px}
+}
+@media (max-width:900px) and (min-height:621px),(max-width:620px){
+  .aviso-email{flex-wrap:wrap;width:100%}.aviso-email p{flex:1 1 100%}
+  .conta-lista.historico li{flex-direction:column;align-items:flex-start;gap:2px}
+  .link-lado{display:none}.link-card{padding-inline:26px}
+}

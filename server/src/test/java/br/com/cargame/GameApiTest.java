@@ -37,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class GameApiTest {
     @Autowired MockMvc mvc;
     @Autowired UserAccountRepository users;
+    @Autowired TestAccounts accounts;
     @Autowired AuthSessionRepository sessions;
 
     @BeforeEach
@@ -46,9 +47,9 @@ class GameApiTest {
     }
 
     private Cookie register(String name) throws Exception {
-        var res = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + name + "\",\"password\":\"segredo1\"}"))
-                .andExpect(status().isCreated())
+        var res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(accounts.legacyLogin(name)))
+                .andExpect(status().isOk())
                 .andExpect(cookie().httpOnly("CG_SESSION", true))
                 .andExpect(jsonPath("$.needsStarter").value(true))
                 .andReturn();
@@ -74,15 +75,6 @@ class GameApiTest {
         var u = users.findByUsernameKey(name.toLowerCase()).orElseThrow();
         u.setCoins(coins);
         users.save(u);
-    }
-
-    @Test
-    void nomeDeUsuarioNaoSeRepete() throws Exception {
-        register("Piloto1");
-        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"piloto1\",\"password\":\"outrasenha\"}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("username_taken"));
     }
 
     @Test

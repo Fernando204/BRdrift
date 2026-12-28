@@ -15,7 +15,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -42,6 +41,7 @@ class NitroMultiplayerTest {
 
     @LocalServerPort int port;
     @Autowired UserAccountRepository users;
+    @Autowired TestAccounts accounts;
     @Autowired AuthSessionRepository sessions;
     @Autowired ObjectMapper json;
 
@@ -59,9 +59,9 @@ class NitroMultiplayerTest {
     }
 
     private String register(String name) throws Exception {
-        String body = json.createObjectNode().put("username", name).put("password", UUID.randomUUID().toString()).toString();
-        HttpResponse<String> res = http("/api/auth/register", null, body);
-        assertEquals(201, res.statusCode());
+        String body = accounts.legacyLogin(name);
+        HttpResponse<String> res = http("/api/auth/login", null, body);
+        assertEquals(200, res.statusCode());
         String cookie = res.headers().allValues("set-cookie").stream().filter(c -> c.startsWith("CG_SESSION=")).findFirst().orElseThrow().split(";")[0];
         assertEquals(200, http("/api/garage/starter", cookie, "{\"carId\":\"chevette\"}").statusCode());
         return cookie;
@@ -69,7 +69,7 @@ class NitroMultiplayerTest {
 
     private HttpResponse<String> http(String path, String cookie, String body) throws Exception {
         HttpRequest.Builder req = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
+                .header("Content-Type", "application/json").header("X-BRdrift", "1").POST(HttpRequest.BodyPublishers.ofString(body));
         if (cookie != null) req.header("Cookie", cookie);
         return HttpClient.newHttpClient().send(req.build(), HttpResponse.BodyHandlers.ofString());
     }

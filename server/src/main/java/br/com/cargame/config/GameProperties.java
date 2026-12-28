@@ -7,7 +7,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "game")
 public record GameProperties(String staticDir, Session session, Economy economy, Rooms rooms, Taxi taxi, Fuel fuel, Fishing fishing, Race race) {
 
-    public record Session(String cookieName, int days) {}
+    /** days: sem jogar por este tempo, a sessão vence; maxDays: depois disto é preciso entrar de novo, mesmo jogando todo dia. */
+    public record Session(String cookieName, int days, int maxDays) {}
 
     public record Economy(
             int carPrice,

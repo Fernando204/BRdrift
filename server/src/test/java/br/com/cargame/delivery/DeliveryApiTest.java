@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.com.cargame.TestAccounts;
 import br.com.cargame.auth.AuthSessionRepository;
 import br.com.cargame.auth.UserAccount;
 import br.com.cargame.auth.UserAccountRepository;
@@ -36,6 +37,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class DeliveryApiTest {
     @Autowired MockMvc mvc;
     @Autowired UserAccountRepository users;
+    @Autowired TestAccounts accounts;
     @Autowired AuthSessionRepository sessions;
     @Autowired DeliveryService delivery;
     @Autowired DeliveryRules rules;
@@ -62,8 +64,8 @@ class DeliveryApiTest {
     void restaura() { delivery.setClock(Clock.systemUTC()); }
 
     private Cookie register(String name) throws Exception {
-        var res = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"" + name + "\",\"password\":\"segredo1\"}")).andExpect(status().isCreated()).andReturn();
+        var res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(accounts.legacyLogin(name))).andExpect(status().isOk()).andReturn();
         return res.getResponse().getCookie("CG_SESSION");
     }
 

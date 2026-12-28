@@ -32,6 +32,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class RaceApiTest {
     @Autowired MockMvc mvc;
     @Autowired UserAccountRepository users;
+    @Autowired TestAccounts accounts;
     @Autowired AuthSessionRepository sessions;
     @Autowired RaceRecordRepository records;
     @Autowired RaceService races;
@@ -45,8 +46,8 @@ class RaceApiTest {
     }
 
     private Cookie register(String name) throws Exception {
-        var res = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"" + name + "\",\"password\":\"segredo1\"}")).andExpect(status().isCreated()).andReturn();
+        var res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(accounts.legacyLogin(name))).andExpect(status().isOk()).andReturn();
         return res.getResponse().getCookie("CG_SESSION");
     }
 

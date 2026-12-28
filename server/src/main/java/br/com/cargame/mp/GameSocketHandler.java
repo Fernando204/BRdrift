@@ -1,5 +1,6 @@
 package br.com.cargame.mp;
 
+import br.com.cargame.auth.SessionsClosed;
 import br.com.cargame.common.ApiException;
 import br.com.cargame.garage.ProfileService;
 import br.com.cargame.taxi.TaxiService;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -158,6 +160,17 @@ public class GameSocketHandler extends TextWebSocketHandler {
                     // caindo: o fechamento cuida
                 }
             }
+        }
+    }
+
+    /** Saiu da conta, trocou a senha ou encerrou a sessão em outro aparelho: a conexão aberta por ela cai na hora. */
+    @EventListener
+    public void onSessionsClosed(SessionsClosed closed) {
+        for (Player player : new Player[] {standby.get(closed.userId()), online.get(closed.userId())}) {   // a que espera primeiro: ela não pode assumir
+            if (player == null || !closed.sessionIds().contains((String) player.session().getAttributes().get(SocketAuthInterceptor.SESSION_ATTR))) continue;
+            gone(player, false);
+            player.send(obj("kicked").put("message", closed.message()).put("session", true).toString());
+            closeQuietly(player.session());
         }
     }
 

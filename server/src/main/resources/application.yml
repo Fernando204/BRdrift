@@ -7,6 +7,21 @@ server:
       persistent: false
 
 spring:
+  mail:                          # servidor de e-mail: ver docs/autenticacao/producao.md
+    host: ${CARGAME_SMTP_HOST:}
+    port: ${CARGAME_SMTP_PORT:587}   # o plano gratuito do Render bloqueia 25, 465 e 587: use 2525
+    username: ${CARGAME_SMTP_USERNAME:}
+    password: ${CARGAME_SMTP_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail.smtp.auth: ${CARGAME_SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${CARGAME_SMTP_STARTTLS:true}
+      mail.smtp.starttls.required: ${CARGAME_SMTP_STARTTLS:true}   # nunca manda a senha sem criptografia
+      mail.smtp.ssl.enable: ${CARGAME_SMTP_SSL:false}              # true só para a porta 465
+      mail.smtp.ssl.checkserveridentity: true
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 15000
+      mail.smtp.writetimeout: 15000
   data:
     mongodb:
       # MongoDB local por padrão; em produção (Render) defina CARGAME_MONGODB_URI (nome próprio do jogo,
@@ -24,7 +39,34 @@ game:
   static-dir: ..
   session:
     cookie-name: CG_SESSION
-    days: 30
+    days: 30                   # sem jogar por este tempo, a sessão vence (cada uso renova)
+    max-days: 90               # e nunca passa disto: depois é preciso entrar de novo
+  auth:
+    # endereço público do jogo, usado nos links dos e-mails (nunca o cabeçalho Host, que o visitante controla).
+    # O Render define RENDER_EXTERNAL_URL sozinho; com domínio próprio, defina CARGAME_PUBLIC_URL
+    public-url: ${CARGAME_PUBLIC_URL:${RENDER_EXTERNAL_URL:http://localhost:${server.port}}}
+    # cabeçalho em que o proxy informa o IP do visitante. Só use um que o proxy SEMPRE sobrescreva; "none": nenhum
+    # (vale o X-Forwarded-For conferido pelo Tomcat). Vazio: no Render, CF-Connecting-IP; fora dele, nenhum
+    client-ip-header: ${CARGAME_CLIENT_IP_HEADER:}
+    confirm-hours: 24          # validade do link de confirmação de e-mail
+    reset-minutes: 30          # validade do link de nova senha
+    unconfirmed-days: 7        # cadastro novo nunca confirmado: libera o nome depois disto
+    history-days: 180          # histórico de acesso (o Marco Civil da Internet pede 6 meses)
+    limits:                    # tentativas por janela de tempo
+      login-per-ip: 60         # em 15 min
+      login-per-account-and-ip: 10   # em 15 min
+      login-per-account: 50    # em 1 h, somando todos os IPs
+      signup-per-ip: 10        # em 1 h
+      mail-cooldown-seconds: 60      # entre dois e-mails para o mesmo endereço
+      mail-per-address: 5      # em 1 h
+      mail-per-ip: 20          # em 1 h
+      token-per-ip: 60         # links abertos em 15 min
+      password-check: 10       # senha atual errada nas telas da conta, em 15 min
+  mail:
+    # smtp: envia; log: só mostra o e-mail no console (desenvolvimento); off: não envia e recusa cadastros novos.
+    # Vazio: smtp se CARGAME_SMTP_HOST existir; senão, log no computador e off no Render
+    mode: ${CARGAME_MAIL_MODE:}
+    from: ${CARGAME_MAIL_FROM:}       # ex.: BRdrift <nao-responda@seudominio.com.br>
   economy:
     car-price: 1000            # preço de um carro na loja
     paint-part-price: 150      # pintar uma peça

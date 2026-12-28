@@ -7,15 +7,20 @@ import java.time.Duration;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
-/** Cookie da sessão: HttpOnly (o JavaScript não lê), SameSite=Lax e Secure quando em HTTPS. */
+/**
+ * Cookie da sessão: HttpOnly (o JavaScript não lê), SameSite=Lax e Secure em HTTPS. Em produção o endereço público é
+ * https, e aí o cookie é sempre Secure, mesmo se o proxy deixar de informar o protocolo.
+ */
 @Component
 public class SessionCookies {
     private final String name;
     private final Duration maxAge;
+    private final boolean alwaysSecure;
 
-    public SessionCookies(GameProperties props) {
+    public SessionCookies(GameProperties props, AuthProperties auth) {
         this.name = props.session().cookieName();
         this.maxAge = Duration.ofDays(props.session().days());
+        this.alwaysSecure = auth.baseUrl().startsWith("https://");
     }
 
     public String name() { return name; }
@@ -26,11 +31,15 @@ public class SessionCookies {
         return null;
     }
 
-    public ResponseCookie create(String token, boolean secure) {
-        return ResponseCookie.from(name, token).httpOnly(true).secure(secure).sameSite("Lax").path("/").maxAge(maxAge).build();
+    public ResponseCookie create(String token, HttpServletRequest request) {
+        return cookie(token, maxAge, request);
     }
 
-    public ResponseCookie clear(boolean secure) {
-        return ResponseCookie.from(name, "").httpOnly(true).secure(secure).sameSite("Lax").path("/").maxAge(0).build();
+    public ResponseCookie clear(HttpServletRequest request) {
+        return cookie("", Duration.ZERO, request);
+    }
+
+    private ResponseCookie cookie(String value, Duration age, HttpServletRequest request) {
+        return ResponseCookie.from(name, value).httpOnly(true).secure(alwaysSecure || request.isSecure()).sameSite("Lax").path("/").maxAge(age).build();
     }
 }

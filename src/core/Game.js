@@ -277,12 +277,14 @@ export class Game {
       onDone: () => this.connection.success(),
     });
     this.mp.onDisconnect = (message, kicked) => {
-      if (kicked) {                               // a conta entrou em outra janela: aqui não adianta insistir
+      if (kicked && this.mp.sessionClosed) this.sessionEnded(message);   // a sessão foi encerrada em outro aparelho
+      else if (kicked) {                          // a conta entrou em outra janela: aqui não adianta insistir
         this.iface.toast(message);
         if (this.started) this.exitToMenu();
       } else if (this.started) this.#connectionLost();   // (ainda carregando o mapa: playRoom confere no fim)
     };
     this.api.onNetworkError = () => this.#networkTrouble();
+    this.api.onSessionEnded = err => this.#sessionRefused(err);
     addEventListener('offline', () => this.#networkTrouble());
     addEventListener('online', () => this.reconnector.retryNow());
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.reconnector.retryNow(); });
@@ -447,15 +449,40 @@ export class Game {
     try {
       await this.#afterLogin(await this.api.me());
     } catch (err) {
-      if (err.status === 401) this.iface.showAuth('', false);
+      if (err.status === 401) this.iface.showAuth('', false, err.code === 'session_expired' ? 'Sua sessão venceu. Entre de novo.' : '');
       else this.iface.showAuth('Servidor indisponível. Você pode jogar offline, sem salvar progresso.', true);
     }
   }
 
-  /** Entrar ou criar conta (chamado pela tela de login). */
-  async authenticate(mode, username, password) {
-    const profile = mode === 'login' ? await this.api.login(username, password) : await this.api.register(username, password);
-    await this.#afterLogin(profile);
+  /** Entrar com e-mail ou nome de usuário (chamado pela tela de login). */
+  async authenticate(login, password) {
+    await this.#afterLogin(await this.api.login(login, password));
+  }
+
+  /** A sessão acabou no servidor (vencida, encerrada em outro aparelho ou senha trocada): volta para a entrada dizendo por quê. */
+  sessionEnded(message = 'Sua sessão terminou. Entre de novo.') {
+    if (!this.session.loggedIn) return;
+    this.#leaveAccount();
+    this.iface.showAuth('', false, message);
+  }
+
+  /** Um pedido foi recusado por falta de sessão. Na partida, quem avisa é o aviso de conexão, com "Entrar de novo". */
+  #sessionRefused(err) {
+    if (!this.session.loggedIn) return;
+    if (!this.started) this.sessionEnded(err.code === 'session_expired' ? 'Sua sessão venceu. Entre de novo.' : undefined);
+    else if (!this.reconnector.active) this.reconnector.start(() => this.#probe());
+  }
+
+  /** Sai da partida e esquece os dados da conta neste navegador. */
+  #leaveAccount() {
+    if (this.started) this.exitToMenu();
+    this.social.stop();
+    this.mp.disconnect();
+    this.freight.reset();
+    this.delivery.reset();
+    this.session.profile = null;
+    this.trailer.load(null);
+    this.iface.account.clear();
   }
 
   async #afterLogin(profile) {
@@ -561,15 +588,14 @@ export class Game {
   }
 
   async logout() {
-    if (this.started) this.exitToMenu();
-    this.social.stop();
-    this.mp.disconnect();
-    this.freight.reset();
-    this.delivery.reset();
-    try { await this.api.logout(); } catch { /* sessão já inválida */ }
-    this.session.profile = null;
-    this.trailer.load(null);
-    this.iface.showAuth('', false);
+    const loggedIn = this.session.loggedIn;
+    this.#leaveAccount();
+    let notice = '';
+    try { await this.api.logout(); } catch (err) {
+      // o cookie é HttpOnly: sem o servidor não há como apagá-lo, e o jogador precisa saber
+      if (loggedIn && err.status !== 401) notice = 'Sem resposta do servidor: a sessão continua aberta neste aparelho. Com internet, entre e saia de novo.';
+    }
+    this.iface.showAuth('', false, notice);
   }
 
   // ------------------------------------------------------------------ partidas
@@ -1131,7 +1157,7 @@ export class Game {
         this.player.firstPerson.exitPointerLock();
         return;
       }
-      if (this.iface.closeDrawer() || this.menu.handleEscape() || !this.started) return;   // gaveta do menu aberta: Esc fecha só ela
+      if (this.iface.stepBack() || this.menu.handleEscape() || !this.started) return;   // gaveta do menu aberta: Esc fecha só ela
       if (!this.paused) this.pause();
       else if (this.iface.screen === 'hub') this.iface.showPause(this.matchDescription());   // opções abertas na pausa
       else this.resume();
@@ -1183,7 +1209,7 @@ export class Game {
       this.input.onEscape();
       return true;
     }
-    if (this.iface.closeDrawer()) return true;
+    if (this.iface.stepBack()) return true;
     if (this.iface.screen === 'hub' && this.iface.tab !== 'play') {
       this.iface.showTab('play');
       return true;

@@ -5,8 +5,10 @@ import { appBridge } from '../platform/AppBridge.js';
  * navegador envia sozinho; o JavaScript nunca vê o token.
  */
 export class ApiError extends Error {
-  constructor(status, code, message) {
+  /** retryAfter: segundos a esperar quando o servidor recusou por excesso de tentativas (429). */
+  constructor(status, code, message, retryAfter = 0) {
     super(message);
+    this.retryAfter = retryAfter;
     this.status = status;
     this.code = code;
   }
@@ -16,6 +18,8 @@ export class ApiError extends Error {
 export class ApiClient {
   /** () => void: um pedido não chegou ao servidor (sem internet ou servidor fora do ar). */
   onNetworkError = null;
+  /** (erro) => void: a sessão deixou de valer (venceu ou foi encerrada em outro aparelho). */
+  onSessionEnded = null;
 
   /**
    * O jogo só fala com o servidor quando é servido por ele (http/https, não file://). A cópia local
@@ -33,7 +37,8 @@ export class ApiClient {
         signal: timeout ? AbortSignal.timeout(timeout) : undefined,
         keepalive,                        // continua mesmo se a página estiver fechando (nível do tanque)
         credentials: 'same-origin',
-        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        // o servidor só aceita alterações vindas do próprio jogo (proteção contra CSRF)
+        headers: { 'X-BRdrift': '1', ...(body !== undefined && { 'Content-Type': 'application/json' }) },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
@@ -42,13 +47,35 @@ export class ApiClient {
     }
     if (res.status === 204) return null;
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw new ApiError(res.status, data?.error || 'error', data?.message || `Erro ${res.status}`);
+    if (!res.ok) {
+      const err = new ApiError(res.status, data?.error || 'error', data?.message || `Erro ${res.status}`, data?.retryAfter);
+      if (res.status === 401 && !path.startsWith('/auth/')) this.onSessionEnded?.(err);
+      throw err;
+    }
     return data;
   }
 
   me(timeout = 0) { return this.request('GET', '/me', undefined, false, timeout); }
-  register(username, password) { return this.request('POST', '/auth/register', { username, password }); }
-  login(username, password) { return this.request('POST', '/auth/login', { username, password }); }
+  /** Cria a conta à espera da confirmação do e-mail (não abre sessão). */
+  register(username, email, password, passwordConfirm) { return this.request('POST', '/auth/register', { username, email, password, passwordConfirm }); }
+  /** login: e-mail ou nome de usuário. */
+  login(login, password) { return this.request('POST', '/auth/login', { login, password }); }
+  resendConfirmation(email) { return this.request('POST', '/auth/confirm/resend', { email }); }
+  forgotPassword(email) { return this.request('POST', '/auth/password/forgot', { email }); }
+  // links dos e-mails (conta.html): conferir sem gastar, confirmar o e-mail e trocar a senha
+  inspectLink(token) { return this.request('POST', '/auth/link', { token }); }
+  confirmEmail(token) { return this.request('POST', '/auth/confirm', { token }); }
+  resetPassword(token, password, passwordConfirm) { return this.request('POST', '/auth/password/reset', { token, password, passwordConfirm }); }
+  // aba Conta
+  account() { return this.request('GET', '/account'); }
+  changeEmail(email, password) { return this.request('POST', '/account/email', { email, password }); }
+  resendEmail() { return this.request('POST', '/account/email/resend'); }
+  cancelEmail() { return this.request('DELETE', '/account/email/pending'); }
+  changePassword(currentPassword, password, passwordConfirm) { return this.request('POST', '/account/password', { currentPassword, password, passwordConfirm }); }
+  sessions() { return this.request('GET', '/account/sessions'); }
+  revokeSession(id) { return this.request('POST', `/account/sessions/${encodeURIComponent(id)}/revoke`); }
+  revokeOtherSessions() { return this.request('POST', '/account/sessions/revoke-others'); }
+  accessHistory(page, size) { return this.request('GET', `/account/history?page=${page}&size=${size}`); }
   logout() { return this.request('POST', '/auth/logout'); }
   catalog() { return this.request('GET', '/catalog'); }
   chooseStarter(carId) { return this.request('POST', '/garage/starter', { carId }); }

@@ -2,6 +2,7 @@ package br.com.cargame;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import br.com.cargame.auth.CsrfInterceptor;
 import br.com.cargame.auth.AuthSessionRepository;
 import br.com.cargame.auth.UserAccountRepository;
 import br.com.cargame.race.CircuitCatalog;
@@ -42,6 +43,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 class SocialMultiplayerTest {
     @LocalServerPort int port;
     @Autowired UserAccountRepository users;
+    @Autowired TestAccounts accounts;
     @Autowired AuthSessionRepository sessions;
     @Autowired FriendshipRepository friendships;
     @Autowired CompetitionRepository competitions;
@@ -67,7 +69,7 @@ class SocialMultiplayerTest {
         Client ws;
 
         HttpResponse<String> call(String method, String path, String body) throws Exception {
-            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).header("Content-Type", "application/json").header("Cookie", cookie);
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).header("Content-Type", "application/json").header("Cookie", cookie).header(CsrfInterceptor.HEADER, "1");
             return http.send(b.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
         }
         JsonNode get(String path) throws Exception {
@@ -96,10 +98,10 @@ class SocialMultiplayerTest {
     private Person person(String name) throws Exception {
         Person p = new Person();
         p.name = name;
-        String body = json.createObjectNode().put("username", name).put("password", UUID.randomUUID().toString()).toString();
-        HttpResponse<String> res = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/register"))
+        String body = accounts.legacyLogin(name);
+        HttpResponse<String> res = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/login")).header(CsrfInterceptor.HEADER, "1")
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
-        assertEquals(201, res.statusCode(), res.body());
+        assertEquals(200, res.statusCode(), res.body());
         p.cookie = res.headers().allValues("set-cookie").stream().filter(c -> c.startsWith("CG_SESSION=")).findFirst().orElseThrow().split(";")[0];
         p.id = p.get("/api/me").path("playerId").asText();
         return p;
@@ -249,6 +251,18 @@ class SocialMultiplayerTest {
         assertNotNull(m, "saiu");
         assertFalse(m.path("state").has("map"), "offline não mostra lugar antigo");
         assertNull(c.ws.next("presence", 300), "quem não é amigo não recebe nada");
+    }
+
+    @Test
+    void sairDaContaDerrubaAConexaoEAvisaOsAmigos() throws Exception {
+        Person a = person("SaiA").online(), b = person("SaiB").online();
+        befriend(a, b);
+        assertNotNull(b.ws.next("presence", 4000, m -> m.path("state").path("online").asBoolean()));
+        assertTrue(a.post("/api/auth/logout") < 300);
+        JsonNode end = a.ws.next("kicked", 3000);
+        assertNotNull(end);
+        assertTrue(end.path("session").asBoolean());
+        assertNotNull(b.ws.next("presence", 4000, m -> !m.path("state").path("online").asBoolean()));
     }
 
     @Test

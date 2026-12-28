@@ -100,6 +100,7 @@ export class SocialSystem {
         this.sentAt = '';
         break;
       case 'kicked':
+        if (this.mp.sessionClosed) return this.game.sessionEnded(m.message);   // sessão encerrada em outro aparelho: volta para a entrada
         this.link = 'espera';
         this.match.forget();
         if (!this.mp.room) this.game.iface.toast(m.message);

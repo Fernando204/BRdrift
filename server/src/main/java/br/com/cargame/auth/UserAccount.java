@@ -38,6 +38,23 @@ public class UserAccount {
     private String usernameKey;
 
     private String passwordHash;
+    private Instant passwordChangedAt;
+
+    /**
+     * E-mail confirmado. Contas antigas (só usuário e senha) não têm estes campos no banco: null quer dizer "sem e-mail".
+     * emailKey é o endereço em minúsculas, com índice único e esparso (quem não tem o campo não entra no índice).
+     */
+    private String email;
+    @Indexed(unique = true, sparse = true)
+    private String emailKey;
+    private Instant emailVerifiedAt;
+    /** Endereço informado e ainda não confirmado. Não é único: só quem abrir o link do e-mail fica com o endereço. */
+    private String pendingEmail;
+    @Indexed(sparse = true)
+    private String pendingEmailKey;
+    /** Conta criada com e-mail: entra pelo e-mail e só depois de confirmar. false (ou ausente): conta antiga. */
+    private boolean emailSignup;
+
     private long coins;
     private String selectedCar;
 
@@ -111,6 +128,14 @@ public class UserAccount {
         this.passwordHash = passwordHash;
     }
 
+    /** Conta nova: nasce com o e-mail por confirmar. */
+    public static UserAccount withEmail(String username, String passwordHash, String email) {
+        UserAccount u = new UserAccount(username, passwordHash);
+        u.emailSignup = true;
+        u.setPendingEmail(email);
+        return u;
+    }
+
     public String getId() { return id; }
     public String getUsername() { return username; }
     public String getPlayerId() { return playerId; }
@@ -119,6 +144,31 @@ public class UserAccount {
     public Instant getLastSeenAt() { return lastSeenAt; }
     public Instant getCreatedAt() { return createdAt; }
     public String getPasswordHash() { return passwordHash; }
+    public void changePassword(String hash) { this.passwordHash = hash; this.passwordChangedAt = Instant.now(); }
+    public Instant getPasswordChangedAt() { return passwordChangedAt; }
+    public String getEmail() { return email; }
+    public String getEmailKey() { return emailKey; }
+    public Instant getEmailVerifiedAt() { return emailVerifiedAt; }
+    public String getPendingEmail() { return pendingEmail; }
+    public String getPendingEmailKey() { return pendingEmailKey; }
+    public boolean isEmailSignup() { return emailSignup; }
+    /** Conta nova que ainda não abriu o link do e-mail: não entra no jogo. */
+    public boolean awaitingConfirmation() { return emailSignup && emailKey == null; }
+
+    public void setPendingEmail(String address) {
+        this.pendingEmail = address;
+        this.pendingEmailKey = address == null ? null : EmailAddress.key(address);
+    }
+
+    public void confirmEmail(String address) {
+        this.email = address;
+        this.emailKey = EmailAddress.key(address);
+        this.emailVerifiedAt = Instant.now();
+        setPendingEmail(null);
+    }
+
+    /** "verified", "pending" (falta abrir o link) ou "none" (conta antiga sem e-mail). */
+    public String emailStatus() { return emailKey != null ? "verified" : pendingEmailKey != null ? "pending" : "none"; }
     public long getCoins() { return coins; }
     public void setCoins(long coins) { this.coins = coins; }
     public String getSelectedCar() { return selectedCar; }

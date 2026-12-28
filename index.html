@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="src/styles/fonts.css">
 <link rel="stylesheet" href="src/styles/main.css">
 <link rel="stylesheet" href="src/styles/interface.css">
+<link rel="stylesheet" href="src/styles/conta.css">
 <link rel="stylesheet" href="src/styles/panels.css">
 <link rel="stylesheet" href="src/styles/workshop.css">
 <link rel="stylesheet" href="src/styles/hud.css">
@@ -54,6 +55,7 @@
       <button data-tab="ranking" class="online-only">Ranking</button>
       <button data-tab="options">Opções</button>
       <button data-tab="controls">Controles</button>
+      <button data-tab="conta" class="online-only">Conta</button>
     </nav>
     <div class="player-chip">
       <button class="chip-eu" id="chip-eu" type="button" title="Seu perfil"><span class="avatar" id="chip-avatar" aria-hidden="true"></span><span class="chip-name" id="chip-name"></span></button>
@@ -62,22 +64,52 @@
     </div>
   </header>
 
-  <!-- Entrar / criar conta -->
+  <!-- Entrar, criar conta, recuperar a senha (AuthScreen.js) -->
   <section id="screen-auth" class="screen entrada" hidden>
     <div class="auth-card">
       <span class="marca" role="img" aria-label="BRdrift"><b>BR</b><i>Drift</i></span>
-      <p class="muted">Drift nas ruas de Salto de Pirapora</p>
+      <p class="muted auth-lema">Drift nas ruas de Salto de Pirapora</p>
+      <p class="aviso-linha" id="auth-notice" role="status"></p>
       <div class="abas" id="auth-tabs" role="tablist">
         <button data-mode="login" class="on" role="tab">Entrar</button>
         <button data-mode="register" role="tab">Criar conta</button>
       </div>
-      <form id="auth-form" novalidate>
-        <label class="field"><span>Nome de usuário</span><input id="auth-user" autocomplete="username" maxlength="20" spellcheck="false" required></label>
-        <label class="field"><span>Senha</span><input id="auth-pass" type="password" autocomplete="current-password" maxlength="72" required></label>
-        <p class="muted small" id="auth-hint">3 a 20 caracteres: letras, números, ponto, hífen ou _. Senha com 6 ou mais.</p>
+      <form id="auth-form" class="auth-form" data-view="login" novalidate>
+        <label class="field"><span>E-mail ou nome de usuário</span><input id="auth-user" name="username" autocomplete="username" autocapitalize="none" maxlength="254" spellcheck="false" required></label>
+        <label class="field"><span>Senha</span><input id="auth-pass" name="password" type="password" autocomplete="current-password" maxlength="200" required></label>
         <p class="form-error" id="auth-error" role="alert"></p>
         <button class="btn-primary wide" id="auth-submit" type="submit">Entrar</button>
+        <button class="btn-link" id="auth-forgot" type="button">Esqueci minha senha</button>
       </form>
+      <form id="reg-form" class="auth-form" data-view="register" novalidate hidden>
+        <label class="field"><span>Nome de usuário (como os outros vão ver você)</span><input id="reg-user" name="nickname" autocomplete="nickname" autocapitalize="none" maxlength="20" spellcheck="false" required></label>
+        <label class="field"><span>E-mail (é com ele que você entra)</span><input id="reg-email" name="email" type="email" autocomplete="username" maxlength="254" required></label>
+        <div class="form-grid">
+          <label class="field"><span>Senha</span><input id="reg-pass" type="password" autocomplete="new-password" maxlength="72" aria-describedby="reg-hint" required></label>
+          <label class="field"><span>Repita a senha</span><input id="reg-pass2" type="password" autocomplete="new-password" maxlength="72" required></label>
+        </div>
+        <p class="muted small" id="reg-hint"></p>
+        <p class="form-error" id="reg-error" role="alert"></p>
+        <button class="btn-primary wide" id="reg-submit" type="submit">Criar conta</button>
+      </form>
+      <form id="forgot-form" class="auth-form auth-passo" data-view="forgot" novalidate hidden>
+        <h2>Esqueci minha senha</h2>
+        <p class="muted">Digite o e-mail confirmado da sua conta. Você recebe um link para criar uma senha nova.</p>
+        <label class="field"><span>E-mail</span><input id="forgot-email" type="email" autocomplete="email" maxlength="254" required></label>
+        <p class="muted small">Contas antigas sem e-mail cadastrado não podem ser recuperadas por aqui. Se você ainda está logado em algum aparelho, adicione o e-mail nele, em Conta.</p>
+        <p class="form-error" id="forgot-error" role="alert"></p>
+        <button class="btn-primary wide" id="forgot-submit" type="submit">Enviar link</button>
+        <button class="btn-link" id="forgot-back" type="button">Voltar para entrar</button>
+      </form>
+      <div class="auth-form auth-passo" data-view="sent" hidden>
+        <h2 id="sent-title">Confirme seu e-mail</h2>
+        <p class="endereco" id="sent-email"></p>
+        <p class="muted" id="sent-text"></p>
+        <p class="form-error" id="sent-error" role="status"></p>
+        <button class="btn-primary wide" id="sent-main" type="button">Já confirmei</button>
+        <button class="btn wide" id="sent-resend" type="button">Reenviar e-mail</button>
+        <button class="btn-link" id="sent-back" type="button">Voltar para entrar</button>
+      </div>
       <p class="muted small" id="auth-status"></p>
       <button class="btn-link" id="auth-offline" hidden>Jogar offline (sem salvar progresso)</button>
     </div>
@@ -98,6 +130,11 @@
       <div class="offline-only troca-carro">
         <span class="muted small">Trocar de carro</span>
         <div class="chips" id="offline-cars"></div>
+      </div>
+      <div class="aviso-email online-only" id="aviso-email" role="status" hidden>
+        <p id="aviso-email-texto"></p>
+        <button class="btn" id="aviso-email-ir" type="button">Adicionar e-mail</button>
+        <button class="btn-link" id="aviso-email-nao" type="button">Agora não</button>
       </div>
       <p class="form-error" id="play-error" role="alert"></p>
       <div class="docas">
@@ -169,6 +206,67 @@
       <div class="stats" id="my-stats"></div>
       <div id="taxi-career" class="taxi-career" hidden></div>
       <table class="ranking"><thead><tr><th>#</th><th>Piloto</th><th>Melhor drift</th><th>Total</th></tr></thead><tbody id="ranking-body"></tbody></table>
+    </div>
+
+    <!-- Conta e segurança (AccountPanel.js) -->
+    <div class="panel conta" id="tab-conta" hidden>
+      <h2>Conta</h2>
+      <p class="conta-espera" id="conta-carregando" role="status"><span class="divisas"><i></i><i></i><i></i></span>Buscando sua conta</p>
+      <div id="conta-erro" hidden><p class="form-error" id="conta-erro-texto" role="alert"></p><button class="btn" id="conta-recarregar" type="button">Tentar de novo</button></div>
+      <div class="conta-corpo" id="conta-corpo" hidden>
+        <section>
+          <h3>Seus dados</h3>
+          <dl class="conta-dados">
+            <div><dt>Nome de usuário</dt><dd id="conta-usuario"></dd></div>
+            <div><dt>E-mail</dt><dd><span id="conta-email"></span> <span class="placa ok" id="conta-email-selo">Confirmado</span></dd></div>
+            <div><dt>Você entra com</dt><dd id="conta-entra"></dd></div>
+            <div><dt>Conta criada em</dt><dd id="conta-desde"></dd></div>
+          </dl>
+          <p class="muted" id="conta-sem-email">Sem e-mail, não há como recuperar a conta se você esquecer a senha. Seu progresso não muda ao adicionar um.</p>
+          <div class="conta-pendente" id="conta-pendente">
+            <p><b id="conta-pendente-email"></b> espera confirmação. Abra o link que enviamos; ele vale por 24 horas.</p>
+            <button class="btn" id="conta-reenviar" type="button">Reenviar link</button>
+            <button class="btn-link" id="conta-cancelar" type="button">Cancelar pedido</button>
+          </div>
+          <p class="form-error" id="conta-email-aviso" role="status"></p>
+          <button class="btn" id="conta-email-abrir" type="button">Adicionar e-mail</button>
+          <form class="conta-form" id="conta-email-form" novalidate hidden>
+            <label class="field"><span>E-mail novo</span><input id="conta-email-novo" type="email" autocomplete="email" maxlength="254" required></label>
+            <label class="field"><span>Sua senha atual</span><input id="conta-email-senha" type="password" autocomplete="current-password" maxlength="200" required></label>
+            <p class="form-error" id="conta-email-erro" role="alert"></p>
+            <div class="conta-acoes"><button class="btn-primary" id="conta-email-enviar" type="submit">Enviar link</button><button class="btn-link" type="button" data-fechar-form>Desistir</button></div>
+          </form>
+        </section>
+        <section>
+          <h3>Senha</h3>
+          <p class="muted" id="conta-senha-data"></p>
+          <p class="form-error" id="conta-senha-aviso" role="status"></p>
+          <button class="btn" id="conta-senha-abrir" type="button">Trocar senha</button>
+          <form class="conta-form" id="conta-senha-form" novalidate hidden>
+            <input type="text" name="username" autocomplete="username" hidden>
+            <label class="field"><span>Senha atual</span><input id="conta-senha-atual" type="password" autocomplete="current-password" maxlength="200" required></label>
+            <label class="field"><span>Senha nova</span><input id="conta-senha-nova" type="password" autocomplete="new-password" maxlength="72" aria-describedby="conta-senha-dica" required></label>
+            <label class="field"><span>Repita a senha nova</span><input id="conta-senha-nova2" type="password" autocomplete="new-password" maxlength="72" required></label>
+            <p class="muted small" id="conta-senha-dica"></p>
+            <p class="form-error" id="conta-senha-erro" role="alert"></p>
+            <div class="conta-acoes"><button class="btn-primary" id="conta-senha-enviar" type="submit">Trocar senha</button><button class="btn-link" type="button" data-fechar-form>Desistir</button></div>
+          </form>
+        </section>
+        <section class="larga">
+          <h3>Sessões abertas</h3>
+          <p class="muted">Aparelhos com a sua conta aberta agora. Não reconhece algum? Encerre e troque a senha.</p>
+          <ul class="conta-lista" id="conta-sessoes"></ul>
+          <p class="form-error" id="conta-sessoes-aviso" role="status"></p>
+          <button class="btn danger" id="conta-outras" type="button">Encerrar todas as outras</button>
+        </section>
+        <section class="larga">
+          <h3>Histórico de acesso</h3>
+          <p class="muted">Só você vê esta lista. Os registros ficam guardados por 6 meses.</p>
+          <ul class="conta-lista historico" id="conta-historico"></ul>
+          <p class="form-error" id="conta-historico-aviso" role="status"></p>
+          <div class="conta-paginas" id="conta-paginas"><button class="btn" id="conta-novos" type="button">Mais novos</button><span id="conta-pagina"></span><button class="btn" id="conta-antigos" type="button">Mais antigos</button></div>
+        </section>
+      </div>
     </div>
 
     <div class="panel" id="tab-options" hidden>

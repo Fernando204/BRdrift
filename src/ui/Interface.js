@@ -4,6 +4,8 @@ import { VEHICLES } from '../vehicles/vehicles.config.js';
 import { carMeters, carPhoto, carTags } from './CarSheet.js';
 import { trackSvg } from './TrackOutline.js';
 import { swatchOf } from '../vehicles/Finishes.js';
+import { AccountPanel } from './AccountPanel.js';
+import { AuthScreen } from './AuthScreen.js';
 import { Garage } from './Garage.js';
 import { levelStars, levelTheme } from '../systems/TaxiSystem.js';
 import { appBridge } from '../platform/AppBridge.js';
@@ -12,8 +14,8 @@ const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'En
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /**
- * Telas fora do jogo: entrar/criar conta, carro inicial, menu principal (jogar, ranking, opções,
- * controles) e pausa. Chama o Game para as ações e lê o perfil da Session. Carros novos se compram na
+ * Telas fora do jogo: entrada (AuthScreen), carro inicial, menu principal (jogar, ranking, opções,
+ * controles e conta, em AccountPanel) e pausa. Chama o Game para as ações e lê o perfil da Session. Carros novos se compram na
  * concessionária da cidade e se trocam nas garagens (environment/dealer e environment/garage).
  */
 export class Interface {
@@ -22,10 +24,10 @@ export class Interface {
     this.root = $('ui');
     this.screen = null;
     this.tab = 'play';
-    this.authMode = 'login';
     this.soloMap = 'circuito';
     this.garage = new Garage(game, this);   // usada pela oficina física (painel dentro do jogo)
-    this.#bindAuth();
+    this.auth = new AuthScreen(game, this);
+    this.account = new AccountPanel(game, this);
     this.#bindHub();
     this.#bindPause();
     game.session.onChange(p => this.#onProfile(p));
@@ -39,6 +41,7 @@ export class Interface {
     $('topbar').hidden = screen !== 'hub';
     this.root.dataset.screen = screen || '';
     this.#closeDrawers();
+    if (screen !== 'auth') this.auth.clear();
     if (screen === 'hub') this.showTab(this.tab);
     if (screen === 'starter') this.#renderStarter();
     if (screen === 'auth' || screen === 'starter') this.game.showroom?.compose(screen);
@@ -95,6 +98,12 @@ export class Interface {
     return true;
   }
 
+  /** Um passo para trás dentro da tela: gaveta, formulário da conta ou recuperação de senha. Retorna false se não havia o que fechar. */
+  stepBack() {
+    if (this.screen === 'auth') return this.auth.back();
+    return this.closeDrawer() || (this.screen === 'hub' && this.tab === 'conta' && this.account.closeForm());
+  }
+
   #pickTrack(id) {
     this.soloMap = id;
     for (const x of $('solo-map').children) x.classList.toggle('on', x.dataset.map === id);
@@ -103,49 +112,10 @@ export class Interface {
   }
 
   // ------------------------------------------------------------------ entrar / criar conta
-  #bindAuth() {
-    $('auth-tabs').addEventListener('click', e => {
-      const b = e.target.closest('button[data-mode]');
-      if (b) this.#setAuthMode(b.dataset.mode);
-    });
-    $('auth-form').addEventListener('submit', async e => {
-      e.preventDefault();
-      const user = $('auth-user').value.trim(), pass = $('auth-pass').value;
-      $('auth-error').textContent = '';
-      if (!user || !pass) return void ($('auth-error').textContent = 'Preencha usuário e senha.');
-      $('auth-submit').disabled = true;
-      try {
-        await this.game.authenticate(this.authMode, user, pass);
-        $('auth-pass').value = '';
-      } catch (err) {
-        $('auth-error').textContent = err.message;
-      } finally {
-        $('auth-submit').disabled = false;
-      }
-    });
-    $('auth-offline').addEventListener('click', () => this.game.enterOffline());
-    // cópia offline do app Android: o cartão "Jogar online" pede ao app para abrir a versão online
-    $('app-online-card').hidden = !appBridge.canGoOnline;
-    $('app-go-online').addEventListener('click', () => appBridge.goOnline());
-  }
-
-  #setAuthMode(mode) {
-    this.authMode = mode;
-    for (const b of $('auth-tabs').children) b.classList.toggle('on', b.dataset.mode === mode);
-    $('auth-submit').textContent = mode === 'login' ? 'Entrar' : 'Criar conta';
-    $('auth-pass').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
-    $('auth-hint').hidden = mode === 'login';
-    $('auth-error').textContent = '';
-  }
-
-  /** Tela de login; status explica quando o servidor não responde (e oferece o modo offline). */
-  showAuth(status = '', offlineAvailable = false) {
-    $('auth-status').textContent = status;
-    $('auth-offline').hidden = !offlineAvailable;
-    this.#setAuthMode(this.authMode);
+  /** Tela de login. status: servidor que não responde (e oferece o modo offline); notice: por que o jogador voltou para cá. */
+  showAuth(status = '', offlineAvailable = false, notice = '') {
     this.show('auth');
-    // no celular o foco automático abriria o teclado por cima da tela inteira
-    if (!document.body.classList.contains('touch')) setTimeout(() => $('auth-user').focus(), 50);
+    this.auth.open(status, offlineAvailable, notice);
   }
 
   // ------------------------------------------------------------------ carro inicial
@@ -173,6 +143,9 @@ export class Interface {
       const b = e.target.closest('button[data-tab]');
       if (b) this.showTab(b.dataset.tab);
     });
+    // cópia offline do app Android: o cartão "Jogar online" pede ao app para abrir a versão online
+    $('app-online-card').hidden = !appBridge.canGoOnline;
+    $('app-go-online').addEventListener('click', () => appBridge.goOnline());
     $('logout').addEventListener('click', () => this.game.logout());
     $('play-global').addEventListener('click', () => this.#play(() => this.game.playRoom('global')));
     $('play-solo').addEventListener('click', () => this.#play(() => this.game.playSolo(this.soloMap)));
@@ -227,9 +200,11 @@ export class Interface {
 
   showTab(tab) {
     if (tab === 'garage' || tab === 'shop') tab = 'play';   // oficina, loja e garagem ficam na cidade
+    if (tab === 'conta' && !this.game.session.loggedIn) tab = 'play';
+    this.account.closeForm();
     this.tab = tab;
     for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
-    for (const t of ['play', 'friends', 'party', 'ranking', 'options', 'controls']) $('tab-' + t).hidden = t !== tab;
+    for (const t of ['play', 'friends', 'party', 'ranking', 'options', 'controls', 'conta']) $('tab-' + t).hidden = t !== tab;
     $('screen-hub').dataset.tab = tab;
     this.#closeDrawers();
     this.game.showroom?.compose(tab === 'play' ? 'hub' : 'folha');
@@ -242,6 +217,7 @@ export class Interface {
     }
     if (tab === 'friends' || tab === 'party') this.game.social.ui.opened(tab);
     if (tab === 'ranking') this.#loadRanking();
+    if (tab === 'conta') this.account.load();
     if (tab === 'options') this.game.menu.refresh();
     if (tab === 'controls') this.game.menu.renderControls(), this.game.menu.refreshControllerSettings();
   }
@@ -309,6 +285,7 @@ export class Interface {
   }
 
   #onProfile(p) {
+    this.account.renderNotice(p);
     if (!p) return;
     $('chip-name').textContent = p.username;
     $('chip-avatar').textContent = p.username[0].toUpperCase();
