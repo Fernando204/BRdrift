@@ -112,10 +112,19 @@ export class Interface {
   }
 
   // ------------------------------------------------------------------ entrar / criar conta
+  /** O servidor envia e-mails? Sem envio, somem o e-mail do cadastro, o "esqueci minha senha" e o vínculo em Conta. */
+  setMail(on) {
+    this.mailOn = !!on;
+    document.body.classList.toggle('com-email', this.mailOn);
+    $('auth-user-rotulo').textContent = this.mailOn ? 'E-mail ou nome de usuário' : 'Nome de usuário';
+    this.account.renderNotice(this.game.session.profile);
+  }
+
   /** Tela de login. status: servidor que não responde (e oferece o modo offline); notice: por que o jogador voltou para cá. */
   showAuth(status = '', offlineAvailable = false, notice = '') {
     this.show('auth');
     this.auth.open(status, offlineAvailable, notice);
+    this.game.loadAuthOptions();
   }
 
   // ------------------------------------------------------------------ carro inicial

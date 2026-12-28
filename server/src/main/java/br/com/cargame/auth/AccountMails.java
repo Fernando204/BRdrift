@@ -41,10 +41,12 @@ class AccountMails {
         this.props = props;
     }
 
+    boolean available() { return mailer.available(); }
+
     /** Antes de aceitar um pedido que envia e-mail: há como enviar e o limite deixa? O limite não depende de a conta existir. */
     void reserve(String email, ClientInfo client) {
-        if (!mailer.available())
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "mail_unavailable", "O envio de e-mails está fora do ar. Tente mais tarde.");
+        if (!available())
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "mail_unavailable", "O envio de e-mails ainda não está disponível no jogo.");
         var l = props.limits();
         String key = EmailAddress.key(email);
         limits.hit("mail:ip:" + client.ip(), l.mailPerIp(), HOUR, "Muitos e-mails pedidos desta rede. Tente mais tarde.");

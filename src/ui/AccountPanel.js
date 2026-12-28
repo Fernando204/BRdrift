@@ -63,9 +63,10 @@ export class AccountPanel {
 
   /** Aviso discreto no menu; nunca impede de jogar. */
   renderNotice(profile) {
-    const kind = profile ? emailNotice(profile.emailStatus, storage.get(DISMISSED, {})[profile.username]) : '';
+    const mail = this.iface.mailOn;
+    const kind = profile && mail ? emailNotice(profile.emailStatus, storage.get(DISMISSED, {})[profile.username]) : '';
     $('aviso-email').hidden = !kind;
-    $('tabs').querySelector('[data-tab=conta]').classList.toggle('pendente', !!profile && profile.emailStatus !== 'verified');
+    $('tabs').querySelector('[data-tab=conta]').classList.toggle('pendente', !!profile && !!mail && profile.emailStatus !== 'verified');
     if (!kind) return;
     $('aviso-email-texto').textContent = kind === 'none'
       ? 'Sua conta ainda não tem e-mail. Com ele, você recupera a senha se esquecer.'

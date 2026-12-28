@@ -447,12 +447,18 @@ export class Game {
   /** Já está logado (cookie válido)? Senão, tela de login; sem servidor, oferece jogar offline. */
   async #boot() {
     if (!this.api.available) return this.enterOffline();   // aberto por file://
+    this.loadAuthOptions();
     try {
       await this.#afterLogin(await this.api.me());
     } catch (err) {
       if (err.status === 401) this.iface.showAuth('', false, err.code === 'session_expired' ? 'Sua sessão venceu. Entre de novo.' : '');
       else this.iface.showAuth('Servidor indisponível. Você pode jogar offline, sem salvar progresso.', true);
     }
+  }
+
+  /** Com ou sem e-mail: o que o servidor permite no cadastro e na recuperação de senha. */
+  async loadAuthOptions() {
+    try { this.iface.setMail((await this.api.authOptions()).email); } catch { /* sem resposta: segue como estava */ }
   }
 
   /** Entrar com e-mail ou nome de usuário (chamado pela tela de login). */

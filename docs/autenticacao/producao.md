@@ -9,7 +9,9 @@
 
 ## Antes de publicar
 
-O `main` publica sozinho no Render (`autoDeploy: true`). **Configure o e-mail antes do push.** Sem ele o jogo funciona e as contas antigas entram, mas cadastro, recuperação de senha e vínculo de e-mail respondem "envio de e-mails fora do ar".
+O `main` publica sozinho no Render (`autoDeploy: true`). **O e-mail pode ficar para depois.** Sem ele, conta nova pede só usuário e senha e entra na hora; a recuperação de senha e o vínculo de e-mail ficam desativados e somem das telas. Quem esquecer a senha nesse período não tem como recuperá-la.
+
+Ao configurar o e-mail, tudo volta sozinho: cadastros novos passam a exigir confirmação, e as contas criadas sem e-mail continuam entrando pelo usuário e são convidadas a adicionar um. Para ligar o envio:
 
 1. Escolha um provedor SMTP e verifique nele o domínio ou o remetente (SPF e DKIM; sem isso os e-mails caem no spam).
 2. **Porta:** o plano gratuito do Render [bloqueia as portas 25, 465 e 587](https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports). Use um provedor que aceite a **2525** ou passe para um plano pago.
@@ -27,7 +29,7 @@ O `main` publica sozinho no Render (`autoDeploy: true`). **Configure o e-mail an
 | `CARGAME_SMTP_AUTH` | usuário e senha (padrão `true`) | `true` |
 | `CARGAME_PUBLIC_URL` | endereço usado nos links. Opcional: o padrão é o `RENDER_EXTERNAL_URL`. Defina se houver domínio próprio | `https://jogo.exemplo.com` |
 | `CARGAME_CLIENT_IP_HEADER` | cabeçalho com o IP do visitante. Vazio no Render: `CF-Connecting-IP`; `none`: nenhum | |
-| `CARGAME_MAIL_MODE` | `smtp`, `log` (mostra no console; nunca em produção) ou `off`. Vazio: decide sozinho | |
+| `CARGAME_MAIL_MODE` | `smtp`, `log` (mostra no console; nunca em produção) ou `off`. Vazio: `smtp` se houver `CARGAME_SMTP_HOST`; senão, `off` | |
 
 Prazos e limites (validade dos links, tentativas, retenção do histórico) ficam em `server/src/main/resources/application.yml`, em `game.session` e `game.auth`.
 
@@ -56,8 +58,8 @@ Só cadastros **novos** que nunca confirmaram o e-mail são apagados (após 7 di
 ## Depois de publicar
 
 1. Abra o site com uma conta antiga e confira moedas e carros.
-2. Crie uma conta de teste com um e-mail seu, confirme pelo link e entre.
-3. Peça uma recuperação de senha e use o link.
+2. Crie uma conta de teste e entre (com e-mail configurado, confirme antes pelo link).
+3. Com e-mail configurado, peça uma recuperação de senha e use o link.
 4. **IP:** em Conta, confira se o IP da sessão é o seu. Depois entre com um cabeçalho falso; o histórico deve mostrar o IP verdadeiro, nunca `1.2.3.4`:
 
 ```powershell
@@ -80,7 +82,7 @@ mongodump --uri "SUA_URI" --db cargame --collection users --out copia-users
 
 ## Desenvolvimento
 
-Sem nenhuma variável, os e-mails aparecem no console do servidor. Para vê-los prontos, use o capturador local, que não entrega nada a ninguém:
+Sem nenhuma variável, o envio fica desligado, como no Render sem SMTP. Com `CARGAME_MAIL_MODE=log`, os e-mails aparecem no console do servidor. Para vê-los prontos, use o capturador local, que não entrega nada a ninguém:
 
 ```powershell
 node tools/capturar_emails.mjs 2525

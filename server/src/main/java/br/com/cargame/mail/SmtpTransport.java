@@ -9,8 +9,8 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
 
 /**
- * Modos (CARGAME_MAIL_MODE): "smtp" envia; "log" mostra o e-mail no console, só para desenvolvimento; "off" não envia
- * (cadastros novos são recusados com uma mensagem clara e o resto do jogo segue normal).
+ * Modos (CARGAME_MAIL_MODE): "smtp" envia; "log" mostra o e-mail no console, só para desenvolvimento; "off" não envia:
+ * o cadastro pede só usuário e senha, e a recuperação de senha fica desativada. Vazio: smtp se houver servidor; senão, off.
  */
 @Component
 public class SmtpTransport implements MailTransport {
@@ -26,13 +26,13 @@ public class SmtpTransport implements MailTransport {
             throw new IllegalStateException("Para enviar e-mails, defina CARGAME_SMTP_HOST e CARGAME_MAIL_FROM.");
         if (mode.equals("smtp")) log.info("E-mails: envio por SMTP");
         else if (mode.equals("log")) log.warn("E-mails: modo de desenvolvimento, as mensagens só aparecem neste console");
-        else log.error("E-mails DESLIGADOS: ninguém consegue criar conta nem recuperar senha. Defina CARGAME_SMTP_HOST e CARGAME_MAIL_FROM.");
+        else log.warn("E-mails desligados: cadastro só com usuário e senha, sem recuperação de senha. Para ligar, defina CARGAME_SMTP_HOST e CARGAME_MAIL_FROM.");
     }
 
     /** Numa hospedagem, o modo "log" gravaria links de senha nos registros: lá, sem SMTP, o envio fica desligado. */
     static String pickMode(String configured, boolean hasHost, boolean onHost) {
         String m = configured == null ? "" : configured.strip().toLowerCase();
-        if (m.isEmpty()) return hasHost ? "smtp" : onHost ? "off" : "log";
+        if (m.isEmpty()) return hasHost ? "smtp" : "off";
         if (!m.equals("smtp") && !m.equals("log") && !m.equals("off"))
             throw new IllegalStateException("CARGAME_MAIL_MODE deve ser smtp, log ou off.");
         return m.equals("log") && onHost ? "off" : m;

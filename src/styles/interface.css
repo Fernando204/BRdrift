@@ -299,3 +299,6 @@
   .row{flex-wrap:wrap}.tc-grid{grid-template-columns:1fr 1fr}
   .grupos{columns:1}
 }
+
+/* o servidor envia e-mails? (Interface.setMail) */
+body:not(.com-email) .so-com-email,.com-email .so-sem-email{display:none!important}

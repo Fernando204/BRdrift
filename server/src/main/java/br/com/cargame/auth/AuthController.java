@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api")
 public class AuthController {
-    private static final Map<String, String> SENT = Map.of("status", "sent");
+    private static final Map<String, String> SENT = Map.of("status", "sent"), READY = Map.of("status", "ready");
 
     private final AuthService auth;
     private final SessionService sessions;
@@ -40,11 +40,19 @@ public class AuthController {
     public record TokenRequest(String token) {}
     public record ResetRequest(String token, String password, String passwordConfirm) {}
 
-    /** 202: a conta existe, mas só entra depois de confirmar o e-mail. */
+    /** email: o servidor envia e-mails? Sem isso, o cadastro pede só usuário e senha e não há recuperação de senha. */
+    public record Options(boolean email) {}
+
+    @GetMapping("/auth/options")
+    public Options options() {
+        return new Options(auth.mailAvailable());
+    }
+
+    /** 202 (sent): a conta existe, mas só entra depois de confirmar o e-mail. 201 (ready): já pode entrar com o usuário. */
     @PostMapping("/auth/register")
     public ResponseEntity<Map<String, String>> register(@RequestBody RegisterRequest body, HttpServletRequest request) {
-        auth.register(body.username(), body.email(), body.password(), body.passwordConfirm(), clients.of(request));
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(SENT);
+        boolean confirm = auth.register(body.username(), body.email(), body.password(), body.passwordConfirm(), clients.of(request));
+        return confirm ? ResponseEntity.status(HttpStatus.ACCEPTED).body(SENT) : ResponseEntity.status(HttpStatus.CREATED).body(READY);
     }
 
     @PostMapping("/auth/confirm/resend")

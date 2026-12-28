@@ -75,20 +75,21 @@
         <button data-mode="register" role="tab">Criar conta</button>
       </div>
       <form id="auth-form" class="auth-form" data-view="login" novalidate>
-        <label class="field"><span>E-mail ou nome de usuário</span><input id="auth-user" name="username" autocomplete="username" autocapitalize="none" maxlength="254" spellcheck="false" required></label>
+        <label class="field"><span id="auth-user-rotulo">Nome de usuário</span><input id="auth-user" name="username" autocomplete="username" autocapitalize="none" maxlength="254" spellcheck="false" required></label>
         <label class="field"><span>Senha</span><input id="auth-pass" name="password" type="password" autocomplete="current-password" maxlength="200" required></label>
         <p class="form-error" id="auth-error" role="alert"></p>
         <button class="btn-primary wide" id="auth-submit" type="submit">Entrar</button>
-        <button class="btn-link" id="auth-forgot" type="button">Esqueci minha senha</button>
+        <button class="btn-link so-com-email" id="auth-forgot" type="button">Esqueci minha senha</button>
       </form>
       <form id="reg-form" class="auth-form" data-view="register" novalidate hidden>
         <label class="field"><span>Nome de usuário (como os outros vão ver você)</span><input id="reg-user" name="nickname" autocomplete="nickname" autocapitalize="none" maxlength="20" spellcheck="false" required></label>
-        <label class="field"><span>E-mail (é com ele que você entra)</span><input id="reg-email" name="email" type="email" autocomplete="username" maxlength="254" required></label>
+        <label class="field so-com-email"><span>E-mail (é com ele que você entra)</span><input id="reg-email" name="email" type="email" autocomplete="username" maxlength="254" required></label>
         <div class="form-grid">
           <label class="field"><span>Senha</span><input id="reg-pass" type="password" autocomplete="new-password" maxlength="72" aria-describedby="reg-hint" required></label>
           <label class="field"><span>Repita a senha</span><input id="reg-pass2" type="password" autocomplete="new-password" maxlength="72" required></label>
         </div>
         <p class="muted small" id="reg-hint"></p>
+        <p class="muted small so-sem-email">Guarde bem a senha: por enquanto não há como recuperá-la.</p>
         <p class="form-error" id="reg-error" role="alert"></p>
         <button class="btn-primary wide" id="reg-submit" type="submit">Criar conta</button>
       </form>
@@ -222,14 +223,15 @@
             <div><dt>Você entra com</dt><dd id="conta-entra"></dd></div>
             <div><dt>Conta criada em</dt><dd id="conta-desde"></dd></div>
           </dl>
-          <p class="muted" id="conta-sem-email">Sem e-mail, não há como recuperar a conta se você esquecer a senha. Seu progresso não muda ao adicionar um.</p>
-          <div class="conta-pendente" id="conta-pendente">
+          <p class="muted so-com-email" id="conta-sem-email">Sem e-mail, não há como recuperar a conta se você esquecer a senha. Seu progresso não muda ao adicionar um.</p>
+          <div class="conta-pendente so-com-email" id="conta-pendente">
             <p><b id="conta-pendente-email"></b> espera confirmação. Abra o link que enviamos; ele vale por 24 horas.</p>
             <button class="btn" id="conta-reenviar" type="button">Reenviar link</button>
             <button class="btn-link" id="conta-cancelar" type="button">Cancelar pedido</button>
           </div>
           <p class="form-error" id="conta-email-aviso" role="status"></p>
-          <button class="btn" id="conta-email-abrir" type="button">Adicionar e-mail</button>
+          <p class="muted so-sem-email">A recuperação de senha por e-mail ainda não está disponível. Guarde bem a sua senha.</p>
+          <button class="btn so-com-email" id="conta-email-abrir" type="button">Adicionar e-mail</button>
           <form class="conta-form" id="conta-email-form" novalidate hidden>
             <label class="field"><span>E-mail novo</span><input id="conta-email-novo" type="email" autocomplete="email" maxlength="254" required></label>
             <label class="field"><span>Sua senha atual</span><input id="conta-email-senha" type="password" autocomplete="current-password" maxlength="200" required></label>

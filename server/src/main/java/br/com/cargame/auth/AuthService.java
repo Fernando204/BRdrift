@@ -64,25 +64,35 @@ public class AuthService {
     /**
      * Cria a conta à espera de confirmação. Um e-mail que já tem dono recebe a mesma resposta (quem avisa é um e-mail
      * para o dono) e nunca é confirmado duas vezes: o índice único decide.
+     *
+     * Sem envio de e-mails configurado, a conta nasce só com usuário e senha, já liberada, e o e-mail é ignorado (um
+     * endereço não confirmado não prova nada). Quando o envio existir, ela pode vincular um e-mail em Conta, como as antigas.
+     * Devolve se falta confirmar o e-mail.
      */
-    public void register(String username, String email, String password, String confirmation, ClientInfo client) {
+    public boolean register(String username, String email, String password, String confirmation, ClientInfo client) {
         String name = username == null ? "" : username.trim();
         if (!USERNAME.matcher(name).matches())
             throw ApiException.badRequest("invalid_username", "O nome deve ter de 3 a 20 caracteres: letras, números, ponto, hífen ou _.");
-        String address = EmailAddress.parse(email);
+        boolean byEmail = mails.available();
+        String address = byEmail ? EmailAddress.parse(email) : null;
         PasswordRules.check(password, confirmation, name, address);
         limits.hit("signup:ip:" + client.ip(), props.limits().signupPerIp(), HOUR, "Muitas contas criadas desta rede. Tente mais tarde.");
         if (users.existsByUsernameKey(name.toLowerCase(Locale.ROOT))) throw usernameTaken();
-        mails.reserve(address, client);
+        if (byEmail) mails.reserve(address, client);
+        String hash = encoder.encode(password);
         UserAccount user;
         try {
-            user = users.save(UserAccount.withEmail(name, encoder.encode(password), address));
+            user = users.save(byEmail ? UserAccount.withEmail(name, hash, address) : new UserAccount(name, hash));
         } catch (DuplicateKeyException e) {   // dois cadastros do mesmo nome ao mesmo tempo: o índice único decide
             throw usernameTaken();
         }
         accessLog.record(user.getId(), AccessEvent.Type.SIGNUP, null, client);
-        mails.signup(user);
+        if (byEmail) mails.signup(user);
+        return byEmail;
     }
+
+    /** Há envio de e-mails? Dele dependem a confirmação do cadastro, a recuperação de senha e o vínculo de e-mail. */
+    public boolean mailAvailable() { return mails.available(); }
 
     private static ApiException usernameTaken() {
         return ApiException.conflict("username_taken", "Esse nome de usuário já está em uso.");

@@ -94,7 +94,7 @@ export class AuthScreen {
 
   async #login() {
     const login = $('auth-user').value.trim(), password = $('auth-pass').value;
-    if (!login || !password) return 'Preencha o e-mail ou usuário e a senha.';
+    if (!login || !password) return this.iface.mailOn ? 'Preencha o e-mail ou usuário e a senha.' : 'Preencha o nome de usuário e a senha.';
     try {
       await this.game.authenticate(login, password);
     } catch (err) {
@@ -107,9 +107,20 @@ export class AuthScreen {
   async #register() {
     const username = $('reg-user').value.trim(), email = $('reg-email').value.trim(), password = $('reg-pass').value, confirm = $('reg-pass2').value;
     if (!/^[A-Za-z0-9_.-]{3,20}$/.test(username)) return 'O nome deve ter de 3 a 20 caracteres: letras, números, ponto, hífen ou _.';
-    const problem = emailProblem(email) || passwordProblem(password, confirm);
+    const mail = this.iface.mailOn;
+    const problem = (mail && emailProblem(email)) || passwordProblem(password, confirm);
     if (problem) return problem;
-    await this.game.api.register(username, email, password, confirm);
+    const { status } = await this.game.api.register(username, mail ? email : undefined, password, confirm);
+    if (status === 'ready') {                     // sem confirmação de e-mail: a conta já vale, entra direto
+      $('auth-user').value = username;
+      try {
+        await this.game.authenticate(username, password);
+      } catch (err) {                             // a conta existe: "Criar conta" de novo diria que o nome está em uso
+        this.go('login');
+        say($('auth-error'), `Conta criada, mas não deu para entrar agora. ${errorText(err)}`);
+      }
+      return;
+    }
     this.#sent({ kind: 'signup', email, password });
     this.resend.wait();
   }

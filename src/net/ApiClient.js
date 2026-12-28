@@ -56,7 +56,9 @@ export class ApiClient {
   }
 
   me(timeout = 0) { return this.request('GET', '/me', undefined, false, timeout); }
-  /** Cria a conta à espera da confirmação do e-mail (não abre sessão). */
+  /** { email }: o servidor envia e-mails? Sem isso, conta nova pede só usuário e senha e não há recuperação de senha. */
+  authOptions() { return this.request('GET', '/auth/options'); }
+  /** Cria a conta, sem abrir sessão. status 'sent': falta confirmar o e-mail; 'ready': já pode entrar com o usuário. */
   register(username, email, password, passwordConfirm) { return this.request('POST', '/auth/register', { username, email, password, passwordConfirm }); }
   /** login: e-mail ou nome de usuário. */
   login(login, password) { return this.request('POST', '/auth/login', { login, password }); }

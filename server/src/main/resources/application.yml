@@ -63,8 +63,9 @@ game:
       token-per-ip: 60         # links abertos em 15 min
       password-check: 10       # senha atual errada nas telas da conta, em 15 min
   mail:
-    # smtp: envia; log: só mostra o e-mail no console (desenvolvimento); off: não envia e recusa cadastros novos.
-    # Vazio: smtp se CARGAME_SMTP_HOST existir; senão, log no computador e off no Render
+    # smtp: envia; log: só mostra o e-mail no console (desenvolvimento); off: não envia; cadastro só com usuário e senha,
+    # sem recuperação de senha.
+    # Vazio: smtp se CARGAME_SMTP_HOST existir; senão, off
     mode: ${CARGAME_MAIL_MODE:}
     from: ${CARGAME_MAIL_FROM:}       # ex.: BRdrift <nao-responda@seudominio.com.br>
   economy:

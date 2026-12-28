@@ -593,11 +593,37 @@ class AuthApiTest {
     }
 
     @Test
-    void semServidorDeEmailOCadastroERecusadoEOJogoSegue() throws Exception {
+    void semServidorDeEmailACriacaoNaoPedeConfirmacaoENaoHaRecuperacao() throws Exception {
         accounts.legacy("Tranquilo");
+        assertTrue(body(send(get("/api/auth/options"), null, null)).path("email").asBoolean());
         outbox.available = false;
-        register("Novato", "novato@exemplo.com").andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error").value("mail_unavailable"));
-        assertEquals(1, users.count());
+        assertFalse(body(send(get("/api/auth/options"), null, null)).path("email").asBoolean());
+        post("/api/auth/register", null, Map.of("username", "Novato", "password", PASS, "passwordConfirm", PASS))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("ready"));
+        Cookie c = enter("Novato", PASS);
+        assertEquals("none", body(send(get("/api/me"), c, null)).path("emailStatus").asText());
+        // um e-mail não confirmado não vira dono de nada; nome repetido e senha fraca continuam recusados
+        register("Outro", "alheio@exemplo.com").andExpect(status().isCreated());
+        assertNull(user("Outro").getPendingEmail());
+        assertFalse(user("Outro").isEmailSignup());
+        register("NOVATO", "x@exemplo.com").andExpect(status().isConflict());
+        post("/api/auth/register", null, Map.of("username", "Fraco", "password", "abc", "passwordConfirm", "abc")).andExpect(status().isBadRequest());
+        // recuperação desativada
+        post("/api/auth/password/forgot", null, Map.of("email", "alheio@exemplo.com")).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("mail_unavailable"));
         login("Tranquilo", TestAccounts.PASSWORD).andExpect(status().isOk());
+        outbox.nothing();
+
+        // a limpeza de cadastros não confirmados nunca apaga estas contas
+        mongo.updateMulti(new Query(), new Update().set("createdAt", Date.from(Instant.now().minus(Duration.ofDays(400)))), UserAccount.class);
+        auth.purgeUnconfirmed();
+        assertEquals(3, users.count());
+
+        // com o envio configurado, a mesma conta vincula um e-mail
+        outbox.available = true;
+        post("/api/account/email", c, Map.of("email", "novato@exemplo.com", "password", PASS)).andExpect(status().isOk());
+        confirm(outbox.take("novato@exemplo.com").token()).andExpect(status().isOk());
+        login("novato@exemplo.com", PASS).andExpect(status().isOk());
+        login("Novato", PASS).andExpect(status().isOk());
     }
 }
