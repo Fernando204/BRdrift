@@ -1,5 +1,6 @@
 package br.com.cargame.auth;
 
+import br.com.cargame.aviation.OwnedAircraft;
 import br.com.cargame.delivery.ActiveDelivery;
 import br.com.cargame.delivery.DeliveryCareer;
 import br.com.cargame.fish.CaughtFish;
@@ -111,6 +112,11 @@ public class UserAccount {
 
     /** Garagens do jogador (ids de catalog.json); null em contas antigas: recebem as iniciais ao carregar o perfil. */
     private List<String> garages;
+
+    /** Aviação: aviões, hangares comprados (ninguém começa com nenhum) e o avião que está fora do hangar (null: nenhum). */
+    private List<OwnedAircraft> aircraft = new ArrayList<>();
+    private List<String> hangars = new ArrayList<>();
+    private String aircraftOut;
 
     /** Concessionária: ciclo (dia do jogo) das compras abaixo e as vagas da vitrine já compradas nele. */
     private long dealerCycle;
@@ -239,6 +245,10 @@ public class UserAccount {
 
     public List<String> getGarages() { return garages; }
     public void setGarages(List<String> garages) { this.garages = garages == null ? null : new ArrayList<>(garages); }
+    public List<OwnedAircraft> getAircraft() { return aircraft == null ? (aircraft = new ArrayList<>()) : aircraft; }
+    public List<String> getHangars() { return hangars == null ? (hangars = new ArrayList<>()) : hangars; }
+    public String getAircraftOut() { return aircraftOut; }
+    public void setAircraftOut(String aircraftOut) { this.aircraftOut = aircraftOut; }
     public long getDealerCycle() { return dealerCycle; }
     public void setDealerCycle(long dealerCycle) { this.dealerCycle = dealerCycle; }
     public List<Integer> getDealerBought() { return dealerBought == null ? (dealerBought = new ArrayList<>()) : dealerBought; }

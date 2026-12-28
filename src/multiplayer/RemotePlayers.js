@@ -14,6 +14,7 @@ import { decodeRig, RIG_VALUES } from '../freight/RigNet.js';
 
 const INTERP_DELAY = 120;      // ms: desenha os outros um pouco no passado para interpolar entre dois estados
 const LABEL_RANGE = 160;       // m: nomes só aparecem perto
+const AIR_LABEL_RANGE = 1200;    // m: quem está voando se vê de mais longe
 const CAR_RADIUS = 1.0;        // colisão simples: dois círculos por carro (frente e traseira)
 const CAR_HALF = 1.05;
 const PERSON_RADIUS = 0.32;
@@ -562,6 +563,14 @@ export class RemotePlayers {
   #updateCharacter(p, A, B, footA, footB, k, f) {
     const c = p.character, foot = p.foot, scene = this.#sceneFor(p);
     if (!scene) return;
+    const cabin = this.aircraft?.seatOf(p.id);     // pilotando: sentado na cabine do avião dele
+    if (cabin) {
+      if (p.cabin !== cabin) p.cabin = cabin, p.onFoot = undefined, c.sitIn(cabin, 'driver');
+      c.root.visible = true;
+      foot.x = B[3], foot.z = B[4], foot.y = B[5];
+      return;
+    }
+    if (p.cabin) this.leaveCabin(p.id);
     c.root.visible = !(f & STATE_FLAGS.HIDDEN);
     if (footB) {
       const from = footA ? A : B;
@@ -588,6 +597,16 @@ export class RemotePlayers {
     if (footB) c.setNetState(foot.x, foot.y, foot.z, foot.h, foot.speed, foot.air);
   }
 
+  /** O avião dele saiu de cena (ou ele desceu): o personagem volta para o mundo. */
+  leaveCabin(id) {
+    const p = this.players.get(id);
+    if (!p?.cabin) return;
+    p.cabin = null, p.onFoot = undefined;
+    p.character.detach();
+    this.#sceneFor(p)?.add(p.character.root);
+    p.character.root.visible = false;              // o próximo pacote diz onde e se aparece
+  }
+
   /** Nomes acima dos carros, ou da cabeça de quem está a pé (posição projetada na tela). */
   updateLabels(visible) {
     const cam = this.camera, w = innerWidth, h = innerHeight;
@@ -598,15 +617,17 @@ export class RemotePlayers {
       const state = (p.boatRole && this.boat?.state) || driver?.proxy.state || (localVehicle && {
         x: localVehicle.root.position.x, z: localVehicle.root.position.z, groundY: localVehicle.root.position.y,
       }) || p.proxy.state;
-      if (p.onFoot && !driver) _v.set(p.foot.x, p.foot.y + p.character.height + 0.35, p.foot.z);
+      const air = this.aircraft?.positionOf(p.id);
+      if (air) _v.set(air.x, air.y + 4, air.z);
+      else if (p.onFoot && !driver) _v.set(p.foot.x, p.foot.y + p.character.height + 0.35, p.foot.z);
       else _v.set(state.x, (state.groundY || 0) + 2, state.z);   // no relevo e nos andares, em cima do carro (não enterrado)
       const dist = _v.distanceTo(cam.position);
       _v.project(cam);
-      const show = visible && p.vehicle && p.snapshots.length && this.#here(p) && _v.z < 1 && dist < LABEL_RANGE;
+      const show = visible && p.vehicle && p.snapshots.length && this.#here(p) && _v.z < 1 && dist < (air ? AIR_LABEL_RANGE : LABEL_RANGE);
       if (!show) { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
       el.style.display = '';
       el.style.transform = `translate(${((_v.x + 1) / 2 * w).toFixed(1)}px, ${((1 - _v.y) / 2 * h).toFixed(1)}px) translate(-50%, -100%)`;
-      el.style.opacity = String(Math.max(0.35, 1 - dist / LABEL_RANGE));
+      el.style.opacity = String(Math.max(0.35, 1 - dist / (air ? AIR_LABEL_RANGE : LABEL_RANGE)));
     }
   }
 

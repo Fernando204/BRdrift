@@ -75,6 +75,22 @@ const CONTEXTS = {
     ['back', 'cam', 'Segurar + RS ↑↓: zoom'],
     ...COMMON,
   ],
+  plane: [
+    ['rt', 'vooPotMais', 'Mais potência'],
+    ['lt', 'vooPotMenos', 'Menos potência (no chão, em zero: freia)'],
+    ['ls', 'voar', 'Nariz (↓ sobe) e rolagem; no chão, bequilha'],
+    ['rs', 'look', 'Olhar em volta'],
+    ['lb', 'vooLemeE', 'Leme à esquerda'],
+    ['rb', 'vooLemeD', 'Leme à direita'],
+    ['a', 'vooFreio', 'Frear as rodas (segurar)'],
+    ['leftStick', 'vooTrem', 'Recolher / baixar o trem de pouso'],
+    ['left', 'vooDestino', 'Próximo destino'],
+    ['y', 'vehicle', 'Desembarcar (parado)'],
+    ['right', 'context', 'Ação do momento (guardar no hangar)'],
+    ['rightStick', 'lookBack', 'Olhar para trás (segurar)'],
+    ['back', 'cam', 'Trocar câmera (segurar + RS ↑↓: zoom)'],
+    ...COMMON,
+  ],
   boatPassenger: [
     ['rs', 'look', 'Olhar em volta'],
     ['a', 'pesca', 'Pescar, fisgar e puxar a linha (segurar)'],
@@ -166,10 +182,13 @@ export function buttonFor(command, context, options) {
 
 /** Ação do teclado (ACTIONS) → comando do controle, quando o nome não é o mesmo. */
 const ALIASES = { acao: 'context', left: 'steer', right: 'steer' };
+const STICK = { vooSobe: ' ↓', vooDesce: ' ↑', vooEsq: ' ←', vooDir: ' →' };
 const ARROWS = { left: ' ←', right: ' →', accel: ' ↑', brake: ' ↓' };
 
 /** Nome do botão que faz a ação agora: "Ⓐ", "✚←"… ou a roda, para o que não tem botão direto. */
 export function padLabel(action, context, options) {
+  if (action in STICK) return PAD_GLYPHS.ls + STICK[action];
+  if (action.startsWith('voo')) return PAD_GLYPHS[buttonFor(action, 'plane')];
   if (context === 'foot' || context === 'fishing' || context === 'menu') {
     if (action in ARROWS) return PAD_GLYPHS.ls + ARROWS[action];   // andar
     if (action === 'hb') return PAD_GLYPHS.x;                       // a mesma tecla do freio de mão pula
@@ -183,10 +202,10 @@ export function padLabel(action, context, options) {
 
 // ------------------------------------------------------------------ botões de ação do momento
 
-/** Entrar e sair de carros e do barco: sempre no Ⓨ. */
-export const VEHICLE_ACTIONS = new Set(['entrar', 'sair', 'abrir', 'entrar-passageiro', 'sair-passageiro', 'barco', 'descer', 'garagem-sentar', 'garagem-levantar']);
+/** Entrar e sair de carros, do barco e do avião: sempre no Ⓨ. */
+export const VEHICLE_ACTIONS = new Set(['entrar', 'sair', 'abrir', 'entrar-passageiro', 'sair-passageiro', 'barco', 'descer', 'garagem-sentar', 'garagem-levantar', 'aviao-embarcar', 'aviao-sair']);
 /** Ações que tiram algo do jogador (ou o levam para outro lugar, ou só fecham a porta): ficam na roda, nunca num toque só. */
-const WHEEL_ONLY = new Set(['corrida-sair', 'parar', 'fechar', 'convite-sim', 'convite-nao']);
+const WHEEL_ONLY = new Set(['corrida-sair', 'parar', 'fechar', 'convite-sim', 'convite-nao', 'aviao-resgate']);
 
 /** A ação pede a roda (nunca é disparada pelo botão de interagir)? */
 export function isWheelOnly([id, text = '']) {
@@ -236,6 +255,11 @@ export function wheelPages(s = {}) {
     ...(s.hud || []).map(h => ({ run: 'hud:' + h.id, icon: h.icon || '✦', text: h.text, keep: !!h.keep })),
   ];
   const key = (id, icon, text) => ({ run: 'key:' + id, icon, text });
+  const plane = s.plane ? [
+    key('vooDestino', '🧭', 'Próximo destino'),
+    ...(s.plane.gear ? [key('vooTrem', '🛞', 'Trem de pouso')] : []),
+    key('cam', '🎥', 'Trocar câmera'),
+  ] : [];
   const car = s.noCar ? [] : [
     key('lights', '💡', 'Faróis: ' + (LIGHTS[s.lights | 0] || LIGHTS[0])),
     key('sigR', '▶', 'Seta direita'),
@@ -262,7 +286,7 @@ export function wheelPages(s = {}) {
   ];
   const radio = [key('radioMusica', '⏭', 'Próxima música'), key('radioEstacao', '📻', 'Estação: ' + (s.radio || 'trocar'))];
   const pages = [];
-  for (const [title, items] of [['Agora', now], ['Carro', car], ['Jogo', game], ['Rádio', radio]]) {
+  for (const [title, items] of [['Agora', now], ['Avião', plane], ['Carro', car], ['Jogo', game], ['Rádio', radio]]) {
     for (let i = 0; i < items.length; i += WHEEL_SLOTS) {
       pages.push({ title: title + (items.length > WHEEL_SLOTS ? ' ' + (i / WHEEL_SLOTS + 1) : ''), items: items.slice(i, i + WHEEL_SLOTS) });
     }
@@ -280,7 +304,7 @@ export function wheelSlot(x, y, count, threshold = 0.45) {
 // ------------------------------------------------------------------ lista da aba Controles
 
 const SHEET = [
-  ['car', 'Dirigindo'], ['foot', 'A pé'], ['boat', 'Barco e pesca'], ['fishing', 'Pescando na margem'], ['map', 'Mapa / GPS'],
+  ['car', 'Dirigindo'], ['foot', 'A pé'], ['plane', 'Pilotando avião'], ['boat', 'Barco e pesca'], ['fishing', 'Pescando na margem'], ['map', 'Mapa / GPS'],
   ['wheel', 'Roda de ações'], ['menu', 'Menus, lojas e painéis'], ['keyboard', 'Teclado na tela'],
 ];
 
@@ -306,6 +330,8 @@ export function helpLine(context, { manual = false, nitro = false } = {}) {
       return `RT acelerar · LT frear/ré · ${g.a}/RB freio de mão · ${nitro ? 'LB nitro · ' : ''}${manual ? `${g.x}/${g.b} marchas · ` : ''}${g.y} sair · ${g.left} motor · ${g.up} mapa · ${g.down} mais ações · View câmera · Menu pausar`;
     case 'foot':
       return `LS andar · RS olhar · ${g.a} correr · ${g.x} pular · ${g.y} entrar no carro · ${g.b} interagir · RT usar a mira · ${g.up} mapa · ${g.down} mais ações · Menu pausar`;
+    case 'plane':
+      return `RT/LT potência · LS nariz e rolagem · LB/RB leme · ${g.a} freio · LS (apertar) trem · ${g.left} destino · ${g.y} sair (parado) · ${g.up} mapa · View câmera · Menu pausar`;
     case 'boat':
       return `RT/LT motor · LS leme · ${g.a} pescar · ${g.y} sair (encostado) · ${g.up} mapa · ${g.down} mais ações · Menu pausar`;
     case 'boatPassenger':

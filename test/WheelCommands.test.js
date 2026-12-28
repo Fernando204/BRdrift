@@ -121,7 +121,7 @@ function stage(buttons, setup = {}) {
   performance.now = () => state.t;
   const wheel = wheelWith(buttons), call = name => (...a) => log.push([name, ...a].join(' ').trim());
   const game = {
-    playing: true, player: { inVehicle: true }, garages: {}, controller: { engineOn: true, speedMs: 10, state: { vf: 10 }, gear: 2, manual: true, shiftUp: call('up'), shiftDown: call('dn') },
+    playing: true, player: { inVehicle: true }, garages: {}, aviation: { active: false }, controller: { engineOn: true, speedMs: 10, state: { vf: 10 }, gear: 2, manual: true, shiftUp: call('up'), shiftDown: call('dn') },
     hud: { message: t => log.push('msg ' + t) }, toggleIgnition: call('ignition'), runAction: call('run'), cameraController: { toggleMode: call('cam') },
     taxi: { accept: call('taxi-accept'), skip: call('taxi-skip'), cancel: call('taxi-cancel'), offer: null, toggleService: call('taxi-toggle') },
     delivery: { offer: null, order: null, busy: false, acceptOffer: call('ent-accept'), refuseOffer: call('ent-refuse'), cancel: call('ent-cancel') }, ...setup,

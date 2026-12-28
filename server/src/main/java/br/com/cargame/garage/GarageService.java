@@ -331,7 +331,7 @@ public class GarageService {
         return user.car(carKey).orElseThrow(() -> ApiException.badRequest("not_owned", "Você não tem esse carro."));
     }
 
-    static void charge(UserAccount user, long cost) {
+    public static void charge(UserAccount user, long cost) {
         if (cost <= 0) return;
         if (user.getCoins() < cost)
             throw ApiException.badRequest("insufficient_coins", "Moedas insuficientes: faltam " + (cost - user.getCoins()) + ".");

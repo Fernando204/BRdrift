@@ -292,6 +292,60 @@ class MultiplayerMapTest {
         c.next("unseat", 3000);
     }
 
+    private static String airState(double x) {
+        return "{\"t\":\"air_state\",\"p\":[" + x + ",300,0,0,0,0,1,60,0,0,0.8,0,0,0,0,2]}";
+    }
+
+    @Test
+    void aviaoChegaAQuemEstaNoMapaEQuemEstaLongeRecebeMenos() throws Exception {
+        a = connect(register("Aviador"));
+        b = connect(register("DoChao"));
+        c = connect(register("Distante"));
+        br.com.cargame.auth.UserAccount u = users.findByUsernameKey("aviador").orElseThrow();
+        for (Client client : new Client[] {a, b, c}) {
+            client.send("{\"t\":\"join\",\"room\":\"global\"}");
+            client.next("welcome", 5000);
+        }
+        b.send("{\"t\":\"s\",\"p\":[10,10,0,0,0,0,0,0,0,0],\"f\":0}");
+        c.send("{\"t\":\"s\",\"p\":[3000,0,0,0,0,0,0,0,0,0],\"f\":0}");
+        a.next("s", 3000);
+        a.next("s", 3000);
+
+        a.send(airState(0));                        // sem avião fora do hangar: ignorado
+        assertNull(b.next("air_state", 500));
+        u.getHangars().add("salto-h1");
+        u.getAircraft().add(new br.com.cargame.aviation.OwnedAircraft("a1", "carcara", "#c8151b", "salto-h1", 0));
+        u.setAircraftOut("a1");
+        users.save(u);
+        a.send("{\"t\":\"air\",\"on\":true}");
+        assertEquals("carcara", b.next("air", 3000).path("look").path("model").asText());
+        c.next("air", 3000);
+        for (int i = 0; i < 12; i++) a.send(airState(i));
+        int near = 0, far = 0;
+        while (b.next("air_state", 500) != null) near++;
+        while (c.next("air_state", 500) != null) far++;
+        assertEquals(12, near);
+        assertEquals(2, far);
+        a.send("{\"t\":\"air_state\",\"p\":[1,2,3]}");
+        a.send(airState(99999));
+        assertNull(b.next("air_state", 400));
+
+        // quem chega depois já recebe o avião onde ele está
+        d = connect(register("Atrasado"));
+        d.send("{\"t\":\"join\",\"room\":\"global\"}");
+        boolean seen = false;
+        for (JsonNode p : d.next("welcome", 5000).path("players")) if (p.path("air").path("model").asText().equals("carcara")) seen = p.path("airState").size() == 16;
+        assertTrue(seen);
+
+        // troca de mapa voando: o de Salto deixa de receber
+        a.send("{\"t\":\"map\",\"map\":\"itavera\"}");
+        b.next("map", 3000);
+        a.send(airState(5));
+        assertNull(b.next("air_state", 500));
+        a.send("{\"t\":\"air\",\"on\":false}");
+        assertTrue(b.next("air", 3000).path("look").isNull());
+    }
+
     @Test
     void barcoCompartilhadoReservaPilotoPassageirosESincronizaEstado() throws Exception {
         a = connect(register("BarcoPiloto"));

@@ -1,6 +1,7 @@
 package br.com.cargame.mp;
 
 import br.com.cargame.auth.SessionsClosed;
+import br.com.cargame.aviation.AviationService;
 import br.com.cargame.common.ApiException;
 import br.com.cargame.garage.ProfileService;
 import br.com.cargame.taxi.TaxiService;
@@ -47,6 +48,8 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  * O servidor só repassa o estado de cada carro aos outros jogadores da sala que estão no mesmo mapa
  * (pelo túnel dá para ir de Salto de Pirapora à Enseada do Sol sem sair da sala); a aparência (carro,
  * pintura, altura) vem sempre do banco, então ninguém mostra uma pintura que não comprou.
+ * Aviação: cliente -> air {on} (o avião que está fora do hangar, lido do banco) · air_state {p:[AIR_LIMITS]};
+ *   servidor -> air {id, look|null} · air_state {id, p}. Quem está a mais de AIR_NEAR m do avião recebe um estado a cada AIR_FAR_EVERY.
  * Nitro: o bit 8192 das flags pede o nitro ligado; o NitroService conta o consumo pelo relógio do servidor
  * e tira o bit do pacote quando não há carga (os outros só veem a chama de quem tem nitro). Ao desligar,
  * acabar ou recusar, o jogador recebe "nitro" com o que ficou no cilindro.
@@ -59,6 +62,10 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private static final long SILENCE_MS = 50_000;
     private static final int MAX_CLUB_AGENTS = 40;
     private static final int MAX_BOAT_STATE_VALUES = 15;
+    /** Avião: x, y, z, quaternion, velocidade (3), potência, trem, comandos (3), bits (no chão, piloto a bordo, estol). */
+    private static final double[] AIR_LIMITS = {9000, 3500, 9000, 1.001, 1.001, 1.001, 1.001, 400, 400, 400, 1, 1, 1, 1, 1, 15};
+    private static final double AIR_NEAR = 1800;
+    private static final int AIR_FAR_EVERY = 6;
     private static final int BOAT_PILOT_FLAG = 2048;
     private static final int BOAT_PASSENGER_FLAG = 4096;
     private static final int ON_FOOT_FLAG = 128;
@@ -79,6 +86,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private final OnlinePlayers online;
     private final SocialHub social;
     private final PartyHub parties;
+    private final AviationService aviation;
     /**
      * Outra janela da mesma conta, enquanto a primeira está numa sala ou competição: não a derruba. Assume quando pedir para
      * entrar numa sala ou quando a primeira sair. Uma por conta.
@@ -86,7 +94,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private final Map<String, Player> standby = new ConcurrentHashMap<>();
 
     public GameSocketHandler(RoomService rooms, ProfileService profiles, ObjectMapper json, NitroService nitro,
-                             TaxiHub taxiHub, TaxiService taxiService, RaceHub raceHub, OnlinePlayers online, SocialHub social, PartyHub parties) {
+                             TaxiHub taxiHub, TaxiService taxiService, RaceHub raceHub, OnlinePlayers online, SocialHub social, PartyHub parties,
+                             AviationService aviation) {
         this.rooms = rooms;
         this.profiles = profiles;
         this.json = json;
@@ -97,6 +106,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         this.online = online;
         this.social = social;
         this.parties = parties;
+        this.aviation = aviation;
         online.onEvict(p -> leave(p));
     }
 
@@ -215,6 +225,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 case "boat_board" -> requestBoatBoard(player);
                 case "boat_leave" -> leaveBoat(player);
                 case "boat_state" -> relayBoatState(player, msg);
+                case "air" -> air(player, msg.path("on").asBoolean());
+                case "air_state" -> relayAirState(player, msg);
                 case "club_snapshot" -> relayClubSnapshot(player, msg);
                 case "taxi_toggle" -> taxiToggle(player, msg.path("on").asBoolean());
                 case "taxi_request" -> taxiRoom(player).request(player, msg.path("dx").asDouble(Double.NaN),
@@ -427,6 +439,46 @@ public class GameSocketHandler extends TextWebSocketHandler {
         return true;
     }
 
+    /** O avião do jogador entrou no mundo (ou saiu dele). O modelo e a pintura vêm do banco, como os dos carros. */
+    private void air(Player player, boolean on) {
+        Room room = player.room();
+        player.air(on ? aviation.outLook(player.userId()) : null);
+        if (room == null) return;
+        ObjectNode out = obj("air").put("id", player.userId());
+        out.set("look", json.valueToTree(player.air()));
+        broadcast(room, player, out.toString());
+    }
+
+    private void relayAirState(Player player, JsonNode msg) {
+        Room room = player.room();
+        JsonNode p = msg.path("p");
+        if (room == null || player.air() == null || !p.isArray() || p.size() != AIR_LIMITS.length) return;
+        double[] state = new double[AIR_LIMITS.length];
+        for (int i = 0; i < state.length; i++) {
+            state[i] = p.get(i).asDouble(Double.NaN);
+            if (!(Math.abs(state[i]) <= AIR_LIMITS[i])) return;      // NaN também cai aqui
+            state[i] = Math.round(state[i] * 10_000) / 10_000.0;
+        }
+        player.airState(state);
+        ObjectNode out = obj("air_state").put("id", player.userId());
+        out.set("p", json.valueToTree(state));
+        String text = out.toString();
+        boolean everyone = player.nextAirTick() % AIR_FAR_EVERY == 0;
+        for (Player other : room.players()) {
+            if (other == player || !Objects.equals(other.map(), player.map())) continue;
+            if (everyone || airDistance(other, state) < AIR_NEAR) other.send(text);
+        }
+    }
+
+    /** Do avião a outro jogador: onde está o avião dele ou o personagem e o carro. */
+    private static double airDistance(Player other, double[] plane) {
+        double[] o = other.airState(), s = other.stateValues();
+        if (o != null) return Math.hypot(o[0] - plane[0], o[2] - plane[2]);
+        if (s == null || s.length < 2) return 0;
+        int at = (other.stateFlags() & ON_FOOT_FLAG) != 0 && s.length >= 5 ? 3 : 0;
+        return Math.hypot(s[at] - plane[0], s[at + 1] - plane[2]);
+    }
+
     private void broadcastUnseat(Room room, String driverId, String passengerId) {
         if (passengerId == null) return;
         broadcast(room, null, obj("unseat").put("driver", driverId).put("passenger", passengerId).toString());
@@ -447,6 +499,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         String driverId = room.releasePassenger(player.userId());
         if (driverId != null) broadcastUnseat(room, driverId, player.userId());
         player.map(map);
+        player.airState(null);
         taxiHub.of(room).onMapChange(player);
         raceHub.of(room).onMapChange(player);
         social.touch(player.userId());
@@ -556,6 +609,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         taxiHub.of(room).onLeave(player);
         raceHub.of(room).onLeave(player, lost);
         player.room(null);
+        player.air(null);
         parties.leftRoom(player, room, lost);
         social.touch(player.userId());
         broadcast(room, player, obj("leave").put("id", player.userId()).toString());
@@ -584,6 +638,10 @@ public class GameSocketHandler extends TextWebSocketHandler {
         String driverId = p.room() == null ? null : p.room().passengerDriver(p.userId());
         if (driverId != null) node.put("seatDriverId", driverId);
         node.set("look", json.valueToTree(p.look()));
+        if (p.air() != null) {
+            node.set("air", json.valueToTree(p.air()));
+            if (p.airState() != null) node.set("airState", json.valueToTree(p.airState()));
+        }
         return node;
     }
 

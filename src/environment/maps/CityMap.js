@@ -42,6 +42,8 @@ import { Viaducts } from './city/Viaducts.js';
 import { LampField } from '../LampField.js';
 import { TreeField, leafTint } from '../flora.js';
 import { weather } from '../surfaces.js';
+import { Airport } from '../airport/Airport.js';
+import { withAirport } from '../airport/AirportLayout.js';
 
 const CHUNK = 400;           // lado de cada região (m): culling por distância/frustum e LOD por região
 const GROUND_NOW = 600;   // m: regiões cujo chão (relevo) é montado no carregamento, em volta da largada
@@ -80,7 +82,8 @@ const mapOrder = c => (c === 9 ? -1 : c === 10 ? 0.5 : c);
  */
 export class CityMap {
   static async create(assets, config) {
-    const data = await assets.loadJSON(config.data);
+    // a cidade com as vias do aeroporto dela (cópia: o JSON fica como veio)
+    const { data, layout: airport } = withAirport(await assets.loadJSON(config.data), config.id);
     // mapa com mar: a lancha vem junto (se falhar, entra o barquinho feito de caixas)
     const boat = data.litoral ? await assets.loadGLTF(BOAT_MODEL).catch(err => (console.warn(err), null)) : null;
     // relevo real (só os mapas que têm `terrain` na configuração; ?terreno=0 desliga). Se não carregar, o mapa fica plano
@@ -89,7 +92,7 @@ export class CityMap {
       ? await TerrainField.load(assets, config.terrain).catch(err => (console.warn('relevo não carregado:', err), TerrainField.FLAT))
       : TerrainField.FLAT;
     const loadMs = Math.round(performance.now() - t0);
-    const map = new CityMap(data, config, boat, terrain);
+    const map = new CityMap(data, config, boat, terrain, airport);
     await map.#build(data, config);
     if (boat) map.assetUrls.push(BOAT_MODEL);
     if (terrain.active) {
@@ -99,7 +102,7 @@ export class CityMap {
     return map;
   }
 
-  constructor(D, config, boatModel = null, terrain = TerrainField.FLAT) {
+  constructor(D, config, boatModel = null, terrain = TerrainField.FLAT, airport = null) {
     this.buildTimes = {};                   // tempo (ms) de cada etapa da montagem (?debug: window.__game.world.map.buildTimes)
     const t0 = performance.now();
     this.assetUrls = [];                    // modelos carregados com o mapa (liberados junto com ele)
@@ -108,6 +111,8 @@ export class CityMap {
     this.terrain = terrain;
     if (terrain.active && D.lotes && !terrain.checkLots(D.lotes))
       console.warn('relevo: as cotas dos lotes não conferem com o mapa (rode python tools/gerar_terreno.py)');
+    // relevo: o terreno do aeroporto é nivelado na própria grade, com a encosta suavizada em volta
+    if (airport && terrain.active) airport.y = terrain.grade(airport.gradeRect, 60);
     this.lamps = new LampField();           // lâmpadas que iluminam os carros (CityLight.js)
     this.id = config.id;
     this.dataUrl = config.data;
@@ -115,7 +120,7 @@ export class CityMap {
     this.placeName = config.name;           // fora das ruas, o HUD mostra o nome da cidade
     this.credit = config.attribution || '';
     this.fogFar = 620;
-    this.groundScale = 4.2;
+    this.groundScale = 8;                    // além do que se vê voando na divisa do espaço aéreo
     this.bodyClass = 'cidade';
     this.half = D.meia;
     this.palette = D.paleta || null;        // cores das fachadas desta cidade (opcional)
@@ -127,7 +132,7 @@ export class CityMap {
     this.flora = new TreeField(this.group, { shadows: SHADOW_RADIUS });   // todas as árvores do mapa (as dos extras também)
 
     // i: índice da via nos dados (o recorte na floresta pode partir uma via em pedaços)
-    let roads = D.ruas.map((r, i) => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10), i }));
+    let roads = D.ruas.map((r, i) => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10), i, keep: i >= (D.aeroporto ?? Infinity) }));
     this.boundary = config.forest?.limit ?? null;   // raio da área jogável (cercada pela floresta)
     this.roadEnds = [];
     if (this.boundary) roads = clipRoads(roads, this.boundary, this.roadEnds);
@@ -135,6 +140,7 @@ export class CityMap {
     if (D.viadutos) terrain.setDecks(D.viadutos);
     placeCityExtras(config.id);             // boate, casa, loja, oficina e edifício-garagem no lugar deles nesta cidade
     this.features = [];
+    if (airport) this.features.push(this.airport = new Airport(this, airport));                  // aeroporto (primeiro: reserva o terreno dele)
     if (D.autodromo) this.features.push(this.autodrome = new Autodrome(this, D.autodromo));       // autódromo (Monte Aurora)
     if (config.forest) this.features.push(this.forest = new ForestRing(this, config.forest));
     // túneis para outros mapas (Salto tem dois: para a praia e para a Rodovia do Mar)
@@ -263,7 +269,7 @@ export class CityMap {
     if (this.terrain.active) for (const m of [materials.paint, materials.text]) pullTowardCamera(m, 0.06);
     materials.words = materials.text;
     // com relevo, os baldes põem asfalto, calçadas, pinturas e pisos sobre o terreno ao montar as malhas
-    const buckets = new MeshBuckets(this.chunks, this.terrain), streets = new StreetSurfaces(this, D, roads, this.curbs);
+    const buckets = new MeshBuckets(this.chunks, this.terrain), streets = new StreetSurfaces(this, D, D.semDesenho?.size ? roads.filter(r => !D.semDesenho.has(r.i)) : roads, this.curbs);
     let t1 = performance.now();
     streets.buildRoads(buckets);
     T.pistas = Math.round(performance.now() - t1);
@@ -390,8 +396,8 @@ export class CityMap {
     // relevo: o pé do tronco no terreno; numa encosta de mais de 25%, 0,3 m enterrado (o lado de baixo não fica no ar)
     const T = this.terrain;
     const F = this.flora;
-    const plant = (x, z, s, round) => {
-      const g = T.active ? T.heightAt(x, z) - (T.slopeAt(x, z) > 0.25 ? 0.3 : 0) : 0, v = this.rand(), t = this.rand(), turn = (x * 12.9898 + z * 78.233) % 6.283;
+    const plant = (x, z, s, round, y = 0) => {
+      const g = y || (T.active ? T.heightAt(x, z) - (T.slopeAt(x, z) > 0.25 ? 0.3 : 0) : 0), v = this.rand(), t = this.rand(), turn = (x * 12.9898 + z * 78.233) % 6.283;
       const kind = round ? (v < 0.45 ? 'tree' : v < 0.85 ? 'tall' : 'wide') : t < 0.6 ? 'pine' : t < 0.86 ? 'tall' : 'tree', k = s * (kind === 'pine' ? 1.05 : 1.28);
       F.add(kind, x, g, z, k, turn, leafTint(v, t), k * (0.9 + 0.25 * t), this.chunks.at(x, z).group);
       this.addCircle([x, z, 0.4 * s]);
@@ -402,13 +408,16 @@ export class CityMap {
       if (this.stations.lotAt(x, z, 2.5) || this.features.some(f => f.blocks?.(x, z, 2))) { this.rand(), this.rand(); continue; }
       plant(x, z, s, false);
     }
-    for (const f of this.features) for (const [x, z, s, round] of f.trees?.() || []) plant(x, z, s, round);
+    for (const f of this.features) for (const [x, z, s, round, y] of f.trees?.() || []) {
+      if (f !== this.airport && this.airport?.blocks(x, z, 3)) continue;
+      plant(x, z, s, round, y);
+    }
     for (const t of this.stations.circles) this.addCircle(t);   // totens dos postos
 
     this.shadowCasters = new ShadowCasters(this.kitShadows, this.group, SHADOW_RADIUS);
   }
 
-  /** Obstáculo retangular girado [x, z, cos, sin, meia largura, meia profundidade] (construções, postos, extras). */
+  /** Obstáculo retangular girado [x, z, cos, sin, meia largura, meia profundidade, topo] (construções, postos, extras); topo (y, opcional): só interessa a quem voa. */
   addObstacle(o) {
     const [x, z] = o, r = Math.hypot(o[4], o[5]) + 2;
     for (let i = Math.floor((x - r) / OBSTACLE_CELL); i <= Math.floor((x + r) / OBSTACLE_CELL); i++)
@@ -463,6 +472,7 @@ export class CityMap {
   /** Distâncias de visão e de LOD, densidade distante e sombras (opções gráficas). */
   setDetail({ viewDistance, lodDistance, farDensity, shadows }) {
     this.chunks.configure({ viewDistance, lodDistance, farDensity });
+    if (this.airport && viewDistance) this.airport.viewDistance = viewDistance + 250;
     if (lodDistance) this.flora.setDetail(lodDistance);
     if (shadows !== undefined) this.shadowCasters.setEnabled(shadows), this.flora.casters?.setEnabled(shadows);
   }
@@ -477,6 +487,7 @@ export class CityMap {
     const g = this.miniCanvas.getContext('2d');
     g.fillStyle = 'rgba(20,32,20,.55)', g.fillRect(0, 0, MS, MS), g.lineCap = g.lineJoin = 'round';
     for (const f of this.features) f.drawMap?.(g, (x, z) => [X(x), X(z)], k);
+    this.airport?.drawGround(g, (x, z) => [X(x), X(z)]);      // por cima da mata
     for (const r of roads.slice().sort((a, b) => mapOrder(b.c) - mapOrder(a.c))) {
       g.strokeStyle = r.c >= 9 ? '#ffd84a' : r.c === 7 ? 'rgba(190,150,100,.8)' : r.c === 8 ? '#ff6a4d' : r.c <= 1 ? '#ffd84a' : r.c === 2 ? '#ffffff' : 'rgba(255,255,255,.75)';
       g.lineWidth = Math.max(1.2, halfWidths[r.c] * 2 * k * 1.6);
@@ -530,6 +541,7 @@ export class CityMap {
 
   /** Água em que se pesca em (x, z): lagos, baía e mar da cidade; null fora dela. (A Rodovia do Mar não tem: lá é proibido.) */
   waterAt(x, z) {
+    if (this.airport?.layout.contains(x, z)) return null;      // o aterro do aeroporto da praia fica no mar
     return this.town?.waterAt(x, z) || this.coast?.waterAt(x, z) || null;
   }
 
@@ -583,6 +595,11 @@ export class CityMap {
       }
   }
 
+  /** Construções na célula do ponto: [x, z, cos, sen, meia largura, meia profundidade, topo]. */
+  obstaclesAt(x, z) {
+    return this.buildingGrid.get(key(Math.floor(x / OBSTACLE_CELL), Math.floor(z / OBSTACLE_CELL))) || EMPTY_LIST;
+  }
+
   /** Círculo (carro ou pessoa) contra as construções (retângulos girados). */
   collideBody(body) {
     const R = 1.05;
@@ -616,6 +633,7 @@ export class CityMap {
   }
 
   limit(body) {
+    if (this.airport?.isInside(body.x, body.z)) return;
     const L = this.half - 8;
     if (Math.abs(body.x) > L) body.x = Math.sign(body.x) * L, body.vx *= -0.3;
     if (Math.abs(body.z) > L) body.z = Math.sign(body.z) * L, body.vz *= -0.3;
@@ -635,6 +653,7 @@ export class CityMap {
    * (Boundary): além da floresta, das bordas do mapa ou do que cada extra define (mar, serra...).
    */
   isOutside(x, z, onFoot = false) {
+    if (this.airport?.isInside(x, z)) return false;
     const L = this.half - 12;
     if (Math.abs(x) > L || Math.abs(z) > L) return true;
     if (this.boundary && x * x + z * z > (this.boundary + 4) ** 2) return true;
@@ -732,6 +751,7 @@ export class CityMap {
     const out = [0, 0], P = (x, z) => project(x, z, out);
     g.lineCap = g.lineJoin = 'round';
     for (const f of this.features) f.drawMap?.(g, (x, z) => { const p = project(x, z, out); return [p[0], p[1]]; }, scale);
+    this.airport?.drawGround(g, (x, z) => { const p = project(x, z, out); return [p[0], p[1]]; });
     for (const r of this.network.roads.slice().sort((a, b) => mapOrder(b.c) - mapOrder(a.c))) {
       g.strokeStyle = r.c >= 9 ? '#f2c94c' : r.c === 7 ? '#8a7458' : r.c === 8 ? '#ff6a4d' : r.c <= 1 ? '#f2c94c' : r.c === 2 ? '#ffffff' : '#c9cdd2';
       g.lineWidth = Math.max(r.c <= 2 || r.c >= 9 ? 2 : 1, this.network.halfWidths[r.c] * 2 * scale);
@@ -791,6 +811,7 @@ function clipRoads(roads, R, ends) {
     return t1 >= 0 && t1 <= 1 ? t1 : t2;
   };
   for (const r of roads) {
+    if (r.keep) { out.push(r); continue; }          // vias do aeroporto: a floresta abre para elas
     const P = r.P;
     let run = inside(P[0], P[1]) ? [P[0], P[1]] : [];
     for (let k = 2; k < P.length; k += 2) {

@@ -16,6 +16,7 @@ varying vec3 vDir;
 void main() {
   vDir = position;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position.z = gl_Position.w * 0.999999;   // sempre atrás de tudo: voando, vê-se além do raio do domo
 }`;
 
 const fragmentShader = /* glsl */`

@@ -48,7 +48,7 @@ export class FishShop {
   /** A pé, perto do peixeiro? */
   canSell() {
     const g = this.game, m = this.market;
-    if (!m || !g.playing || g.player.inVehicle || g.boating.active || this.open) return false;
+    if (!m || !g.playing || g.player.inVehicle || g.aboard || this.open) return false;
     const b = g.player.body;
     return Math.hypot(b.x - m.seller.x, b.z - m.seller.z) < SELL_RANGE;
   }

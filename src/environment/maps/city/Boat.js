@@ -205,7 +205,7 @@ export class Boat {
         this.#hit(-slope / n, 1 / n, fx, fz);
       }
       // pier e a ponta em "T"
-      for (const r of c.pierRects) {
+      for (const r of c.map.airport ? [...c.pierRects, ...(this.landfill ||= c.map.airport.boatRects())] : c.pierRects) {
         const qx = Math.max(r[0], Math.min(r[1], px)), qz = Math.max(r[2], Math.min(r[3], pz));
         let dx = px - qx, dz = pz - qz, d = Math.hypot(dx, dz);
         if (d >= HULL_R) continue;

@@ -57,7 +57,7 @@ export class Fishing {
   /** Água ao alcance de quem está a pé, parado e à vontade: castSpot() ou null. */
   shoreSpot() {
     const g = this.game, p = g.player, map = g.world.map;
-    if (!map?.waterAt || !g.playing || !p || p.inVehicle || p.inPassengerSeat || this.boating.active || !p.body.grounded
+    if (!map?.waterAt || !g.playing || !p || p.inVehicle || p.inPassengerSeat || this.game.aboard || !p.body.grounded
       || g.club.active || g.residence.active || g.garages.active || g.workshop.active) return this.spot = null;
     const now = performance.now(), b = p.body;
     if (now - (this.spotAt || 0) < SPOT_EVERY) return this.spot;
@@ -209,7 +209,7 @@ export class Fishing {
     if (this.state === 'idle') return;
     if (this.shore) {
       const p = this.game.player, b = p.body;
-      if (p.inVehicle || p.inPassengerSeat || this.boating.active || !this.game.world.map?.waterAt) return this.cancel();
+      if (p.inVehicle || p.inPassengerSeat || this.game.aboard || !this.game.world.map?.waterAt) return this.cancel();
       if (Math.hypot(b.x - this.shore.px, b.z - this.shore.pz) > WALK_AWAY) return this.cancel(this.state === 'result' ? '' : 'Você andou: linha recolhida');
       if (b.speed < 0.2) b.h += angleDiff(this.shore.h, b.h) * Math.min(1, dt * 8);      // de frente para a boia
     } else {

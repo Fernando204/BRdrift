@@ -63,7 +63,16 @@ export class ForestRing {
       for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + H / 2 - 0.5 + T.heightAt(P.getX(i), P.getZ(i)) - 1);
       geo.computeBoundingSphere();
     }
-    const wall = new Mesh(geo, new MeshStandardMaterial({
+    // o paredão abre onde fica o aeroporto (com as cabeceiras)
+    if (this.map.airport) {
+      const P = geo.attributes.position, I = geo.index.array, keep = [];
+      for (let i = 0; i < I.length; i += 6) {
+        const x = (P.getX(I[i]) + P.getX(I[i + 4])) / 2, z = (P.getZ(I[i]) + P.getZ(I[i + 4])) / 2;      // uma coluna: dois triângulos
+        if (!this.map.airport.blocks(x, z, 14)) keep.push(...I.slice(i, i + 6));
+      }
+      geo.setIndex(keep);
+    }
+    const wall = this.wall = new Mesh(geo, new MeshStandardMaterial({
       map: tex, alphaTest: 0.5, side: BackSide, roughness: 1, color: 0x9ab08a,
     }));
     if (!T?.active) wall.position.y = H / 2 - 0.5;

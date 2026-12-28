@@ -50,7 +50,7 @@ public class WebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(csrf).addPathPatterns("/api/**");   // antes do login: também protege entrar e criar conta
         registry.addInterceptor(auth).addPathPatterns("/api/**")
-                .excludePathPatterns("/api/auth/**", "/api/catalog", "/api/taxi/rates", "/api/leaderboard");
+                .excludePathPatterns("/api/auth/**", "/api/catalog", "/api/aviation/catalog", "/api/taxi/rates", "/api/leaderboard");
     }
 
     @Override

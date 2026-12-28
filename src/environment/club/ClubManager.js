@@ -109,7 +109,7 @@ export class ClubManager {
 
   // ------------------------------------------------------------------ por quadro
   update(dt) {
-    const g = this.game, onFoot = !g.player.inVehicle && !g.boating.active;
+    const g = this.game, onFoot = !g.player.inVehicle && !g.aboard;
     this.#syncOpen();
     if (this.active) {
       const online = g.mp.inRoom;

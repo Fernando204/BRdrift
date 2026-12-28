@@ -185,7 +185,7 @@ const wheelKeys = s => wheelPages(s).flatMap(p => p.items).map(i => i.run);
 test('toda ação do teclado tem um caminho pelo controle', () => {
   const direct = new Set(PAD_CONTEXTS.flatMap(c => [false, true].flatMap(manual => bindingsOf(c, { manual }).map(b => b[1]))));
   const wheel = new Set(wheelKeys(EVERYTHING));
-  const analog = { left: 'steer', right: 'steer', acao: 'context' };
+  const analog = { left: 'steer', right: 'steer', acao: 'context', vooSobe: 'voar', vooDesce: 'voar', vooEsq: 'voar', vooDir: 'voar' };
   // o convite de um amigo só existe quando chega: entra na roda como ação do momento, nunca num toque só (ele leva a outro lugar)
   const invite = assignActions([['convite-sim', 'ACEITAR'], ['convite-nao', 'RECUSAR']], 'car');
   assert.equal(invite.context, null);

@@ -230,6 +230,12 @@ export class MultiplayerClient {
     this.#send({ t: 'boat_state', p: values });
   }
 
+  /** O meu avião saiu do hangar (o servidor lê qual é) ou voltou para ele. */
+  airOn(on) { if (this.inRoom) this.#send({ t: 'air', on }); }
+
+  /** Estado do avião (16 valores, ver Aviation.js); a cadência é de quem chama. */
+  sendAirState(values) { if (this.inRoom) this.#send({ t: 'air_state', p: values }); }
+
   /**
    * Estado: dirigindo, [x, z, h, vx, vz, esterço, arfagem, rolagem, vel. longitudinal, altura do piso]; a pé,
    * [carro x, z, h, personagem x, z, y, direção, velocidade, altura do piso do carro] + flags (bits, ver STATE_FLAGS).
@@ -297,6 +303,8 @@ export class MultiplayerClient {
       case 'seat_error': this.onSeatError?.(m.message); break;
       case 'boat_seats': this.onBoatSeats?.(m); break;
       case 'boat_state': this.onBoatState?.(m.p); break;
+      case 'air': this.onAir?.(m.id, m.look); break;
+      case 'air_state': this.onAirState?.(m.id, m.p); break;
       case 'boat_error': this.onBoatError?.(m.message); break;
       case 'club_host':
         this.clubInfo = { ...this.clubInfo, seed: m.seed, host: m.host || null, agents: m.agents };

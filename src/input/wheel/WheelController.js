@@ -148,6 +148,7 @@ export class WheelController {
     const g = this.game, { vehicle } = planActions(this.rawActions());
     if (vehicle === 'abrir') g.runAction('abrir'), this.enterAt = performance.now() + DOOR_TIME;
     else if (vehicle) g.runAction(vehicle);
+    else if (g.aviation.active) g.aviation.leave();
     else if (g.player.inVehicle) g.hud.message('Pare o carro para sair', 1.5);
     else g.hud.message('Chegue perto da porta do carro', 1.5);
   }
@@ -248,6 +249,7 @@ export class WheelController {
    */
   #gears() {
     const g = this.game, w = this.wheel;
+    if (g.playing && g.aviation.active && w.pressed('reverse')) return g.aviation.toggleGear();     // no avião: trem de pouso
     if (!g.playing || !g.player.inVehicle || g.garages.seated) return;
     const c = g.controller, parado = Math.abs(c.state.vf) < 1.5;
     const toReverse = () => { c.setGear(-1); c.onMessage?.('Ré engatada', 1.2); };

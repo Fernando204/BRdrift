@@ -81,7 +81,7 @@ export class ResidenceManager {
     if (this.place === 'stairs' && !this.apartment && !this.preparingApartment && !this.failed) {
       this.#ensureApartment().catch(err => { this.failed = true; console.error('Residência: não foi possível montar o apartamento.', err); });
     }
-    const onFoot = !g.player.inVehicle && !g.player.inPassengerSeat && !g.boating.active;
+    const onFoot = !g.player.inVehicle && !g.player.inPassengerSeat && !g.aboard;
     this.interaction.update({
       available: g.playing && !this.busy && !!site, place: this.place, onFoot, inVehicle: g.player.inVehicle,
       body: g.player.body, car: g.controller?.state, speed: g.controller?.speedMs ?? 0,

@@ -1,0 +1,33 @@
+{
+  "capacity": 3,
+  "aircraft": [
+    {
+      "id": "sabia", "name": "Sabiá S-172", "category": "Monomotor", "price": 18000,
+      "about": "Asa alta, quatro lugares e motor a pistão. Decola curto, perdoa os erros e é o melhor para aprender.",
+      "colors": ["#f2f1ec", "#b3202a", "#1f4e8c"]
+    },
+    {
+      "id": "carcara", "name": "Carcará X-330", "category": "Esportivo", "price": 42000,
+      "about": "Acrobático de asa baixa e dois lugares: motor forte, rolagem muito rápida e bequilha na cauda.",
+      "colors": ["#c8151b", "#f2b705", "#15171b"]
+    },
+    {
+      "id": "albatroz", "name": "Albatroz AX-300", "category": "Executivo", "price": 120000,
+      "about": "Jato executivo com duas turbinas e trem retrátil: o mais veloz, pesado e estável; pede pista e aproximação longas.",
+      "colors": ["#f4f4f2", "#23324a", "#8f959c"]
+    }
+  ],
+  "hangars": [
+    { "id": "salto-h1", "map": "salto", "name": "Hangar 1", "price": 15000 },
+    { "id": "salto-h2", "map": "salto", "name": "Hangar 2", "price": 15000 },
+    { "id": "praia-h1", "map": "praia", "name": "Hangar 1", "price": 12000 },
+    { "id": "jua-h1", "map": "jua", "name": "Hangar 1", "price": 10000 },
+    { "id": "tupi-h1", "map": "tupi", "name": "Hangar 1", "price": 10000 },
+    { "id": "maraca-h1", "map": "maraca", "name": "Hangar 1", "price": 10000 },
+    { "id": "pitanga-h1", "map": "pitanga", "name": "Hangar 1", "price": 10000 },
+    { "id": "aurora-h1", "map": "aurora", "name": "Hangar 1", "price": 18000 },
+    { "id": "aurora-h2", "map": "aurora", "name": "Hangar 2", "price": 18000 },
+    { "id": "itavera-h1", "map": "itavera", "name": "Hangar 1", "price": 18000 },
+    { "id": "itavera-h2", "map": "itavera", "name": "Hangar 2", "price": 18000 }
+  ]
+}

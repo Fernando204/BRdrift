@@ -34,6 +34,17 @@ export const ACTIONS = [
   ['carreta', 'Engatar / desengatar carreta', ['KeyJ', '']],
   ['jato', 'Ultra propulsores (ligar / desligar)', ['KeyU', '']],
   ['pesca', 'Pesca: fisgar / puxar a linha', ['Space', '']],
+  ['vooPotMais', 'Avião: mais potência', ['KeyW', '']],
+  ['vooPotMenos', 'Avião: menos potência (em zero, freia)', ['KeyS', '']],
+  ['vooSobe', 'Avião: puxar o nariz (sobe)', ['ArrowDown', 'Numpad5']],
+  ['vooDesce', 'Avião: baixar o nariz (desce)', ['ArrowUp', 'Numpad8']],
+  ['vooEsq', 'Avião: rolar à esquerda', ['ArrowLeft', 'Numpad4']],
+  ['vooDir', 'Avião: rolar à direita', ['ArrowRight', 'Numpad6']],
+  ['vooLemeE', 'Avião: leme à esquerda', ['KeyA', '']],
+  ['vooLemeD', 'Avião: leme à direita', ['KeyD', '']],
+  ['vooFreio', 'Avião: frear as rodas', ['Space', '']],
+  ['vooTrem', 'Avião: trem de pouso (no ar)', ['KeyG', '']],
+  ['vooDestino', 'Avião: próximo destino', ['KeyB', '']],
   ['radioEstacao', 'Rádio: trocar estação', ['Comma', '']],
   ['radioMusica', 'Rádio: próxima música', ['Period', '']],
   ['aceitar', 'Convite de amigo: aceitar', ['Digit1', '']],
@@ -52,9 +63,9 @@ const normalizeCode = code => (code === 'ShiftRight' ? 'ShiftLeft' : code === 'C
 /** Ação do teclado → comando do volante; e as que, sem botão, estão no menu rápido dele. */
 const WHEEL_COMMANDS = {
   acao: 'action', partida: 'ignition', cam: 'camera', nitro: 'nitro', up: 'shiftUp', dn: 'shiftDown', hb: 'handbrake',
-  lights: 'lights', sigL: 'sigL', sigR: 'sigR', hazard: 'hazard', map: 'map',
+  lights: 'lights', sigL: 'sigL', sigR: 'sigR', hazard: 'hazard', map: 'map', vooSobe: 'shiftUp', vooDesce: 'shiftDown', vooTrem: 'reverse',
 };
-const QUICK_COMMANDS = new Set(['partida', 'cam', 'lights', 'sigL', 'sigR', 'hazard', 'map', 'man', 'reset', 'modo', 'cabine', 'carreta', 'jato', 'paint', 'night', 'hud', 'radioEstacao', 'radioMusica']);
+const QUICK_COMMANDS = new Set(['partida', 'cam', 'lights', 'sigL', 'sigR', 'hazard', 'map', 'man', 'reset', 'modo', 'cabine', 'carreta', 'jato', 'paint', 'night', 'hud', 'radioEstacao', 'radioMusica', 'vooDestino']);
 const PAD_NAMES = Object.keys(PAD_BUTTONS);
 const PAD_AWAKE_AXIS = 0.2, PAD_AWAKE_TRIGGER = 0.12;   // abaixo disso é ruído: não troca as dicas para o controle
 const SAMPLE_MS = 12;                                    // leitura do controle entre um quadro e outro

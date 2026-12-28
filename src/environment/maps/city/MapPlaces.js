@@ -54,6 +54,10 @@ export function collectPlaces(map) {
     const c = parkingWorld(0, 0), d = parkingWorld(0, -23);
     add({ x: c.x, z: c.z, name: PARKING_SITE.name, sub: `Edifício-garagem e circuitos · ${PARKING_SITE.street}`, dest: { x: d.x, z: d.z }, kind: 'estacionamento' }, { size: scaled(9, 7) });
   }
+  if (map.airport) {
+    const L = map.airport.layout, c = L.toWorld(0, -60), [x, z] = L.access[L.access.length - 1];
+    add({ x: c.x, z: c.z, name: L.site.name, sub: 'Aeroporto · loja de aviões e hangares', dest: { x, z }, kind: 'aeroporto' }, { size: scaled(12, 9) });
+  }
   for (const s of map.garages?.sites || []) {
     const c = s.frame.toWorld(0, -13), d = s.frame.toWorld(0, (s.site.sidewalk || 2.6) + 2);
     add({ x: c.x, z: c.z, name: `Garagem ${s.site.number}`, sub: `Garagem dos jogadores · ${s.site.street}`, dest: d, kind: 'garagem' }, { size: scaled(8, 6) });

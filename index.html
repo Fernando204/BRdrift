@@ -536,6 +536,16 @@
   <div id="drift" class="drift" hidden><div class="drift-points" id="drift-points">0</div><div class="drift-combo"><span id="drift-combo">x1</span><i><b id="drift-bar"></b></i></div><div class="drift-label">Drift</div></div>
   <div id="hud-coins" class="hud-coins coins" hidden>0</div>
   <div id="barco" class="p" hidden><div class="barco-tag">Barco</div><b id="barco-speed">0 nós</b><span id="barco-sub"></span></div>
+  <!-- Voo: só com o jogador pilotando um avião (FlightHud.js) -->
+  <div id="voo" class="p" hidden>
+    <div class="voo-topo"><b id="voo-nome"></b><span id="voo-trem"></span><span id="voo-flap">Flapes</span></div>
+    <canvas id="voo-horizonte" width="132" height="132" aria-hidden="true"></canvas>
+    <div class="voo-num"><span>Velocidade</span><b id="voo-vel">0</b><i>km/h</i></div>
+    <div class="voo-num"><span>Altitude</span><b id="voo-alt">0</b><i>m</i><em id="voo-vs"></em></div>
+    <div class="voo-pot" aria-hidden="true"><i id="voo-pot"></i></div><div class="voo-potn"><span>Potência</span><b id="voo-potn">0%</b></div>
+    <div class="voo-rota"><b id="voo-rumo">000°</b><svg id="voo-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 19 21 12 17 5 21Z"/></svg><span id="voo-alvo"></span></div>
+  </div>
+  <div id="voo-aviso" role="alert" hidden></div>
   <div id="pesca" class="p" hidden>
     <div class="pesca-tag">Pesca</div>
     <div id="pesca-title"></div>
@@ -621,6 +631,21 @@
       <p id="loja-error" class="form-error" role="alert"></p>
     </div>
   </div>
+  <!-- Aviação: hangar (comprar, ver vagas, retirar) e loja de aviões (o modelo em 3D aparece atrás, no palco) -->
+  <div id="hangar" class="ui painel-cidade" hidden>
+    <div class="caixa-card garagem-card hangar-card" role="dialog" aria-labelledby="hangar-title">
+      <div class="caixa-head"><b id="hangar-title">Hangar</b><span id="hangar-sub" class="muted"></span><button id="hangar-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>
+      <div id="hangar-body"></div>
+      <p id="hangar-error" class="form-error" role="alert"></p>
+    </div>
+  </div>
+  <div id="hangar-loja" class="ui" role="dialog" aria-labelledby="aviao-loja-title" hidden>
+    <div id="aviao-palco"></div>
+    <div class="aviao-topo"><b id="aviao-loja-title">Loja de aviões</b><p id="aviao-loja-fala"></p><button id="aviao-loja-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>
+    <div id="aviao-lista" class="aviao-lista"></div>
+    <div id="aviao-ficha" class="aviao-ficha"></div>
+    <div class="aviao-pe"><span id="aviao-carregando" hidden>Trazendo o avião…</span><p id="aviao-loja-error" class="form-error" role="alert"></p></div>
+  </div>
   <div id="central" class="ui painel-cidade" hidden>
     <div class="caixa-card central-card" role="dialog" aria-labelledby="central-title">
       <div class="caixa-head"><b id="central-title">CENTRAL DE <span class="loja-red">FRETES</span></b><span id="central-timer" class="muted small"></span><button id="central-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>
@@ -701,6 +726,23 @@
     <button class="tb hb" data-k="hb" type="button" aria-label="Freio de mão"><svg><use href="#ti-hb"/></svg></button>
     <button class="tb brake" data-k="brake" type="button" aria-label="Frear / ré"><svg><use href="#ti-brake"/></svg></button>
     <button class="tb gas" data-k="accel" type="button" aria-label="Acelerar"><svg><use href="#ti-gas"/></svg></button>
+  </div>
+  <!-- Avião: nariz e rolagem à esquerda; potência, leme e freio à direita -->
+  <div id="tvl" class="tzone tvoo">
+    <button class="tb v-desce" data-k="vooDesce" type="button" aria-label="Baixar o nariz"><svg><use href="#ti-up"/></svg></button>
+    <button class="tb v-esq" data-k="vooEsq" type="button" aria-label="Rolar à esquerda"><svg><use href="#ti-left"/></svg></button>
+    <button class="tb v-dir" data-k="vooDir" type="button" aria-label="Rolar à direita"><svg><use href="#ti-right"/></svg></button>
+    <button class="tb v-sobe" data-k="vooSobe" type="button" aria-label="Puxar o nariz para subir"><svg><use href="#ti-down"/></svg></button>
+  </div>
+  <div id="tvr" class="tzone tvoo">
+    <button class="tb v-mais" data-k="vooPotMais" type="button" aria-label="Mais potência">POT +</button>
+    <button class="tb v-menos" data-k="vooPotMenos" type="button" aria-label="Menos potência (em zero, freia)">POT −</button>
+    <button class="tb v-leme-e" data-k="vooLemeE" type="button" aria-label="Leme à esquerda">◀ leme</button>
+    <button class="tb v-leme-d" data-k="vooLemeD" type="button" aria-label="Leme à direita">leme ▶</button>
+  </div>
+  <div id="tvx" class="tvoo">
+    <button class="tb sm" data-a="aviao-trem" type="button" aria-label="Recolher ou baixar o trem de pouso">TREM</button>
+    <button class="tb sm" data-a="aviao-destino" type="button" aria-label="Próximo destino">ROTA</button>
   </div>
   <div id="tg">
     <button class="tb sm" data-g="up" type="button" aria-label="Subir marcha"><svg><use href="#ti-up"/></svg></button>

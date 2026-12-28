@@ -4,6 +4,7 @@ import { clamp, angleDiff } from '../utils/MathUtils.js';
 export const CameraMode = { CHASE: 0, COCKPIT: 1 };
 
 const _eye = new Vector3();
+const _nose = new Vector3(), _top = new Vector3(), _side = new Vector3();
 const _quat = new Quaternion();
 const _turnY = new Quaternion();
 const _tiltX = new Quaternion();
@@ -45,6 +46,7 @@ export class CameraController {
     this.menuAngle = 0;
     /** (dx, dy, evento) => true se o arrasto já foi usado (ex.: 1ª pessoa no toque, a pé ou no carro). */
     this.onDrag = null;
+    this.flight = { set: false, dir: new Vector3(0, 0, 1), up: new Vector3(0, 1, 0) };   // avião: direção e topo suavizados
     this.#bindPointer(canvas);
   }
 
@@ -117,7 +119,8 @@ export class CameraController {
       this.lookPitch *= k;
     }
 
-    if (ctx.menuOpen) {
+    if (ctx.flight && !ctx.menuOpen) this.#fly(dt, ctx);
+    else if (ctx.menuOpen) {
       this.menuAngle += dt * 0.25;
       const base = ctx.terrainAt ? ctx.terrainAt(K.x, K.z) : 0;   // relevo: a órbita acompanha o chão do carro
       cam.position.set(K.x + Math.sin(this.menuAngle) * 7.5, base + 2.3, K.z + Math.cos(this.menuAngle) * 7.5);
@@ -168,7 +171,39 @@ export class CameraController {
       cam.quaternion.copy(_quat).multiply(FLIP).multiply(_turnY.setFromAxisAngle(AXIS_Y, this.lookYaw)).multiply(_tiltX.setFromAxisAngle(AXIS_X, this.lookPitch));
       cam.fov = 72 + (ctx.fovKick || 0);
     }
+    if (!ctx.flight) cam.near = 0.1;
     cam.updateProjectionMatrix();
+  }
+
+  /**
+   * Avião. De fora: atrás do nariz e da trajetória, com o horizonte quase nivelado (acompanha só parte da rolagem, e o avião
+   * inteiro quando ele aponta para cima ou para baixo, para um looping não virar a câmera de uma vez). De dentro: nos olhos
+   * do piloto, presa à cabine.
+   */
+  #fly(dt, { flight: f, terrainAt }) {
+    const cam = this.camera, F = this.flight;
+    if (this.mode === CameraMode.COCKPIT) {
+      cam.position.copy(f.eye), cam.near = 0.12, cam.fov = 70;
+      cam.quaternion.copy(f.q).multiply(FLIP).multiply(_turnY.setFromAxisAngle(AXIS_Y, this.lookYaw)).multiply(_tiltX.setFromAxisAngle(AXIS_X, this.lookPitch));
+      F.set = false;
+      return;
+    }
+    _nose.set(0, 0, 1).applyQuaternion(f.q), _top.set(0, 1, 0).applyQuaternion(f.q);
+    const steep = _nose.y * _nose.y, k = F.set ? 1 - Math.exp(-dt * 3.6) : 1, rush = Math.min(1, f.speed / f.top);
+    F.set = true;
+    F.dir.lerp(_nose, k).normalize();
+    _side.set(0, 1 - steep * 0.95, 0).addScaledVector(_top, 0.22 + 0.78 * steep);
+    F.up.lerp(_side.normalize(), 1 - Math.exp(-dt * 4)).normalize();
+    _side.crossVectors(F.up, F.dir).normalize();                         // esquerda do piloto
+    _top.crossVectors(F.dir, _side).normalize();
+    const dist = f.distance * (1 + rush * 0.28) * this.zoom, yaw = this.lookYaw, pitch = clamp(Math.atan2(f.height, f.distance) + this.lookPitch, -0.6, 1.4), c = Math.cos(pitch);
+    cam.position.copy(f.pos).addScaledVector(F.dir, -Math.cos(yaw) * c * dist).addScaledVector(_side, Math.sin(yaw) * c * dist).addScaledVector(_top, Math.sin(pitch) * dist);
+    if (terrainAt) cam.position.y = Math.max(cam.position.y, terrainAt(cam.position.x, cam.position.z) + 1);
+    cam.near = 0.5, cam.fov = 60 + rush * 14;
+    const ahead = Math.max(0, 1 - Math.abs(yaw)) * f.distance * 0.35;
+    cam.up.copy(F.up);
+    cam.lookAt(_eye.copy(f.pos).addScaledVector(_top, f.height * 0.34).addScaledVector(F.dir, ahead));
+    cam.up.set(0, 1, 0);
   }
 
   /** Embaixo de uma laje (estacionamento vertical): a câmera de fora não atravessa o teto. */

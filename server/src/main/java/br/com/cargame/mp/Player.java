@@ -2,6 +2,7 @@ package br.com.cargame.mp;
 
 import br.com.cargame.garage.ProfileService.Look;
 import java.io.IOException;
+import java.util.Map;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
@@ -15,6 +16,9 @@ public class Player {
     private volatile String map;              // mapa em que o jogador está (muda ao atravessar o túnel)
     private volatile int stateFlags;
     private volatile double[] stateValues;
+    private volatile Map<String, String> air;       // avião fora do hangar (modelo e pintura); null: nenhum
+    private volatile double[] airState;             // último estado dele
+    private int airTick;
     private volatile String playerId;         // ID público (social/PlayerIds)
     private volatile String soloMap;          // fora de uma sala: o mapa do treino solo (o jogo dele informa)
     private volatile String place;            // lugar dentro do mapa mostrado aos amigos
@@ -53,6 +57,13 @@ public class Player {
         this.stateFlags = flags;
         this.stateValues = values;
     }
+
+    public Map<String, String> air() { return air; }
+    public double[] airState() { return airState; }
+    public void air(Map<String, String> look) { this.air = look; this.airState = null; }
+    public void airState(double[] state) { this.airState = state; }
+    /** Conta os estados do avião: quem está longe recebe só um a cada tantos. */
+    int nextAirTick() { return airTick = (airTick + 1) % 60; }
 
     public void send(String json) {
         if (!session.isOpen()) return;

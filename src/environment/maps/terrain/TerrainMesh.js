@@ -89,6 +89,13 @@ export class TerrainMesh {
     if (this.nearCount > NEAR_KEEP || this.midCount > NEAR_KEEP) this.#evict();
   }
 
+  /** O campo em volta do mapa (só durante os voos); montado na primeira vez. */
+  setRim(on) {
+    if (!on && !this.rim) return;
+    if (!this.rim) this.chunks.parent.add(this.rim = this.#mesh(rimGeometry(this.terrain)));
+    this.rim.visible = on;
+  }
+
   /** Só uma das malhas da região aparece. */
   #show(e, mesh) {
     e.shown = mesh;
@@ -125,6 +132,37 @@ export class TerrainMesh {
     mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;   // vértices já em coordenadas do mundo
     return mesh;
   }
+}
+
+/**
+ * O campo além da malha do relevo, que só se vê voando: uma moldura em volta do quadrado de lado 2E, com a altura da borda no
+ * encontro e cada vez mais perto da média dela até RIM_OUT m para fora.
+ */
+const RIM_OUT = 3600, RIM_STEP = 64, RIM_ROWS = [-48, 0, 90, 320, 900, RIM_OUT];
+export function rimGeometry(terrain) {
+  const E = terrain.coarse.meia, n = Math.round(2 * E / RIM_STEP), ring = [];
+  for (let k = 0; k < n; k++) ring.push([-E + k * RIM_STEP, -E]);
+  for (let k = 0; k < n; k++) ring.push([E, -E + k * RIM_STEP]);
+  for (let k = 0; k < n; k++) ring.push([E - k * RIM_STEP, E]);
+  for (let k = 0; k < n; k++) ring.push([-E, E - k * RIM_STEP]);
+  const H = ring.map(([x, z]) => terrain.heightAt(x * 0.9999, z * 0.9999) - FAR_DROP - 0.4), mean = H.reduce((a, b) => a + b, 0) / H.length;
+  const N = ring.length, R = RIM_ROWS.length, P = new Float32Array(N * R * 3), nor = new Int8Array(N * R * 3), U = new Float32Array(N * R * 2), C = new Uint8Array(N * R * 3).fill(255), I = [];
+  RIM_ROWS.forEach((d, r) => ring.forEach(([x, z], i) => {
+    const v = r * N + i, k = (E + d) / E, t = smooth(d, 0, RIM_OUT * 0.6), sink = d < 0 ? 5 : 0;      // a primeira fileira entra por baixo da malha
+    P[v * 3] = x * k, P[v * 3 + 1] = H[i] + (mean - H[i]) * t - sink, P[v * 3 + 2] = z * k;
+    nor[v * 3 + 1] = 127, U[v * 2] = x * k * UV_SCALE, U[v * 2 + 1] = z * k * UV_SCALE;
+    if (r === R - 1) return;
+    const a = v, b = r * N + (i + 1) % N;
+    I.push(a, b, a + N, b, b + N, a + N);
+  }));
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(P, 3));
+  g.setAttribute('normal', new BufferAttribute(nor, 3, true));
+  g.setAttribute('uv', new BufferAttribute(U, 2));
+  g.setAttribute('color', new BufferAttribute(C, 3, true));
+  g.setIndex(I);
+  g.computeBoundingSphere();
+  return g;
 }
 
 /**

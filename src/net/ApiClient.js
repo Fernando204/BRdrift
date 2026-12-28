@@ -89,6 +89,15 @@ export class ApiClient {
   transportCars(cars, garage) { return this.request('POST', '/garage/transport', { cars, garage }); }
   buyGarage(garage) { return this.request('POST', '/garages/buy', { garage }); }
   /** Vitrine da concessionária hoje (igual para todos) e o que você já comprou nela. */
+  /** Aviação: catálogo (preços, cores), aviões e hangares do jogador. Quem cobra e confere vagas é o servidor. */
+  aviationCatalog() { return this.request('GET', '/aviation/catalog'); }
+  aviation() { return this.request('GET', '/aviation'); }
+  buyHangar(hangar) { return this.request('POST', '/aviation/hangars/buy', { hangar }); }
+  buyAircraft(model, color, hangar) { return this.request('POST', '/aviation/aircraft/buy', { model, color, hangar }); }
+  takeOutAircraft(aircraft, hangar) { return this.request('POST', '/aviation/takeout', { aircraft, hangar }); }
+  storeAircraft(hangar) { return this.request('POST', '/aviation/store', { hangar }); }
+  /** Avião perdido (queda, saiu da partida voando): volta para um hangar com vaga, sem custo. */
+  recoverAircraft(keepalive = false) { return this.request('POST', '/aviation/recover', {}, keepalive); }
   dealer() { return this.request('GET', '/dealer'); }
   dealerBuy(cycle, slot, garage) { return this.request('POST', '/dealer/buy', { cycle, slot, garage }); }
   paint(carId, colors, fullColor) { return this.request('POST', '/garage/paint', { carId, colors, fullColor }); }

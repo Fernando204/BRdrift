@@ -197,7 +197,62 @@
 .travel-bar span{display:block;width:200%;height:100%;background:repeating-linear-gradient(90deg,var(--giz) 0 20px,transparent 20px 34px);animation:faixa-anda .5s linear infinite}
 @keyframes faixa-anda{to{transform:translateX(-34px)}}
 
+/* viagem de avião: faixas de nuvem no lugar do túnel */
+#travel.voo{background:linear-gradient(#2b6ea6,#a9cde2)}
+#travel.voo .travel-tunnel i{border-color:rgba(255,255,255,.75);border-radius:50%;border-bottom:4px solid rgba(255,255,255,.75);width:420px;height:120px;left:-210px;top:-60px;filter:blur(6px)}
+
+/* ---------------------------------------------------------------- hangar e loja de aviões */
+.aviao-foto{display:block;width:100%;height:84px;background:center/contain no-repeat}
+.hangar-card{width:min(620px,100%)}
+.vagas{display:flex;flex-direction:column;gap:3px;margin-top:18px}
+.vaga{display:grid;grid-template-columns:128px 1fr auto;align-items:center;gap:14px;min-height:84px;padding:6px 14px 6px 8px;border-radius:2px;background:var(--asfalto-2)}
+.vaga .aviao-foto{height:72px}
+.vaga b{display:block;font:800 20px/1.1 var(--f-placa);text-transform:uppercase}
+.vaga .cor,.aviao-cores button[data-color]{background:var(--c)}
+.vaga .cor{display:inline-block;width:11px;height:11px;margin-right:7px;border-radius:50%;box-shadow:0 0 0 1px var(--guia);vertical-align:-1px}
+.vaga.vazia{display:flex;justify-content:center;background:none;box-shadow:inset 0 0 0 1px var(--guia);color:var(--giz-2)}
+#hangar-loja{z-index:30;pointer-events:none}
+#hangar-loja>:not(#aviao-palco){position:absolute}
+#hangar-loja :is(button,label,.aviao-ficha,.aviao-lista){pointer-events:auto}
+#aviao-palco{position:absolute;inset:0;pointer-events:auto;cursor:grab;touch-action:none}
+#aviao-palco:active{cursor:grabbing}
+.aviao-topo{left:28px;right:28px;top:calc(22px + env(safe-area-inset-top,0px));display:grid;grid-template-columns:1fr auto;gap:2px 20px;align-items:start}
+.aviao-topo b{font:800 34px/1 var(--f-placa);text-transform:uppercase}
+.aviao-topo p{grid-column:1;margin:0;color:var(--giz-2);font-size:16px}
+.aviao-topo .fechar{grid-area:1/2/3}
+.aviao-lista{left:28px;top:118px;width:216px;display:flex;flex-direction:column;gap:3px}
+.aviao-item{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 8px;padding:8px 14px 11px;border:0;border-radius:2px;background:var(--asfalto-2);color:var(--giz);text-align:left;cursor:pointer;transition:background var(--rapido)}
+.aviao-item>:is(.aviao-foto,.small){grid-column:1/-1}
+.aviao-item b{font:800 17px/1.1 var(--f-placa);text-transform:uppercase;white-space:nowrap}
+.aviao-item .coins{font-size:15px}
+.aviao-item:hover{background:var(--asfalto-3)}
+.aviao-item.on{background:var(--asfalto-3);box-shadow:inset 0 0 0 3px var(--placa)}
+.aviao-ficha{right:28px;top:118px;bottom:28px;width:352px;overflow:auto;padding:20px 22px 20px;border-radius:2px;background:var(--asfalto-1);font-size:14.5px}
+.aviao-ficha h3{margin:2px 0 8px;font:800 32px/1 var(--f-placa);text-transform:uppercase}
+.aviao-ficha p{margin:0 0 14px;line-height:1.45}
+.aviao-barra{display:grid;grid-template-columns:104px 1fr;align-items:center;margin-bottom:7px;font-size:13.5px}
+.aviao-barra i{height:8px;background:var(--asfalto-3)}
+.aviao-barra b{display:block;height:100%;background:var(--placa)}
+.aviao-ficha dl{margin:14px 0}
+.aviao-ficha dl div{display:flex;justify-content:space-between;gap:14px;padding:5px 0;border-top:1px solid var(--asfalto-3)}
+.aviao-ficha dt{color:var(--giz-2)}.aviao-ficha dd{margin:0;text-align:right}
+.aviao-cores{display:flex;align-items:center;gap:8px}
+.aviao-cores button[data-color]{width:36px;height:36px;border:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);cursor:pointer}
+.aviao-cores button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--asfalto-1),0 0 0 6px var(--placa)}
+.aviao-cores .btn{margin-left:auto}
+.aviao-compra{position:sticky;bottom:-20px;margin:12px -22px -20px;padding:2px 22px 18px;background:var(--asfalto-1)}
+.aviao-compra .garagem-foot{margin-top:12px}
+.aviao-nota{margin:16px 0 0!important}
+.aviao-ficha .loja-garagens{margin-top:10px}
+.aviao-pe{left:280px;right:410px;bottom:28px;text-align:center}
+body.na-loja-de-avioes :is(#hud>:not(#hangar-loja),#touch,#tags){display:none!important}
+
 @media (max-width:760px){
+  .vaga{grid-template-columns:84px 1fr auto}.vaga .aviao-foto{height:52px}
+  .aviao-lista{left:0;right:0;top:auto;bottom:46%;width:auto;flex-direction:row}
+  .aviao-item{flex:1;padding:6px 8px}.aviao-item .aviao-foto{height:40px}.aviao-item b{font-size:14px}
+  .aviao-ficha{left:0;right:0;top:auto;bottom:0;width:auto;height:46%}
+  .aviao-pe{left:0;right:0;bottom:62%}
   .caixa-card{padding:18px 16px}
   .transporte-cols,.central-body{grid-template-columns:1fr}
   #transporte-cars,.central-list{max-height:none}
@@ -212,6 +267,9 @@
 }
 @media (max-width:440px){.loja-grid{grid-template-columns:1fr}}
 @media (max-height:500px){
+  .aviao-topo{top:10px}.aviao-topo b{font-size:24px}.aviao-topo p{font-size:13px}
+  .aviao-lista{top:64px;width:170px}.aviao-item{padding:3px 10px 6px}.aviao-item .aviao-foto{height:44px}.aviao-item b{font-size:13px}.aviao-item .coins{font-size:12px}.aviao-item .small{display:none}
+  .aviao-ficha{top:64px;bottom:10px;width:300px;padding:12px 14px}
   .caixa-card,.taxi-card{padding-block:14px}
   .corrida-card{padding-top:0}.corrida-card::before{margin-bottom:12px}
   .caixa-head b{font-size:23px}

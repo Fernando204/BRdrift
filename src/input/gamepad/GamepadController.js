@@ -36,6 +36,7 @@ export function contextOf(game) {
   if (!game.playing || game.panelOpen || game.vehicleCustomization?.open) return 'menu';
   if (game.workshop?.active) return 'workshop';
   if (game.garages?.seated) return 'seat';
+  if (game.aviation?.active) return 'plane';
   if (game.boating?.active) return game.boating.role === 'pilot' ? 'boat' : 'boatPassenger';
   if (game.player?.inPassengerSeat) return 'passenger';
   if (game.fishing?.onShore) return 'fishing';
@@ -160,7 +161,7 @@ export class GamepadController {
         if (g.session.loggedIn) return g.hud.message('No modo online a pintura é feita na oficina', 2);
         return input.handlers.edit?.();
       // de apertar: os mesmos comandos das teclas; os de segurar (freio de mão, nitro, correr…) são lidos pelo jogo
-      case 'sigL': case 'sigR': case 'hazard': case 'up': case 'dn': case 'map': case 'pesca':
+      case 'sigL': case 'sigR': case 'hazard': case 'up': case 'dn': case 'map': case 'pesca': case 'vooTrem': case 'vooDestino':
         return input.handlers[command]?.();
     }
   }
@@ -172,6 +173,7 @@ export class GamepadController {
       g.runAction('abrir');
       this.enterAt = performance.now() + DOOR_TIME;
     } else if (vehicle) g.runAction(vehicle);
+    else if (g.aviation.active) g.aviation.leave();
     else if (g.player.inVehicle) g.hud.message('Pare o carro para sair', 1.5);
     else if (!g.garages.active && !g.club.active && !g.residence.active) g.hud.message('Chegue perto da porta do carro', 1.5);
   }
@@ -203,12 +205,13 @@ export class GamepadController {
       actions: this.rawActions(),
       hud: HUD_NOW.map(read).filter(Boolean),
       services: HUD_SERVICES.map(read).filter(Boolean),
-      noCar: away || g.boating.active || g.player.inPassengerSeat,
+      noCar: away || g.aboard || g.player.inPassengerSeat,
+      plane: g.aviation.active && { gear: !!g.aviation.plane?.flight.config.gear.retract },
       cockpit: g.inCockpit, cabinLight: !!c?.cabinLight,
       lights: c?.activeLights, manual: !!c?.manual, engineOn: !!c?.engineOn, driving: dirigindo,
       city: !!g.world.map?.gps, drift: g.settings.driftMode,
       truck: g.trailer.active, thrusters: !!c?.tuning?.thrusters && dirigindo,
-      canEdit: !dirigindo && !g.session.loggedIn && !g.boating.active && !g.player.inPassengerSeat, editing: g.editMode,
+      canEdit: !dirigindo && !g.session.loggedIn && !g.aboard && !g.player.inPassengerSeat, editing: g.editMode,
       hudHidden: g.interfaceHidden, radio: RADIO_STATIONS[g.music?.station],
     };
   }
@@ -270,7 +273,7 @@ export class GamepadController {
     }
     if (!x && !y) return;
     const fp = game.player.firstPerson;
-    if (!game.player.inVehicle && !game.boating.active && !game.garages.seated) {   // a pé e de carona: a mira
+    if (!game.player.inVehicle && !game.aboard && !game.garages.seated) {   // a pé e de carona: a mira
       fp.yaw -= x * speed;
       fp.pitch = clamp(fp.pitch - down * speed, -1.55, 1.55);
       return;

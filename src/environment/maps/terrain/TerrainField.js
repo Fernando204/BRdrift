@@ -193,6 +193,32 @@ export class TerrainField {
     return this.k0 + this.k1 * (w * hf + (1 - w) * hg);
   }
 
+  /**
+   * Nivela a grade no retângulo { x, z, c, s, hu, hv } na cota média dele e suaviza a encosta em `blend` metros em volta
+   * (aeroporto). Devolve a cota. Os valores são desta carga do mapa: o arquivo do relevo não muda.
+   */
+  grade({ x, z, c, s, hu, hv }, blend) {
+    if (!this.active) return 0;
+    const F = this.fine, R = Math.hypot(hu, hv) + blend, dist = (px, pz) => {
+      const dx = px - x, dz = pz - z;
+      return Math.hypot(Math.max(0, Math.abs(dx * c + dz * s) - hu), Math.max(0, Math.abs(-dx * s + dz * c) - hv));
+    };
+    const span = (G, fn) => {
+      const lo = q => Math.max(0, Math.floor((q - R + G.meia) / G.passo)), hi = q => Math.min(G.n - 1, Math.ceil((q + R + G.meia) / G.passo));
+      for (let i = lo(z); i <= hi(z); i++) for (let j = lo(x); j <= hi(x); j++) fn(i * G.n + j, dist(j * G.passo - G.meia, i * G.passo - G.meia));
+    };
+    let sum = 0, n = 0;
+    span(F, (o, d) => { if (d === 0) sum += F.v[o], n++; });
+    if (!n) return this.rawHeightAt(x, z);
+    const level = Math.round(sum / n);
+    // uma célula a mais em volta: o piso do aeroporto nunca fica sobre um triângulo que já desce
+    for (const G of [F, this.coarse]) span(G, (o, d) => {
+      const t = Math.min(1, Math.max(0, (d - F.passo * 1.5) / blend)), k = t * t * (3 - 2 * t);
+      if (t < 1) G.v[o] = Math.round(level + (G.v[o] - level) * k);
+    });
+    return this.k0 + this.k1 * level;
+  }
+
   /** Gradiente suavizado (dh/dx, dh/dz, adimensional: 0,1 = rampa de 10%) em out.gx, out.gz. */
   gradientAt(x, z, out, refY) {
     if (refY !== undefined && this.decks) {

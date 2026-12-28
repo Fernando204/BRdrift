@@ -85,7 +85,7 @@ export class DealerManager {
   /** Botão FALAR COM O VENDEDOR: a pé, diante do balcão. */
   availableAction() {
     const g = this.game;
-    if (!this.exterior || this.open || !g.playing || g.player.inVehicle || g.player.inPassengerSeat || g.boating.active) return null;
+    if (!this.exterior || this.open || !g.playing || g.player.inVehicle || g.player.inPassengerSeat || g.aboard) return null;
     const b = g.player.body;
     return atDealerDesk(b.x, b.z) ? ['concessionaria', 'FALAR COM O VENDEDOR', g.input.label('acao')] : null;
   }

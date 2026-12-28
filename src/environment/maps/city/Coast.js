@@ -34,9 +34,10 @@ export class Coast {
     this.orla = L.orla;
     this.promenade = L.calcadao;             // de que x a que x vai o calçadão
     this.pier = L.pier;
-    this.palms = L.coqueiros;
-    this.umbrellas = L.guardasois;
-    this.kiosks = L.quiosques;
+    const free = ([x, z]) => !map.airport?.layout.reserved(x, z, 4);      // a via do aeroporto atravessa a praia
+    this.palms = L.coqueiros.filter(free);
+    this.umbrellas = L.guardasois.filter(free);
+    this.kiosks = L.quiosques.filter(free);
     this.hills = L.morros.map(([x, z, rx, h, rz]) => ({ x, z, rx, h, rz }));
     this.lighthouse = L.farol;
     this.lim = L.limites;

@@ -112,6 +112,8 @@ export class GamepadNavigator {
     if (g.fishShop?.open) return { id: 'fish', roots: [$('#caixa')], first: '#caixa-list input', back: () => g.fishShop.close() };
     if (g.garages?.transport.open) return { id: 'transport', roots: [$('#transporte')], first: '#transporte-cars input:not(:disabled)', back: () => g.garages.transport.close() };
     if (g.garages?.open) return { id: 'garage', roots: [$('#garagem')], first: '#garagem-body button', back: () => g.garages.panel.close() };
+    if (g.aviation?.shop.panel.open) return { id: 'aviao-loja', roots: [$('#hangar-loja')], first: '#aviao-lista button', back: () => ($('#aviao-ficha [data-act="cancel"]') || $('#aviao-loja-close')).click() };
+    if (g.aviation?.yard.panel.open) return { id: 'hangar', roots: [$('#hangar')], first: '#hangar-body button:not(:disabled)', back: () => g.aviation.yard.panel.close() };
     if (g.guru?.open) return { id: 'guru', roots: [$('#guru .guru-body:not([hidden])'), $('#guru .garagem-foot')], tabs: '#guru-abas button', first: '#guru-leave', back: () => g.guru.panel.close() };
     if (g.dealer?.open) return { id: 'dealer', roots: [$('#concessionaria')], first: '#loja-cars button', back: () => this.#dealerBack() };
     if (g.race?.panel.open) return { id: 'race', roots: [$('#corrida-painel')], first: '#cp-body .btn-primary', back: () => g.race.panel.close() };

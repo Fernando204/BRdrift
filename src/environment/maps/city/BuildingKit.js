@@ -139,6 +139,7 @@ export class BuildingKit {
         const h = this.terrain.lotHeight(k / 11);   // NaN se os lotes não conferem com o relevo: o chão da frente
         lot.base = Number.isFinite(h) ? h : this.terrain.heightAt(fx, fz);
       }
+      const solids = this.obstacles.length;
       switch (tipo) {
         case CASA: case SOBRADO: lot.house(tipo === SOBRADO ? 2 : 1, recuo, gu); break;
         case CASA_SIMPLES: lot.simpleHouse(floors || 1, recuo, gu); break;
@@ -156,6 +157,7 @@ export class BuildingKit {
         case OBRA: lot.construction(Math.max(3, floors)); break;
         case PATIO: lot.containerYard(); break;
       }
+      lot.setTops(solids);
       if (this.terrain) placed.push(lot);
     }
     if (!this.terrain) return;
@@ -338,6 +340,7 @@ class Lot {
     this.front = -d / 2;
     this.sidewalk = 0.19;
     this.base = 0;            // cota do platô (só com relevo): soma-se a todas as alturas do lote
+    this.boxes = [];          // [u, v, meia largura, meia profundidade, topo] de cada peça (setTops)
   }
 
   pick(list) { return list[(this.r() * list.length) | 0]; }
@@ -345,8 +348,24 @@ class Lot {
   /** Peça centrada em (u, v) do lote, base em y, medidas su (ao longo de u) x sy x sv; rot: gira 90°. */
   box(kind, u, v, y, su, sy, sv, color, f0 = 0, f1 = 0, f2 = 0, f3 = 0, rot = false) {
     const x = this.x + this.c * u - this.s * v, z = this.z + this.s * u + this.c * v;
+    this.boxes.push([u, v, su / 2, sv / 2, y + this.base + sy]);
     if (rot) this.kit.put(kind, x, y + this.base, z, this.a + Math.PI / 2, sv, sy, su, color, f0, f1, f2, f3);
     else this.kit.put(kind, x, y + this.base, z, this.a, su, sy, sv, color, f0, f1, f2, f3);
+  }
+
+  /** Topo de cada obstáculo do lote (7º elemento, cota absoluta): a peça mais alta em cima dele. É o que os aviões consultam. */
+  setTops(from) {
+    const O = this.kit.obstacles;
+    for (let i = from; i < O.length; i++) {
+      const o = O[i], dx = o[0] - this.x, dz = o[1] - this.z, u = dx * this.c + dz * this.s, v = -dx * this.s + dz * this.c;
+      let top = -Infinity;
+      for (const b of this.boxes) {
+        const du = Math.abs(b[0] - u), dv = Math.abs(b[1] - v);
+        if ((du < b[2] && dv < b[3]) || (du < o[4] && dv < o[5])) top = Math.max(top, b[4]);
+      }
+      if (top > -Infinity) o[6] = top;
+    }
+    this.boxes = null;
   }
 
   /** Obstáculo retangular no referencial do lote. */

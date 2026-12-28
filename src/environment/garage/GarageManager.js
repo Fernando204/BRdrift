@@ -171,7 +171,7 @@ export class GarageManager {
   outsideAction() {
     const g = this.game;
     if (!this.exterior || this.open || this.busy || !g.playing || g.club.active || g.residence.active || g.workshop.active
-      || g.boating.active || g.player.inPassengerSeat) return null;
+      || g.aboard || g.player.inPassengerSeat) return null;
     const inCar = g.player.inVehicle;
     if (inCar && g.controller.speedMs > MAX_SPEED) return null;
     const p = inCar ? g.controller.state : g.player.body, s = this.#siteAt(p.x, p.z, inCar);

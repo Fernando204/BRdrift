@@ -53,7 +53,7 @@ export class DriftGuru {
    */
   availableAction() {
     const g = this.game;
-    if (this.open || !g.playing || g.trail.active || g.player.inPassengerSeat || g.boating.active) return null;
+    if (this.open || !g.playing || g.trail.active || g.player.inPassengerSeat || g.aboard) return null;
     if (g.player.inVehicle) {
       const s = g.controller.state;
       if (Math.hypot(s.vx, s.vz) > 3) return null;

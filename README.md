@@ -130,6 +130,39 @@ Cidade grande (raio de 2,9 km, uns 20 mil lotes) no vale de um rio, com relevo p
 - **Viadutos** (`src/environment/maps/city/Viaducts.js`): o tabuleiro é um segundo piso do relevo. As consultas de altura recebem a altura de quem pergunta (`terrain.heightAt(x, z, refY)`), então quem está em cima fica em cima e quem passa por baixo não é puxado.
 - **Corridas:** 8 percursos de rua em regiões diferentes, mais as 5 provas do edifício-garagem.
 
+## Aviação
+
+Toda cidade tem um aeroporto (✈ no mapa): pista de 920 m com luzes e números do rumo, taxiamento, pátio, torre, terminal, hangares, loja e acesso pela rua. Ninguém começa com avião nem hangar; tudo é comprado com moedas.
+
+1. **Hangar:** a pé diante da porta, tecla de ação (**G**). Cada um tem 3 vagas (Jua, Tupi, Maracá e Pitanga 10.000; Enseada do Sol 12.000; Salto 15.000; Monte Aurora e Itaverá 18.000).
+2. **Loja de aviões:** no balcão, **G** abre a vitrine 3D (fora, cabine, cores e ficha). O avião comprado vai para o hangar escolhido.
+3. **Retirar e guardar:** no painel do hangar, "Retirar" põe o avião no pátio com você a bordo (a frente precisa estar livre). Para guardar, pare diante de um hangar seu, em qualquer cidade.
+
+| Avião | Inspirado em | Preço | Máxima | Caráter |
+|---|---|---|---|---|
+| Sabiá S-172 (monomotor) | Cessna 172S | 18.000 | 227 km/h | estável, decola e pousa curto |
+| Carcará X-330 (esportivo) | Extra 330 | 42.000 | 403 km/h | rola e sobe muito rápido |
+| Albatroz AX-300 (executivo) | Embraer Phenom 300E | 120.000 | 594 km/h | jato, trem recolhível, pede mais pista |
+
+| Teclado | Função |
+|---|---|
+| W / S | potência (em zero, S freia no chão) |
+| ↓ / ↑ | nariz para cima / para baixo |
+| ← / → | rolagem (no chão também vira a bequilha) |
+| A / D | leme |
+| Espaço | freio no chão |
+| G | trem de pouso no ar; parado, guardar ou desembarcar |
+| B | escolhe a cidade de destino |
+
+No controle: analógico esquerdo para nariz e rolagem, RT/LT potência, LB/RB leme, A freio. No volante: girar rola, borboletas mexem no nariz, acelerador é a potência. No toque, os botões do avião entram no lugar dos do carro.
+
+- **Entre cidades:** ao cruzar o limite do espaço aéreo, o avião segue para a cidade do rumo (ou a escolhida com B) e chega alinhado com a pista. O carro aparece no estacionamento do aeroporto.
+- **Batida, água ou pouso duro:** resgate sem custo; o avião volta para o hangar. Sair do jogo com ele fora também o devolve.
+- **Servidor** (`/api/aviation/*`, catálogo em `server/src/main/resources/aviation.json`): preços, vagas e posse são conferidos lá. Só um avião por conta fica fora.
+- **Rede:** 12 estados por segundo voando e 2 parado (`air`, `air_state`); o modelo dos outros só carrega a menos de 1.500 m.
+- **Avião novo:** script em `blender/scripts/avioes/` → GLB em `assets/models/aircraft/` (nomes de peças como nos outros), entrada em `src/aviation/aircraft.config.js` e em `aviation.json`, `python tools/embed_assets.py`, `node tools/gerar_fotos_avioes.mjs` e `npm run build`.
+- **Aeroporto novo:** entrada em `src/environment/airport/airports.config.js`; `test/Airport.test.js` confere ruas, táxi e hangares.
+
 ## Desenvolvimento
 
 O código-fonte está em `src/` (módulos ES). O navegador carrega o pacote compilado `dist/game.js`, que vai versionado para o jogo abrir sem compilar nada.
