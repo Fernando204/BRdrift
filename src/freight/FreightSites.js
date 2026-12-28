@@ -1,3 +1,4 @@
+import PRAIA from '../environment/maps/praia.sites.json' with { type: 'json' };
 import AURORA from '../environment/maps/aurora.sites.json' with { type: 'json' };
 
 /**
@@ -22,7 +23,7 @@ export const CITY_NAMES = {
 
 export const FREIGHT_SITES = Object.freeze({
   salto: { carga: { x: 2535.4, z: -125.5, a: 0.1475, street: 'Rodovia João Guimarães' }, descarga: { x: -2276.8, z: 1857.5, a: 0.2986, street: 'Rua Theresa Benedetti' } },
-  praia: { carga: { x: -6.2, z: -232.5, a: 1.5708, street: 'Avenida Central' }, descarga: { x: 339.5, z: -347.5, a: 1.5708, street: 'Rua das Redes' } },
+  praia: { carga: PRAIA.freight.carga, descarga: PRAIA.freight.descarga },       // escolhidos por tools/gerar_praia.py
   jua: { carga: { x: 395.2, z: 57.5, a: -3.074, street: 'Rua do Rosário' }, descarga: { x: 424, z: -138.4, a: -1.8546, street: 'Rua do Cruzeiro' } },
   tupi: { carga: { x: -456.9, z: -114.6, a: 0.2606, street: 'Estrada do Mar' }, descarga: { x: -518, z: 95.4, a: 1.3917, street: 'Rua dos Ipês' } },
   maraca: { carga: { x: -535, z: -90.5, a: 2.8578, street: 'Estrada do Mar' }, descarga: { x: -379.1, z: -62.1, a: -0.0075, street: 'Rua do Pescador' } },

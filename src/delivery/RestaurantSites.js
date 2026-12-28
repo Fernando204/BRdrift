@@ -182,16 +182,3 @@ export function lotWalls(site) {
   const L = siteLayout(site), fenceU = L.side > 0 ? L.lot.u0 : L.lot.u1 - 0.25;
   return [[L.lot.u0, site.d - 0.25, L.lot.u1, site.d], [fenceU, 1.5, fenceU + 0.25, site.d - 0.25]];
 }
-
-/** Sobreposição (SAT) do terreno com um retângulo girado [x, z, cos, sin, meia largura, meia profundidade]. */
-export function lotOverlaps(site, rect, shrink = 0.2) {
-  const f = frameOf(site), c = f.toWorld(0, site.d / 2);
-  const A = [c.x, c.z, f.c, f.s, site.w / 2, site.d / 2];
-  const axes = [[A[2], A[3]], [-A[3], A[2]], [rect[2], rect[3]], [-rect[3], rect[2]]];
-  for (const [ax, az] of axes) {
-    const proj = R => { const m = R[0] * ax + R[1] * az, e = Math.abs((R[2] * ax + R[3] * az) * R[4]) + Math.abs((-R[3] * ax + R[2] * az) * R[5]); return [m - e, m + e]; };
-    const [a0, a1] = proj(A), [b0, b1] = proj(rect);
-    if (a1 - shrink <= b0 || b1 - shrink <= a0) return false;
-  }
-  return true;
-}

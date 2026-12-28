@@ -11,6 +11,7 @@ import { POSTOS } from '../src/environment/maps/city/postos.js';
 import { inLot, entrancePoint } from '../src/delivery/RestaurantSites.js';
 
 const AURORA = JSON.parse(readFileSync('src/environment/maps/aurora.sites.json', 'utf8'));   // lugares de Monte Aurora (tools/gerar_aurora.py)
+const PRAIA = JSON.parse(readFileSync('src/environment/maps/praia.sites.json', 'utf8'));     // e da Enseada do Sol (tools/gerar_praia.py)
 const J = p => JSON.parse(readFileSync(p, 'utf8'));
 const CITY = {
   salto: { dir: 'salto_de_pirapora', name: 'Salto de Pirapora', limit: 2900, cell: 62, max: 300, style: 'urbano', seed: 71 },
@@ -51,17 +52,17 @@ const RESTAURANTS = [
 
   // Enseada do Sol: orla e ruas da praia (madeira, cores claras, guarda-sóis de palha)
   R('praia', 'moqueca-enseada', 'brasileira', 'Moqueca da Enseada', 'Frutos do mar na beira da praia', ['#0077b6', '#03314b', '#ffb703'], 'fish',
-    { x: 45.04, z: 439, a: -3.1349, w: 30, d: 24, side: 1, walk: 2.2, street: 'Avenida Beira-Mar' }, { sig: 'Moqueca de peixe para 2' }),
+    { ...PRAIA.restaurants['moqueca-enseada'], side: 1 }, { sig: 'Moqueca de peixe para 2' }),
   R('praia', 'sol-burger', 'fastfood', 'Sol Burger Express', 'Do mar direto para o combo', ['#ff8800', '#1b263b', '#ffe066'], 'sun',
-    { x: -435.47, z: 455.67, a: 3.0651, w: 30, d: 24, side: -1, walk: 2.2, street: 'Avenida Beira-Mar' }),
+    { ...PRAIA.restaurants['sol-burger'], side: -1 }),
   R('praia', 'temakeria-onda', 'japones', 'Temakeria Onda', 'Temaki de frente para o mar', ['#00a6a6', '#0b2027', '#ef476f'], 'wave',
-    { x: 735.8, z: 486.8, a: -3.0123, w: 30, d: 24, side: 1, walk: 2.2, street: 'Avenida Beira-Mar' }, { min: 4 }),
+    { ...PRAIA.restaurants['temakeria-onda'], side: 1 }, { min: 4 }),
   R('praia', 'brisa-do-mar', 'pizzaria', 'Pizzaria Brisa do Mar', 'Pizza de camarão é a da casa', ['#2a9d8f', '#4a2511', '#f4a261'], 'pizza',
-    { x: 172.5, z: 163.8, a: -3.1416, w: 30, d: 24, side: -1, walk: 2.2, street: 'Avenida das Palmeiras' }, { sig: 'Pizza grande de camarão' }),
+    { ...PRAIA.restaurants['brisa-do-mar'], side: -1 }, { sig: 'Pizza grande de camarão' }),
   R('praia', 'coqueiral', 'lanchonete', 'Açaí & Lanches Coqueiral', 'Açaí na tigela e sanduíche natural', ['#6a2c70', '#2d1436', '#9bc53d'], 'coconut',
-    { x: -6.2, z: -2.5, a: 1.5708, w: 30, d: 24, side: 1, walk: 2.2, street: 'Avenida Central' }),
+    { ...PRAIA.restaurants['coqueiral'], side: 1 }),
   R('praia', 'taco-surf', 'mexicano', 'Taco Surf', 'Tacos de peixe e limonada', ['#ef476f', '#073b4c', '#ffd166'], 'taco',
-    { x: -339.5, z: -2.5, a: -1.5708, w: 30, d: 24, side: -1, walk: 2.2, street: 'Rua das Âncoras' }),
+    { ...PRAIA.restaurants['taco-surf'], side: -1 }),
 
   // Jua: cidade colonial (casarões caiados, janelas coloridas, telhado de barro)
   R('jua', 'casarao-mineiro', 'tradicional', 'Casarão Mineiro', 'Fogão a lenha e doce de leite', ['#1d4e89', '#2b2118', '#f2c14e'], 'pot',

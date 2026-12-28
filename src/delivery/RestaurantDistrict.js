@@ -5,7 +5,7 @@ import { ROAD_Y } from '../environment/maps/city/Curbs.js';
 import { siteRect } from '../environment/maps/terrain/sites.js';
 import { PLACES, restaurantsIn } from './DeliveryRules.js';
 import {
-  siteLayout, frameOf, inLot, nearSite, siteSolids, siteCircles, lotWalls, lotOverlaps, drivewayOf, FLOOR_Y,
+  siteLayout, frameOf, inLot, nearSite, siteSolids, siteCircles, lotWalls, drivewayOf, FLOOR_Y,
 } from './RestaurantSites.js';
 import { INTERIOR_MATERIALS, createRestaurantMaterials } from './RestaurantKit.js';
 import { roomLit } from '../environment/RoomLight.js';
@@ -54,7 +54,7 @@ export class RestaurantDistrict {
     for (const e of this.list) {
       if (!nearSite(e.site, x, z, r + 4)) continue;
       if (rect) {
-        if (this.map.v2 ? inLot(e.site, x, z, 0.3) : lotOverlaps(e.site, rect)) return true;
+        if (inLot(e.site, x, z, 0.3)) return true;
       } else if (inLot(e.site, x, z, r + 0.5)) return true;
     }
     return false;
@@ -77,7 +77,7 @@ export class RestaurantDistrict {
   }
 
   driveways() {
-    return this.map.v2 ? this.list.map(e => drivewayOf(e.site)) : [];
+    return this.list.map(e => drivewayOf(e.site));
   }
 
   /** Relevo: cada terreno fica plano na cota do meio-fio da entrada dos carros (TerrainField.addSite). */

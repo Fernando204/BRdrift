@@ -8,6 +8,7 @@ import { createCanvasTexture, noiseFill } from '../../textures.js';
 import { surface } from '../../surfaces.js';
 import { leafTint } from '../../flora.js';
 import { SeaWater, SEA_Y } from './SeaWater.js';
+import { ROAD_Y } from './Curbs.js';
 import { Boat, BOAT_KINDS } from './Boat.js';
 import { seededRandom } from '../../../utils/MathUtils.js';
 
@@ -18,9 +19,10 @@ import { seededRandom } from '../../../utils/MathUtils.js';
  * área jogável (a cidade, a estrada da serra e, a pé, o pier sobre o mar).
  */
 export { SEA_Y };
-const SAND_Y = 0.03, PROMENADE_Y = 0.045;
+const SAND_Y = 0.03, PROMENADE_Y = ROAD_Y + 0.15;      // o calçadão tem a altura das calçadas (StreetSurfaces.buildPlazas)
 const DECK_Y = 1.15, RAMP = 7;
 const HEAD = { half: 8, depth: 9 };          // "T" no fim do pier
+const KIOSK_COLORS = ['#0a9396', '#ee6c4d', '#ffb703', '#2a7fb8', '#d1495b', '#5fa052'], BOTTLES = ['#2f7d4f', '#b5651d', '#d9b13b', '#8c2f39'];
 const UMBRELLA_COLORS = [0xd93a2b, 0xf2c230, 0x2a7fd4, 0x2fa65a, 0xf07a26, 0xf2f2ee];
 
 export class Coast {
@@ -30,6 +32,7 @@ export class Coast {
     this.boatModel = boatModel;
     this.shore = L.costa;
     this.orla = L.orla;
+    this.promenade = L.calcadao;             // de que x a que x vai o calçadão
     this.pier = L.pier;
     this.palms = L.coqueiros;
     this.umbrellas = L.guardasois;
@@ -90,7 +93,7 @@ export class Coast {
     return this.hillHeight(x, z) > 2.5;
   }
 
-  /** Piso: deck e rampa do pier, calçadão da orla e areia. */
+  /** Piso: deck e rampa do pier e areia (o calçadão é um piso de praça do mapa). */
   surface(x, z, out) {
     if (this.#onPier(x, z)) {
       out.onRoad = true;
@@ -98,9 +101,7 @@ export class Coast {
       return;
     }
     if (out.onRoad) return;
-    const o = this.orlaZ(x);
-    if (z > o) out.height = Math.max(out.height, SAND_Y);
-    else if (z > o - 9.8) out.height = Math.max(out.height, PROMENADE_Y);
+    if (z > this.orlaZ(x) + 0.2) out.height = Math.max(out.height, SAND_Y);
   }
 
   /**
@@ -153,6 +154,7 @@ export class Coast {
     const g = this.map.group;
     this.#buildSea(g);
     this.#buildSand(g);
+    this.#buildSeawall(g);
     this.#buildPier(g);
     this.#buildBoat(g);
     this.#buildPalms(g);
@@ -209,6 +211,24 @@ export class Coast {
     const sand = new Mesh(geo, surface(new MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'areia'));
     sand.receiveShadow = true;
     group.add(sand);
+  }
+
+  /** Borda do calçadão: guia de concreto entre a pedra portuguesa e a areia (uma malha só, sem colisão: o carro desce). */
+  #buildSeawall(group) {
+    const [xa, xb] = this.promenade, pts = this.orla.filter(([x]) => x >= xa && x <= xb), pos = [], idx = [];
+    const top = PROMENADE_Y + 0.03, W = 0.4;
+    for (const [x, z] of pts) pos.push(x, PROMENADE_Y - 0.05, z - W / 2, x, top, z - W / 2, x, top, z - W / 2, x, top, z + W / 2, x, top, z + W / 2, x, 0, z + W / 2);
+    for (let i = 0; i < pts.length - 1; i++) for (const r of [0, 2, 4]) {
+      const a = i * 6 + r, b = a + 1, c = a + 6, d = a + 7;
+      idx.push(a, b, c, b, d, c);   // (de frente para a rua, para cima e para o mar)
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const wall = new Mesh(geo, surface(new MeshStandardMaterial({ color: 0xd9d4c8, roughness: 0.9 }), 'desgaste'));
+    wall.receiveShadow = true;
+    group.add(wall);
   }
 
   #buildPier(group) {
@@ -306,26 +326,54 @@ export class Coast {
     tops.castShadow = true;
     for (const im of [poles, tops]) im.computeBoundingSphere(), group.add(im);
 
-    // quiosques: balcão, esteios e telhado de palha
-    const wood = [], roofs = [];
-    for (const [x, z] of this.kiosks) {
-      for (const [dx, dz] of [[-1.5, -1.2], [1.5, -1.2], [-1.5, 1.2], [1.5, 1.2]]) wood.push(new CylinderGeometry(0.1, 0.12, 2.7, 6).translate(x + dx, 1.35, z + dz));
-      wood.push(new BoxGeometry(2.6, 1.05, 1.2).translate(x, 0.53, z + 0.4));
-      roofs.push(new ConeGeometry(2.7, 1.3, 4, 1).rotateY(Math.PI / 4).translate(x, 3.3, z));
-      this.map.addCircle([x, z, 1.8]);
-    }
-    if (wood.length) {
-      const straw = createCanvasTexture(128, 128, (c2, w, h) => {
-        noiseFill(c2, w, h, '#c4a05a', 4e3, 0.18);
-        c2.strokeStyle = 'rgba(90,60,20,.35)';
-        for (let i = 0; i < 70; i++) c2.beginPath(), c2.moveTo(Math.random() * w, 0), c2.lineTo(Math.random() * w, h), c2.stroke();
-      }, 2, 2);
-      const kioskWood = new Mesh(mergeGeometries(wood), new MeshStandardMaterial({ color: 0x9a6b3c, roughness: 0.85 }));
-      const kioskRoof = new Mesh(mergeGeometries(roofs), new MeshStandardMaterial({ map: straw, roughness: 1, flatShading: true }));
-      kioskWood.castShadow = kioskRoof.castShadow = true;
-      group.add(kioskWood, kioskRoof);
-      [...wood, ...roofs].forEach(gm => gm.dispose());
-    }
+    this.#buildKiosks(group);
+  }
+
+  /** Quiosques: estrado de madeira, balcão colorido com banquetas, prateleira, esteios e telhado de palha em duas águas. */
+  #buildKiosks(group) {
+    const wood = [], roofs = [], counters = [], c = new Color(), rand = seededRandom(77);
+    const paint = (geo, hex) => {                    // cor por vértice: os balcões de todos os quiosques numa malha só
+      const n = geo.attributes.position.count, col = new Float32Array(n * 3);
+      c.set(hex);
+      for (let i = 0; i < n; i++) col[i * 3] = c.r, col[i * 3 + 1] = c.g, col[i * 3 + 2] = c.b;
+      return geo.setAttribute('color', new Float32BufferAttribute(col, 3));
+    };
+    this.kiosks.forEach(([x, z], k) => {
+      const color = KIOSK_COLORS[k % KIOSK_COLORS.length], long = 5.2 + rand() * 1.6, deep = 4.2;
+      wood.push(new BoxGeometry(long + 1, 0.16, deep + 1.6).translate(x, SAND_Y + 0.06, z));
+      for (const dx of [-1, 0, 1]) for (const dz of [-1, 1]) wood.push(new CylinderGeometry(0.09, 0.11, 2.7, 6).translate(x + dx * long / 2, 1.4, z + dz * deep / 2));
+      for (const dz of [-1, 1]) wood.push(new BoxGeometry(long + 0.5, 0.12, 0.12).translate(x, 2.7, z + dz * deep / 2));
+      const front = (sx, sy, sz, dx, y, dz, hex) => counters.push(paint(new BoxGeometry(sx, sy, sz).translate(x + dx, y, z + dz), hex));
+      // balcão em U (de frente para a avenida e para o mar), tampo, prateleira com garrafas, geladeira e placa
+      for (const dz of [-1.15, 1.15]) front(long - 1.6, 0.95, 0.3, 0, 0.62, dz, color), front(long - 1.3, 0.07, 0.6, 0, 1.12, dz, '#8a6440');
+      front(0.3, 0.95, 2.1, -(long - 1.6) / 2 + 0.15, 0.62, 0, color);
+      front(0.7, 1.7, 0.7, (long - 1.6) / 2 - 0.5, 1.0, 0, '#eef2f3');
+      front(1.7, 0.05, 0.3, -0.3, 1.75, 0, '#8a6440');
+      for (let b = 0; b < 7; b++) front(0.08, 0.26, 0.08, -1 + b * 0.23, 1.9, 0, BOTTLES[b % BOTTLES.length]);
+      front(2.6, 0.5, 0.06, 0, 2.45, -deep / 2 - 0.1, color);
+      for (const dz of [-1.95, 1.95]) for (let b = 0; b < 4; b++) {
+        const sx = (b - 1.5) * (long - 2) / 4;
+        counters.push(paint(new CylinderGeometry(0.19, 0.19, 0.07, 8).translate(x + sx, 0.86, z + dz), color));
+        counters.push(paint(new CylinderGeometry(0.035, 0.05, 0.72, 5).translate(x + sx, 0.5, z + dz), '#5c4129'));
+      }
+      // telhado: duas águas (prisma de 4 lados deitado)
+      const L = long + 1.6, D = deep + 1.8, roof = new CylinderGeometry(0.02, Math.SQRT1_2, 1, 4, 1, true).rotateY(Math.PI / 4).scale(L, 1.7, D);
+      roofs.push(roof.translate(x, 3.5, z));
+      this.map.addObstacle([x, z, 1, 0, long / 2 + 0.1, deep / 2 + 0.1]);
+    });
+    if (!wood.length) return;
+    const straw = createCanvasTexture(128, 128, (c2, w, h) => {
+      noiseFill(c2, w, h, '#c4a05a', 4e3, 0.18);
+      c2.strokeStyle = 'rgba(90,60,20,.35)';
+      for (let i = 0; i < 70; i++) c2.beginPath(), c2.moveTo(Math.random() * w, 0), c2.lineTo(Math.random() * w, h), c2.stroke();
+    }, 2, 2);
+    const meshes = [
+      new Mesh(mergeGeometries(wood), new MeshStandardMaterial({ color: 0x9a6b3c, roughness: 0.85 })),
+      new Mesh(mergeGeometries(counters), new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })),
+      new Mesh(mergeGeometries(roofs), new MeshStandardMaterial({ map: straw, roughness: 1, flatShading: true, side: DoubleSide })),
+    ];
+    for (const m of meshes) m.castShadow = m.receiveShadow = true, group.add(m);
+    [...wood, ...counters, ...roofs].forEach(gm => gm.dispose());
   }
 
   #buildHills(group) {

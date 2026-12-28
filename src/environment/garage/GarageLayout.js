@@ -1,3 +1,4 @@
+import PRAIA from '../maps/praia.sites.json' with { type: 'json' };
 import AURORA from '../maps/aurora.sites.json' with { type: 'json' };
 
 /**
@@ -25,11 +26,7 @@ export const GARAGE_SITES = Object.freeze({
     Object.freeze({ id: 'salto-2', number: 2, x: 644.53, z: -71.757, rotation: 2.51821, street: 'Rodovia João Guimarães', sidewalk: 3.2 }),
     Object.freeze({ id: 'salto-3', number: 3, x: -559.434, z: -366.044, rotation: -0.0626, street: 'Rua Olegário Guilherme da Rocha', sidewalk: 2.6 }),
   ]),
-  praia: Object.freeze([
-    Object.freeze({ id: 'praia-1', number: 1, x: 407.412, z: 453.51, rotation: -0.0732, street: 'Avenida Beira-Mar', sidewalk: 2.2 }),
-    Object.freeze({ id: 'praia-2', number: 2, x: -465.55, z: 123, rotation: 1.5708, street: 'Rua da Areia Branca', sidewalk: 2.2 }),
-    Object.freeze({ id: 'praia-3', number: 3, x: 810.55, z: 14, rotation: -1.5708, street: 'Rua das Algas', sidewalk: 2.2 }),
-  ]),
+  praia: Object.freeze(PRAIA.garages.map(g => Object.freeze(g))),     // escolhidos por tools/gerar_praia.py
   aurora: Object.freeze(AURORA.garages.map(g => Object.freeze(g))),   // escolhidos por tools/gerar_aurora.py
 });
 

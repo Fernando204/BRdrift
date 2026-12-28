@@ -4,29 +4,27 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCanvasTexture } from '../../textures.js';
+import { ROAD_Y } from './Curbs.js';
 
 /**
- * Peixaria da Enseada do Sol: um terreno junto à calçada de uma rua sorteada (sorteio com semente
- * fixa: o mesmo lugar para todos os jogadores), com a loja de azulejos azuis, toldo listrado, placa,
+ * Peixaria da Enseada do Sol: um terreno junto à calçada da Rua dos Ipês (o lugar vem de tools/gerar_praia.py, em
+ * "litoral.peixaria", o mesmo para todos os jogadores), com a loja de azulejos azuis, toldo listrado, placa,
  * balcão refrigerado com gelo e peixes, e o lugar do peixeiro (o NPC fica em systems/FishShop.js).
  *
  * Referencial do terreno (como o dos postos): u ao longo da rua (-9..9 m), v para dentro (0..15 m).
  */
 const LOT = { u0: -9, u1: 9, v0: 0, v1: 15 };
-const LOT_Y = 0.03;
+const LOT_Y = ROAD_Y;                               // na altura da rua, com a calçada rebaixada na frente (driveways)
 const SHOP = { w: 12, d: 7, h: 4.6, v: 11 };        // loja (centro em v)
 const COUNTER = { w: 7, d: 0.8, h: 1.05, v: 5.4 };   // balcão na frente da loja
 export const SELLER = { u: 0, v: 6.4 };              // peixeiro, atrás do balcão
 export const CUSTOMER = { u: 0, v: 3.9 };            // onde o freguês fica
-const SEED = 0x5eed_fe1e;
 
 export class FishMarket {
-  /** @param postos postos do mapa (a peixaria fica longe deles) */
-  constructor(map, postos = []) {
+  /** @param spot { x, z, a, rua } frente do terreno (no fim da calçada), rumo da rua e índice do nome dela */
+  constructor(map, spot) {
     this.map = map;
-    this.postos = postos;
-    const spot = this.#pick();
-    this.x = spot.x, this.z = spot.z, this.a = spot.a, this.street = spot.street;
+    this.x = spot.x, this.z = spot.z, this.a = spot.a, this.street = spot.rua;
     this.ux = Math.cos(this.a), this.uz = Math.sin(this.a), this.vx = -this.uz, this.vz = this.ux;
     const s = this.toWorld(SELLER.u, SELLER.v);
     this.seller = { x: s.x, z: s.z, h: this.heading(0, -1) };   // olhando para a rua
@@ -54,11 +52,17 @@ export class FishMarket {
   // ------------------------------------------------------------------ ganchos do CityMap
   /** Construções e árvores geradas não ficam no terreno da peixaria. */
   blocks(x, z, r) {
-    return this.inLot(x, z, r + 1.5);
+    return this.inLot(x, z, Math.min(r, 4));
   }
 
   surface(x, z, out) {
     if (!out.onRoad && this.inLot(x, z)) out.onRoad = true, out.height = Math.max(out.height, LOT_Y);
+  }
+
+  /** Calçada rebaixada na frente do terreno (ver CityMap#buildStreets). */
+  driveways() {
+    const p = this.toWorld(0, -2.6);
+    return [[p.x, p.z, 9, 0, 100]];
   }
 
   build() {
@@ -91,44 +95,6 @@ export class FishMarket {
     g.beginPath(), g.ellipse(x - r * 0.12, y, r * 0.5, r * 0.3, 0, 0, Math.PI * 2), g.fill();
     g.beginPath(), g.moveTo(x + r * 0.3, y), g.lineTo(x + r * 0.72, y - r * 0.34), g.lineTo(x + r * 0.72, y + r * 0.34), g.closePath(), g.fill();
     g.fillStyle = '#1f6fb5', g.beginPath(), g.arc(x - r * 0.38, y - r * 0.06, r * 0.07, 0, Math.PI * 2), g.fill();
-  }
-
-  // ------------------------------------------------------------------ onde fica
-  /**
-   * Sorteia o lugar entre os trechos de rua da cidade: terreno de 18 × 15 m junto à calçada que não
-   * encosta em outra rua, no mar/na areia, nos morros, no posto nem na estrada da serra.
-   */
-  #pick() {
-    const net = this.map.network, coast = this.map.coast, walk = this.map.sidewalkWidth;
-    const candidates = [];
-    for (const s of net.segments) {
-      const [x0, z0, x1, z1, hw, name, type] = s;
-      const len = Math.hypot(x1 - x0, z1 - z0);
-      if (len < 34 || type === 2) continue;              // trecho curto ou estrada da serra
-      const ux = (x1 - x0) / len, uz = (z1 - z0) / len;
-      for (const side of [-1, 1]) {
-        const a = Math.atan2(uz * side, ux * side);      // u ao longo da rua; v (u girado) para fora dela
-        const c = Math.cos(a), sn = Math.sin(a), vx = -sn, vz = c;
-        const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, off = hw + walk;   // começa no fim da calçada
-        const ox = mx + vx * off, oz = mz + vz * off;
-        if (this.postos.some(p => Math.hypot(p.x - ox, p.z - oz) < 70)) continue;
-        if (this.#lotFree(ox, oz, c, sn, vx, vz, net, coast, walk)) candidates.push({ x: ox, z: oz, a, street: name });
-      }
-    }
-    const rand = mulberry32(SEED);
-    return candidates.length ? candidates[Math.floor(rand() * candidates.length)] : { x: 0, z: 0, a: 0, street: -1 };
-  }
-
-  #lotFree(ox, oz, c, s, vx, vz, net, coast, walk) {
-    for (let u = LOT.u0; u <= LOT.u1; u += 3) {
-      for (let v = 1; v <= LOT.v1 + 2; v += 2) {
-        const x = ox + c * u + vx * v, z = oz + s * u + vz * v;
-        const p = net.nearest(x, z);
-        if (p && p[0] - p[2][4] < walk + 0.6) return false;                         // outra rua
-        if (coast && (z > coast.orlaZ(x) - 14 || coast.hillHeight(x, z) > 0.3 || coast.isOutside(x, z, true))) return false;
-      }
-    }
-    return true;
   }
 
   // ------------------------------------------------------------------ construção
@@ -222,13 +188,4 @@ export class FishMarket {
       this.map.group.add(mesh);
     }
   }
-}
-
-function mulberry32(seed) {
-  return () => {
-    seed |= 0, seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }

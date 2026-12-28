@@ -720,12 +720,15 @@ class Ocupacao:
             self.ocup[i0:i1, j0:j1] |= m
 
 
-def lotear(curbs, ocupacao, centro, rnd, renda_fn, zona_fn=None):
-    """Lotes ao longo dos meios-fios (frente para a rua), com o programa de cada um."""
+def lotear(curbs, ocupacao, centro, rnd, renda_fn, zona_fn=None, primeiro=None):
+    """
+    Lotes ao longo dos meios-fios (frente para a rua), com o programa de cada um. `primeiro(x, z, c)` (opcional): as frentes
+    que escolhem lugar antes das outras (ex.: a orla da Enseada, onde as ruas laterais tomariam o fundo dos prédios).
+    """
     cx, cz = centro
     lotes, rebaixos = [], []
     ordem = sorted(range(len(curbs)), key=lambda q: int(curbs[q].cls.min()) if len(curbs[q].cls) else 9)
-    for q in ordem:
+    for q, vez in [(q, v) for v in ((True, False) if primeiro else (None,)) for q in ordem]:
         pl = curbs[q]
         if pl.total < 8:
             continue
@@ -733,6 +736,9 @@ def lotear(curbs, ocupacao, centro, rnd, renda_fn, zona_fn=None):
         while s < pl.total - 6:
             x, z, dx, dz, _k = pl.ponto(s)
             c = pl.classe(s)
+            if primeiro and bool(primeiro(x, z, c)) != vez:
+                s += 1.0
+                continue
             sw = CALCADAS[c]
             r = math.hypot(x - cx, z - cz)
             renda = renda_fn(x, z)
@@ -1066,7 +1072,7 @@ def ang10(a):
     return int(round(math.degrees(a) * 10))
 
 
-def gerar(ruas, urbano, centro, livre=None, seed=2026, litoral=False, log=print, zona_fn=None):
+def gerar(ruas, urbano, centro, livre=None, seed=2026, litoral=False, log=print, zona_fn=None, primeiro=None):
     """
     Planejamento completo. `ruas`: [(código, índice do nome, [(x, z), ...])]; `urbano(x, z)`: área urbana?;
     `livre(x, z)`: onde pode haver lote/praça (opcional; ex.: fora da praia). Devolve os campos do JSON.
@@ -1117,7 +1123,7 @@ def gerar(ruas, urbano, centro, livre=None, seed=2026, litoral=False, log=print,
     log(f"  quadras: {n}, praças {sum(1 for a_ in areas if a_[0] == 0)}, canteiros {sum(1 for a_ in areas if a_[0] == 1)}")
     curbs = [Polilinha(c["pts"], c["chaves"]) for c in curbs_raw]
     renda = ruido(seed + 5, 520.0)
-    lotes, rebaixos = lotear(curbs, ocup, centro, rnd, renda, zona_fn)
+    lotes, rebaixos = lotear(curbs, ocup, centro, rnd, renda, zona_fn, primeiro)
     from collections import Counter
     cont = Counter(L["tipo"] for L in lotes)
     log(f"  lotes: {len(lotes)} (" + ", ".join(f"{NOMES_TIPO[k]} {v}" for k, v in sorted(cont.items())) + f") ({time.time() - t0:.0f} s)")

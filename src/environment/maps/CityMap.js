@@ -1,11 +1,7 @@
 import { placeCityExtras } from './citySites.js';
 import { Autodrome } from './city/Autodrome.js';
 import { drawPlayers } from '../../ui/PlayerMarkers.js';
-import {
-  Group, Mesh, BufferGeometry, Float32BufferAttribute, BufferAttribute, MeshStandardMaterial, DoubleSide,
-  BoxGeometry, ConeGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3, Color,
-} from 'three';
-import { createCanvasTexture, noiseFill } from '../textures.js';
+import { Group } from 'three';
 import { RoadNetwork } from './city/RoadNetwork.js';
 import { GpsRoute } from './city/GpsRoute.js';
 import { disposeObject3D, freezeStatic } from '../../utils/Helpers.js';
@@ -44,15 +40,8 @@ import { TerrainMesh } from './terrain/TerrainMesh.js';
 import { siteRect } from './terrain/sites.js';
 import { LampField } from '../LampField.js';
 import { TreeField, leafTint } from '../flora.js';
-import { surface, weather } from '../surfaces.js';
-import { FAC, createFacadeMaterial, createRoofMaterial, createPlainMaterial } from './city/buildingMaterials.js';
+import { weather } from '../surfaces.js';
 
-const WALLS = [
-  ['#efe4cf', '#f3d9b8', '#e6ecef', '#f2e6a8', '#d9e8cf', '#f0d0c8', '#e2d4ef', '#fafafa'],   // casas
-  ['#c9c2b6', '#d8b28a', '#b9c9d6', '#e8e0d0', '#a9b8a0', '#e0c090', '#d0a8a0', '#bfbfbf'],   // comércio
-  ['#d8d8d4', '#c4ccd4', '#e6dccb', '#b8c0c8', '#d4c4b0', '#a8b4bc', '#e4e4e0', '#c8bca8'],   // prédios
-];
-const ROOF_TILES = ['#9c3d2b', '#a84a32', '#8a3426', '#7a4a3a', '#6b6b6b', '#9a5a3a', '#b05a3a', '#5e4a42'];
 const CHUNK = 400;           // lado de cada região (m): culling por distância/frustum e LOD por região
 const GROUND_NOW = 600;   // m: regiões cujo chão (relevo) é montado no carregamento, em volta da largada
 const SHADOW_RADIUS = 100;   // m: cobre a área de sombra (±35 m) mais a sombra dos prédios mais altos
@@ -74,8 +63,8 @@ async function breathe() {
 }
 
 /**
- * Cidades: Salto de Pirapora (ruas reais do OpenStreetMap; construções/árvores geradas por
- * tools/gerar_cidade.py) e Enseada do Sol (inventada, gerada por tools/gerar_praia.py).
+ * Cidades: Salto de Pirapora (ruas reais do OpenStreetMap; ver tools/gerar_cidade.py), Enseada do Sol (tools/gerar_praia.py), as
+ * da Rodovia do Mar (tools/gerar_cidades_mar.py) e Monte Aurora (tools/gerar_aurora.py), todas planejadas por tools/urbanismo.py.
  * Os dados (JSON) só são carregados quando o mapa é escolhido.
  *
  * A montagem leva 1 a 3 segundos e é feita em etapas (#build), que devolvem o controle ao navegador entre uma e outra: a
@@ -126,7 +115,6 @@ export class CityMap {
     this.bodyClass = 'cidade';
     this.half = D.meia;
     this.palette = D.paleta || null;        // cores das fachadas desta cidade (opcional)
-    this.sidewalkWidth = D.calcada;
     this.names = D.nomes;
     this.start = D.inicio;
     this.group = new Group();
@@ -136,7 +124,6 @@ export class CityMap {
 
     // i: índice da via nos dados (o recorte na floresta pode partir uma via em pedaços)
     let roads = D.ruas.map((r, i) => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10), i }));
-    this.v2 = D.versao >= 2;              // cidade planejada por tools/urbanismo.py (meios-fios, lotes, mobiliário)
     this.boundary = config.forest?.limit ?? null;   // raio da área jogável (cercada pela floresta)
     this.roadEnds = [];
     if (this.boundary) roads = clipRoads(roads, this.boundary, this.roadEnds);
@@ -151,7 +138,7 @@ export class CityMap {
     this.features.push(...this.tunnels);
     if (D.marcos || D.aguas) this.features.push(this.town = new Town(this, D));   // cidades da Rodovia do Mar: praças, chafarizes, lagos...
     if (D.litoral) this.features.push(this.coast = new Coast(this, D.litoral, boatModel));
-    if (D.litoral) this.features.push(this.fishMarket = new FishMarket(this, D.postos || []));   // peixaria (lugar sorteado)
+    if (D.litoral) this.features.push(this.fishMarket = new FishMarket(this, D.litoral.peixaria));   // peixaria
     if (FREIGHT_SITES[config.id]) {                                                               // centros de carga e de descarga (transporte de cargas)
       this.hubs = { carga: new LogisticsHub(this, config.id, 'carga'), descarga: new LogisticsHub(this, config.id, 'descarga') };
       this.features.push(this.hubs.carga, this.hubs.descarga);
@@ -187,22 +174,18 @@ export class CityMap {
       this.terrainMesh = new TerrainMesh(terrain, this.chunks);
       await lap('relevo');
     }
-    if (this.v2) await this.#buildStreets(roads, D, postos);
-    else this.#buildRoads(roads, D);
+    await this.#buildStreets(roads, D, postos);
     await lap('ruas');
     // antes das construções: o terreno dos postos fica livre
     this.stations = new GasStations(this.group, postos, this.lamps);
     this.buildingGrid = new Map();
     this.treeGrid = new Map();
     this.windowUniform = { value: 0 };     // janelas e letreiros acesos à noite
-    if (this.v2) {
-      await this.#buildLots(D);
-      await lap('lotes');
-      this.#buildFurniture(D);
-      await lap('mobiliario');
-    }
-    this.#buildBuildingsAndTrees(D);
-    await lap('construcoes');
+    await this.#buildLots(D);
+    await lap('lotes');
+    this.#buildFurniture(D);
+    await lap('mobiliario');
+    this.#buildTrees(D);
     for (const f of this.features) f.build?.(), await breathe();
     await lap('extras');
     const chunkOf = new Map(this.chunks.list.map(c => [c.group, c]));
@@ -246,39 +229,6 @@ export class CityMap {
   }
 
   // ------------------------------------------------------------------ ruas e calçadas
-  #buildRoads(roads, D) {
-    const asphalt = createCanvasTexture(256, 256, (g, w, h) => noiseFill(g, w, h, '#5a5855', 5e3, 0.05));
-    const dirt = createCanvasTexture(256, 256, (g, w, h) => noiseFill(g, w, h, '#8a6a45', 6e3, 0.12));
-    const sidewalk = createCanvasTexture(256, 256, (g, w, h) => {
-      noiseFill(g, w, h, '#aaa69d', 4e3, 0.06);
-      g.strokeStyle = 'rgba(0,0,0,.16)', g.lineWidth = 2;
-      for (let k = 0; k <= 4; k++) g.beginPath(), g.moveTo(k * 64, 0), g.lineTo(k * 64, h), g.moveTo(0, k * 64), g.lineTo(w, k * 64), g.stroke();
-    });
-    const dashes = createCanvasTexture(8, 64, (g, w, h) => { g.clearRect(0, 0, w, h), g.fillStyle = '#f0c22e', g.fillRect(0, 0, w, h * 0.55); });
-
-    const buffers = {};
-    const buf = k => buffers[k] || (buffers[k] = { p: [], i: [] });
-    const lines = { p: [], uv: [], i: [] };
-    for (const r of roads) {
-      const hw = D.larguras[r.c];
-      if (r.c === 7) { ribbon(buf('dirt'), r.P, hw, 0.035); continue; }
-      ribbon(buf('sidewalk'), r.P, hw + D.calcada, SIDEWALK_Y);
-      ribbon(buf('asphalt'), r.P, hw, ROAD_SURFACE_Y);
-      if (r.c <= 2) centerLine(lines, r.P);
-    }
-    for (const t of D.pracas) {
-      const B = buf('sidewalk'), q = B.p.length / 3;
-      for (let k = 0; k < t.length; k += 2) B.p.push(t[k] / 10, 0.045, t[k + 1] / 10), B.i.push(q + k / 2);
-    }
-    const floorMaterial = (map, offset, extra) => new MeshStandardMaterial(Object.assign({
-      map, roughness: 0.92, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset,
-    }, extra || {}));
-    if (buffers.sidewalk) this.#addFlatMeshes(buffers.sidewalk, surface(floorMaterial(sidewalk, -1), 'piso'), 4);
-    if (buffers.asphalt) this.#addFlatMeshes(buffers.asphalt, surface(floorMaterial(asphalt, -2), 'asfalto', { wear: 0.8 }), 6);
-    if (buffers.dirt) this.#addFlatMeshes(buffers.dirt, surface(floorMaterial(dirt, -2), 'terra'), 6);
-    if (lines.p.length) this.#addFlatMeshes(lines, surface(floorMaterial(dashes, -3, { transparent: true, alphaTest: 0.5, roughness: 0.75 }), 'pintura'), 1, true);
-  }
-
   /**
    * Ruas da cidade planejada: asfalto por tipo de pavimento, "aventais" nas esquinas arredondadas,
    * meios-fios com sarjeta, calçadas elevadas com rampas e rebaixos, pinturas e praças.
@@ -351,7 +301,7 @@ export class CityMap {
     };
     const kit = new BuildingKit(this);
     const skip = (x, z, r, rect) => this.stations.overlapsLot(x, z, rect[4] * 2, rect[5] * 2, Math.atan2(rect[3], rect[2]))
-      || this.features.some(f => f.blocks?.(x, z, r, rect));
+      || this.features.some(f => f.blocks?.(x, z, D.reservados ? 0 : r, rect));   // reservados: o gerador já desviou os lotes dos extras
     const q = {}, T = this.terrain;
     // relevo: o chão absoluto fora dos lotes (calçada, rua, praça ou terreno), para o degrau nas bordas dos lotes
     const groundAt = (x, z) => {
@@ -424,92 +374,9 @@ export class CityMap {
     this.furnitureCount = f.count;
   }
 
-  /**
-   * Malhas planas (normais para cima, UV no espaço do mundo, sem emendas entre ruas), repartidas por
-   * chunk: cada triângulo vai para a região do seu centro. Detalhes finos (faixas) somem no LOD distante.
-   */
-  #addFlatMeshes(B, material, uvScale, detail = false) {
-    const P = B.p, I = B.i, n = P.length / 3;
-    const byChunk = new Map();
-    for (let t = 0; t < I.length; t += 3) {
-      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
-      const chunk = this.chunks.at((P[a] + P[b] + P[c]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3);
-      // face da frente sempre para cima: com a face "de costas", o material dupla-face inverte a normal
-      // (aponta para baixo) e as luzes diretas (sol e faróis) não iluminam o asfalto
-      const up = (P[b + 2] - P[a + 2]) * (P[c] - P[a]) - (P[b] - P[a]) * (P[c + 2] - P[a + 2]) > 0;
-      const tri = up ? [I[t], I[t + 1], I[t + 2]] : [I[t], I[t + 2], I[t + 1]];
-      const list = byChunk.get(chunk);
-      list ? list.push(...tri) : byChunk.set(chunk, tri);
-    }
-    const remap = new Int32Array(n), stamp = new Int32Array(n).fill(-1);
-    let pass = 0;
-    for (const [chunk, tris] of byChunk) {
-      pass++;
-      const pos = [], uv = [], idx = new Uint32Array(tris.length);
-      for (let t = 0; t < tris.length; t++) {
-        const v = tris[t];
-        if (stamp[v] !== pass) {
-          stamp[v] = pass;
-          remap[v] = pos.length / 3;
-          pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
-          if (B.uv) uv.push(B.uv[v * 2], B.uv[v * 2 + 1]);
-          else uv.push(P[v * 3] / uvScale, P[v * 3 + 2] / uvScale);
-        }
-        idx[t] = remap[v];
-      }
-      const count = pos.length / 3, normals = new Float32Array(count * 3);
-      for (let k = 0; k < count; k++) normals[k * 3 + 1] = 1;
-      const g = new BufferGeometry();
-      g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-      g.setAttribute('normal', new BufferAttribute(normals, 3));
-      g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-      g.setIndex(new BufferAttribute(count > 65535 ? idx : Uint16Array.from(idx), 1));
-      g.computeBoundingSphere();
-      const mesh = new Mesh(g, material);
-      mesh.receiveShadow = true;
-      chunk.group.add(mesh);
-      if (detail) chunk.detail.push(mesh);
-    }
-  }
-
-  // ------------------------------------------------------------------ construções e árvores
-  #buildBuildingsAndTrees(D) {
-    const bodyGeo = new BoxGeometry(1, 1, 1); bodyGeo.translate(0, 0.5, 0);
-    const roofGeo = new ConeGeometry(Math.SQRT1_2, 1, 4); roofGeo.rotateY(Math.PI / 4); roofGeo.translate(0, 0.5, 0);
-    const slabGeo = new BoxGeometry(1, 1, 1); slabGeo.translate(0, 0.5, 0);
-    const kinds = {
-      body: [bodyGeo, createFacadeMaterial(this.windowUniform)],
-      roof: [roofGeo, createRoofMaterial()],
-      slab: [slabGeo, createPlainMaterial({ color: 0x8c8c88, roughness: 0.95 })],
-    };
-
-    const perChunk = new Map();     // chunk -> { tipo: [[matriz, cor, fachada], ...] }
-    const listFor = (x, z) => {
-      const chunk = this.chunks.at(x, z);
-      if (!perChunk.has(chunk)) perChunk.set(chunk, { body: [], roof: [], slab: [] });
-      return perChunk.get(chunk);
-    };
-    const m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), pos = new Vector3(), scale = new Vector3(), color = new Color();
-
-    // construções: [x, z, ângulo*10 (graus), largura, profundidade, altura (dm), tipo, cor]
-    const addRect = o => this.addObstacle(o);
-    // rect (só para construções): o retângulo girado, para quem quiser o teste exato (a residência)
-    const blocked = (x, z, r, rect) => this.features.some(f => f.blocks?.(x, z, r, rect));
-    const B = D.construcoes;
-    for (let k = 0; k < B.length; k += 8) {
-      const x = B[k] / 10, z = B[k + 1] / 10, a = B[k + 2] / 10 * Math.PI / 180, w = B[k + 3] / 10, d = B[k + 4] / 10, h = B[k + 5] / 10, type = B[k + 6], c = B[k + 7];
-      if (this.stations.overlapsLot(x, z, w, d, a) || blocked(x, z, Math.hypot(w, d) / 2, [x, z, Math.cos(a), Math.sin(a), w / 2, d / 2])) {   // o lugar é de um posto ou de um extra (o sorteio continua igual para as outras)
-        if (type === 0) this.rand();
-        continue;
-      }
-      const bl = listFor(x, z);
-      q.setFromAxisAngle(up, -a);
-      bl.body.push([m.compose(pos.set(x, 0, z), q, scale.set(w, h, d)).clone(), WALLS[type][c], [[FAC.CASA, FAC.LOJA, FAC.PREDIO][type], 3, type === 1 ? 3.4 : 0, (Math.abs(x * 7.3 + z * 3.1) % 97) / 97]]);
-      if (type === 0) bl.roof.push([m.compose(pos.set(x, h, z), q, scale.set(w * 1.1, 1.5 + this.rand() * 0.8, d * 1.1)).clone(), ROOF_TILES[c]]);
-      else bl.slab.push([m.compose(pos.set(x, h, z), q, scale.set(w + 0.3, 0.35, d + 0.3)).clone(), null]);
-      addRect([x, z, Math.cos(a), Math.sin(a), w / 2, d / 2]);
-    }
-    for (const o of this.stations.rects) addRect(o);   // ilhas de bombas e lojas dos postos
+  // ------------------------------------------------------------------ árvores e sombras
+  #buildTrees(D) {
+    for (const o of this.stations.rects) this.addObstacle(o);   // ilhas de bombas e lojas dos postos
 
     // árvores: [x, z, escala*100] dos dados e as dos extras (floresta: [x, z, escala, copa redonda])
     // relevo: o pé do tronco no terreno; numa encosta de mais de 25%, 0,3 m enterrado (o lado de baixo não fica no ar)
@@ -524,43 +391,13 @@ export class CityMap {
     const A = D.arvores;
     for (let k = 0; k < A.length; k += 3) {
       const x = A[k] / 10, z = A[k + 1] / 10, s = A[k + 2] / 100;
-      if (this.stations.lotAt(x, z, 2.5) || blocked(x, z, 2)) { this.rand(), this.rand(); continue; }
+      if (this.stations.lotAt(x, z, 2.5) || this.features.some(f => f.blocks?.(x, z, 2))) { this.rand(), this.rand(); continue; }
       plant(x, z, s, false);
     }
     for (const f of this.features) for (const [x, z, s, round] of f.trees?.() || []) plant(x, z, s, round);
     for (const t of this.stations.circles) this.addCircle(t);   // totens dos postos
 
-    // Uma malha instanciada por tipo e por chunk; geometrias e materiais são compartilhados.
-    const shadowData = Object.fromEntries(Object.keys(kinds).map(n => [n, { matrices: [], x: [], z: [] }]));
-    for (const [chunk, bl] of perChunk) {
-      for (const [name, [geo, mat]] of Object.entries(kinds)) {
-        const list = bl[name];
-        if (!list.length) continue;
-        const fac = new Float32Array(list.length * 4), own = new BufferGeometry().copy(geo), mesh = new InstancedMesh(own, mat, list.length);
-        own.setAttribute('aFac', new InstancedBufferAttribute(fac, 4));
-        const sd = shadowData[name];
-        list.forEach(([mm, c, f], i) => {
-          if (f) fac.set(f, i * 4);
-          mesh.setMatrixAt(i, mm);
-          if (c != null) mesh.setColorAt(i, color.set(c));
-          for (let e = 0; e < 16; e++) sd.matrices.push(mm.elements[e]);
-          sd.x.push(mm.elements[12]);
-          sd.z.push(mm.elements[14]);
-        });
-        mesh.castShadow = false;                 // a sombra vem das ShadowCasters (só o que está perto)
-        mesh.receiveShadow = true;
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        mesh.computeBoundingSphere();
-        chunk.group.add(mesh);
-      }
-    }
-    const casterKinds = {};
-    for (const [name, [geometry, material]] of Object.entries(kinds)) {
-      const sd = shadowData[name];
-      casterKinds[name] = { geometry, material, matrices: new Float32Array(sd.matrices), x: new Float32Array(sd.x), z: new Float32Array(sd.z) };
-    }
-    this.shadowCasters = new ShadowCasters(Object.assign(casterKinds, this.kitShadows || {}), this.group, SHADOW_RADIUS);
+    this.shadowCasters = new ShadowCasters(this.kitShadows, this.group, SHADOW_RADIUS);
   }
 
   /** Obstáculo retangular girado [x, z, cos, sin, meia largura, meia profundidade] (construções, postos, extras). */
@@ -705,17 +542,15 @@ export class CityMap {
    * 1 calçada, 2 gramado/terreno, 3 praça/estacionamento. Calçadas e praças são pavimentadas (onRoad: aderência de asfalto).
    */
   #ground(x, z, out) {
-    if (this.curbs) {
-      const q = this.curbs.query(x, z, this.#curbHit);
-      if (q.zone === 2) { out.onRoad = true, out.height = q.height, out.kind = 1; return; }
-      if (q.zone === 1) { out.onRoad = true, out.height = ROAD_Y, out.kind = 0; return; }
-      const it = this.plates.at(x, z);
-      // piso de lote com relevo: cota absoluta (devolve a altura local, como todo o resto daqui)
-      if (it) { out.onRoad = it.paved || false, out.height = it.abs ? it.h - this.terrain.heightAt(x, z) : it.h, out.kind = 3; return; }
-    }
+    const q = this.curbs.query(x, z, this.#curbHit);
+    if (q.zone === 2) { out.onRoad = true, out.height = q.height, out.kind = 1; return; }
+    if (q.zone === 1) { out.onRoad = true, out.height = ROAD_Y, out.kind = 0; return; }
+    const it = this.plates.at(x, z);
+    // piso de lote com relevo: cota absoluta (devolve a altura local, como todo o resto daqui)
+    if (it) { out.onRoad = it.paved || false, out.height = it.abs ? it.h - this.terrain.heightAt(x, z) : it.h, out.kind = 3; return; }
     const p = this.network.nearest(x, z), edge = p ? p[0] - p[2][4] : Infinity;
     out.onRoad = edge < 0.4;                      // mesmo critério de RoadNetwork.isOnRoad
-    out.height = this.curbs ? (out.onRoad ? ROAD_Y : 0) : groundHeight(edge, this.sidewalkWidth);
+    out.height = out.onRoad ? ROAD_Y : 0;
     out.kind = out.onRoad ? 0 : 2;
     if (!out.onRoad && this.stations.lotAt(x, z)) out.onRoad = true, out.height = Math.max(out.height, LOT_Y), out.kind = 3;   // piso do posto
   }
@@ -958,57 +793,4 @@ function clipRoads(roads, R, ends) {
     if (run.length >= 4) out.push({ ...r, P: run });
   }
   return out;
-}
-
-// ---------------------------------------------------------------------- geometria das vias
-/** Faixa ao longo da polilinha, com junções em "miter" e discos nas pontas e curvas. */
-/** Alturas das fitas de asfalto e calçada (acima do gramado para não piscar). */
-const ROAD_SURFACE_Y = 0.04, SIDEWALK_Y = 0.018;
-
-/** Altura do piso pela distância até a borda da rua (negativa = sobre o asfalto). */
-function groundHeight(edge, sidewalk) {
-  return edge < 0.4 ? ROAD_SURFACE_Y : edge < sidewalk ? SIDEWALK_Y : 0;
-}
-
-function ribbon(B, P, hw, y) {
-  const n = P.length / 2;
-  let prev = -1;
-  for (let k = 0; k < n; k++) {
-    const x = P[k * 2], z = P[k * 2 + 1];
-    const a = k > 0 ? k - 1 : 0, b = k < n - 1 ? k + 1 : n - 1;
-    let d0x = x - P[a * 2], d0z = z - P[a * 2 + 1], d1x = P[b * 2] - x, d1z = P[b * 2 + 1] - z;
-    const l0 = Math.hypot(d0x, d0z) || 1, l1 = Math.hypot(d1x, d1z) || 1;
-    d0x /= l0, d0z /= l0, d1x /= l1, d1z /= l1;
-    if (k === 0) d0x = d1x, d0z = d1z;
-    if (k === n - 1) d1x = d0x, d1z = d0z;
-    let tx = d0x + d1x, tz = d0z + d1z;
-    const tl = Math.hypot(tx, tz);
-    tl < 1e-6 ? (tx = d1x, tz = d1z) : (tx /= tl, tz /= tl);
-    const miter = Math.min(2.5, 1 / Math.max(0.4, tx * d1x + tz * d1z));
-    const cur = B.p.length / 3;
-    B.p.push(x - tz * hw * miter, y, z + tx * hw * miter, x + tz * hw * miter, y, z - tx * hw * miter);
-    if (prev >= 0) B.i.push(prev, prev + 1, cur, prev + 1, cur + 1, cur);
-    prev = cur;
-    const bend = k > 0 && k < n - 1 && d0x * d1x + d0z * d1z < 0.985;
-    if (k === 0 || k === n - 1 || bend) {
-      const c = B.p.length / 3, S = 12;
-      B.p.push(x, y, z);
-      for (let s = 0; s <= S; s++) { const t = s / S * Math.PI * 2; B.p.push(x + Math.cos(t) * hw, y, z + Math.sin(t) * hw); }
-      for (let s = 0; s < S; s++) B.i.push(c, c + 1 + s, c + 2 + s);
-    }
-  }
-}
-
-/** Faixa amarela tracejada no eixo (UV ao longo da rua). */
-function centerLine(B, P) {
-  let dist = 0;
-  for (let k = 0; k < P.length / 2 - 1; k++) {
-    const x0 = P[k * 2], z0 = P[k * 2 + 1], x1 = P[k * 2 + 2], z1 = P[k * 2 + 3], L = Math.hypot(x1 - x0, z1 - z0);
-    if (L < 0.01) continue;
-    const nx = -(z1 - z0) / L * 0.07, nz = (x1 - x0) / L * 0.07, q = B.p.length / 3;
-    B.p.push(x0 + nx, 0.052, z0 + nz, x0 - nx, 0.052, z0 - nz, x1 + nx, 0.052, z1 + nz, x1 - nx, 0.052, z1 - nz);
-    B.uv.push(0, dist / 6, 1, dist / 6, 0, (dist + L) / 6, 1, (dist + L) / 6);
-    B.i.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
-    dist += L;
-  }
 }

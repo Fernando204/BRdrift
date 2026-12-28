@@ -1,0 +1,103 @@
+{
+ "garages": [
+  {
+   "id": "praia-1",
+   "number": 1,
+   "x": 407.163,
+   "z": 450.46,
+   "street": "Avenida Beira-Mar",
+   "sidewalk": 3.2,
+   "rotation": -0.07177
+  },
+  {
+   "id": "praia-2",
+   "number": 2,
+   "x": -466.85,
+   "z": 123.092,
+   "street": "Rua da Areia Branca",
+   "sidewalk": 2.6,
+   "rotation": 1.57079
+  },
+  {
+   "id": "praia-3",
+   "number": 3,
+   "x": 811.85,
+   "z": 14.145,
+   "street": "Rua das Algas",
+   "sidewalk": 2.6,
+   "rotation": -1.57079
+  }
+ ],
+ "freight": {
+  "carga": {
+   "x": -9.2,
+   "z": -234.013,
+   "a": 1.5708,
+   "street": "Avenida Central",
+   "sidewalk": 3.2
+  },
+  "descarga": {
+   "x": 338.2,
+   "z": -349.013,
+   "a": 1.5708,
+   "street": "Rua das Redes",
+   "sidewalk": 2.6
+  }
+ },
+ "restaurants": {
+  "moqueca-enseada": {
+   "x": 43.574,
+   "z": 435.938,
+   "a": -3.1336,
+   "w": 30,
+   "d": 24,
+   "walk": 3.2,
+   "street": "Avenida Beira-Mar"
+  },
+  "sol-burger": {
+   "x": -434.212,
+   "z": 452.477,
+   "a": 3.06453,
+   "w": 30,
+   "d": 24,
+   "walk": 3.2,
+   "street": "Avenida Beira-Mar"
+  },
+  "temakeria-onda": {
+   "x": 734.697,
+   "z": 483.601,
+   "a": -3.01185,
+   "w": 30,
+   "d": 24,
+   "walk": 3.2,
+   "street": "Avenida Beira-Mar"
+  },
+  "brisa-do-mar": {
+   "x": 170.987,
+   "z": 160.75,
+   "a": -3.14159,
+   "w": 30,
+   "d": 24,
+   "walk": 3.2,
+   "street": "Avenida das Palmeiras"
+  },
+  "coqueiral": {
+   "x": -9.25,
+   "z": -4.013,
+   "a": 1.5708,
+   "w": 30,
+   "d": 24,
+   "walk": 3.2,
+   "street": "Avenida Central"
+  },
+  "taco-surf": {
+   "x": -338.15,
+   "z": -4.013,
+   "a": -1.5708,
+   "w": 30,
+   "d": 24,
+   "walk": 2.6,
+   "street": "Rua das Âncoras"
+  }
+ }
+}
