@@ -86,7 +86,7 @@ export class RaceSystem {
     this.events = new Map();
     this.my = null;               // minha participação: { id, raceId, track, cps, slot, cp, s, placed, finish, out }
     this.markers = new RaceMarkers(game.scene);
-    this.markers.ground = (x, z) => game.world?.map?.terrain?.heightAt(x, z) ?? 0;   // relevo
+    this.markers.ground = (x, z, ref) => game.world?.map?.terrain?.heightAt(x, z, ref) ?? 0;   // relevo
     this.rivals = new RaceRivals(game);
     this.panel = new RacePanel(game, this);
     this.records = null;
@@ -136,6 +136,7 @@ export class RaceSystem {
       for (let i = 0; i < track.y.length; i++) track.y[i] += base;
       track.sited = true;
     }
+    if (track && !track.hasY && !track.ground && map?.terrain?.active) track.setGrade((x, z, ref) => map.terrain.heightAt(x, z, ref));
     return track;
   }
   /** Esperando a largada ou correndo (ainda sem chegar). */
@@ -407,6 +408,7 @@ export class RaceSystem {
     const slot = my.track.gridSlot(my.slot), s = ctrl.state;
     s.x = slot.x, s.z = slot.z, s.h = slot.h;
     if (my.track.hasY) s.groundY = slot.y;          // prédio: na vaga do andar certo (o piso é escolhido pela altura)
+    else if (slot.g !== undefined) s.groundY = slot.g;
     ctrl.resetMotion();
     if (!ctrl.engineOn) ctrl.engineOn = true;
     g.cameraController.heading = slot.h;

@@ -9,7 +9,7 @@ import { VEHICLES } from '../src/vehicles/vehicles.config.js';
 import { garageSites } from '../src/environment/garage/GarageLayout.js';
 
 const SERVER = JSON.parse(readFileSync(new URL('../server/src/main/resources/races.json', import.meta.url), 'utf8'));
-const MAPS = { salto: '../assets/maps/salto_de_pirapora/salto_de_pirapora.json', praia: '../assets/maps/enseada_do_sol/enseada_do_sol.json', aurora: '../assets/maps/aurora/aurora.json' };
+const MAPS = { salto: '../assets/maps/salto_de_pirapora/salto_de_pirapora.json', praia: '../assets/maps/enseada_do_sol/enseada_do_sol.json', aurora: '../assets/maps/aurora/aurora.json', itavera: '../assets/maps/itavera/itavera.json' };
 const networks = {};
 const network = map => networks[map] ||= (() => {
   const D = JSON.parse(readFileSync(new URL(MAPS[map], import.meta.url), 'utf8'));
@@ -22,7 +22,8 @@ test('corridas: percursos de rua em cada cidade e 5 provas em cada edifício-gar
   assert.equal(STREET.filter(r => r.map === 'salto').length, 3);
   assert.equal(STREET.filter(r => r.map === 'praia').length, 3);
   assert.equal(STREET.filter(r => r.map === 'aurora').length, 4);
-  for (const map of ['salto', 'aurora']) assert.equal(RACES.filter(r => r.indoor && r.map === map).length, 5);
+  assert.equal(STREET.filter(r => r.map === 'itavera').length, 8);
+  for (const map of ['salto', 'aurora', 'itavera']) assert.equal(RACES.filter(r => r.indoor && r.map === map).length, 5);
   assert.deepEqual(SERVER.map(r => r.id), RACES.map(r => r.id));
   for (const r of RACES) assert.equal(SERVER.find(x => x.id === r.id).mode, r.mode, r.id);
 });
@@ -60,7 +61,10 @@ test('corridas: tempo de referência de cada carro (o do servidor) é o que o jo
 test('corridas: a linha, o grid e os checkpoints ficam no asfalto', () => {
   for (const def of STREET) {
     const track = new RaceTrack(def), net = network(def.map), p = {};
-    const off = (x, z) => { const q = net.nearest(x, z); return q[0] - q[2][4]; };
+    const off = (x, z) => {
+      const q = net.nearest(x, z), ground = q ? q[0] - q[2][4] : Infinity;
+      return ground > -0.8 && net.halfWidths[9] ? Math.min(ground, net.project(x, z, true).d - net.halfWidths[9]) : ground;   // em cima de um viaduto
+    };
     for (let s = track.minS; s <= (track.closed ? track.lap : track.maxS); s += 4) {
       track.sample(s, p);
       assert.ok(off(p.x, p.z) < 0.5, `${def.id}: linha fora do asfalto em s=${s}`);

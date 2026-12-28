@@ -23,6 +23,7 @@ export class StreetSurfaces {
     const L = this.D.larguras, layer = alignedLayers(this.roads);
     for (const r of this.roads) {
       const hw = L[r.c];
+      if (r.c === 9) continue;                       // viaduto: o tabuleiro é de Viaducts.js
       if (r.c === 7) { ribbon(buckets, r.P, hw, 0.034 + layer.get(r) * 0.0008, 'pav3', false); continue; }
       const aligned = r.pav === 2 || r.pav === 4;
       // o desenho do piso e os trilhos dos pneus seguem a via: onde duas vias se sobrepõem (cruzamentos), cada uma
@@ -36,6 +37,14 @@ export class StreetSurfaces {
   buildMarkings(buckets) {
     const L = this.D.larguras;
     for (const r of this.roads) {
+      if (r.c === 10) {                              // canteiro central: duas pistas, cada uma com duas faixas
+        const line = polyline(r.P), s0 = r.trim0 + 0.5, s1 = line.total - r.trim1 - 0.5, hw = L[10];
+        if (s1 - s0 > 6) for (const e of [-1, 1]) {
+          paint(buckets, line, s0, s1, e * (hw + 1.7) / 2, 0.11, WHITE, 8);
+          paint(buckets, line, s0 + 3, s1 - 3, e * 2.05, 0.1, YELLOW, 0);
+        }
+        continue;
+      }
       if (r.c >= 7 || r.pav === 2 || r.pav === 3) continue;   // terra e paralelepípedo não têm pintura (a da pista do autódromo é de Autodrome.js)
       const hw = L[r.c], line = polyline(r.P), s0 = r.trim0 + 0.5, s1 = line.total - r.trim1 - 0.5;
       if (s1 - s0 < 6) continue;

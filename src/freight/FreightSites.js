@@ -1,8 +1,9 @@
 import PRAIA from '../environment/maps/praia.sites.json' with { type: 'json' };
 import AURORA from '../environment/maps/aurora.sites.json' with { type: 'json' };
+import ITAVERA from '../environment/maps/itavera.sites.json' with { type: 'json' };
 
 /**
- * Centros logísticos do transporte de cargas: dois por cidade (7 cidades = 14 terrenos).
+ * Centros logísticos do transporte de cargas: dois por cidade (8 cidades = 16 terrenos).
  *
  *  - carga:    centro de carregamento (galpão com doca, pátio e pórtico) onde o contrato começa;
  *  - descarga: centro de descarregamento (galpão de recebimento aberto) onde as paradas são entregues.
@@ -15,10 +16,10 @@ import AURORA from '../environment/maps/aurora.sites.json' with { type: 'json' }
  * Referencial do terreno (o da peixaria): origem na frente do terreno, ao fim da calçada; u ao longo da rua
  * (cos a, sin a) e v para dentro do terreno (-sin a, cos a).
  */
-export const CITIES = ['salto', 'praia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora'];
+export const CITIES = ['salto', 'praia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora', 'itavera'];
 
 export const CITY_NAMES = {
-  salto: 'Salto de Pirapora', praia: 'Enseada do Sol', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora',
+  salto: 'Salto de Pirapora', praia: 'Enseada do Sol', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora', itavera: 'Itaverá',
 };
 
 export const FREIGHT_SITES = Object.freeze({
@@ -29,6 +30,7 @@ export const FREIGHT_SITES = Object.freeze({
   maraca: { carga: { x: -535, z: -90.5, a: 2.8578, street: 'Estrada do Mar' }, descarga: { x: -379.1, z: -62.1, a: -0.0075, street: 'Rua do Pescador' } },
   pitanga: { carga: { x: -369.4, z: 7.6, a: 0, street: 'Estrada do Mar' }, descarga: { x: -542.6, z: -67.3, a: 1.6952, street: 'Rua das Margaridas' } },
   aurora: { carga: AURORA.freight.carga, descarga: AURORA.freight.descarga },   // escolhidos por tools/gerar_aurora.py
+  itavera: { carga: ITAVERA.freight.carga, descarga: ITAVERA.freight.descarga },   // escolhidos por tools/gerar_itavera.py
 });
 
 /** Terreno (u ao longo da rua, v para dentro) e peças do galpão: iguais nos dois tipos de centro. */

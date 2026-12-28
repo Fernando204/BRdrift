@@ -118,6 +118,16 @@ export class StreetFurniture {
     this.count++;
   }
 
+  /** Poste de rua em cima de uma mureta de viaduto; a poça de luz acompanha a inclinação (gx, gz) do tabuleiro. */
+  deckLamp(x, y, z, h, pool, gx, gz) {
+    this.put('pole', x, y, z, h, 1, 1, 1);
+    this.map.lamps?.add(x + Math.sin(h) * 2.15, y + 7.5, z + Math.cos(h) * 2.15, 25);
+    const size = pool.size * 1.55;
+    this.put('pool', pool.x, pool.y + 0.03, pool.z, 0, size, 1, size);
+    const L = this.#list(pool.x, pool.z, 'pool').m, n = L.n - 16;
+    L.a[n + 1] = size * gx, L.a[n + 9] = size * gz;
+  }
+
   // ---------------------------------------------------------------- árvores
   /** arvores_urbanas: [x, z, escala*100, espécie | 16 (canteiro na calçada)] */
   plantTrees(T, seed = 5) {

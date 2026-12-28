@@ -1,4 +1,5 @@
 import AURORA from './aurora.sites.json' with { type: 'json' };
+import ITAVERA from './itavera.sites.json' with { type: 'json' };
 import { CLUB_LAYOUT, placeClub } from '../club/ClubLayout.js';
 import { RESIDENCE_LAYOUT, placeResidence } from '../residence/ResidenceLayout.js';
 import { DEALER_LAYOUT, placeDealer } from '../dealer/DealerLayout.js';
@@ -7,10 +8,11 @@ import { PARKING_SITE, placeParking } from '../parking/ParkingLayout.js';
 
 /**
  * Onde ficam a boate, a casa, a concessionária, a oficina e o edifício-garagem em cada cidade que os tem (Salto de
- * Pirapora e Monte Aurora). O prédio é o mesmo nas duas; muda só o lugar. O CityMap chama `placeCityExtras(id)` antes
+ * Pirapora, Monte Aurora e Itaverá). O prédio é o mesmo em todas; muda só o lugar. O CityMap chama `placeCityExtras(id)` antes
  * de criar os extras do mapa: a partir daí os módulos *Layout respondem pelo lugar desta cidade.
  *
- * Os lugares de Monte Aurora são escolhidos pelo gerador (tools/gerar_aurora.py), que reserva o terreno de cada um.
+ * Os lugares de Monte Aurora e de Itaverá são escolhidos pelos geradores (tools/gerar_aurora.py e gerar_itavera.py), que
+ * reservam o terreno de cada um.
  */
 const pick = ({ x, z, rotation, street, sidewalk }) => ({ x, z, rotation, street, sidewalk });
 
@@ -22,6 +24,10 @@ export const CITY_SITES = Object.freeze({
   aurora: Object.freeze({
     club: pick(AURORA.club), residence: pick(AURORA.residence), dealer: pick(AURORA.dealer),
     workshop: { ...pick(AURORA.workshop), name: 'Auto Mecânica Aurora' }, parking: pick(AURORA.parking),
+  }),
+  itavera: Object.freeze({
+    club: pick(ITAVERA.club), residence: pick(ITAVERA.residence), dealer: pick(ITAVERA.dealer),
+    workshop: { ...pick(ITAVERA.workshop), name: 'Auto Mecânica Pedra Clara' }, parking: pick(ITAVERA.parking),
   }),
 });
 

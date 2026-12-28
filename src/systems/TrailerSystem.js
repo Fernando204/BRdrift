@@ -9,7 +9,7 @@ const COUPLE_ANGLE = 0.42;       // rad: o cavalo precisa estar quase alinhado c
 const COUPLE_SPEED = 1.5;        // m/s
 const MAX_ARTICULATION = 1.45;   // rad (~83°): além disso a carreta dobra sobre o cavalo ("jackknife") e trava
 const SUBSTEP = 1 / 60;
-const MAP_LABEL = { salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora' };
+const MAP_LABEL = { salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora', itavera: 'Itaverá' };
 const _body = { x: 0, z: 0, vx: 0, vz: 0, r: 0, groundY: 0 };   // ponto de colisão da carreta (com a altura dela)
 const _box = { x: 0, z: 0, h: 0, vx: 0, vz: 0, r: 0 };
 const STATIC = { mass: 1e9, yawInertia: 1e9 };
@@ -290,7 +290,7 @@ export class TrailerSystem {
       const L = this.cfg.axleDistance, sh = Math.sin(st.h), ch = Math.cos(st.h), ax = st.x - sh * L, az = st.z - ch * L;
       const rear = this.game.world.map.surfaceHeight(ax, az, st.groundY), W = 1.1;
       pitch = Math.asin(Math.max(-0.5, Math.min(0.5, (rear - st.groundY) / L)));
-      roll = Math.atan2(T.heightAt(ax + ch * W, az - sh * W) - T.heightAt(ax - ch * W, az + sh * W), 2 * W);
+      roll = Math.atan2(T.heightAt(ax + ch * W, az - sh * W, st.groundY) - T.heightAt(ax - ch * W, az + sh * W, st.groundY), 2 * W);
     }
     rig.place(st.x, st.groundY, st.z, st.h, pitch, roll);
     const tractor = this.game.vehicle;

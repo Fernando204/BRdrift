@@ -76,7 +76,7 @@ export class RaceRivals {
       const grid = track.gridSlot(n.slot);
       const r = {
         key, event: event.id, slot: n.slot, carId, color: n.color, name: n.name, pace, track, vehicle: null, char: null,
-        proxy: { state: { x: grid.x, z: grid.z, h: grid.h, vf: 0, steer: 0, pitch: 0, roll: 0, brake: true, reverse: false, groundY: track.hasY ? grid.y : undefined }, lightsMode: 0 },
+        proxy: { state: { x: grid.x, z: grid.z, h: grid.h, vf: 0, steer: 0, pitch: 0, roll: 0, brake: true, reverse: false, groundY: track.hasY ? grid.y : grid.g }, lightsMode: 0 },
         s: grid.s, lat: grid.lat, latV: 0, h: grid.h, vf: 0, lastV: 0, accel: 0, lag: 0, lagRate: 0, block: null, sides: new Map(), token: {},
       };
       this.list.push(r);
@@ -139,7 +139,7 @@ export class RaceRivals {
       // local (meio-fio, rampas) passa pelo filtro, como no carro do jogador (senão o carro afunda nas ladeiras)
       const map = this.game.world.map, T = map?.terrain;
       if (!track.hasY && T?.active) {
-        const base = T.heightAt(st.x, st.z), local = map.surfaceHeight(st.x, st.z, st.groundY) - base;
+        const base = T.heightAt(st.x, st.z, st.groundY), local = map.surfaceHeight(st.x, st.z, st.groundY) - base;
         st.groundLocal = st.groundLocal === undefined ? local : st.groundLocal + (local - st.groundLocal) * Math.min(1, dt * 15);
         st.groundY = base + st.groundLocal;
       } else {

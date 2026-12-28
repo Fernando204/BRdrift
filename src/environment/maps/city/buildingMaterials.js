@@ -318,13 +318,19 @@ export const SIGNS = [
   ['FLORICULTURA', '#7cb342', '#ffffff'], ['DOCERIA', '#f48fb1', '#4a148c'], ['RESTAURANTE', '#8d1c1c', '#ffe0b2'],
   ['SUPERMERCADO', '#d32f2f', '#ffffff'], ['ESTACIONAMENTO', '#0d47a1', '#ffffff'], ['VENDE-SE', '#ffffff', '#c62828'],
   ['IMOBILIÁRIA', '#004d40', '#ffffff'], ['ATACADO', '#ff6f00', '#ffffff'],
+  // distrito automotivo, indústria e logística (Itaverá)
+  ['CONCESSIONÁRIA', '#23272b', '#ffffff'], ['AUTO CENTER', '#c8102e', '#ffffff'], ['MECÂNICA GERAL', '#0b4f8a', '#ffffff'],
+  ['FUNILARIA E PINTURA', '#f2a900', '#1b1b1b'], ['PNEUS E RODAS', '#1b1b1b', '#ffcc00'], ['SEMINOVOS', '#1f7a4d', '#ffffff'],
+  ['MULTIMARCAS', '#e2571e', '#ffffff'], ['LOGÍSTICA', '#1f5f8b', '#ffffff'], ['TRANSPORTADORA', '#8c2f39', '#ffffff'],
+  ['CENTRO DE DISTRIBUIÇÃO', '#2f7a55', '#ffffff'], ['METALÚRGICA', '#3b4a54', '#ffffff'], ['MARMORARIA', '#5b4a42', '#f5e9d5'],
+  ['LANÇAMENTO', '#f7f3ea', '#0b4f8a'],
 ];
 export const SIGN_SUPER = 27, SIGN_PARKING = 28, SIGN_SALE = 29, SIGN_WHOLESALE = 31;
 
-/** Atlas 4 x 8 dos letreiros e o material (só a face da frente usa o atlas; acende à noite). */
+/** Atlas 4 x 16 dos letreiros e o material (só a face da frente usa o atlas; acende à noite). */
 export function createSignMaterial(nightUniform) {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024, canvas.height = 1024;
+  canvas.width = 1024, canvas.height = 2048;
   const g = canvas.getContext('2d');
   SIGNS.forEach(([text, bg, fg], i) => {
     const x = (i % 4) * 256, y = Math.floor(i / 4) * 128;
@@ -354,13 +360,13 @@ export function createSignMaterial(nightUniform) {
           float cell = floor(vFac.x + 0.5);
           vec2 uv = vec2(0.5 - vLpS.x, vLpS.y);       // a frente olha para -z: o texto fica da esquerda para a direita
           uv = clamp(uv, 0.01, 0.99);
-          vec2 a = vec2((mod(cell, 4.0) + uv.x) / 4.0, 1.0 - (floor(cell / 4.0) + 1.0 - uv.y) / 8.0);
+          vec2 a = vec2((mod(cell, 4.0) + uv.x) / 4.0, 1.0 - (floor(cell / 4.0) + 1.0 - uv.y) / 16.0);
           diffuseColor.rgb = texture2D(uAtlas, a).rgb;
           gSign = 1.0;
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance = gSign * uNight * diffuseColor.rgb * 0.9;`);
   };
-  mat.customProgramCacheKey = () => 'letreiro-v1';
+  mat.customProgramCacheKey = () => 'letreiro-v2';
   return mat;
 }

@@ -24,7 +24,7 @@ export class RaceBarriers {
     this.list = list;
     if (!list.length) return;
     this.collision = new DriftCollision([], { rects: [], circles: [], walls: list.map(b => [b[0], b[1], b[2], b[3], HALF[b[4]] || HALF.m, b[4]]) });
-    const height = (x, z) => map.surfaceHeight?.(x, z, track.hasY ? track.sample(0).y : undefined) ?? 0;
+    const height = (x, z) => map.surfaceHeight?.(x, z, track.hasY ? track.sample(0).y : track.groundNear?.(x, z)) ?? 0;
     const blocks = [], stacks = [], boards = [];
     let run = BOARD_EVERY, tire = 0, last = null;
     for (const [x0, z0, x1, z1, kind] of list) {

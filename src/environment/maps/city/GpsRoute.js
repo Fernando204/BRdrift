@@ -83,7 +83,8 @@ export class GpsRoute {
     this.beam.rotation.y += dt;
     if ((this.timer -= dt) > 0) return;
     this.timer = RECALC_INTERVAL;
-    const origin = this.network.project(focus.x, focus.z);
+    const y = focus.groundY ?? focus.y, onDeck = this.terrain?.decks ? !!this.terrain.deckUnder(focus.x, focus.z, y) : undefined;
+    const origin = this.network.project(focus.x, focus.z, onDeck);
     if (!origin) return;
     // parado no mesmo lugar, com o mesmo destino: a rota, a faixa e o texto já são estes
     if (this.route && this.routeFound && this.routedTo === this.destination && this.routedX === focus.x && this.routedZ === focus.z && this.routedAuto === this.autoClear) return;
@@ -96,7 +97,7 @@ export class GpsRoute {
     }
     this.route = r;
     this.routeFound = true;
-    this.#buildLine(r.pts);
+    this.#buildLine(r.pts, y);
     const name = this.placeName || this.names[this.network.edges[this.destination.e].n] || 'Destino';
     this.label = name + ' \xB7 ' + formatDistance(r.L + origin.d);
     if (this.autoClear && r.L < 14 && origin.d < 12) {
@@ -106,18 +107,19 @@ export class GpsRoute {
   }
 
   /** Faixa larga sobre o asfalto, com UV ao longo do caminho (as setas "andam" para o destino). */
-  #buildLine(pts) {
+  #buildLine(pts, y0) {
     // relevo: pontos a cada 4 m no máximo, cada um na altura do terreno (no plano, a faixa fica como sempre)
     if (this.terrain) pts = densify(pts, 4);
     const pos = [], uv = [], idx = [], hw = 0.75, T = this.terrain;
-    let dist = 0;
+    let dist = 0, ground = y0;                 // altura do ponto anterior: nos viadutos, a faixa segue pelo nível em que vem
     for (let k = 0; k < pts.length / 2; k++) {
       const a = Math.max(0, k - 1), b = Math.min(pts.length / 2 - 1, k + 1);
       let tx = pts[b * 2] - pts[a * 2], tz = pts[b * 2 + 1] - pts[a * 2 + 1];
       const tl = Math.hypot(tx, tz) || 1;
       tx /= tl, tz /= tl;
       if (k) dist += Math.hypot(pts[k * 2] - pts[k * 2 - 2], pts[k * 2 + 1] - pts[k * 2 - 1]);
-      const y = T ? T.heightAt(pts[k * 2], pts[k * 2 + 1]) + 0.08 : 0.08;
+      if (T) ground = T.heightAt(pts[k * 2], pts[k * 2 + 1], ground);
+      const y = T ? ground + 0.08 : 0.08;
       pos.push(pts[k * 2] - tz * hw, y, pts[k * 2 + 1] + tx * hw, pts[k * 2] + tz * hw, y, pts[k * 2 + 1] - tx * hw);
       uv.push(0, dist / 2.6, 1, dist / 2.6);
       if (k) idx.push(k * 2 - 2, k * 2 - 1, k * 2, k * 2 - 1, k * 2 + 1, k * 2);

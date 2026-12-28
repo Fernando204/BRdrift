@@ -5,3 +5,4 @@ bench-*.html
 server/target/
 server/data/
 data/dem/
+_mapa_itavera.png

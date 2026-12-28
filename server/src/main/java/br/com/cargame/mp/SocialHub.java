@@ -38,7 +38,7 @@ public class SocialHub {
     static final long INVITE_MS = 60_000;
     private static final long OFFLINE_GRACE_MS = 8_000, SETTLE_MS = 400;
     private static final int MAX_OPEN_INVITES = 12;
-    private static final Set<String> MAPS = Set.of("circuito", "salto", "praia", "rodovia", "jua", "tupi", "maraca", "pitanga", "aurora",
+    private static final Set<String> MAPS = Set.of("circuito", "salto", "praia", "rodovia", "jua", "tupi", "maraca", "pitanga", "aurora", "itavera",
             "inferno", "orbita", "neon", "show", "sakura", "club");
     /** Lugares dentro de um mapa que a lista de amigos mostra pelo nome. */
     private static final Map<String, String> PLACES = Map.of("ilha", "rodovia");

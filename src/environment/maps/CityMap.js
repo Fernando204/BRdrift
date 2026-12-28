@@ -38,6 +38,7 @@ import { createGroundMaterials, createMarkingMaterials, createGroundArrayMateria
 import { TerrainField, terrainRequested } from './terrain/TerrainField.js';
 import { TerrainMesh } from './terrain/TerrainMesh.js';
 import { siteRect } from './terrain/sites.js';
+import { Viaducts } from './city/Viaducts.js';
 import { LampField } from '../LampField.js';
 import { TreeField, leafTint } from '../flora.js';
 import { weather } from '../surfaces.js';
@@ -61,6 +62,9 @@ async function breathe() {
   port1.close();
   lastBreath = performance.now();
 }
+
+/** Ordem de desenho das vias nos mapas: as avenidas por cima das ruas, os viadutos por cima de tudo. */
+const mapOrder = c => (c === 9 ? -1 : c === 10 ? 0.5 : c);
 
 /**
  * Cidades: Salto de Pirapora (ruas reais do OpenStreetMap; ver tools/gerar_cidade.py), Enseada do Sol (tools/gerar_praia.py), as
@@ -127,7 +131,8 @@ export class CityMap {
     this.boundary = config.forest?.limit ?? null;   // raio da área jogável (cercada pela floresta)
     this.roadEnds = [];
     if (this.boundary) roads = clipRoads(roads, this.boundary, this.roadEnds);
-    this.network = new RoadNetwork(roads, D.larguras);
+    this.network = new RoadNetwork(roads, D.larguras, D.aneis ? new Set(D.aneis) : null);
+    if (D.viadutos) terrain.setDecks(D.viadutos);
     placeCityExtras(config.id);             // boate, casa, loja, oficina e edifício-garagem no lugar deles nesta cidade
     this.features = [];
     if (D.autodromo) this.features.push(this.autodrome = new Autodrome(this, D.autodromo));       // autódromo (Monte Aurora)
@@ -137,6 +142,7 @@ export class CityMap {
     this.tunnel = this.tunnels[0] || null;
     this.features.push(...this.tunnels);
     if (D.marcos || D.aguas) this.features.push(this.town = new Town(this, D));   // cidades da Rodovia do Mar: praças, chafarizes, lagos...
+    if (terrain.decks) this.features.push(this.viaducts = new Viaducts(this, D.viadutos));   // viadutos (Itaverá)
     if (D.litoral) this.features.push(this.coast = new Coast(this, D.litoral, boatModel));
     if (D.litoral) this.features.push(this.fishMarket = new FishMarket(this, D.litoral.peixaria));   // peixaria
     if (FREIGHT_SITES[config.id]) {                                                               // centros de carga e de descarga (transporte de cargas)
@@ -283,6 +289,7 @@ export class CityMap {
     await breathe();
     t1 = performance.now();
     streets.buildMarkings(buckets);
+    this.viaducts?.buildGround(buckets);
     streets.buildPlazas(buckets, this.plates);
     T.pinturas = Math.round(performance.now() - t1);
     // os pisos dos lotes (#buildLots) entram nos mesmos baldes: uma malha por material e região
@@ -370,6 +377,7 @@ export class CityMap {
     const f = this.furniture = new StreetFurniture(this, ground, skip);
     f.plantTrees(D.arvores_urbanas || []);
     f.place(D.mobiliario || []);
+    this.viaducts?.lamps(f);
     Object.assign(this.kitShadows, f.createMeshes());
     this.furnitureCount = f.count;
   }
@@ -469,8 +477,8 @@ export class CityMap {
     const g = this.miniCanvas.getContext('2d');
     g.fillStyle = 'rgba(20,32,20,.55)', g.fillRect(0, 0, MS, MS), g.lineCap = g.lineJoin = 'round';
     for (const f of this.features) f.drawMap?.(g, (x, z) => [X(x), X(z)], k);
-    for (const r of roads.slice().sort((a, b) => b.c - a.c)) {
-      g.strokeStyle = r.c === 7 ? 'rgba(190,150,100,.8)' : r.c === 8 ? '#ff6a4d' : r.c <= 1 ? '#ffd84a' : r.c === 2 ? '#ffffff' : 'rgba(255,255,255,.75)';
+    for (const r of roads.slice().sort((a, b) => mapOrder(b.c) - mapOrder(a.c))) {
+      g.strokeStyle = r.c >= 9 ? '#ffd84a' : r.c === 7 ? 'rgba(190,150,100,.8)' : r.c === 8 ? '#ff6a4d' : r.c <= 1 ? '#ffd84a' : r.c === 2 ? '#ffffff' : 'rgba(255,255,255,.75)';
       g.lineWidth = Math.max(1.2, halfWidths[r.c] * 2 * k * 1.6);
       g.beginPath();
       for (let i = 0; i < r.P.length; i += 2) i ? g.lineTo(X(r.P[i]), X(r.P[i + 1])) : g.moveTo(X(r.P[i]), X(r.P[i + 1]));
@@ -492,8 +500,8 @@ export class CityMap {
     out.distance = 0;
     // o piso é montado na altura LOCAL (como no mapa plano) e o relevo entra por último; os extras escolhem o
     // andar pela altura de quem pergunta também no referencial local (refY - terreno)
-    const base = this.terrain.heightAt(state.x, state.z);
-    this.#ground(state.x, state.z, out);
+    const base = this.terrain.heightAt(state.x, state.z, state.groundY);
+    this.#ground(state.x, state.z, out, state.groundY);
     const ref = state.groundY === undefined ? undefined : state.groundY - base;
     for (const f of this.hooks.surface) f.surface(state.x, state.z, out, ref);
     out.height += base;
@@ -513,8 +521,8 @@ export class CityMap {
 
   /** Altura do piso em (x, z); refY: altura de quem pergunta (prédios com andares escolhem o piso por ela). */
   surfaceHeight(x, z, refY) {
-    const out = this.#surface, base = this.terrain.heightAt(x, z);
-    this.#ground(x, z, out);
+    const out = this.#surface, base = this.terrain.heightAt(x, z, refY);
+    this.#ground(x, z, out, refY);
     const ref = refY === undefined ? undefined : refY - base;
     for (const f of this.hooks.surface) f.surface(x, z, out, ref);
     return out.height + base;
@@ -523,17 +531,18 @@ export class CityMap {
   /** Piso em (x, z) pavimentado? (marcas de pneu escuras ou de terra) */
   pavedAt(x, z, refY) {
     const out = this.#surface;
-    this.#ground(x, z, out);
-    const ref = refY === undefined ? undefined : refY - this.terrain.heightAt(x, z);
+    this.#ground(x, z, out, refY);
+    const ref = refY === undefined ? undefined : refY - this.terrain.heightAt(x, z, refY);
     for (const f of this.hooks.surface) f.surface(x, z, out, ref);
     return !!out.onRoad;
   }
 
   /** Altura do teto acima de quem está em (x, z, refY) (laje do andar de cima); Infinity: céu aberto. */
   ceilingAt(x, z, refY) {
-    const base = this.terrain.heightAt(x, z), ref = refY === undefined ? undefined : refY - base;
+    const base = this.terrain.heightAt(x, z, refY), ref = refY === undefined ? undefined : refY - base;
     let c = Infinity;
     for (const f of this.hooks.ceiling) c = Math.min(c, f.ceiling(x, z, ref));
+    if (this.viaducts) c = Math.min(c, this.viaducts.underside(x, z, refY) - base);
     return c + base;
   }
 
@@ -541,7 +550,8 @@ export class CityMap {
    * Piso sem os extras, na altura LOCAL (sem o relevo: quem chama soma terrain.heightAt). out.kind: 0 asfalto,
    * 1 calçada, 2 gramado/terreno, 3 praça/estacionamento. Calçadas e praças são pavimentadas (onRoad: aderência de asfalto).
    */
-  #ground(x, z, out) {
+  #ground(x, z, out, refY) {
+    if (this.terrain.decks && this.terrain.deckUnder(x, z, refY)) { out.onRoad = true, out.height = ROAD_Y, out.kind = 0; return; }
     const q = this.curbs.query(x, z, this.#curbHit);
     if (q.zone === 2) { out.onRoad = true, out.height = q.height, out.kind = 1; return; }
     if (q.zone === 1) { out.onRoad = true, out.height = ROAD_Y, out.kind = 0; return; }
@@ -644,16 +654,18 @@ export class CityMap {
   resetLaps() {}
 
   /** Nome da rua mais próxima (recalculado a cada 15 quadros). */
-  streetName(x, z) {
+  streetName(x, z, y) {
     if ((this.streetTimer -= 1) > 0) return this.streetLabel;
     this.streetTimer = 15;
+    const deck = this.terrain.deckUnder(x, z, y);
+    if (deck) return this.streetLabel = this.viaducts.name(deck.deck);
     const p = this.network.nearest(x, z);
     this.streetLabel = (p && p[0] < p[2][4] + 12 && this.names[p[2][5]]) || this.placeName;
     return this.streetLabel;
   }
 
   timerText(_now, focus) {
-    return this.streetName(focus.x, focus.z);
+    return this.streetName(focus.x, focus.z, focus.groundY ?? focus.y);
   }
 
   /** Minimapa circular girando com o jogador (~520 m de diâmetro), com rota e destino do GPS. */
@@ -715,9 +727,9 @@ export class CityMap {
     const out = [0, 0], P = (x, z) => project(x, z, out);
     g.lineCap = g.lineJoin = 'round';
     for (const f of this.features) f.drawMap?.(g, (x, z) => { const p = project(x, z, out); return [p[0], p[1]]; }, scale);
-    for (const r of this.network.roads.slice().sort((a, b) => b.c - a.c)) {
-      g.strokeStyle = r.c === 7 ? '#8a7458' : r.c === 8 ? '#ff6a4d' : r.c <= 1 ? '#f2c94c' : r.c === 2 ? '#ffffff' : '#c9cdd2';
-      g.lineWidth = Math.max(r.c <= 2 ? 2 : 1, this.network.halfWidths[r.c] * 2 * scale);
+    for (const r of this.network.roads.slice().sort((a, b) => mapOrder(b.c) - mapOrder(a.c))) {
+      g.strokeStyle = r.c >= 9 ? '#f2c94c' : r.c === 7 ? '#8a7458' : r.c === 8 ? '#ff6a4d' : r.c <= 1 ? '#f2c94c' : r.c === 2 ? '#ffffff' : '#c9cdd2';
+      g.lineWidth = Math.max(r.c <= 2 || r.c >= 9 ? 2 : 1, this.network.halfWidths[r.c] * 2 * scale);
       g.beginPath();
       for (let k = 0; k < r.P.length; k += 2) {
         const [x, y] = P(r.P[k], r.P[k + 1]);

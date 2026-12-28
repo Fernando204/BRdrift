@@ -3,6 +3,7 @@
  * e grafo de cruzamentos com rota mais curta (A*) para o GPS.
  */
 const CELL = 16;
+export const VIADUCT = 9;      // classe das vias em viaduto (tools/gerar_itavera.py)
 const key = (i, j) => i * 100003 + j;
 
 export class RoadNetwork {
@@ -10,9 +11,10 @@ export class RoadNetwork {
    * @param roads   [{ c: tipo, n: índice do nome, P: [x0, z0, x1, z1, ...] }]
    * @param halfWidths meia largura por tipo de via
    */
-  constructor(roads, halfWidths) {
+  constructor(roads, halfWidths, oneWay = null) {
     this.roads = roads;
     this.halfWidths = halfWidths;
+    this.oneWay = oneWay;            // índices (nos dados) das vias de mão única, no sentido dos pontos (rotatórias)
     this.#buildGraph();
     this.#buildIndex();
   }
@@ -38,7 +40,7 @@ export class RoadNetwork {
       let L = 0;
       for (let k = 0; k < P.length / 2 - 1; k++) L += Math.hypot(P[k * 2 + 2] - P[k * 2], P[k * 2 + 3] - P[k * 2 + 1]), acc.push(L);
       r.e = this.edges.length;
-      this.edges.push({ a, b, L, P, acc, n: r.n });
+      this.edges.push({ a, b, L, P, acc, n: r.n, oneWay: !!this.oneWay?.has(r.i) });
       this.adjacency[a].push(r.e);
       this.adjacency[b].push(r.e);
     }
@@ -70,6 +72,7 @@ export class RoadNetwork {
     let best = null;
     for (const id of this.#cell(x, z)) {
       const s = this.segments[id], dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz;
+      if (s[6] === VIADUCT) continue;          // o que está no chão (o tabuleiro responde por TerrainField.deckAt)
       const t = L2 ? Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L2)) : 0;
       const d = Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t);
       if (!best || d - s[4] < best[0] - best[2][4]) best = [d, t, s];
@@ -82,10 +85,14 @@ export class RoadNetwork {
     return !!p && p[0] < p[2][4] + 0.4;
   }
 
-  /** Ponto da rede mais próximo de (x, z), com a posição ao longo da aresta. */
-  project(x, z) {
+  /**
+   * Ponto da rede mais próximo de (x, z), com a posição ao longo da aresta. onDeck: quem pergunta está em cima de um
+   * viaduto (true: só vale o viaduto) ou no chão (false: ele não vale); undefined: tanto faz.
+   */
+  project(x, z, onDeck) {
     let best = null;
     const test = s => {
+      if (onDeck !== undefined && (s[6] === VIADUCT) !== onDeck) return;
       const dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz;
       const t = L2 ? Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L2)) : 0;
       const px = s[0] + dx * t, pz = s[1] + dz * t, d = Math.hypot(x - px, z - pz);
@@ -100,7 +107,7 @@ export class RoadNetwork {
   nearestDrivable(x, z) {
     let best = null;
     for (const s of this.segments) {
-      if (s[6] === 7) continue;
+      if (s[6] === 7 || s[6] === VIADUCT) continue;
       const dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz;
       const t = L2 ? Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L2)) : 0;
       const d = Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t);
@@ -136,7 +143,7 @@ export class RoadNetwork {
   /** Rota mais curta (A*) entre duas projeções. Retorna { pts: [x, z, ...], L } ou null. */
   route(o, d) {
     const pts = [];
-    if (o.e === d.e) {
+    if (o.e === d.e && !(this.edges[o.e].oneWay && d.pos < o.pos)) {
       this.#stretch(o.e, o.pos, d.pos, pts);
       return { pts, L: Math.abs(d.pos - o.pos) };
     }
@@ -147,9 +154,9 @@ export class RoadNetwork {
     g.fill(Infinity), via.fill(-1), closed.fill(0), heap.clear();
     const h = v => Math.hypot(this.nodeXY[v * 2] - d.x, this.nodeXY[v * 2 + 1] - d.z);
     const eo = this.edges[o.e], ed = this.edges[d.e];
-    g[eo.a] = o.pos;
+    if (!eo.oneWay) g[eo.a] = o.pos;
     g[eo.b] = Math.min(g[eo.b], eo.L - o.pos);
-    heap.push(g[eo.a] + h(eo.a), eo.a);
+    if (!eo.oneWay) heap.push(g[eo.a] + h(eo.a), eo.a);
     heap.push(g[eo.b] + h(eo.b), eo.b);
     let best = Infinity, end = -1;
     while (heap.size) {
@@ -158,9 +165,10 @@ export class RoadNetwork {
       if (f >= best) break;
       closed[v] = 1;
       if (v === ed.a && g[v] + d.pos < best) best = g[v] + d.pos, end = v;
-      if (v === ed.b && g[v] + ed.L - d.pos < best) best = g[v] + ed.L - d.pos, end = v;
+      if (v === ed.b && !ed.oneWay && g[v] + ed.L - d.pos < best) best = g[v] + ed.L - d.pos, end = v;
       for (const e of this.adjacency[v]) {
         const A = this.edges[e], u = A.a === v ? A.b : A.a, ng = g[v] + A.L;
+        if (A.oneWay && v !== A.a) continue;
         if (ng < g[u]) g[u] = ng, via[u] = e, heap.push(ng + h(u), u);
       }
     }

@@ -28,7 +28,7 @@ public class GarageService {
     private static final Pattern FAIRY_LIGHTS = Pattern.compile("^(colorido|natal|quente|gelo|brasil):(fixo|pisca|suave|corrida)$");
     /** Pintura da carroceria: a cor e, se não for a normal, o tipo (ids de PAINT_TYPES em src/vehicles/Finishes.js). */
     private static final Pattern PAINT = Pattern.compile("^#[0-9a-fA-F]{6}(:(brilhante|fosca|metalica|perolizada))?$");
-    private static final Map<String, String> MAP_NAMES = Map.of("salto", "Salto de Pirapora", "praia", "Enseada do Sol", "aurora", "Monte Aurora");
+    private static final Map<String, String> MAP_NAMES = Map.of("salto", "Salto de Pirapora", "praia", "Enseada do Sol", "aurora", "Monte Aurora", "itavera", "Itaverá");
 
     private final UserAccountRepository users;
     private final CarCatalog catalog;

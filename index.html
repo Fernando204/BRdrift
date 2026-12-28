@@ -148,7 +148,7 @@
           <div class="doca-pe"><button class="btn" id="app-go-online" type="button">Conectar</button></div>
         </div>
         <div class="doca doca-global online-only">
-          <h3>Sala global</h3><p>Salto de Pirapora e, pelo túnel, a Enseada do Sol. Gasta combustível.</p>
+          <h3>Sala global</h3><p>Salto de Pirapora e, pelos túneis, a Enseada do Sol e Itaverá. Gasta combustível.</p>
           <div class="doca-pe"><span class="ao-vivo"><b id="global-count">0</b> jogando agora</span><button class="btn-primary" id="play-global">Entrar</button></div>
         </div>
         <div class="doca doca-solo">
@@ -167,7 +167,7 @@
     <!-- gavetas do Jogar: escolher a pista do treino e as salas privadas -->
     <aside class="gaveta" id="gaveta-pistas" aria-labelledby="gaveta-pistas-t" hidden>
       <header><h2 id="gaveta-pistas-t">Pista do treino</h2><button class="fechar" type="button" data-gaveta="" aria-label="Fechar">✕</button></header>
-      <div class="gaveta-corpo"><div class="pista-grade" id="solo-map"><button data-map="circuito" class="on">Circuito</button><button data-map="salto">Salto de Pirapora</button><button data-map="praia">Enseada do Sol</button></div></div>
+      <div class="gaveta-corpo"><div class="pista-grade" id="solo-map"><button data-map="circuito" class="on">Circuito</button><button data-map="salto">Salto de Pirapora</button><button data-map="praia">Enseada do Sol</button><button data-map="itavera">Itaverá</button></div></div>
     </aside>
     <aside class="gaveta" id="gaveta-salas" aria-labelledby="gaveta-salas-t" hidden>
       <header><h2 id="gaveta-salas-t">Salas privadas</h2><button class="btn-small" id="rooms-refresh" type="button">Atualizar</button><button class="fechar" type="button" data-gaveta="" aria-label="Fechar">✕</button></header>
@@ -178,7 +178,7 @@
           <label class="field"><span>Nome</span><input id="room-name" maxlength="24" placeholder="Racha da madrugada" required></label>
           <div class="form-grid">
             <label class="field"><span>Senha</span><input id="room-pass" type="password" maxlength="32" autocomplete="new-password" required></label>
-            <label class="field"><span>Mapa</span><select id="room-map"><option value="salto">Salto de Pirapora</option><option value="praia">Enseada do Sol</option><option value="circuito">Circuito</option></select></label>
+            <label class="field"><span>Mapa</span><select id="room-map"><option value="salto">Salto de Pirapora</option><option value="praia">Enseada do Sol</option><option value="itavera">Itaverá</option><option value="circuito">Circuito</option></select></label>
           </div>
           <button class="btn-primary wide" type="submit">Criar e entrar</button>
         </form>

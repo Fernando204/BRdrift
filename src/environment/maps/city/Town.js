@@ -202,8 +202,18 @@ export class Town {
   // ------------------------------------------------------------------ montagem
   build() {
     this.textures();
-    for (const w of this.waters) this.buildWater(w);
+    // relevo: cada marco (e cada água) é montado como no plano, num grupo na cota do terreno dali (o gerador deixa o
+    // chão plano em volta)
+    const root = this.group, T = this.map.terrain;
+    const onGround = (x, z) => {
+      if (!T?.active) return;
+      this.group = new Group();
+      this.group.position.y = T.heightAt(x, z);
+      root.add(this.group);
+    };
+    for (const w of this.waters) onGround((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2), this.buildWater(w);
     for (const m of this.marcos) {
+      onGround(m.x, m.z);
       const fn = BUILDERS[m.t];
       if (!fn) { console.warn('marco desconhecido', m.t); continue; }
       const parts = new Parts(), F = new Frame(parts, m.x, m.z, m.a, m.y ?? FLOOR_Y);
@@ -212,6 +222,7 @@ export class Town {
       for (const k of Object.values(meshes)) this.group.add(k);
       if (m.t !== 'jardim' && m.t !== 'medalhao') this.icons.push(m);
     }
+    this.group = root;
     for (const s of this.solids) {            // obstáculos dos marcos (o carro e a pessoa batem)
       if (s.r !== undefined) this.map.addCircle([s.x, s.z, s.r]);
       else this.map.addObstacle([s.x, s.z, s.c, s.s, s.hw, s.hd]);
@@ -939,10 +950,10 @@ const BUILDERS = {
 
   // ---------------------------------------------------------------- porto
   mercado(F, m) {
-    const { w, d } = m, tex = this.sign('PEIXARIA', 'Mercado de Peixe', '#0b4a6b', '#fff');
+    const { w, d } = m, tex = m.nome ? this.sign(m.nome, 'Hortifruti · Empório · Restaurantes', '#7a2f1d', '#fff') : this.sign('PEIXARIA', 'Mercado de Peixe', '#0b4a6b', '#fff');
     F.box(w + 1, 0.4, d + 1, 0, 0, 0, K.stoneD);
     F.box(w, 5.2, d, 0, 0.4, 0, 0xf2ede2);
-    F.gable(w + 1.4, 3.4, d + 1.4, 0, 5.6, 0, 0x2f6e8f, 0, 0.2);
+    F.gable(w + 1.4, 3.4, d + 1.4, 0, 5.6, 0, m.nome ? 0x9c4a30 : 0x2f6e8f, 0, 0.2);
     const n = Math.round(w / 5.5), pw = (w - 2) / n;
     for (let i = 0; i < n; i++) {                                                  // arcada da frente
       const x = -w / 2 + 1 + pw * (i + 0.5);
@@ -953,9 +964,10 @@ const BUILDERS = {
       F.sph(0.3, x - 0.5, 1.55, d / 2 + 0.7, 0xd9dde0, 1.6, 0.6, 0.7, 7), F.sph(0.3, x + 0.4, 1.55, d / 2 + 0.7, 0xb8c4cc, 1.6, 0.6, 0.7, 7);
     }
     for (let i = 0; i <= n; i++) F.box(0.4, 4.2, 0.4, -w / 2 + 1 + pw * i, 0.4, d / 2 + 0.05, K.white);
-    const sign = new Mesh(new PlaneGeometry(w * 0.5, w * 0.5 * 0.31), tex);
-    const p = F.world(0, d / 2 + 0.3);
-    sign.position.set(p.x, F.y + 4.6, p.z), sign.rotation.y = F.a;
+    const sw = m.nome ? Math.min(w * 0.36, 11) : w * 0.5;                        // com nome: no frontão, na frente do beiral
+    const sign = new Mesh(new PlaneGeometry(sw, sw * 0.31), tex);
+    const p = F.world(0, d / 2 + (m.nome ? 0.78 : 0.3));
+    sign.position.set(p.x, F.y + (m.nome ? 6.2 : 4.6), p.z), sign.rotation.y = F.a;
     this.group.add(sign);
     for (let i = 0; i < 6; i++) F.box(1.0, 0.75, 0.7, -w / 2 + 2 + i * 1.5 + (i > 2 ? 4 : 0), 0, d / 2 + 2.2, pick([0xe0e6ea, 0x1d6fa5, 0xf2c14e]));
     return {};

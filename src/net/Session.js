@@ -2,7 +2,7 @@ import { DEFAULT_NEON_COLOR } from '../vehicles/Neon.js';
 import { colorName } from '../vehicles/Finishes.js';
 import { wheelColors } from '../vehicles/WheelSize.js';
 
-const MAP_NAMES = { salto: 'Salto de Pirapora', praia: 'Enseada do Sol', aurora: 'Monte Aurora' };
+const MAP_NAMES = { salto: 'Salto de Pirapora', praia: 'Enseada do Sol', aurora: 'Monte Aurora', itavera: 'Itaverá' };
 
 /**
  * Estado do jogador no cliente: perfil (moedas, carros, aparência) e catálogo de preços.

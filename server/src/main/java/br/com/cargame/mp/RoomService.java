@@ -19,9 +19,9 @@ import org.springframework.stereotype.Service;
 public class RoomService {
     public static final String GLOBAL_ID = "global";
     private static final Duration EMPTY_ROOM_KEPT = Duration.ofMinutes(5);
-    private static final Set<String> MAPS = Set.of("circuito", "salto", "praia", "inferno", "orbita", "neon", "show", "sakura");
+    private static final Set<String> MAPS = Set.of("circuito", "salto", "praia", "itavera", "inferno", "orbita", "neon", "show", "sakura");
     /** Mapas das salas de convidados: os das salas e os que têm pista de competição (Ilha do Drift e Monte Aurora). */
-    private static final Set<String> GUEST_MAPS = Set.of("circuito", "salto", "praia", "rodovia", "aurora", "jua", "tupi", "maraca", "pitanga",
+    private static final Set<String> GUEST_MAPS = Set.of("circuito", "salto", "praia", "rodovia", "aurora", "itavera", "jua", "tupi", "maraca", "pitanga",
             "inferno", "orbita", "neon", "show", "sakura");
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final SecureRandom RANDOM = new SecureRandom();

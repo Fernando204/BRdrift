@@ -135,15 +135,16 @@ export const cycleEndsAt = cycle => (cycle + 1) * CYCLE_MS;
 /**
  * Próximo passo para chegar na cidade `target` estando no mapa `map` (cidade ou rodovia): { kind: 'hub' } (já é a cidade:
  * o GPS vai ao centro), { kind: 'tunnel', to } (o túnel que leva ao mapa `to`) ou { kind: 'exit', city } (na rodovia: a saída).
- * Topologia: Salto liga à Enseada (túnel leste) e à Rodovia do Mar (túnel noroeste); quatro cidades saem dela pelos
+ * Topologia: Salto liga à Enseada (túnel leste), a Itaverá (túnel do norte) e à Rodovia do Mar (túnel noroeste); quatro cidades saem dela pelos
  * trevos e Monte Aurora fica no fim (Túnel da Aurora, depois do retorno).
  */
+const VIA_SALTO = new Set(['praia', 'itavera']);   // só têm o túnel para Salto
 export function nextHop(map, target) {
   if (map === target) return { kind: 'hub' };
-  if (map === 'rodovia') return target === 'salto' || target === 'praia' ? { kind: 'tunnel', to: 'salto' }
+  if (map === 'rodovia') return target === 'salto' || VIA_SALTO.has(target) ? { kind: 'tunnel', to: 'salto' }
     : target === 'aurora' ? { kind: 'tunnel', to: 'aurora' } : { kind: 'exit', city: target };
-  if (map === 'salto') return { kind: 'tunnel', to: target === 'praia' ? 'praia' : 'rodovia' };
-  return { kind: 'tunnel', to: map === 'praia' ? 'salto' : 'rodovia' };
+  if (map === 'salto') return { kind: 'tunnel', to: VIA_SALTO.has(target) ? target : 'rodovia' };
+  return { kind: 'tunnel', to: VIA_SALTO.has(map) ? 'salto' : 'rodovia' };
 }
 
 /**
@@ -156,7 +157,7 @@ export function remainingKm(map, target, { routeKm = 0, s = 0 } = {}) {
   if (map === 'rodovia') {
     const exit = R.highwayKm[target];
     if (exit !== undefined) return Math.abs(exit * 1000 - s) / 1000 + R.rampKm + R.entryKm[target];
-    return s / 1000 + (target === 'praia' ? R.crossKm : 0) + R.entryKm[target];
+    return s / 1000 + (R.crossKm[target] ?? 0) + R.entryKm[target];
   }
   return routeKm + Math.max(0, R.km.descarga[map][target] - R.exitKm.descarga[map][target]);
 }

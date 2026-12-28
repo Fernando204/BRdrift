@@ -102,7 +102,7 @@ export class TrafficSystem {
 
     this.edgesById = map.network.edges.map((edge, id) => {
       const road = map.network.roads[id];
-      return road && road.c !== 7 && road.c !== 8 && edge.L > 25 ? { ...edge, id, road } : null;
+      return road && road.c !== 7 && road.c !== 8 && (edge.L > 25 || edge.oneWay) ? { ...edge, id, road } : null;
     });
     this.drivableEdges = this.edgesById.filter(Boolean);
     if (!this.drivableEdges.length) return;
@@ -161,7 +161,7 @@ export class TrafficSystem {
     const halfSize = vehicleConfig.bodyHalfSize || [0.9, 2.2];
     for (const car of this.slots) {
       if (!car.active) continue;
-      if (car.route && Math.abs(car.y - (state.groundY ?? 0)) > 2.6) continue;   // viaduto por cima ou por baixo
+      if ((car.route || this.map.terrain?.decks) && Math.abs(car.y - (state.groundY ?? 0)) > 2.6) continue;   // viaduto por cima ou por baixo
       const other = car.state;
       const contact = CollisionSystem.vehicleVsVehicle(state, halfSize, other, car.halfSize);
       if (!contact) continue;
@@ -179,7 +179,7 @@ export class TrafficSystem {
       car.impact.vx = other.vx - Math.sin(heading) * car.speed;
       car.impact.vz = other.vz - Math.cos(heading) * car.speed;
       car.impact.yawRate += other.r - beforeR;
-      car.root.position.set(other.x, car.route ? car.y : this.map.surfaceHeight?.(other.x, other.z) ?? 0, other.z);
+      car.root.position.set(other.x, car.route ? car.y : this.map.surfaceHeight?.(other.x, other.z, this.#level(car)) ?? 0, other.z);
       state.vf = state.vx * Math.sin(state.h) + state.vz * Math.cos(state.h);
     }
   }
@@ -195,7 +195,7 @@ export class TrafficSystem {
     if (this.raceActive) return;
     for (const car of this.slots) {
       if (!car.active) continue;
-      if (car.route && Math.abs(car.y - (body.y ?? 0)) > 2.6) continue;
+      if ((car.route || this.map.terrain?.decks) && Math.abs(car.y - (body.y ?? 0)) > 2.6) continue;
       const dx = body.x - car.state.x, dz = body.z - car.state.z;
       if (dx * dx + dz * dz > (car.halfSize[1] + radius + 1) ** 2) continue;
       CollisionSystem.circleVsVehicle(body, radius, car.state, car.halfSize);
@@ -432,6 +432,7 @@ export class TrafficSystem {
   #walk(edgeId, progress, direction, distance, turnBias) {
     let edge = this.edgesById[edgeId];
     if (!edge) return null;
+    if (edge.oneWay && direction < 0) return null;
     for (let hops = 0; hops < 64; hops++) {
       const available = direction > 0 ? edge.L - progress : progress;
       if (distance <= available) return { edge, direction, progress: progress + direction * distance };
@@ -459,7 +460,7 @@ export class TrafficSystem {
     // mais devagar e freando menos (a gravidade empurra). Mapa plano: tudo como sempre
     const T = this.map.terrain;
     if (T?.active) {
-      const g = T.gradientAt(car.state.x, car.state.z, _grad), grade = g.gx * Math.sin(car.state.h) + g.gz * Math.cos(car.state.h);
+      const g = T.gradientAt(car.state.x, car.state.z, _grad, this.#level(car)), grade = g.gx * Math.sin(car.state.h) + g.gz * Math.cos(car.state.h);
       car.grade = grade;
       car.accel = clamp(car.acceleration - 9.81 * grade * 0.6, 0.25, 3);
       car.brake = Math.max(2, BRAKING - 9.81 * Math.max(0, -grade));
@@ -606,10 +607,12 @@ export class TrafficSystem {
     let best = null, bestScore = -Infinity;
     for (const candidate of candidates) {
       const direction = candidate.a === node ? 1 : -1;
+      if (candidate.oneWay && direction < 0) continue;            // anel da rotatória: só no sentido dele
       const outgoing = this.#headingAtNode(candidate, node, true);
       const turn = WRAP(outgoing - incoming);
       if (Math.abs(turn) > 2.7 && candidates.length > 1) continue;
-      const score = -Math.abs(turn) * 0.25 + turnBias * Math.sign(turn) * 0.45;
+      let score = -Math.abs(turn) * 0.25 + turnBias * Math.sign(turn) * 0.45;
+      if (edge.oneWay && !candidate.oneWay) score = Math.random() < 0.5 ? 2 : -2;   // sai da rotatória nesta saída ou segue nela
       if (score > bestScore) best = { edge: candidate, direction }, bestScore = score;
     }
     return best || { edge: candidates[0], direction: candidates[0].a === node ? 1 : -1 };
@@ -644,7 +647,7 @@ export class TrafficSystem {
     // o jogador na frente, na faixa (parado, atravessado ou de frente): freia e para antes dele; encostado, não
     // empurra (antes o carro do trânsito voltava a acelerar depois da batida e levava o jogador de ré)
     const p = this.player;
-    if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) {
+    if (p && Number.isFinite(p.x) && Number.isFinite(p.z) && !(this.map.terrain?.decks && Math.abs((p.groundY ?? p.y ?? 0) - car.y) > 2.6)) {
       const dx = p.x - x, dz = p.z - z, ahead = dx * fx + dz * fz, lateral = Math.abs(dx * fz - dz * fx);
       const reach = car.safeDistance + car.speed * car.reaction + car.speed * car.speed / (2 * (car.brake || BRAKING)) + 2.5;
       if (ahead > 0 && ahead < reach + car.halfSize[1] && lateral < 2.4) {
@@ -780,12 +783,17 @@ export class TrafficSystem {
       ? heading0 + WRAP(heading1 - heading0) * smooth
       : heading1 + WRAP(heading0 - heading1) * smooth;
     const halfWidth = this.map.network.halfWidths[edge.road.c] || 2;
-    const lane = Math.min(1.65, halfWidth * 0.5, Math.max(0, halfWidth - vehicleHalfWidth - 0.25));
+    const lane = edge.road.c === 10 ? 7.6 : Math.min(1.65, halfWidth * 0.5, Math.max(0, halfWidth - vehicleHalfWidth - 0.25));
     return {
       x: x0 + dx * t + Math.cos(heading) * lane,
       z: z0 + dz * t - Math.sin(heading) * lane,
       h: heading,
     };
+  }
+
+  /** Altura de referência do carro para a escolha do piso: em cima do viaduto só quem segue pela via dele. */
+  #level(car) {
+    return car.edge?.road.c === 9 ? 1e6 : undefined;
   }
 
   #place(car, point, dt = 0.12) {
@@ -799,14 +807,16 @@ export class TrafficSystem {
     state.x = point.x + impact.x;
     state.z = point.z + impact.z;
     state.h = point.h + impact.heading;
-    car.root.position.set(state.x, this.map.surfaceHeight?.(state.x, state.z) ?? 0, state.z);
+    const level = this.#level(car);
+    car.y = this.map.surfaceHeight?.(state.x, state.z, level) ?? 0;
+    car.root.position.set(state.x, car.y, state.z);
     car.root.rotation.y = state.h;
     const T = this.map.terrain;
     if (T?.active) {
       // relevo: inclinado pela rampa sob as rodas (frente-trás e de um lado ao outro)
       const fx = Math.sin(state.h), fz = Math.cos(state.h), L = car.halfSize[1] * 0.75, W = car.halfSize[0] * 0.9;
-      const hf = T.heightAt(state.x + fx * L, state.z + fz * L), hr = T.heightAt(state.x - fx * L, state.z - fz * L);
-      const hl = T.heightAt(state.x + fz * W, state.z - fx * W), hd = T.heightAt(state.x - fz * W, state.z + fx * W);
+      const hf = T.heightAt(state.x + fx * L, state.z + fz * L, level), hr = T.heightAt(state.x - fx * L, state.z - fz * L, level);
+      const hl = T.heightAt(state.x + fz * W, state.z - fx * W, level), hd = T.heightAt(state.x - fz * W, state.z + fx * W, level);
       car.root.rotation.order = 'YXZ';
       car.root.rotation.x = -Math.atan2(hf - hr, 2 * L);
       car.root.rotation.z = Math.atan2(hl - hd, 2 * W);

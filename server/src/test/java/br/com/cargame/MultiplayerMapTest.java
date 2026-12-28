@@ -203,7 +203,7 @@ class MultiplayerMapTest {
         assertEquals("s", a.next("s", 3000).path("t").asText());
 
         // Rodovia do Mar -> Monte Aurora (Túnel da Aurora), e a boate de lá também abre
-        for (String map : new String[] {"rodovia", "aurora", "club", "aurora"}) {
+        for (String map : new String[] {"rodovia", "aurora", "club", "aurora", "rodovia", "salto", "itavera", "club", "itavera"}) {
             a.send("{\"t\":\"map\",\"map\":\"" + map + "\"}");
             assertEquals(map, b.next("map", 3000).path("map").asText());
         }

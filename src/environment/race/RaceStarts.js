@@ -52,7 +52,7 @@ export class RaceStarts {
         s.y += S;
       }
       // relevo: na rua, o perfil de velocidade (NPCs, medalhas) conta com as rampas do percurso
-      if (!s.indoor && this.map.terrain?.active) s.track.setGrade((x, z) => this.map.terrain.heightAt(x, z));
+      if (!s.indoor && this.map.terrain?.active) s.track.setGrade((x, z, ref) => this.map.terrain.heightAt(x, z, ref));
       const root = new Group();
       root.name = 'Largada ' + s.def.id;
       root.position.set(s.x, s.indoor ? s.y - ROAD_Y : this.map.terrain?.heightAt(s.x, s.z) ?? 0, s.z);

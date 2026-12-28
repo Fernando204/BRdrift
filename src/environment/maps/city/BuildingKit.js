@@ -1,4 +1,5 @@
 import { BoxGeometry, BufferGeometry, Float32BufferAttribute, CylinderGeometry, ConeGeometry, InstancedMesh, InstancedBufferAttribute, MeshStandardMaterial } from 'three';
+import { parkedCarGeometry, parkedTruckGeometry, createParkedMaterial } from './parkedShapes.js';
 import { Grow } from './MeshBuckets.js';
 import { Plates } from './StreetSurfaces.js';
 import { rng } from './cityMaterials.js';
@@ -10,6 +11,7 @@ import { FAC, createFacadeMaterial, createRoofMaterial, createPlainMaterial, cre
 
 // tipos de lote (tools/urbanismo.py)
 const CASA = 0, SOBRADO = 1, CASA_SIMPLES = 2, COMERCIO = 3, MISTO = 4, PREDIO = 5, TORRE = 6, COMERCIAL = 7, GALPAO = 8, MERCADO = 9, VAGO = 10, ESTACIONAMENTO = 11;
+const OFICINA = 12, CONCESSIONARIA = 13, LOGISTICO = 14, INDUSTRIA = 15, OBRA = 16, PATIO = 17;   // só em Itaverá
 
 const C = s => parseInt(s.slice(1), 16);
 const PAL_BASE = {
@@ -25,6 +27,9 @@ const PAL_BASE = {
   toldo: ['#c62828', '#1565c0', '#2e7d32', '#ef6c00', '#6a1b9a', '#00838f'].map(C),
   arrimo: ['#b9b4aa', '#a8a398', '#c3bdb1', '#9e9a90', '#b0a89a'].map(C),   // muros de arrimo (concreto, relevo)
 };
+const CAR_COLORS = ['#e9e9e6', '#c9ccce', '#7d8388', '#26282c', '#8c1f24', '#1f3f6b', '#b3b0a4', '#3d5a45', '#c9812e'].map(C);
+const GARAGE_ACCENTS = ['#c8102e', '#0b4f8a', '#f2a900', '#1f7a4d', '#23272b', '#e2571e', '#6b2c91', '#0f8b8d'].map(C);
+const CONTAINERS = ['#a63d2f', '#2b5f8a', '#3c7a57', '#c98a2b', '#8a8f94', '#6b3b5e', '#d8d6cf'].map(C);
 let PAL = PAL_BASE;   // a paleta da cidade (map.palette: cores em '#rrggbb' por tipo) vale sobre a padrão
 
 // relevo: bordas do lote no referencial dele (cantos em meias medidas e a normal para fora): frente (junto à calçada),
@@ -64,11 +69,14 @@ export class BuildingKit {
       awning: [awning(), null, true, false],
       tank: [tank, createPlainMaterial({ roughness: 0.5 }), true, true],
       sign: [box, createSignMaterial(this.night), true, false],
+      car: [parkedCarGeometry(), createParkedMaterial(), true, true],      // estacionados nos pátios (só os tipos de lote de Itaverá)
+      truck: [parkedTruckGeometry(), null, true, true],
     };
     this.kinds.wallSmall[1] = this.kinds.wall[1];
     this.kinds.awning[1] = this.kinds.wall[1];
     this.kinds.arch[1] = this.kinds.roof[1];
     this.kinds.slabSmall[1] = this.kinds.slab[1];
+    this.kinds.truck[1] = this.kinds.car[1];
     this.perChunk = new Map();       // chunk -> { tipo: { m: Grow(16/inst), c: Grow(3), f: Grow(4) } }
     this.obstacles = [];
     this.lotPlates = [];             // [x, z, a, hu, hv, piso, pavimentado] (estacionamentos, terrenos)
@@ -141,6 +149,12 @@ export class BuildingKit {
         case MERCADO: lot.market(recuo); break;
         case VAGO: lot.vacant(); break;
         case ESTACIONAMENTO: lot.parking(); break;
+        case OFICINA: lot.garageShop(); break;
+        case CONCESSIONARIA: lot.showroom(); break;
+        case LOGISTICO: lot.logistics(); break;
+        case INDUSTRIA: lot.factory(recuo); break;
+        case OBRA: lot.construction(Math.max(3, floors)); break;
+        case PATIO: lot.containerYard(); break;
       }
       if (this.terrain) placed.push(lot);
     }
@@ -569,6 +583,203 @@ class Lot {
     this.box('sign', -gu * 0.6, this.front + 0.3, 2.4, 3.4, 0.9, 0.1, 0xffffff, SIGN_PARKING);
     for (const e of [-1.5, 1.5]) this.box('slabSmall', -gu * 0.6 + e, this.front + 0.33, 0, 0.1, 2.5, 0.1, 0x555a60);
     for (const e of [-1.5, 1.5]) this.block(-gu * 0.6 + e, this.front + 0.33, 0.2, 0.2);
+  }
+
+  // ---------------------------------------------------------------- distrito automotivo, indústria e logística (Itaverá)
+  /** Carro parado (só cenário): carroceria, cabine de vidro e rodas; `along`: comprido no sentido de v. */
+  parkedCar(u, v, y, along = true) {
+    const r = this.r, color = this.pick(CAR_COLORS), L = 4.1 + r() * 0.4, W = 1.74;
+    this.box('car', u, v, y, along ? W : L, 1.36 + r() * 0.12, along ? L : W, color, 0, 0, 0, 0, !along);
+    this.block(u, v, along ? W : L, along ? L : W);
+  }
+
+  /** Caminhão ou carreta encostada, de frente para a rua (`nose` = v da frente). */
+  truck(u, nose, y, L = 9) {
+    this.box('truck', u, nose + L / 2, y, 2.5, 3.75, L, this.pick([0xe9e9e4, 0xdfe3e6, 0xc9ccc8, 0x9a4a32, 0x2f5a86]));
+    this.block(u, nose + L / 2, 2.6, L);
+  }
+
+  /** Piso do pátio inteiro (asfalto ou concreto na altura da calçada). */
+  yard(v0 = this.front, v1 = this.d / 2 - 0.2) {
+    const [x, z] = this.world(0, (v0 + v1) / 2);
+    this.kit.lotPlates.push([x, z, this.a, this.w / 2 - 0.12, (v1 - v0) / 2, 'estacionamento', true, this.base + this.sidewalk]);
+  }
+
+  stripe(u, v, hu, hv) {
+    const [x, z] = this.world(u, v);
+    this.kit.paintRects.push([x, z, this.c, this.s, hu, hv, this.base + this.sidewalk]);
+  }
+
+  /** Muros dos lados e do fundo (a frente fica aberta). */
+  sideWalls(h, style = FAC.MURO, color = this.pick(PAL.muro), v0 = this.front + 0.2) {
+    const depth = this.d / 2 - v0;
+    for (const e of [-1, 1]) {
+      this.box('wallSmall', e * (this.w / 2 - 0.1), v0 + depth / 2, 0, 0.16, h, depth, color, style, 3, 0, this.seed);
+      this.block(e * (this.w / 2 - 0.1), v0 + depth / 2, 0.2, depth);
+    }
+    this.box('wallSmall', 0, this.d / 2 - 0.1, 0, this.w, h, 0.16, color, style, 3, 0, this.seed);
+    this.block(0, this.d / 2 - 0.1, this.w, 0.2);
+  }
+
+  /** Oficina: galpão com portões abertos ou fechados, faixa colorida, letreiro, pátio com carros e pilhas de pneus. */
+  garageShop() {
+    const r = this.r, y = this.sidewalk, style = (r() * 3) | 0, H = 5 + r() * 1.6, bd = Math.min(this.d - 8.5, 17 + r() * 5), bv = this.d / 2 - bd / 2 - 0.3, front = bv - bd / 2;
+    const accent = this.pick(GARAGE_ACCENTS), wall = style === 1 ? this.pick(PAL.bloco) : this.pick([0xe9e6de, 0xd5d8d8, 0x3b4046, 0xcfc4b0, 0x8c9498]);
+    this.yard();
+    this.box('wall', 0, bv, 0, this.w - 0.5, H, bd, wall, style === 1 ? FAC.BLOCO : FAC.LISO, 3, 0, this.seed);
+    if (style === 2) this.box('arch', 0, bv, H, this.w - 0.2, 1.9, bd + 0.3, 0x9aa3a8, 2);
+    else this.box('slab', 0, bv, H, this.w - 0.3, 0.35, bd + 0.2, style ? 0x4a4d52 : accent);
+    // fachada: faixa da marca, letreiro e as baias
+    this.box('slab', 0, front - 0.06, H - 1.35, this.w - 0.5, 1.35, 0.16, accent);
+    this.box('sign', (r() - 0.5) * 2, front - 0.2, H - 1.2, Math.min(8, this.w * 0.5), 1.05, 0.12, 0xffffff, this.pick([33, 34, 35, 14, 7, 36, 19]));
+    const n = Math.max(2, Math.floor((this.w - 4.4) / 4)), shop = r() < 0.5 ? 1 : -1;
+    for (let i = 0; i < n; i++) {
+      const u = shop * (-this.w / 2 + 0.6 + 2 + i * 4), open = r() < 0.6;
+      this.box('wallSmall', u, front - 0.03, 0, 3.4, 3.2, 0.12, open ? 0x14161a : this.pick([0x8f979c, 0x5c6469, accent]), open ? FAC.LISO : FAC.PORTAO, 3, 0, 0);
+      this.box('slabSmall', u, front - 0.1, 3.2, 3.7, 0.16, 0.2, 0xe8e6e0);
+      if (open && r() < 0.6) this.parkedCar(u, front - 2.6, y);
+    }
+    const gu = shop * (this.w / 2 - 1.7);
+    this.box('wall', gu, front - 0.08, y, 2.4, 2.7, 0.14, 0x5b7480, FAC.VIDRO, 2.7, 0, this.seed);           // recepção
+    this.box('slabSmall', gu, front - 0.8, 2.95, 2.8, 0.12, 1.5, accent);
+    for (let i = 0; i < 2 + r() * 3; i++) {                                                                  // pneus empilhados
+      const u = shop * (this.w / 2 - 1.1) - shop * i * 0.75, h = 0.5 + ((r() * 4) | 0) * 0.24;
+      this.box('tank', u, front - 1.1 - (i % 2) * 0.5, y, 0.68, h, 0.68, 0x1b1c1f);
+    }
+    this.block(0, bv, this.w - 0.5, bd);
+    const free = front - this.front;
+    if (free > 7) for (let i = 0; i < 2; i++) if (r() < 0.7) this.parkedCar((r() - 0.5) * (this.w - 6), this.front + 1.6, y, false);
+    this.sideWalls(2.2, FAC.MURO, wall, front - 0.5);
+  }
+
+  /** Concessionária: salão de vidro com testeira colorida, carros na vitrine e no pátio, bandeiras e totem. */
+  showroom() {
+    const r = this.r, y = this.sidewalk, H = 6 + r() * 2, bd = Math.min(this.d - 14, 19), bv = this.d / 2 - bd / 2 - 1.2, front = bv - bd / 2, bw = this.w - 3;
+    const brand = this.pick(GARAGE_ACCENTS), glass = this.pick(PAL.vidro), two = r() < 0.5;
+    this.yard();
+    // corpo de alvenaria atrás e o salão envidraçado na frente
+    this.box('wall', 0, bv + 3.5, 0, bw, H, bd - 7, 0xe9e8e3, FAC.LISO, 3, 0, this.seed);
+    this.box('wall', 0, front + 3.5, 0, bw - 0.4, H - 1.3, 7, glass, FAC.VIDRO, (H - 1.3) / (two ? 2 : 1), 0, this.seed);
+    this.box('slab', 0, front + 2.6, H - 1.3, bw + 0.8, 1.5, 9.6, brand);
+    this.box('slab', 0, front + 2.6, H + 0.2, bw + 1.0, 0.14, 9.8, 0xf2f2ee);
+    this.box('sign', 0, front - 2.32, H - 1.12, Math.min(11, bw * 0.45), 1.15, 0.14, 0xffffff, this.pick([32, 37, 38]));
+    for (const e of [-1, 0, 1]) this.box('slab', e * (bw / 2 - 0.3), front - 1.9, 0, 0.34, H - 1.3, 0.34, 0xf2f2ee);
+    this.block(0, bv, bw, bd);
+    // pátio: carros em duas fileiras inclinadas para a rua, com vagas pintadas
+    const n = Math.floor((bw - 8) / 3), v = this.front + 3.6;
+    for (let i = 0; i <= n; i++) {
+      const u = -n * 1.5 + i * 3;
+      this.stripe(u, v, 0.05, 2.4);
+      if (i < n && r() < 0.8 && Math.abs(u + 1.5) > 2.4) this.parkedCar(u + 1.5, v, y);
+    }
+    // totem e bandeiras
+    const tu = (this.w / 2 - 1.6) * (r() < 0.5 ? 1 : -1);
+    this.box('slab', tu, this.front + 1.1, 0, 1.5, 7.5, 0.5, brand);
+    this.box('sign', tu, this.front + 0.82, 5.6, 1.9, 1.3, 0.1, 0xffffff, 32);
+    this.block(tu, this.front + 1.1, 1.6, 0.7);
+    for (let i = 0; i < 4; i++) {
+      const u = -Math.sign(tu) * (this.w / 2 - 1.2 - i * 2.2);
+      this.box('slabSmall', u, this.front + 0.6, 0, 0.09, 6.4, 0.09, 0xd9dcde);
+      this.box('slabSmall', u + 0.45, this.front + 0.6, 4.3, 0.8, 2.0, 0.04, i % 2 ? brand : 0xf2f2ee);
+    }
+  }
+
+  /** Centro logístico: galpão alto com docas numeradas, marquise, carretas encostadas, guarita e pátio de manobra. */
+  logistics() {
+    const r = this.r, y = this.sidewalk, bd = Math.min(this.d - 24, 38), bv = this.d / 2 - bd / 2 - 1, front = bv - bd / 2, bw = this.w - 5, H = 10.5 + r() * 2.5;
+    const brand = this.pick([0x1f5f8b, 0xc4572a, 0x2f7a55, 0x8c2f39, 0x3b4a54, 0xd0932f]), wall = this.pick([0xd7d9d6, 0xc7ccd0, 0xe3ded2]);
+    this.yard();
+    this.box('wall', 0, bv, 0, bw, H, bd, wall, FAC.GALPAO, 3, 0, this.seed);
+    this.box('arch', 0, bv, H, bw + 0.3, 1.5, bd + 0.3, 0xaab1b5, 2);
+    this.box('slab', 0, front - 0.05, H - 2.4, bw, 1.5, 0.14, brand);
+    this.box('sign', -bw * 0.22, front - 0.18, H - 2.25, Math.min(13, bw * 0.3), 1.2, 0.1, 0xffffff, this.pick([39, 40, 41]));
+    this.box('slab', 0, front - 1.5, 5.0, bw - 2, 0.22, 3.0, 0x5b6268);                                       // marquise das docas
+    this.box('slab', 0, front - 0.35, 0, bw - 2, 1.15 + y, 0.7, 0x8f9193);                                    // plataforma
+    const n = Math.floor((bw - 4) / 4.6);
+    for (let i = 0; i < n; i++) {
+      const u = -(n - 1) * 2.3 + i * 4.6;
+      this.box('wallSmall', u, front - 0.76, 1.2 + y, 3.0, 3.3, 0.1, i % 3 ? 0xe4e6e4 : brand, FAC.PORTAO, 3, 0, 0);
+      for (const e of [-1, 1]) this.box('slabSmall', u + e * 1.75, front - 0.9, 0.5 + y, 0.22, 0.6, 0.4, 0xe0b020);
+      this.stripe(u + 2.3, front - 7.5, 0.06, 6);
+      if (r() < 0.5) this.truck(u, front - 0.9 - 11.5, y, 11.4);
+    }
+    this.block(0, bv - 0.4, bw, bd + 0.8);
+    // escritório na lateral, guarita e cancela na entrada
+    this.box('wall', bw / 2 - 5, front - 1.7, 5.3, 9, 3.2, 3.2, this.pick(PAL.vidro), FAC.VIDRO, 3.2, 0, this.seed);
+    const gu = this.w / 2 - 5.2;
+    this.box('wall', gu, this.front + 2.2, y, 2.6, 2.9, 2.6, 0xe8e6de, FAC.CASA, 2.8, 0, this.seed);
+    this.box('slabSmall', gu, this.front + 2.2, y + 2.9, 3.4, 0.16, 3.4, brand);
+    this.block(gu, this.front + 2.2, 2.6, 2.6);
+    this.sideWalls(2.4, FAC.GRADE, 0x5a6066);
+    for (const [a, b] of [[-this.w / 2, -7], [7, this.w / 2]]) {
+      this.box('wallSmall', (a + b) / 2, this.front + 0.15, 0, b - a, 2.4, 0.08, 0x5a6066, FAC.GRADE, 3, 0, 0);
+      this.block((a + b) / 2, this.front + 0.15, b - a, 0.2);
+    }
+  }
+
+  /** Indústria: pavilhões com telhado em dentes de serra, chaminé, silos, tubulação e o prédio do escritório. */
+  factory(recuo) {
+    const r = this.r, y = this.sidewalk, front = this.front + recuo, bd = this.d - recuo - 2, bv = front + bd / 2, off = Math.min(12, this.w * 0.3), hw = this.w - off - 3;
+    const side = r() < 0.5 ? 1 : -1, hu = side * (this.w / 2 - hw / 2 - 1), ou = -side * (this.w / 2 - off / 2 - 1), H = 7 + r() * 3;
+    const wall = this.pick(PAL.galpao), brand = this.pick(GARAGE_ACCENTS);
+    this.yard();
+    this.box('wall', hu, bv, 0, hw, H, bd, wall, r() < 0.4 ? FAC.BLOCO : FAC.GALPAO, 3, 0, this.seed);
+    const n = Math.max(3, Math.round(bd / 7)), step = bd / n;                    // dentes de serra
+    for (let i = 0; i < n; i++) {
+      const v = front + step * (i + 0.5);
+      this.box('slab', hu, v + step * 0.28, H, hw, 2.0, step * 0.4, wall);
+      this.box('awning', hu, v - step * 0.12, H, hw + 0.2, 2.1, step * 0.76, 0x7d868b, FAC.LISO, 3, 0, 0);
+    }
+    this.box('wall', ou, front + 5, 0, off, 7, 10, this.pick(PAL.vidro), FAC.VIDRO, 3.4, 0, this.seed);        // escritório
+    this.box('slab', ou, front + 5, 7, off + 0.3, 0.4, 10.3, 0xdad7cf);
+    this.box('sign', hu, front - 0.08, H - 1.7, Math.min(10, hw * 0.5), 1.2, 0.12, 0xffffff, this.pick([42, 43, 21, 12]));
+    this.box('wallSmall', hu, front - 0.05, 0, 5, 4.6, 0.1, brand, FAC.PORTAO, 3, 0, 0);
+    const k = (r() * 3) | 0, bu = ou, tv = front + 14;                          // silos, chaminé ou tanques atrás do escritório
+    if (tv + 5 < this.d / 2) {
+      if (k === 0) for (let i = 0; i < 3; i++) this.box('tank', bu + (i - 1) * 3.4, tv + 3, y, 3.2, 10, 3.2, 0xc9cdce);
+      else if (k === 1) this.box('tank', bu, tv + 3, y, 2.2, 21, 2.2, 0xa5583c), this.box('slab', bu, tv + 3, y, 3.4, 3, 3.4, 0x8f8b84);
+      else for (let i = 0; i < 2; i++) this.box('tank', bu + (i - 0.5) * 5, tv + 3, y, 4.6, 4.8, 4.6, 0xe4e2da);
+      this.box('slabSmall', (bu + hu) / 2, tv + 3, 4.2, Math.abs(bu - hu), 0.35, 0.35, 0xb08a3a);
+      this.block(bu, tv + 3, off - 1, 5);
+    }
+    this.block(hu, bv, hw, bd), this.block(ou, front + 5, off, 10);
+    if (r() < 0.6) this.truck(ou, this.front + 0.6, y, Math.min(7, recuo));
+    this.sideWalls(2.6);
+  }
+
+  /** Prédio em obras: lajes e pilares nus, tapume, grua e caçamba. */
+  construction(floors) {
+    const r = this.r, bw = Math.min(this.w - 5, 18), bd = Math.min(this.d - 8, 16), bv = this.front + 5 + bd / 2, fh = 3;
+    for (let f = 0; f <= floors; f++) {
+      if (f) this.box('slab', 0, bv, f * fh - 0.2, bw, 0.2, bd, 0xa7a49c);
+      if (f === floors) break;
+      for (const u of [-1, 0, 1]) for (const v of [-1, 1]) this.box('slabSmall', u * (bw / 2 - 0.4), bv + v * (bd / 2 - 0.4), f * fh, 0.45, fh, 0.45, 0x9b978e);
+      if (f < floors * 0.6) this.box('wall', 0, bv, f * fh, bw - 1.2, fh - 0.2, bd - 1.2, this.pick(PAL.bloco), FAC.BLOCO, 3, 0, this.seed);
+    }
+    this.block(0, bv, bw, bd);
+    const gu = (bw / 2 + 1.3) * (r() < 0.5 ? 1 : -1), H = floors * fh + 9;      // grua
+    this.box('slabSmall', gu, bv, 0, 1.0, H, 1.0, 0xd9a21b);
+    this.box('slab', gu * 0.2, bv, H, bw + 14, 0.7, 0.7, 0xd9a21b);
+    this.block(gu, bv, 1.2, 1.2);
+    this.walls(2.3, [[(r() - 0.5) * 4, 4, 'garagem']], 4, FAC.PORTAO, this.pick([0x2f6f9f, 0x8b939a, 0x3f7a55]));
+    this.box('sign', this.w * 0.25, this.front - 0.02, 2.5, 3.2, 1.6, 0.08, 0xffffff, 44);
+  }
+
+  /** Pátio de contêineres: pilhas coloridas, pórtico e caminhões. */
+  containerYard() {
+    const r = this.r, y = this.sidewalk, v0 = this.front + 14;
+    this.yard();
+    const cols = Math.floor((this.w - 4) / 14), rows = Math.floor((this.d / 2 - 2 - v0) / 6);
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const u = -(cols - 1) * 7 + i * 14, v = v0 + 2 + j * 6, n = (r() * 4) | 0;
+      for (let k = 0; k < n; k++) this.box('wall', u, v, y + k * 2.6, 12.2, 2.58, 2.44, this.pick(CONTAINERS), FAC.GALPAO, 3, 0, this.seed);
+      if (n) this.block(u, v, 12.2, 2.44);
+    }
+    for (let i = 0; i < 3; i++) if (r() < 0.6) this.truck(-this.w / 2 + 5 + i * 4.4, this.front + 1.4, y, 10.5);
+    this.box('wall', this.w / 2 - 4.5, this.front + 4, y, 5, 2.9, 5, 0xe8e6de, FAC.CASA, 2.8, 0, this.seed);
+    this.box('slabSmall', this.w / 2 - 4.5, this.front + 4, y + 2.9, 5.6, 0.16, 5.6, 0x3b4a54);
+    this.block(this.w / 2 - 4.5, this.front + 4, 5, 5);
+    this.sideWalls(2.4, FAC.GRADE, 0x5a6066);
   }
 
   /** Área de estacionamento entre v0 e v1 (piso pavimentado na altura da calçada, vagas a 90°). */

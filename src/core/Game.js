@@ -89,10 +89,10 @@ import { updateCabinLight } from '../vehicles/CabinLight.js';
 import { FINISHES, withType } from '../vehicles/Finishes.js';
 import { deviceName } from '../input/wheel/deviceId.js';
 
-const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora', ...Object.fromEntries(Object.values(ARENAS).map(a => [a.id, a.name])) };
+const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora', itavera: 'Itaverá', ...Object.fromEntries(Object.values(ARENAS).map(a => [a.id, a.name])) };
 const CABIN_LIGHT_AFTER_EXIT = 8;   // s
 const TRAVEL_MIN_MS = 1800;
-const TUNNEL_MAPS = ['salto', 'praia', 'rodovia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora', ...ARENA_IDS];   // ligados por túneis (dentro de uma sala dá para ir de um ao outro)
+const TUNNEL_MAPS = ['salto', 'praia', 'rodovia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora', 'itavera', ...ARENA_IDS];   // ligados por túneis (dentro de uma sala dá para ir de um ao outro)
 const SAVE_POSITION_EVERY = 15;           // s: grava a posição online de tempos em tempos   // a tela do túnel fica pelo menos isso (dá tempo de ver a animação)
 
 const LOGIN_AGAIN = 'Entrar de novo';      // botão do aviso de conexão quando a sessão expirou
@@ -174,7 +174,7 @@ export class Game {
     this.remote = new RemotePlayers(this.scene, this.vehicles, this.cameraController.camera, $('tags'));
     // altura do piso (asfalto acima do chão; nos prédios com andares, o piso perto de y)
     this.remote.groundAt = (x, z, y) => this.world.map?.surfaceHeight?.(x, z, y) ?? 0;
-    this.remote.terrainAt = (x, z) => { const T = this.world.map?.terrain; return T?.active ? T.heightAt(x, z) : null; };   // relevo (null nos mapas planos)
+    this.remote.terrainAt = (x, z, y) => { const T = this.world.map?.terrain; return T?.active ? T.heightAt(x, z, y) : null; };   // relevo (null nos mapas planos)
     Vehicle.groundAt = (x, z, y) => this.world.map?.surfaceHeight?.(x, z, y) ?? 0;    // suspensão por roda (meio-fio, rampas)
     Vehicle.stepNormal = (x, z, out) => !!this.world.map?.curbNormal?.(x, z, out);
     this.remote.flames = this.flames;
@@ -1975,7 +1975,7 @@ export class Game {
     c.playerBody = this.player.body;
     c.ceilingRef = c.onFoot ? this.player.body.y : c.vehicleState.groundY;
     c.ceilingAt ||= (x, z) => this.world.map?.ceilingAt?.(x, z, c.ceilingRef) ?? Infinity;
-    c.terrainAt ||= (x, z) => this.world.map?.terrain?.heightAt(x, z) ?? 0;   // relevo (0 nos mapas planos)
+    c.terrainAt ||= (x, z) => this.world.map?.terrain?.heightAt(x, z, c.ceilingRef) ?? 0;   // relevo (0 nos mapas planos)
     c.fpsYaw = this.player.firstPerson.yaw;
     c.fpsPitch = this.player.firstPerson.pitch;
     c.fpsEye = this.player.firstPerson.getCameraPosition(this.player.body);
@@ -1997,7 +1997,7 @@ export class Game {
     if (!indoors) map.updateView?.(this.cameraController.camera, focus);   // na boate e no prédio a cidade não é desenhada
     updateCityLight(map?.lamps ?? null, focus, this.environment, dt);
     this.#updateCabinLight(dt);
-    this.lighting.follow(focus.x, focus.z, map?.terrain?.heightAt(focus.x, focus.z) ?? 0);
+    this.lighting.follow(focus.x, focus.z, map?.terrain?.heightAt(focus.x, focus.z, focus.groundY ?? focus.y) ?? 0);
     this.remote.updateLabels(this.playing && !this.gpsMap.open && !indoors);
     if (this.playing && !this.gpsMap.open && !this.panelOpen) monitor.end('world');
     monitor.begin('render');

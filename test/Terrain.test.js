@@ -131,10 +131,11 @@ test('cotas dos lotes: só valem para os lotes do mapa para que foram geradas', 
   assert.ok(Number.isNaN(t.lotHeight(0)));
 });
 
-test('só Salto de Pirapora tem relevo na configuração dos mapas, ligado por padrão', async () => {
+test('só Salto de Pirapora e Itaverá têm relevo na configuração dos mapas, ligado por padrão', async () => {
   const src = readFileSync(new URL('../src/environment/maps/maps.config.js', import.meta.url), 'utf8');
-  assert.equal(src.match(/terrain:\s*{/g)?.length, 1);
+  assert.equal(src.match(/terrain:\s*{/g)?.length, 2);
   assert.match(src.slice(src.indexOf('salto: {'), src.indexOf('praia: {')), /terrain:\s*{[^}]*salto_de_pirapora\.terrain\.bin[^}]*default: true/);
+  assert.match(src.slice(src.indexOf('itavera: {')), /terrain:\s*{[^}]*itavera\.terrain\.bin[^}]*default: true/);
 });
 
 /** Bytes descomprimidos do relevo (para montar um TerrainField novo nos testes). */

@@ -399,7 +399,7 @@ export class RemotePlayers {
       // andares: o piso perto da altura que ele mandou (pacotes antigos sem ela: perto de onde ele estava)
       const hint = footB ? B[8] : B[9];
       const gy = this.groundAt ? this.groundAt(s.x, s.z, hint ?? s.groundY) : 0;
-      const base = this.terrainAt ? this.terrainAt(s.x, s.z) : null;
+      const base = this.terrainAt ? this.terrainAt(s.x, s.z, hint ?? s.groundY) : null;
       if (base !== null) {
         // relevo: o terreno entra sem atraso; só o piso local (meio-fio, rampas, andares) passa pelo filtro
         s.groundLocal = s.groundY === undefined || s.groundLocal === undefined ? gy - base : s.groundLocal + (gy - base - s.groundLocal) * Math.min(1, dt * 15);

@@ -16,7 +16,7 @@ const RELEASE_DISTANCE = 700;  // m: longe disso o interior sai da memória
 const FADE_MS = 280;
 const STARTER_MS = 900;        // a partida antes de a tela escurecer
 const DOOR_CLOSE_MS = 4500;    // depois que o carro sai, o portão fecha
-const MAP_NAMES = { salto: 'Salto de Pirapora', praia: 'Enseada do Sol', aurora: 'Monte Aurora' };
+const MAP_NAMES = { salto: 'Salto de Pirapora', praia: 'Enseada do Sol', aurora: 'Monte Aurora', itavera: 'Itaverá' };
 /** Carro "longe de tudo": dentro do galpão (ou com o carro guardado) o jogador a pé não esbarra nele. */
 const FAR_VEHICLE = Object.freeze({ x: 1e7, z: 1e7, h: 0, vx: 0, vz: 0 });
 

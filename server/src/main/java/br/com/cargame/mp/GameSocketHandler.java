@@ -63,11 +63,11 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private static final int BOAT_PASSENGER_FLAG = 4096;
     private static final int ON_FOOT_FLAG = 128;
     /** Mapas ligados por túneis (Salto ↔ praia, Salto ↔ Rodovia do Mar, Ilha do Drift ↔ arenas): dentro de uma sala, dá para ir de um ao outro. */
-    private static final Set<String> TUNNEL_MAPS = Set.of("salto", "praia", "rodovia", "jua", "tupi", "maraca", "pitanga", "aurora",
+    private static final Set<String> TUNNEL_MAPS = Set.of("salto", "praia", "rodovia", "jua", "tupi", "maraca", "pitanga", "aurora", "itavera",
             "inferno", "orbita", "neon", "show", "sakura");
 
     /** Cidades com a boate (o interior é o mesmo: quem entra por uma encontra quem entrou pela outra). */
-    private static final Set<String> CLUB_MAPS = Set.of("salto", "aurora");
+    private static final Set<String> CLUB_MAPS = Set.of("salto", "aurora", "itavera");
 
     private final RoomService rooms;
     private final ProfileService profiles;

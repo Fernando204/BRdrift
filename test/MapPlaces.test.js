@@ -24,7 +24,7 @@ test('lugar sob o ponteiro: o ícone mais perto dentro do círculo dele, senão 
 });
 
 test('restaurantes viram lugares do mapa: nome, descrição com categoria e rua, destino na rua da entrada', () => {
-  for (const city of ['salto', 'praia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora']) {
+  for (const city of ['salto', 'praia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora', 'itavera']) {
     const district = new RestaurantDistrict({}, city);
     const places = collectPlaces({ restaurants: district, names: [] }).filter(p => p.kind === 'restaurante');
     const list = restaurantsIn(city);

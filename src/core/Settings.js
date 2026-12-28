@@ -25,7 +25,7 @@ export class Settings {
     this.radioStation = Object.hasOwn(RADIO_STATIONS, saved.radio) ? saved.radio : 'mix';      // rádio: estação e música
     this.radioSong = Object.hasOwn(RADIO_SONGS, saved.radioM) ? saved.radioM : 'random';
     // a Rodovia do Mar só se alcança pelo túnel de Salto: quem parou lá volta a Salto ao abrir o jogo
-    this.mapId = ['circuito', 'salto', 'praia'].includes(saved.map) ? saved.map : saved.map === 'rodovia' || saved.map === 'aurora' || saved.mapa ? 'salto' : 'circuito';
+    this.mapId = ['circuito', 'salto', 'praia', 'itavera'].includes(saved.map) ? saved.map : saved.map === 'rodovia' || saved.map === 'aurora' || saved.mapa ? 'salto' : 'circuito';
     this.vehicleId = typeof saved.car === 'string' ? saved.car : null;   // validado pelo Game
     // rebaixamento por carro, de 0 (original) a 1 (máximo do carro)
     this.lowering = {};

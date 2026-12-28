@@ -17,6 +17,7 @@ const MAPS = {
   salto: 'assets/maps/salto_de_pirapora/salto_de_pirapora.json',
   praia: 'assets/maps/enseada_do_sol/enseada_do_sol.json',
   aurora: 'assets/maps/aurora/aurora.json',
+  itavera: 'assets/maps/itavera/itavera.json',
 };
 
 const RACES = [
@@ -69,6 +70,47 @@ const RACES = [
     id: 'aurora-chegada', map: 'aurora', name: 'Arrancada da Aurora', kind: 'sprint', via: ['Rodovia do Mar', 'Avenida Oeste'],
     blurb: 'Da boca do túnel até o parque: a rodovia e a Avenida Oeste inteiras, quase tudo em linha reta.',
   },
+  // Itaverá: cada prova numa região, sem repetir os mesmos trechos (nas avenidas de canteiro central, pela pista da direita)
+  {
+    id: 'itavera-centro', map: 'itavera', name: 'Racha do Centro', kind: 'circuit', laps: 3,
+    blurb: 'Três voltas curtas pelo centro: ladeiras, esquinas fechadas e a Praça das Nações.',
+    wp: [[-28, 120], [78, 87], [290, 150], [340, 230], [320, 290], [128, 213], [161, 104], [85, 6], [-126, 17], [-114, 99], [-112, 210], [-80, 205]],
+  },
+  {
+    id: 'itavera-vale', map: 'itavera', name: 'Avenida do Vale', kind: 'sprint',
+    blurb: 'A avenida do vale de ponta a ponta, do Portal Oeste à saída leste: canteiro no meio, curvas longas e rotatórias, por baixo dos viadutos.',
+    wp: [[-2100, -1090], [-1556, -862], [-829, -634], [-208, -343], [498, -291], [1000, 100], [1388, 208], [1980, 470], [2230, 730]],
+  },
+  {
+    id: 'itavera-viadutos', map: 'itavera', name: 'Volta dos Viadutos', kind: 'circuit', laps: 1,
+    blurb: 'Atravessa o vale duas vezes por cima: Viaduto da Matriz na ida e Viaduto dos Canteiros na volta.',
+    wp: [[-700, 190], [-222, 244], [-20, 200], [-41, -73], [18, -504], [210, -800], [89, -846], [-233, -961], [-664, -979], [-817, -884], [-1000, -720], [-1157, -885], [-1060, -480], [-930, 100]],
+  },
+  {
+    id: 'itavera-porto', map: 'itavera', name: 'Porto Seco', kind: 'sprint',
+    blurb: 'Pelo distrito industrial, entre galpões e docas, com o Elevado Leste no fim.',
+    wp: [[1610, 330], [1822, 882], [1763, 1026], [1997, 1105], [1862, 1265], [1828, 1446], [1610, 1421], [1487, 1361], [1205, 1461], [1090, 1350], [1215, 1123], [1367, 723], [1380, 560]],
+  },
+  {
+    id: 'itavera-contorno', map: 'itavera', name: 'Contorno Leste', kind: 'sprint',
+    blurb: 'Pé embaixo no anel viário, pela serra, do norte da cidade até a rotatória do túnel.',
+    wp: [[300, -1990], [640, -1850], [980, -1960], [1340, -1840], [1600, -1570], [1870, -1340], [2070, -1050], [2190, -720], [2370, -430], [2500, -120], [2450, 130]],
+  },
+  {
+    id: 'itavera-mirante', map: 'itavera', name: 'Subida do Mirante', kind: 'sprint',
+    blurb: 'Da baixada ao alto do morro: os cotovelos da Estrada do Mirante, sempre subindo.',
+    wp: [[-817, -884], [-720, -960], [-606, -1091], [-300, -1180], [-560, -1400]],
+  },
+  {
+    id: 'itavera-serra', map: 'itavera', name: 'Estrada da Serra', kind: 'sprint',
+    blurb: 'Estrada estreita na mata: sobe e desce o morro, curva atrás de curva, até voltar ao contorno.',
+    wp: [[-450, -2203], [-1000, -2470], [-1850, -2003], [-1950, -1870], [-1830, -1700]],
+  },
+  {
+    id: 'itavera-bairros', map: 'itavera', name: 'Circuito dos Bairros', kind: 'circuit', laps: 2,
+    blurb: 'Duas voltas pelas avenidas sinuosas do Alto da Serra e da Bela Vista.',
+    wp: [[-428, 1748], [-675, 1673], [-880, 1600], [-1310, 1830], [-1401, 1601], [-1392, 1393], [-1205, 1242], [-908, 1177], [-603, 1264], [-310, 1242]],
+  },
 ];
 
 // provas do edifício-garagem VERTICAL PARK (percursos de ParkingLayout, com altura): mode 'race' (com NPCs, prêmio pela
@@ -97,28 +139,38 @@ const PARKING_BASE = [
     blurb: 'Desça a espiral de lado. Vale a soma dos pontos de drift do percurso: 4.000 bronze, 9.000 prata, 15.000 ouro. Bateu, perdeu o drift.',
   },
 ];
-// as mesmas provas nos dois edifícios-garagem (Salto de Pirapora e Monte Aurora)
+// as mesmas provas nos três edifícios-garagem (Salto de Pirapora, Monte Aurora e Itaverá)
 const PARKING = [
   ...PARKING_BASE.map(d => ({ ...d, map: 'salto' })),
   ...PARKING_BASE.map(d => ({ ...d, map: 'aurora', id: 'aurora-' + d.id, name: d.name + ' · Aurora' })),
+  ...PARKING_BASE.map(d => ({ ...d, map: 'itavera', id: 'itavera-' + d.id, name: d.name + ' · Itaverá' })),
 ];
 
 const r1 = v => Math.round(v * 10) / 10;
 const r3 = v => Math.round(v * 1000) / 1000;
 // custo por tipo de via: avenidas e estradas valem a distância; ruas residenciais, 2,6 vezes; serviço e terra, 6
-const WEIGHT = c => (c <= 1 ? 1 : c === 2 ? 1.3 : c === 6 ? 1.2 : c === 3 ? 2.6 : 6);
+const WEIGHT = c => (c <= 1 || c === 9 || c === 10 ? 1 : c === 2 ? 1.3 : c === 6 ? 1.2 : c === 3 ? 2.6 : 6);
 
 const networks = {};
 function network(map) {
   if (networks[map]) return networks[map];
   const D = JSON.parse(readFileSync(MAPS[map], 'utf8'));
-  const roads = D.ruas.map(r => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10) }));
-  return (networks[map] = { D, roads, net: new RoadNetwork(roads, D.larguras) });
+  const roads = D.ruas.map((r, i) => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10), i }));
+  return (networks[map] = { D, roads, net: new RoadNetwork(roads, D.larguras, D.aneis && new Set(D.aneis)) });
 }
 
 /** Pontos de passagem das corridas que seguem uma avenida pelo nome: `ring` (a volta inteira) ou `via` (de fora para o centro). */
 function waypoints(def) {
-  if (def.wp) return def.wp;
+  if (def.wp && def.map !== 'itavera') return def.wp;
+  if (def.wp) {                                        // ruas em curva: cada ponto do meio vai para o cruzamento mais perto (sem pontas de ida e volta)
+    const XY = network(def.map).net.nodeXY;
+    return def.wp.map((p, i, l) => {
+      if ((def.kind === 'sprint' && (!i || i === l.length - 1)) || !i) return p;
+      let best = p, d = 45;
+      for (let k = 0; k < XY.length; k += 2) { const e = Math.hypot(XY[k] - p[0], XY[k + 1] - p[1]); if (e < d) d = e, best = [XY[k], XY[k + 1]]; }
+      return best;
+    });
+  }
   const { D } = network(def.map), names = def.via || [def.ring], pts = [];
   for (const r of D.ruas) if (names.includes(D.nomes[r[1]])) for (let k = 2; k < r.length; k += 2) pts.push([r[k] / 10, r[k + 1] / 10]);
   if (def.via) return pts.filter(p => Math.hypot(...p) < 3440).sort((a, b) => Math.hypot(...b) - Math.hypot(...a)).filter((_, i, l) => i % 12 === 0 || i === l.length - 1);
@@ -159,7 +211,7 @@ function route({ D, roads, net }, from, to) {
   if (o.e === d.e) { stretch(o.e, o.pos, d.pos); return { pts, hw }; }
   const N = net.adjacency.length, g = new Float64Array(N).fill(Infinity), via = new Int32Array(N).fill(-1), done = new Uint8Array(N);
   const eo = net.edges[o.e], ed = net.edges[d.e], wo = WEIGHT(roads[o.e].c), wd = WEIGHT(roads[d.e].c);
-  g[eo.a] = o.pos * wo;
+  g[eo.a] = eo.oneWay ? Infinity : o.pos * wo;
   g[eo.b] = (eo.L - o.pos) * wo;
   const open = [eo.a, eo.b];
   let best = Infinity, end = -1;
@@ -173,7 +225,9 @@ function route({ D, roads, net }, from, to) {
     if (v === ed.a && g[v] + d.pos * wd < best) best = g[v] + d.pos * wd, end = v;
     if (v === ed.b && g[v] + (ed.L - d.pos) * wd < best) best = g[v] + (ed.L - d.pos) * wd, end = v;
     for (const e of net.adjacency[v]) {
-      const A = net.edges[e], u = A.a === v ? A.b : A.a, ng = g[v] + A.L * WEIGHT(roads[e].c);
+      const A = net.edges[e], u = A.a === v ? A.b : A.a;
+      if (A.oneWay && A.a !== v) continue;             // rotatória: no sentido do trânsito
+      const ng = g[v] + A.L * WEIGHT(roads[e].c);
       if (ng < g[u]) g[u] = ng, via[u] = e, open.push(u);
     }
   }
@@ -195,6 +249,32 @@ function route({ D, roads, net }, from, to) {
   return { pts, hw };
 }
 
+const AVENUE = 10, MEDIAN = 1.7, RAMP = 16, DENSE = 4;   // avenida de canteiro central: classe, meia largura do canteiro; m
+/** Avenida de canteiro central: a linha da corrida vai pelo meio da pista da direita, não pelo eixo (onde fica o canteiro). */
+function carriageway(map, pts, hw, closed) {
+  const wide = map.D.larguras[AVENUE];
+  if (!wide || !hw.includes(wide)) return { pts, hw };
+  const P = [], n = hw.length;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const j = (i + 1) % n, dx = pts[j * 2] - pts[i * 2], dz = pts[j * 2 + 1] - pts[i * 2 + 1], L = Math.hypot(dx, dz) || 1, m = Math.max(1, Math.ceil(L / DENSE));
+    const on = hw[i] === wide && hw[j] === wide;
+    for (let k = 0; k < m; k++) P.push({ x: pts[i * 2] + dx * k / m, z: pts[i * 2 + 1] + dz * k / m, rx: -dz / L, rz: dx / L, w: on ? (wide - MEDIAN) / 2 : k ? Math.min(hw[i], hw[j]) : hw[i] === wide ? hw[j] : hw[i], off: on ? (wide + MEDIAN) / 2 : 0, L: L / m });
+  }
+  if (!closed) P.push({ ...P.at(-1), x: pts.at(-2), z: pts.at(-1) });
+  // entra e sai da pista da direita aos poucos, já dentro da avenida (o canteiro acaba antes dos cruzamentos)
+  const N = P.length, to = new Float64Array(N).fill(1e9);
+  for (const dir of [1, -1]) for (let t = 0, d = 1e9; t < N * (closed ? 2 : 1); t++) {
+    const i = dir > 0 ? t % N : N - 1 - t % N;
+    d = P[i].off ? d + P[i].L : 0, to[i] = Math.min(to[i], d);
+  }
+  const out = { pts: [], hw: [] };
+  P.forEach((p, i) => {
+    const t = Math.min(1, to[i] / RAMP), o = p.off * t * t * (3 - 2 * t);
+    out.pts.push(p.x + p.rx * o, p.z + p.rz * o), out.hw.push(p.w);
+  });
+  return out;
+}
+
 /** Junta as rotas entre os pontos de passagem e tira pontos repetidos (a menos de 0,5 m). */
 function buildPath(def) {
   const map = network(def.map), wp = waypoints(def), wps = def.kind === 'circuit' ? [...wp, wp[0]] : wp;
@@ -207,10 +287,15 @@ function buildPath(def) {
       pts.push(x, z), hw.push(r.hw[k / 2]);
     }
   }
+  if (def.map === 'itavera') for (let i = 1; i < hw.length - 1;) {                // ida e volta no mesmo trecho (ponto de passagem fora do caminho): tira a ponta
+    if (Math.hypot(pts[i * 2 - 2] - pts[i * 2 + 2], pts[i * 2 - 1] - pts[i * 2 + 3]) < 0.5) pts.splice(i * 2, 4), hw.splice(i, 2), i = Math.max(1, i - 1);
+    else i++;
+  }
   if (def.kind === 'circuit' && Math.hypot(pts[0] - pts.at(-2), pts[1] - pts.at(-1)) < 0.5) pts.length -= 2, hw.length -= 1;
+  const line = carriageway(map, pts, hw, def.kind === 'circuit'), Q = line.pts;
   let L = 0;
-  for (let k = 2; k < pts.length; k += 2) L += Math.hypot(pts[k] - pts[k - 2], pts[k + 1] - pts[k - 1]);
-  return { pts: pts.map(r1), hw, L };
+  for (let k = 2; k < Q.length; k += 2) L += Math.hypot(Q[k] - Q[k - 2], Q[k + 1] - Q[k - 1]);
+  return { pts: Q.map(r1), hw: line.hw, L };
 }
 
 /** Percurso de uma prova do prédio em coordenadas do mundo, com altura e largura de cada ponto. */

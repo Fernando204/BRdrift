@@ -30,6 +30,19 @@ LARGURAS = {0: 7.0, 1: 6.0, 2: 5.0, 3: 4.2, 4: 3.4, 5: 2.9, 6: 4.2, 7: 2.4, 8: 7
 CALCADAS = {0: 3.4, 1: 3.2, 2: 3.0, 3: 2.6, 4: 2.4, 5: 1.8, 6: 2.4, 7: 0.0, 8: 0.0}
 MEIO_FIO = {0: 0.18, 1: 0.17, 2: 0.16, 3: 0.15, 4: 0.13, 5: 0.12, 6: 0.16, 7: 0.0, 8: 0.0}
 
+# Itaverá (tools/gerar_itavera.py) acrescenta: 9 = viaduto (fora da grade: só o encontro com a rua), 10 = avenida com
+# canteiro central e 11 = o meio-fio do canteiro. As outras cidades não usam nada disto (os conjuntos ficam vazios).
+NAO_URBANAS = {7, 8, 9}
+NIVEL = {10: 1, 9: 1}          # classe equivalente nas regras de cruzamento, mobiliário e pavimento
+CANTEIRO_CENTRAL = {}          # classe da via -> meia largura do canteiro (m)
+ANEIS = set()                  # índices das vias que são anel de rotatória (preferência; sem semáforo)
+ENCONTRO = 14.0                # m de viaduto que entram na grade em cada ponta (para o asfalto não terminar em meio-fio)
+
+
+def nivel(c):
+    return NIVEL.get(c, c)
+
+
 # pavimento das vias
 PAV_NOVO, PAV_GASTO, PAV_PARALELEPIPEDO, PAV_TERRA, PAV_CONCRETO = 0, 1, 2, 3, 4
 # piso das calçadas
@@ -44,6 +57,14 @@ class Rede:
         self.ruas = ruas                    # [(código, nome, [(x, z), ...])]
         segs = []
         for ri, (c, _n, P) in enumerate(ruas):
+            if c == 9:                      # viaduto: só os encontros
+                L, acc = sum(math.dist(a, b) for a, b in zip(P, P[1:])), 0.0
+                for (x0, z0), (x1, z1) in zip(P, P[1:]):
+                    d = math.dist((x0, z0), (x1, z1))
+                    if acc < ENCONTRO or L - acc - d < ENCONTRO:
+                        segs.append((x0, z0, x1, z1, LARGURAS[c], c, ri))
+                    acc += d
+                continue
             for (x0, z0), (x1, z1) in zip(P, P[1:]):
                 segs.append((x0, z0, x1, z1, LARGURAS[c], c, ri))
         self.S = np.array(segs, dtype=np.float64)
@@ -52,7 +73,7 @@ class Rede:
         # via urbana: maioria dos pontos (amostrados a cada ~20 m) em área urbana
         self.urbana = np.zeros(len(ruas), dtype=bool)
         for ri, (c, _n, P) in enumerate(ruas):
-            if c >= 7:
+            if c in NAO_URBANAS:
                 continue
             amostras = []
             for (x0, z0), (x1, z1) in zip(P, P[1:]):
@@ -198,6 +219,32 @@ def fechar_cantos(rede, g, f):
         sub = a[i0:i1, j0:j1]
         np.maximum(sub, np.where(dentro, gcl, -1e6), out=sub)
     return a
+
+
+def canteiros_centrais(rede, g, a, cortes):
+    """Tira do asfalto a ilha do meio das avenidas de CANTEIRO_CENTRAL (longe dos cruzamentos). Devolve a máscara das ilhas."""
+    ilha = np.zeros((g.H, g.W), dtype=bool)
+    for ri, (c, _n, P) in enumerate(rede.ruas):
+        meia = CANTEIRO_CENTRAL.get(c)
+        if not meia:
+            continue
+        L = sum(math.dist(p, q) for p, q in zip(P, P[1:]))
+        s0, s1 = cortes.get((ri, 0), 6.0) + 1.5 + meia, L - cortes.get((ri, 1), 6.0) - 1.5 - meia
+        if s1 - s0 < 12:
+            continue
+        n = max(2, int((s1 - s0) / 4))
+        pts = [rede.ponto_ao_longo(ri, 0, s0 + (s1 - s0) * k / n)[:2] for k in range(n + 1)]
+        for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
+            m = meia + 2
+            i0, i1, j0, j1 = g.janela(min(x0, x1) - m, min(z0, z1) - m, max(x0, x1) + m, max(z0, z1) + m)
+            X, Z = g.xs(j0, j1)[None, :], g.zs(i0, i1)[:, None]
+            dx, dz = x1 - x0, z1 - z0
+            t = np.clip(((X - x0) * dx + (Z - z0) * dz) / (dx * dx + dz * dz), 0, 1)
+            d = (np.hypot(X - x0 - t * dx, Z - z0 - t * dz) - meia).astype(np.float32)
+            sub = a[i0:i1, j0:j1]
+            np.minimum(sub, d, out=sub)
+            ilha[i0:i1, j0:j1] |= d < 0.6
+    return ilha
 
 
 def distancia_ao_asfalto(asf, g, margem=48):
@@ -385,7 +432,7 @@ def ruido(seed, escala):
 
 
 # ====================================================================== meios-fios
-def meios_fios(contorno, rede, g, seg, centro):
+def meios_fios(contorno, rede, g, seg, centro, ilha=None):
     """
     Polilinhas de meio-fio (só onde a calçada é de via urbana), simplificadas, com chaves por vértice
     (tipo da via ao lado e piso da calçada). Devolve [{pts, fechada, chaves: [(i, tipo, piso)]}].
@@ -406,11 +453,13 @@ def meios_fios(contorno, rede, g, seg, centro):
         ok = k >= 0
         ri = np.where(ok, rede.seg_rua[np.maximum(k, 0)], 0)
         cls = np.where(ok, rede.seg_cls[np.maximum(k, 0)], 7)
-        urb = ok & rede.urbana[ri] & (cls != 7)
+        urb = ok & rede.urbana[ri] & (cls != 7) & (cls != 9)
+        if ilha is not None:
+            cls = np.where(pixel(ilha, g, sx, sz), 11, cls)
         # piso: português no centro, bloquete nas avenidas e em alguns bairros, concreto no resto
         r = np.hypot(P[:, 0] - cx, P[:, 1] - cz)
         nz = np.array([ruido_piso(x, z) for x, z in P[::8]]).repeat(8)[:n]
-        piso = np.where(r < 330, PISO_PORTUGUES, np.where((cls <= 1) | (nz > 0.72), PISO_BLOQUETE, PISO_CONCRETO))
+        piso = np.where(r < 330, PISO_PORTUGUES, np.where((cls <= 1) | (cls == 10) | (nz > 0.72), PISO_BLOQUETE, PISO_CONCRETO))
         # trechos urbanos contínuos
         i = 0
         while i < n:
@@ -459,7 +508,7 @@ def cruzamentos(rede, centro, seed=7):
         for ri, ponta in no["bracos"]:
             c = rede.ruas[ri][0]
             ux, uz, L = rede.braco(ri, ponta)
-            bracos.append({"ri": ri, "p": ponta, "ux": ux, "uz": uz, "L": L, "c": c, "hw": LARGURAS[c],
+            bracos.append({"ri": ri, "p": ponta, "ux": ux, "uz": uz, "L": L, "c": nivel(c), "hw": LARGURAS[c],
                            "urb": bool(rede.urbana[ri]), "ang": math.atan2(uz, ux)})
         if len(bracos) < 3:
             continue
@@ -487,6 +536,8 @@ def cruzamentos(rede, centro, seed=7):
         cmin = min(b["c"] for b in bracos)
         principais = [b for b in bracos if b["c"] <= 2]
         semaforo = len(principais) >= 2 and len(urb) >= 3 and sum(b["c"] <= 1 for b in bracos) >= 1 and r < 2600
+        anel = {i for i, b in enumerate(bracos) if b["ri"] in ANEIS}
+        semaforo = semaforo and not anel
         com_faixa = r < 650 or cmin <= 1 or semaforo or rnd.random() < 0.22
         # braço "preferencial" entre vias do mesmo tipo: o par mais alinhado segue sem parar
         alinhado = set()
@@ -499,18 +550,22 @@ def cruzamentos(rede, centro, seed=7):
                         melhor, par = d, (i, j)
             if par and melhor < -0.8:
                 alinhado = {par[0], par[1]}
+        if anel:                                        # rotatória: quem está no anel tem a preferência
+            alinhado, com_faixa = anel, r < 1500
         for i, b in enumerate(bracos):
             hw = b["hw"]
             sc = b["s"] + 2.3                          # centro da faixa de pedestres
             corte = b["s"]
             pode = b["urb"] and b["c"] <= 4 and b["L"] > sc + 9
-            if pode and com_faixa:
+            if pode and com_faixa and i not in anel:
                 px, pz, dx, dz = rede.ponto_ao_longo(b["ri"], b["p"], sc)
                 faixas.append((px, pz, math.atan2(dz, dx), hw, 3.0))
                 for lado in (-1, 1):
                     rampas.append((px - dz * lado * hw, pz + dx * lado * hw))
                 corte = sc + 1.6
             parar = pode and not semaforo and (b["c"] > cmin or (i not in alinhado and len(alinhado) == 2)) and b["c"] >= 2
+            if anel:
+                parar, pode = pode and i not in anel, pode and i not in anel
             if (parar or semaforo) and pode:
                 sl = (sc + 2.6) if com_faixa else (b["s"] + 1.2)
                 px, pz, dx, dz = rede.ponto_ao_longo(b["ri"], b["p"], sl)
@@ -581,8 +636,11 @@ def contorno_mascara(m, g, i0, j0, tol=0.35):
 
 # ====================================================================== lotes e programa das construções
 CASA, SOBRADO, CASA_SIMPLES, COMERCIO, MISTO, PREDIO, TORRE, COMERCIAL, GALPAO, MERCADO, VAGO, ESTACIONAMENTO = range(12)
+# só em Itaverá: oficina, concessionária, centro logístico com docas, indústria, prédio em obras, pátio de contêineres
+OFICINA, CONCESSIONARIA, LOGISTICO, INDUSTRIA, OBRA, PATIO = range(12, 18)
 NOMES_TIPO = ["casa", "sobrado", "casa simples", "comércio", "misto", "prédio", "torre", "comercial",
-              "galpão", "mercado", "terreno vago", "estacionamento"]
+              "galpão", "mercado", "terreno vago", "estacionamento",
+              "oficina", "concessionária", "centro logístico", "indústria", "obra", "pátio"]
 
 ZONAS = {
     "centro": {COMERCIO: 38, MISTO: 28, PREDIO: 10, COMERCIAL: 4, TORRE: 2.5, ESTACIONAMENTO: 4, SOBRADO: 7, CASA: 6},
@@ -606,9 +664,15 @@ DIM = {
     MERCADO: ((30, 44), (34, 46), (13, 16), (1, 1)),
     VAGO: ((9, 12), (20, 28), (0, 0), (0, 0)),
     ESTACIONAMENTO: ((18, 30), (20, 30), (0, 0), (0, 0)),
+    OFICINA: ((16, 24), (24, 34), (6, 9), (1, 1)),
+    CONCESSIONARIA: ((30, 44), (32, 44), (10, 14), (1, 1)),
+    LOGISTICO: ((46, 72), (52, 74), (20, 24), (1, 1)),
+    INDUSTRIA: ((36, 58), (44, 66), (8, 12), (1, 1)),
+    OBRA: ((18, 26), (24, 32), (4, 6), (4, 9)),
+    PATIO: ((34, 52), (40, 60), (0, 0), (0, 0)),
 }
 COM_GARAGEM = {CASA: 0.7, SOBRADO: 0.8, CASA_SIMPLES: 0.3, PREDIO: 1.0, TORRE: 1.0, GALPAO: 1.0, MERCADO: 1.0,
-               ESTACIONAMENTO: 1.0, COMERCIAL: 0.6}
+               ESTACIONAMENTO: 1.0, COMERCIAL: 0.6, OFICINA: 1.0, CONCESSIONARIA: 1.0, LOGISTICO: 1.0, INDUSTRIA: 1.0, OBRA: 1.0, PATIO: 1.0}
 
 
 def sortear(rnd, tabela):
@@ -730,7 +794,7 @@ def lotear(curbs, ocupacao, centro, rnd, renda_fn, zona_fn=None, primeiro=None):
     ordem = sorted(range(len(curbs)), key=lambda q: int(curbs[q].cls.min()) if len(curbs[q].cls) else 9)
     for q, vez in [(q, v) for v in ((True, False) if primeiro else (None,)) for q in ordem]:
         pl = curbs[q]
-        if pl.total < 8:
+        if pl.total < 8 or pl.cls.min() == 11:
             continue
         s = rnd.uniform(0.5, 3.0)
         while s < pl.total - 6:
@@ -776,13 +840,13 @@ def lotear(curbs, ocupacao, centro, rnd, renda_fn, zona_fn=None, primeiro=None):
             colocado = False
             dalvo = rnd.uniform(d0, d1)
             for d in (dalvo, dalvo * 0.8, dalvo * 0.62, max(d0 * 0.55, 9.0)):
-                if tipo in (TORRE, MERCADO, PREDIO, COMERCIAL) and d < d0 * 0.75:
+                if tipo in (TORRE, MERCADO, PREDIO, COMERCIAL, OFICINA, CONCESSIONARIA, LOGISTICO, INDUSTRIA, OBRA, PATIO) and d < d0 * 0.75:
                     break
                 ccx, ccz = mx + vx * d / 2, mz + vz * d / 2
                 if ocupacao.cabe(ccx, ccz, ang, w, d):
                     ocupacao.marcar(ccx, ccz, ang, w, d)
                     recuo = rnd.uniform(r0, r1) if r1 > 0 else 0.0
-                    if tipo == MERCADO:
+                    if tipo == MERCADO or tipo in (CONCESSIONARIA, LOGISTICO):
                         recuo = min(recuo, d * 0.4)
                     andares = rnd.randint(a0, a1) if a1 else 0
                     if tipo == TORRE and r < 600:
@@ -793,11 +857,11 @@ def lotear(curbs, ocupacao, centro, rnd, renda_fn, zona_fn=None, primeiro=None):
                     if rnd.random() < COM_GARAGEM.get(tipo, 0):
                         if tipo in (CASA, SOBRADO, CASA_SIMPLES):
                             gu = (w / 2 - 1.9) * (1 if rnd.random() < 0.5 else -1)
-                        elif tipo in (MERCADO, ESTACIONAMENTO):
+                        elif tipo in (MERCADO, ESTACIONAMENTO, CONCESSIONARIA, OFICINA, LOGISTICO, PATIO):
                             gu = 0.01
                         else:
                             gu = (w / 2 - 2.4) * (1 if rnd.random() < 0.5 else -1)
-                        meia = 1.6 if tipo in (CASA, SOBRADO, CASA_SIMPLES) else 2.6 if tipo not in (MERCADO, ESTACIONAMENTO) else 3.6
+                        meia = 1.6 if tipo in (CASA, SOBRADO, CASA_SIMPLES) else 7.0 if tipo in (LOGISTICO, PATIO) else 2.6 if tipo not in (MERCADO, ESTACIONAMENTO, CONCESSIONARIA, OFICINA) else 3.6
                         gx, gz = (xa + xb) / 2 + ux * gu, (za + zb) / 2 + uz * gu
                         rebaixos.append((gx, gz, meia, 0.3, 0.9))
                     lotes.append({
@@ -812,7 +876,7 @@ def lotear(curbs, ocupacao, centro, rnd, renda_fn, zona_fn=None, primeiro=None):
 
 
 # ====================================================================== praças e canteiros
-def pracas_e_canteiros(rot, n, g, ocupacao, centro, rnd, max_raio=2300, espaco=430):
+def pracas_e_canteiros(rot, n, g, ocupacao, centro, rnd, max_raio=2300, espaco=430, ilha=None):
     cx, cz = centro
     areas, caminhos, rodas = [], [], []
     if n == 0:
@@ -836,7 +900,7 @@ def pracas_e_canteiros(rot, n, g, ocupacao, centro, rnd, max_raio=2300, espaco=4
         mx = g.x0 + (jj.mean() + j0 + 0.5) * RES
         mz = g.z0 + (ii.mean() + i0 + 0.5) * RES
         r = math.hypot(mx - cx, mz - cz)
-        if area < 700:
+        if area < 700 or (ilha is not None and ilha[i0:i1, j0:j1][m].all()):
             candidatas.append(("canteiro", lab, area, mx, mz, (i0, i1, j0, j1), m))
         elif 1200 <= area <= 12000 and r < max_raio:
             candidatas.append(("praca", lab, area, mx, mz, (i0, i1, j0, j1), m))
@@ -914,7 +978,7 @@ def mobiliar(curbs, lotes, rebaixos_rampa, rede, g, seg, pracas, caminhos, rodas
     cadeia = 0
     celula_onibus, celula_placa = set(), set()
     for q, pl in enumerate(curbs):
-        if pl.total < 6:
+        if pl.total < 6 or pl.cls.min() == 11:
             continue
         # lado dos postes: nas vias locais só de um lado (pela orientação do meio-fio em relação à via)
         x, z, dx, dz, _ = pl.ponto(min(3.0, pl.total / 2))
@@ -924,7 +988,7 @@ def mobiliar(curbs, lotes, rebaixos_rampa, rede, g, seg, pracas, caminhos, rodas
             S = rede.S[k]
             mesmo = (S[2] - S[0]) * dx + (S[3] - S[1]) * dz >= 0
         postes = []
-        c0 = int(pl.cls.min())
+        c0 = min(nivel(int(q)) for q in set(pl.cls.tolist()))
         lado_postes = c0 <= 2 or mesmo
         passo = 31.0 if c0 <= 2 else 36.0
         s = rnd.uniform(4, passo)
@@ -949,6 +1013,7 @@ def mobiliar(curbs, lotes, rebaixos_rampa, rede, g, seg, pracas, caminhos, rodas
             x, z, dx, dz, _ = pl.ponto(s)
             c = pl.classe(s)
             sw = CALCADAS[c]
+            c = nivel(c)
             r = math.hypot(x - cx, z - cz)
             zona = "centro" if r < 380 else "avenida" if c <= 1 else "bairro" if r < 1150 else "periferia"
             passo = {"centro": 10.0, "avenida": 12.0, "bairro": 11.0, "periferia": 16.0}[zona]
@@ -965,6 +1030,7 @@ def mobiliar(curbs, lotes, rebaixos_rampa, rede, g, seg, pracas, caminhos, rodas
             x, z, dx, dz, _ = pl.ponto(s)
             c = pl.classe(s)
             sw = CALCADAS[c]
+            c = nivel(c)
             r = math.hypot(x - cx, z - cz)
             livre = arvore_evitar is None or arvore_evitar.query([x, z])[0] > 4.0
             if livre and c <= 2 and sw >= 3.0 and pl.curva_perto(s, 22) < 0.25 and pl.reto(s - 5, s + 5):
@@ -1051,6 +1117,7 @@ def mobiliar(curbs, lotes, rebaixos_rampa, rede, g, seg, pracas, caminhos, rodas
 
 # ====================================================================== tudo junto
 def pavimento(rnd, c, r, urbana, ruido_pav, x, z):
+    c = nivel(c)
     if c == 7:
         return PAV_TERRA
     if c == 4:
@@ -1089,15 +1156,18 @@ def gerar(ruas, urbano, centro, livre=None, seed=2026, litoral=False, log=print,
     g = Grade(x0, z0, x1, z1)
     f, seg = rasterizar(rede, g)
     a = fechar_cantos(rede, g, f)
+    ilha = canteiros_centrais(rede, g, a, cruzamentos(rede, centro, seed + 1)[4]) if CANTEIRO_CENTRAL else None
     asf = a > 0
     log(f"  grade {g.W}x{g.H} ({time.time() - t0:.0f} s)")
     contorno = contornos(a, g)
-    curbs_raw = meios_fios(contorno, rede, g, seg, centro)
+    curbs_raw = meios_fios(contorno, rede, g, seg, centro, ilha)
     log(f"  meios-fios: {len(curbs_raw)} trechos, {sum(len(c['pts']) for c in curbs_raw)} vértices ({time.time() - t0:.0f} s)")
     F = distancia_ao_asfalto(asf, g)
     clsmap = np.where(seg >= 0, rede.seg_cls[np.maximum(seg, 0)], 7)
     urbmap = np.where(seg >= 0, rede.urbana[rede.seg_rua[np.maximum(seg, 0)]], False)
-    SWtab = np.array([CALCADAS[c] for c in range(9)], dtype=np.float32)
+    if ilha is not None:
+        clsmap = np.where(ilha, 11, clsmap)
+    SWtab = np.array([CALCADAS.get(c, 0.0) for c in range(max(CALCADAS) + 1)], dtype=np.float32)
     SW = np.where(urbmap, SWtab[clsmap], 1.5).astype(np.float32)
     del clsmap
     if livre is not None:
@@ -1118,7 +1188,7 @@ def gerar(ruas, urbano, centro, livre=None, seed=2026, litoral=False, log=print,
     log(f"  cruzamentos: {len(faixas)} faixas, {len(retencao)} retenções, {len(mob_cruz)} placas/semáforos"
         f" ({movidos} levados para a calçada, {n_cruz - len(mob_cruz)} sem calçada por perto)")
     rot, n = quadras(F, SW, g, livre_px)
-    areas, caminhos, rodas, pracas = pracas_e_canteiros(rot, n, g, ocup, centro, rnd)
+    areas, caminhos, rodas, pracas = pracas_e_canteiros(rot, n, g, ocup, centro, rnd, ilha=ilha)
     del rot
     log(f"  quadras: {n}, praças {sum(1 for a_ in areas if a_[0] == 0)}, canteiros {sum(1 for a_ in areas if a_[0] == 1)}")
     curbs = [Polilinha(c["pts"], c["chaves"]) for c in curbs_raw]

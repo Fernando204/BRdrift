@@ -31,10 +31,11 @@ export const MAPS = {
     // anel de mata em volta da cidade (raios em m a partir do Calçadão); o carro roda dentro de `limit`
     forest: { inner: 3080, outer: 3330, limit: 3200 },
     // túneis: na saída leste (Rodovia João Guimarães) para a cidade da praia e na saída noroeste
-    // (Rodovia João Leme dos Santos) para a Rodovia do Mar
+    // (Rodovia João Leme dos Santos) para a Rodovia do Mar; a outra ponta dessa rodovia leva a Itaverá
     tunnel: [
       { road: 'Rodovia João Guimarães', radius: 3110, to: 'praia', name: 'Túnel da Serra', destination: 'Enseada do Sol' },
       { road: 'Rodovia João Leme dos Santos', near: [-2450, 1920], radius: 3110, to: 'rodovia', name: 'Túnel do Mar', destination: 'Rodovia do Mar' },
+      { road: 'Estrada Vicinal João Vermelho', near: [-1979, -2398], radius: 3110, to: 'itavera', name: 'Túnel de Itaverá', destination: 'Itaverá' },
     ],
     // Astral Night Club, na Rua Sorocaba (saída para a SLR-403, sentido Sorocaba): ver environment/club/
     club: true,
@@ -112,6 +113,28 @@ export const MAPS = {
     data: 'assets/maps/aurora/aurora.json',
     attribution: 'Cidade fictícia',
     forest: { inner: 3480, outer: 3730, limit: 3600 },
+    club: true,
+    workshop: true,
+    residence: true,
+    dealer: true,
+    parking: true,
+    create: (assets, config) => CityMap.create(assets, config),
+  },
+  // cidade grande no vale do rio, com relevo próprio, avenidas de canteiro central, rotatórias e viadutos
+  // (city/Viaducts.js). Aparece na escolha de mapas e liga-se a Salto pelo Túnel de Itaverá. Gerada por tools/gerar_itavera.py
+  itavera: {
+    id: 'itavera',
+    name: 'Itaverá',
+    title: 'Itaverá · cidade da pedra clara',
+    data: 'assets/maps/itavera/itavera.json',
+    attribution: 'Cidade fictícia',
+    terrain: {
+      meta: 'assets/maps/itavera/itavera.terrain.json',
+      heights: 'assets/maps/itavera/itavera.terrain.bin',
+      verticalScale: 1,
+      default: true,
+    },
+    forest: { inner: 2790, outer: 3030, limit: 2900 },
     club: true,
     workshop: true,
     residence: true,

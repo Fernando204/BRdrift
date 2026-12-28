@@ -1,0 +1,192 @@
+{
+ "parking": {
+  "x": 408.067,
+  "z": -49.45,
+  "street": "Rua das Hortênsias",
+  "sidewalk": 2.6,
+  "rotation": 2.82338
+ },
+ "freight": {
+  "carga": {
+   "x": 1869.512,
+   "z": 1081.994,
+   "a": 0.33929,
+   "street": "Rua Amélia Sampaio",
+   "sidewalk": 3.0
+  },
+  "descarga": {
+   "x": -1983.693,
+   "z": -704.952,
+   "a": 1.61521,
+   "street": "Rua dos Sabiás",
+   "sidewalk": 2.6
+  }
+ },
+ "dealer": {
+  "x": -1624.203,
+  "z": 60.623,
+  "street": "Avenida das Nações",
+  "sidewalk": 3.6,
+  "rotation": 0.27094
+ },
+ "club": {
+  "x": 535.244,
+  "z": -577.76,
+  "street": "Rua Carlos Queiroz",
+  "sidewalk": 2.6,
+  "rotation": -0.5385
+ },
+ "workshop": {
+  "x": -1667.681,
+  "z": -561.975,
+  "street": "Rua das Begônias",
+  "sidewalk": 2.6,
+  "rotation": 0.36398
+ },
+ "residence": {
+  "x": -695.749,
+  "z": 865.669,
+  "street": "Rua Benedito Duarte",
+  "sidewalk": 2.6,
+  "rotation": 1.00748
+ },
+ "garages": [
+  {
+   "id": "itavera-1",
+   "number": 1,
+   "x": -234.056,
+   "z": 502.308,
+   "street": "Rua Matilde Pacheco",
+   "sidewalk": 2.6,
+   "rotation": -0.80102
+  },
+  {
+   "id": "itavera-2",
+   "number": 2,
+   "x": 1719.442,
+   "z": -594.137,
+   "street": "Rua Laura Leme",
+   "sidewalk": 2.6,
+   "rotation": 1.242
+  },
+  {
+   "id": "itavera-3",
+   "number": 3,
+   "x": -287.943,
+   "z": 1499.746,
+   "street": "Rua Raul Junqueira",
+   "sidewalk": 2.6,
+   "rotation": 1.52638
+  }
+ ],
+ "restaurants": {
+  "cantina-da-serra": {
+   "x": 259.802,
+   "z": 596.798,
+   "a": -0.02222,
+   "w": 30,
+   "d": 22,
+   "walk": 2.6,
+   "street": "Rua Lúcia Prado"
+  },
+  "pedra-branca": {
+   "x": -339.104,
+   "z": -174.872,
+   "a": 2.7279,
+   "w": 32,
+   "d": 22,
+   "walk": 2.6,
+   "street": "Rua Augusto Prado"
+  },
+  "temaki-do-vale": {
+   "x": 698.964,
+   "z": -459.642,
+   "a": -2.43667,
+   "w": 32,
+   "d": 22,
+   "walk": 2.6,
+   "street": "Rua Carlos Queiroz"
+  },
+  "chapa-da-vila": {
+   "x": -1743.703,
+   "z": 552.935,
+   "a": 1.71584,
+   "w": 30,
+   "d": 21,
+   "walk": 2.6,
+   "street": "Rua Quartzo"
+  },
+  "doca-7": {
+   "x": 1534.981,
+   "z": 1047.614,
+   "a": -2.62381,
+   "w": 36,
+   "d": 24,
+   "walk": 3.6,
+   "street": "Avenida das Nações"
+  },
+  "parada-dos-canteiros": {
+   "x": -1162.633,
+   "z": 95.714,
+   "a": -2.73948,
+   "w": 36,
+   "d": 24,
+   "walk": 3.6,
+   "street": "Avenida das Nações"
+  },
+  "la-catrina": {
+   "x": -555.728,
+   "z": 411.211,
+   "a": -2.7528,
+   "w": 30,
+   "d": 22,
+   "walk": 2.6,
+   "street": "Rua Tomás Macedo"
+  },
+  "forno-do-alto": {
+   "x": -1169.411,
+   "z": 1301.928,
+   "a": -1.95958,
+   "w": 30,
+   "d": 22,
+   "walk": 2.6,
+   "street": "Rua Carlos Bicudo"
+  },
+  "padaria-cantareira": {
+   "x": -63.423,
+   "z": -1521.456,
+   "a": 1.65945,
+   "w": 30,
+   "d": 21,
+   "walk": 2.6,
+   "street": "Rua Francisco Ferraz"
+  },
+  "costelao-itavera": {
+   "x": 1681.091,
+   "z": -824.505,
+   "a": 1.91009,
+   "w": 32,
+   "d": 24,
+   "walk": 2.6,
+   "street": "Rua Raul Almeida"
+  },
+  "burger-do-elevado": {
+   "x": 1190.382,
+   "z": 1146.951,
+   "a": 2.10364,
+   "w": 34,
+   "d": 22,
+   "walk": 3.2,
+   "street": "Avenida Leste"
+  },
+  "mirante-grill": {
+   "x": -687.538,
+   "z": -1036.083,
+   "a": 2.10004,
+   "w": 32,
+   "d": 22,
+   "walk": 2.6,
+   "street": "Estrada do Mirante"
+  }
+ }
+}

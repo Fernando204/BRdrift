@@ -17,6 +17,7 @@ const MAPS = [   // id do mapa no jogo, pasta de assets, raio jogável (m), lado
   { id: 'pitanga', dir: 'pitanga', limit: 740, block: 45, centro: 200, seed: 20261218 },
   { id: 'praia', dir: 'enseada_do_sol', limit: 0, block: 45, centro: 200, seed: 20261219 },
   { id: 'aurora', dir: 'aurora', limit: 2650, block: 150, centro: 760, seed: 20261222, extras: true },
+  { id: 'itavera', dir: 'itavera', limit: 2500, block: 140, centro: 620, seed: 20261228, extras: true, min: 5 },
 ];
 
 const out = {};
@@ -37,9 +38,9 @@ const add = (kind, x, z, f, rx, rz, street) => spots.push({ id: spots.length, ki
 // calçadas: no máximo um ponto por quadra de 130 m (espalhados), só em ruas de verdade (sem terra)
 const cells = new Map();
 for (const s of net.segments) {
-  if (s[6] === 7 || s[6] > 5) continue;
+  if (s[6] === 7 || (s[6] > 5 && s[6] !== 10)) continue;
   const dx = s[2] - s[0], dz = s[3] - s[1], L = Math.hypot(dx, dz);
-  if (L < 14) continue;
+  if (L < (M.min || 14)) continue;                 // ruas em curva têm trechos curtos (Itaverá)
   const t = 0.25 + rand() * 0.5, cx = s[0] + dx * t, cz = s[1] + dz * t;
   if (Math.hypot(cx, cz) > LIMIT) continue;
   const key = Math.floor(cx / M.block) + ',' + Math.floor(cz / M.block);

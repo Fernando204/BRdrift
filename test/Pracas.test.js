@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { RoadNetwork } from '../src/environment/maps/city/RoadNetwork.js';
 
 test('pisos das praças: nenhum vazio (gerador) e nenhum em cima de rua', () => {
-  for (const id of ['jua', 'tupi', 'maraca', 'pitanga', 'aurora']) {
+  for (const id of ['jua', 'tupi', 'maraca', 'pitanga', 'aurora', 'itavera']) {
     const D = JSON.parse(readFileSync(new URL(`../assets/maps/${id}/${id}.json`, import.meta.url)));
     const net = new RoadNetwork(D.ruas.map(r => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10) })), D.larguras);
     assert.ok(D.pracas.length, id);

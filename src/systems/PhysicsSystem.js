@@ -152,7 +152,7 @@ export class PhysicsSystem {
     let gLong = 0, gLat = 0, cosSlope = 1;
     if (terrain) {
       // aceleração da gravidade no plano (x, z) em que o modelo integra: -g * grad / (1 + |grad|^2)
-      terrain.gradientAt(K.x, K.z, _grad);
+      terrain.gradientAt(K.x, K.z, _grad, K.groundY);
       const p2 = _grad.gx * _grad.gx + _grad.gz * _grad.gz, k = -GRAVITY / (1 + p2), ax = k * _grad.gx, az = k * _grad.gz;
       gLong = ax * sinH + az * cosH;
       gLat = ax * cosH - az * sinH;
@@ -598,7 +598,7 @@ export class PhysicsSystem {
       // andares: o piso perto da altura do carro. Com relevo, só o piso LOCAL (sem o terreno): a rampa do terreno já
       // entra como gravidade em step(); aqui ficam os degraus (meio-fio, rampas e andares dos extras)
       const T = map.terrain?.active ? map.terrain : null;
-      ctrl.groundAt = T ? (x, z) => map.surfaceHeight(x, z, K.groundY) - T.heightAt(x, z) : (x, z) => map.surfaceHeight(x, z, K.groundY);
+      ctrl.groundAt = T ? (x, z) => map.surfaceHeight(x, z, K.groundY) - T.heightAt(x, z, K.groundY) : (x, z) => map.surfaceHeight(x, z, K.groundY);
       ctrl.normalAt = map.curbNormal ? (x, z, o) => map.curbNormal(x, z, o) : null;
       ctrl.wheelX = undefined;
     }

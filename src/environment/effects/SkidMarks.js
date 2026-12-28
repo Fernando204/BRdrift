@@ -85,7 +85,7 @@ export class SkidMarks {
     const sinH = Math.sin(state.h), cosH = Math.cos(state.h), rx = cosH, rz = -sinH;
     // relevo: cada roda na altura do terreno embaixo dela (numa rampa a dianteira e a traseira têm alturas
     // diferentes) e a marca puxada para a frente do asfalto drapeado; mapa plano: como sempre
-    const T = map.terrain?.active ? map.terrain : null, base = T ? T.heightAt(state.x, state.z) : 0;
+    const T = map.terrain?.active ? map.terrain : null, base = T ? T.heightAt(state.x, state.z, state.groundY) : 0;
     PULL.value = T ? 0.06 : 0;
     let maxSlip = 0;
     for (let i = 0; i < this.wheelPoints.length; i++) {
@@ -93,7 +93,7 @@ export class SkidMarks {
       const slip = wp[2] ? state.slipRear : state.slipFront;
       const x = state.x + sinH * wp[1] + rx * wp[0], z = state.z + cosH * wp[1] + rz * wp[0];
       // na altura do piso do carro (andares do estacionamento); pavimento conforme o piso daquela altura
-      const gy = state.groundY ?? 0, y = T ? gy + T.heightAt(x, z) - base + 0.008 : Math.max(0.04, gy + 0.008);
+      const gy = state.groundY ?? 0, y = T ? gy + T.heightAt(x, z, gy) - base + 0.008 : Math.max(0.04, gy + 0.008);
       const onRoad = map.pavedAt ? map.pavedAt(x, z, gy) : map.isOnRoad(x, z);
       const buffer = onRoad ? this.asphalt : this.dirt;
       const half = onRoad ? 0.1 : 0.14, alpha = slip * (onRoad ? 0.85 : 0.6);

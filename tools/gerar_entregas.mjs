@@ -1,5 +1,5 @@
 // Gera src/delivery/delivery.places.json (e a cópia do servidor, server/src/main/resources/delivery-places.json):
-// os restaurantes das sete cidades (terrenos escolhidos com tools/achar_restaurantes.mjs), os endereços dos clientes
+// os restaurantes das oito cidades (terrenos escolhidos com tools/achar_restaurantes.mjs), os endereços dos clientes
 // (frente das casas, comércios e prédios, espalhados pela cidade) e a distância pelas ruas de cada restaurante até cada
 // endereço (rota do GPS). O servidor não carrega os mapas: ele confere e paga os pedidos com esta tabela.
 // Uso: node tools/gerar_entregas.mjs
@@ -12,6 +12,7 @@ import { inLot, entrancePoint } from '../src/delivery/RestaurantSites.js';
 
 const AURORA = JSON.parse(readFileSync('src/environment/maps/aurora.sites.json', 'utf8'));   // lugares de Monte Aurora (tools/gerar_aurora.py)
 const PRAIA = JSON.parse(readFileSync('src/environment/maps/praia.sites.json', 'utf8'));     // e da Enseada do Sol (tools/gerar_praia.py)
+const ITAVERA = JSON.parse(readFileSync('src/environment/maps/itavera.sites.json', 'utf8'));   // lugares de Itaverá (tools/gerar_itavera.py)
 const J = p => JSON.parse(readFileSync(p, 'utf8'));
 const CITY = {
   salto: { dir: 'salto_de_pirapora', name: 'Salto de Pirapora', limit: 2900, cell: 62, max: 300, style: 'urbano', seed: 71 },
@@ -21,9 +22,11 @@ const CITY = {
   maraca: { dir: 'maraca', name: 'Maracá', limit: 690, cell: 30, max: 130, style: 'porto', seed: 75 },
   pitanga: { dir: 'pitanga', name: 'Pitanga', limit: 690, cell: 30, max: 130, style: 'jardim', seed: 76 },
   aurora: { dir: 'aurora', name: 'Monte Aurora', limit: 2750, cell: 84, max: 340, style: 'urbano', seed: 77 },
+  itavera: { dir: 'itavera', name: 'Itaverá', limit: 2550, cell: 78, max: 340, style: 'urbano', seed: 78 },
 };
+const extrasOf = S => [[S.dealer, 45], [S.club, 50], [S.workshop, 40], [S.residence, 40], [S.parking, 75]].map(([s, r]) => [s.x, s.z, r]);
 const FIXED = { salto: [[469.9, 78.2, 45], [232.6, -992.7, 50], [437.4, 173.7, 40], [-1561, 2571, 40], [-637.9, 278.4, 60]],
-  aurora: [[AURORA.dealer, 45], [AURORA.club, 50], [AURORA.workshop, 40], [AURORA.residence, 40], [AURORA.parking, 75]].map(([s, r]) => [s.x, s.z, r]) };
+  aurora: extrasOf(AURORA), itavera: extrasOf(ITAVERA) };
 const MAX_METERS = 8200;
 
 // ------------------------------------------------------------------------------------------------ restaurantes
@@ -31,6 +34,7 @@ const MAX_METERS = 8200;
 // colors: [principal, escura, destaque]; logo: desenho da placa (ver RestaurantSigns.js); min: nível exigido.
 const R = (city, id, cat, name, tagline, colors, logo, site, extra = {}) => ({ id: `${city}-${id}`, city, cat, name, tagline, colors, logo, minLevel: extra.min || 1, signature: extra.sig || null, site });
 const A = (id, cat, name, tagline, colors, logo, side, extra) => R('aurora', id, cat, name, tagline, colors, logo, { ...AURORA.restaurants[id], side }, extra);
+const I = (id, cat, name, tagline, colors, logo, side, extra) => R('itavera', id, cat, name, tagline, colors, logo, { ...ITAVERA.restaurants[id], side }, extra);
 const RESTAURANTS = [
   // Salto de Pirapora: centro comercial, avenidas e a rodovia (urbano: tijolo, concreto, vidro)
   R('salto', 'brasa-burger', 'hamburgueria', 'Brasa Burger', 'Smash na chapa desde 2009', ['#d62828', '#1c1a1a', '#f7b32b'], 'burger',
@@ -131,6 +135,20 @@ const RESTAURANTS = [
   A('padoca-do-bairro', 'lanchonete', 'Padoca do Bairro', 'Pão na chapa e média desde cedo', ['#d4a017', '#4a2c12', '#7fb069'], 'sandwich', -1),
   A('fogo-de-serra', 'brasileira', 'Fogo de Serra', 'Comida de tropeiro na panela de ferro', ['#7b2d26', '#1f1510', '#e0a458'], 'pot', 1, { min: 5, sig: 'Feijão tropeiro com picanha' }),
   A('burger-norte', 'hamburgueria', 'Burger Norte', 'Smash duplo com queijo da serra', ['#2b2d42', '#12131c', '#ef233c'], 'burger', -1),
+
+  // Itaverá: espalhados pelos bairros (os lotes são reservados pelo gerador da cidade)
+  I('cantina-da-serra', 'pizzaria', 'Cantina da Serra', 'Pizza de massa fina, receita da família', ['#9b2226', '#2b1310', '#e9d8a6'], 'pizza', 1),
+  I('pedra-branca', 'tradicional', 'Pedra Branca', 'Almoço executivo no centro desde 1968', ['#5c6b73', '#1f2a30', '#e0fbfc'], 'leaf', -1, { min: 4, sig: 'Filé à moda da casa para 2' }),
+  I('temaki-do-vale', 'japones', 'Temaki do Vale', 'Temaki e combinados na avenida do rio', ['#1d3557', '#0b1526', '#f1a7a0'], 'wave', 1, { min: 3 }),
+  I('chapa-da-vila', 'lanchonete', 'Chapa da Vila', 'X-tudo, vitamina e conversa', ['#c1572b', '#33190d', '#ffd9a0'], 'sandwich', -1),
+  I('doca-7', 'fastfood', 'Doca 7', 'Combo rápido para quem está na estrada', ['#005f73', '#001219', '#ee9b00'], 'bolt', 1),
+  I('parada-dos-canteiros', 'fastfood', 'Parada dos Canteiros', 'Drive-thru aberto a noite toda', ['#386641', '#16281a', '#f2e8cf'], 'flag', -1),
+  I('la-catrina', 'mexicano', 'La Catrina', 'Burritos, nachos e pimenta de verdade', ['#d00076', '#2a0a1f', '#ffd60a'], 'chili', 1),
+  I('forno-do-alto', 'pizzaria', 'Forno do Alto', 'Borda recheada com vista da cidade', ['#bc4749', '#2c1414', '#a7c957'], 'pizza', -1),
+  I('padaria-cantareira', 'lanchonete', 'Padaria Cantareira', 'Pão quente de hora em hora', ['#e0a030', '#4b2e14', '#fff1cf'], 'sandwich', 1),
+  I('costelao-itavera', 'brasileira', 'Costelão Itaverá', 'Doze horas de fogo de chão', ['#7f2f1d', '#1f110c', '#f4a259'], 'flame', -1, { min: 5, sig: 'Costelão com mandioca para 2' }),
+  I('burger-do-elevado', 'hamburgueria', 'Burger do Elevado', 'Smash e batata debaixo do viaduto', ['#22223b', '#0f0f1c', '#f2542d'], 'burger', 1),
+  I('mirante-grill', 'brasileira', 'Mirante Grill', 'Grelhados no caminho do mirante', ['#40513b', '#1a2118', '#e5a13a'], 'pot', -1, { min: 2 }),
 ];
 for (const r of RESTAURANTS) r.site.cat = r.cat;
 
@@ -185,7 +203,7 @@ for (const [city, C] of Object.entries(CITY)) {
     const p = net.nearest(f.x, f.z);
     if (!p) continue;
     const seg = p[2], hw = seg[4], cls = seg[6], walk = walkOf(cls);
-    if (cls === 7 || cls > 5) continue;
+    if (cls === 7 || (cls > 5 && cls !== 10)) continue;
     const off = p[0] - hw - walk;
     if (off < -0.6 || off > 2.8) continue;                      // a frente precisa dar para a calçada
     if (blocked(f.x, f.z)) continue;

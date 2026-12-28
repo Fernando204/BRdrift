@@ -19,6 +19,7 @@
  */
 const SITE_CELL = 64, SITE_MASK_N = 160;   // máscara de 160 x 160 células de 64 m (±5.120 m)
 const LOT_MOD = 97;
+const DECK_CELL = 16, DECK_BELOW = 1.6;   // viadutos: célula do índice e o quanto alguém pode estar abaixo do tabuleiro e ainda estar nele
 
 export class TerrainField {
   /**
@@ -113,9 +114,67 @@ export class TerrainField {
     return d <= 0 ? 0 : d >= this.coarse.passo ? 1 : d / this.coarse.passo;
   }
 
-  /** Altura do terreno (y do jogo) em (x, z). Fora da grade fina vale a grossa; fora da grossa, a borda dela. */
-  heightAt(x, z) {
+  /**
+   * Tabuleiros dos viadutos (D.viadutos: [{ meia, pts: [x, y, z, ...] }]). Um tabuleiro é um segundo "terreno" por cima
+   * do primeiro: heightAt e gradientAt respondem por ele a quem informa a própria altura (refY) e está em cima.
+   */
+  setDecks(viadutos) {
+    if (!this.active || !viadutos?.length) return;
+    this.decks = viadutos.map((v, id) => {
+      const n = v.pts.length / 3, s = new Float64Array(n);
+      for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(v.pts[i * 3] - v.pts[i * 3 - 3], v.pts[i * 3 + 2] - v.pts[i * 3 - 1]);
+      return { id, half: v.meia, pts: v.pts, n, s, L: s[n - 1] };
+    });
+    this.deckCells = new Map();
+    for (const d of this.decks) for (let k = 0; k < d.n - 1; k++) {
+      const P = d.pts, m = d.half + 3, i0 = Math.floor((Math.min(P[k * 3], P[k * 3 + 3]) - m) / DECK_CELL), i1 = Math.floor((Math.max(P[k * 3], P[k * 3 + 3]) + m) / DECK_CELL);
+      const j0 = Math.floor((Math.min(P[k * 3 + 2], P[k * 3 + 5]) - m) / DECK_CELL), j1 = Math.floor((Math.max(P[k * 3 + 2], P[k * 3 + 5]) + m) / DECK_CELL);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const c = i * 100003 + j, l = this.deckCells.get(c);
+        l ? l.push(d, k) : this.deckCells.set(c, [d, k]);
+      }
+    }
+  }
+
+  /**
+   * Tabuleiro na vertical de (x, z), a até `margin` m da borda: preenche e devolve `out` { deck, y, l (lateral, + à direita
+   * de quem segue os pontos), s (ao longo), gx, gz (rampa), ux, uz (rumo) }, ou null. O objeto é reaproveitado.
+   */
+  deckAt(x, z, margin = 0, out = _deck) {
+    const list = this.deckCells?.get(Math.floor(x / DECK_CELL) * 100003 + Math.floor(z / DECK_CELL));
+    if (!list) return null;
+    let best = Infinity;
+    for (let q = 0; q < list.length; q += 2) {
+      const d = list[q], k = list[q + 1], P = d.pts, o = k * 3, dx = P[o + 3] - P[o], dz = P[o + 5] - P[o + 2], L = Math.hypot(dx, dz) || 1;
+      const ux = dx / L, uz = dz / L, ox = x - P[o], oz = z - P[o + 2], t = ox * ux + oz * uz;
+      if ((k === 0 && t < 0) || (k === d.n - 2 && t > L)) continue;
+      const tc = Math.max(0, Math.min(L, t)), dist = Math.hypot(ox - ux * tc, oz - uz * tc);
+      if (dist > d.half + margin || dist >= best) continue;
+      best = dist;
+      const g = (P[o + 4] - P[o + 1]) / L;
+      out.deck = d, out.y = P[o + 1] + g * tc, out.l = (oz * ux - ox * uz) < 0 ? -dist : dist, out.s = d.s[k] + tc;
+      out.gx = g * ux, out.gz = g * uz, out.ux = ux, out.uz = uz;
+    }
+    return best < Infinity ? out : null;
+  }
+
+  /** O tabuleiro em que está quem se encontra em (x, z) na altura refY, ou null (no chão, ou embaixo dele). */
+  deckUnder(x, z, refY) {
+    if (!this.decks || refY === undefined) return null;
+    const d = this.deckAt(x, z, 0.4);
+    return d && refY > d.y - DECK_BELOW ? d : null;
+  }
+
+  /**
+   * Altura do terreno (y do jogo) em (x, z). Fora da grade fina vale a grossa; fora da grossa, a borda dela.
+   * refY: altura de quem pergunta; em cima de um viaduto, vale o tabuleiro.
+   */
+  heightAt(x, z, refY) {
     if (!this.active) return 0;
+    if (refY !== undefined && this.decks) {
+      const d = this.deckUnder(x, z, refY);
+      if (d) return d.y;
+    }
     if (this.sites.length) {
       const st = this.siteAt(x, z);
       if (st) return st.y;
@@ -135,7 +194,11 @@ export class TerrainField {
   }
 
   /** Gradiente suavizado (dh/dx, dh/dz, adimensional: 0,1 = rampa de 10%) em out.gx, out.gz. */
-  gradientAt(x, z, out) {
+  gradientAt(x, z, out, refY) {
+    if (refY !== undefined && this.decks) {
+      const d = this.deckUnder(x, z, refY);
+      if (d) return out.gx = d.gx, out.gz = d.gz, out;
+    }
     out.gx = out.gz = 0;
     if (!this.active || (this.sites.length && this.siteAt(x, z))) return out;
     const w = this.fineWeight(x, z);
@@ -212,6 +275,7 @@ export async function inflate(buffer) {
 }
 
 const _g = { gx: 0, gz: 0 };
+const _deck = { deck: null, y: 0, l: 0, s: 0, gx: 0, gz: 0, ux: 0, uz: 0 };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 /** Interpolação nos dois triângulos da célula, divididos pela diagonal (i, j)-(i+1, j+1). */

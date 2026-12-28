@@ -31,6 +31,7 @@ const FILES = {
   salto: 'assets/maps/salto_de_pirapora/salto_de_pirapora.json',
   praia: 'assets/maps/enseada_do_sol/enseada_do_sol.json',
   aurora: 'assets/maps/aurora/aurora.json',
+  itavera: 'assets/maps/itavera/itavera.json',
 };
 
 // ------------------------------------------------------------------ utilidades
@@ -178,7 +179,7 @@ function streets(race) {
 }
 
 // ------------------------------------------------------------------ catálogo
-const PLACES = { circuito: 'Circuito', rodovia: 'Ilha do Drift', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', aurora: 'Monte Aurora' };
+const PLACES = { circuito: 'Circuito', rodovia: 'Ilha do Drift', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', aurora: 'Monte Aurora', itavera: 'Itaverá' };
 const LIST = [
   { id: 'circuito', map: 'circuito', name: 'Circuito de Asfalto', laps: 3, drift: true, blurb: 'Pista de asfalto com zebras no meio do bosque.',
     closed: 'Barreiras por dentro das curvas, para ninguém cortar pela grama, e pneus por fora das fechadas.', build: asphalt },

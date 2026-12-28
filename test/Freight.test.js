@@ -12,14 +12,14 @@ import { VEHICLES } from '../src/vehicles/vehicles.config.js';
 import { LogisticsHub } from '../src/freight/LogisticsHub.js';
 
 const json = path => JSON.parse(readFileSync(new URL(path, import.meta.url)));
-const MAPFILE = { salto: 'salto_de_pirapora', praia: 'enseada_do_sol', jua: 'jua', tupi: 'tupi', maraca: 'maraca', pitanga: 'pitanga', aurora: 'aurora' };
+const MAPFILE = { salto: 'salto_de_pirapora', praia: 'enseada_do_sol', jua: 'jua', tupi: 'tupi', maraca: 'maraca', pitanga: 'pitanga', aurora: 'aurora', itavera: 'itavera' };
 const MAPS = Object.fromEntries(CITIES.map(c => [c, json(`../assets/maps/${MAPFILE[c]}/${MAPFILE[c]}.json`)]));
-const LIMIT = { salto: 3200, praia: 1700, jua: 800, tupi: 800, maraca: 800, pitanga: 800, aurora: 3600 };
+const LIMIT = { salto: 3200, praia: 1700, jua: 800, tupi: 800, maraca: 800, pitanga: 800, aurora: 3600, itavera: 2900 };
 
 test('a tabela do jogo e a do servidor são a mesma (gerada por tools/gerar_fretes.mjs)', () => {
   assert.deepEqual(json('../src/freight/freight.rules.json'), json('../server/src/main/resources/freight.json'));
   assert.deepEqual(RULES.cities, CITIES);
-  assert.equal(CITIES.length, 7);
+  assert.equal(CITIES.length, 8);
 });
 
 test('distâncias: toda cidade chega em todas as outras e mais longe custa mais km', () => {
@@ -107,6 +107,10 @@ test('navegação entre mapas: túneis, saídas da rodovia e distância que falt
   assert.deepEqual(nextHop('rodovia', 'praia'), { kind: 'tunnel', to: 'salto' });
   assert.deepEqual(nextHop('salto', 'praia'), { kind: 'tunnel', to: 'praia' });
   assert.deepEqual(nextHop('salto', 'maraca'), { kind: 'tunnel', to: 'rodovia' });
+  assert.deepEqual(nextHop('salto', 'itavera'), { kind: 'tunnel', to: 'itavera' });
+  assert.deepEqual(nextHop('itavera', 'aurora'), { kind: 'tunnel', to: 'salto' });
+  assert.deepEqual(nextHop('rodovia', 'itavera'), { kind: 'tunnel', to: 'salto' });
+  assert.ok(remainingKm('rodovia', 'itavera', { s: 0 }) > RULES.entryKm.itavera, 'da rodovia, ainda atravessa Salto');
   assert.deepEqual(nextHop('praia', 'pitanga'), { kind: 'tunnel', to: 'salto' });
   // cada par de cidades chega ao destino em no máximo 4 saltos de mapa
   for (const a of CITIES) for (const b of CITIES) {
@@ -131,9 +135,9 @@ function networkOf(city) {
   return { net: new RoadNetwork(roads, D.larguras), D };
 }
 
-test('14 centros logísticos: 2 em cada uma das 7 cidades, nomes de rua reais, sem repetir lugar', () => {
+test('16 centros logísticos: 2 em cada uma das 8 cidades, nomes de rua reais, sem repetir lugar', () => {
   const sites = allSites();
-  assert.equal(sites.length, 14);
+  assert.equal(sites.length, 16);
   for (const c of CITIES) {
     assert.ok(FREIGHT_SITES[c].carga && FREIGHT_SITES[c].descarga, c);
     assert.ok(CITY_NAMES[c]);

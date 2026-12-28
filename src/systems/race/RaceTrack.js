@@ -85,6 +85,7 @@ export class RaceTrack {
     out.z = this.z[a] + (this.z[b] - this.z[a]) * tt;
     out.w = this.w[a] + (this.w[b] - this.w[a]) * tt;
     out.y = this.y ? this.y[a] + (this.y[b] - this.y[a]) * tt : 0;
+    out.g = this.ground ? this.ground[a] + (this.ground[b] - this.ground[a]) * tt : undefined;
     out.h = this.h[a] + WRAP(this.h[b] - this.h[a]) * tt;
     out.k = this.k[a] + (this.k[b] - this.k[a]) * tt;
     return out;
@@ -146,15 +147,31 @@ export class RaceTrack {
   /**
    * Relevo: rampa (+ = subida) em cada amostra da corrida, pela altura do terreno 3 m antes e depois. O perfil de
    * velocidade (tempo dos NPCs e das medalhas) passa a contar com ela. Sem chamar, tudo como no plano.
+   * heightAt(x, z, ref): ref é a altura da amostra anterior, para o percurso seguir em cima (ou embaixo) de um viaduto;
+   * a altura do piso fica em `ground` e sai em sample().g.
    */
   setGrade(heightAt) {
+    const ground = new Float32Array(this.n);
+    for (let i = 0, ref; i < this.n; i++) ref = ground[i] = heightAt(this.x[i], this.z[i], ref);
+    this.ground = ground;
     const d = this.d, N = this.raceN, G = this.grade = new Float32Array(N), p = {}, q = {};
     for (let j = 0; j < N; j++) {
       const s = this.raceStart + j * d;
       this.sample(s - 3, p), this.sample(s + 3, q);
       const L = Math.hypot(q.x - p.x, q.z - p.z) || 1;
-      G[j] = (heightAt(q.x, q.z) - heightAt(p.x, p.z)) / L;
+      G[j] = (heightAt(q.x, q.z, q.g) - heightAt(p.x, p.z, p.g)) / L;
     }
+  }
+
+  /** Altura do piso do percurso no ponto dele mais perto de (x, z); undefined sem relevo. */
+  groundNear(x, z) {
+    if (!this.ground) return undefined;
+    let best = 0, bestD = Infinity;
+    for (let i = 0; i < this.n; i++) {
+      const d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2;
+      if (d < bestD) bestD = d, best = i;
+    }
+    return this.ground[best];
   }
 
   // ------------------------------------------------------------------ checkpoints e grid
@@ -168,7 +185,7 @@ export class RaceTrack {
     for (let i = 1; i <= count; i++) {
       const s = L * i / count;
       this.sample(this.closed && i === count ? 0 : s, p);
-      list.push({ s, x: p.x, z: p.z, y: p.y, h: p.h, w: p.w, r: this.def.cpRadius || Math.max(12, p.w + 7) });
+      list.push({ s, x: p.x, z: p.z, y: p.y, g: p.g, h: p.h, w: p.w, r: this.def.cpRadius || Math.max(12, p.w + 7) });
     }
     return list;
   }
@@ -179,7 +196,7 @@ export class RaceTrack {
     const s = Math.max(this.minS + 2, -(TRACK.GRID_FIRST + row * TRACK.GRID_GAP)), p = this.sample(s);
     const lat = side * Math.min(2.1, Math.max(1.1, p.w - 1.3));
     const out = this.point(s, lat);
-    return { s, lat, x: out.x, z: out.z, y: out.y, h: out.h };
+    return { s, lat, x: out.x, z: out.z, y: out.y, g: out.g, h: out.h };
   }
 
   /** Faixa (m para o lado) de um carro do grid em s, saindo da vaga para a faixa dele nos primeiros 80 m. */

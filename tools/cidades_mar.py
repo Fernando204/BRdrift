@@ -123,6 +123,8 @@ class Cidade:
         self.meia = 1000.0
         self.raio_livre = 695
         self.urbano_fn = lambda x, z: math.hypot(x, z) < 660
+        self.raio_mata = 0                     # até onde vão as árvores do campo (0 = até raio_livre)
+        self.mata = []                         # (x, z) onde também tentar árvores do campo, antes das sorteadas (beira de estrada)
         self.rurais = (700, 120, 600)          # árvores do campo: quantas e entre quais raios (mínimo, faixa)
         self.gerador = "gerar_cidades_mar.py"
         self.extras = {}                       # outros campos do JSON (ex.: autodromo)
@@ -349,11 +351,15 @@ class Cidade:
             return best
 
         rurais, tent = [], 0
+        self.raio_livre = max(self.raio_livre, self.raio_mata)
         n_rurais, r_min, r_faixa = self.rurais
         while len(rurais) < n_rurais and tent < 120000:
             tent += 1
-            ang, rr = rnd.uniform(0, 2 * math.pi), r_min + r_faixa * math.sqrt(rnd.random())
-            x, z = rr * math.cos(ang), rr * math.sin(ang)
+            if tent <= len(self.mata):
+                x, z = self.mata[tent - 1]
+            else:
+                ang, rr = rnd.uniform(0, 2 * math.pi), r_min + r_faixa * math.sqrt(rnd.random())
+                x, z = rr * math.cos(ang), rr * math.sin(ang)
             if folga_rua(x, z) < 7.0 or not self.livre(x, z):
                 continue
             if any(abs(x - p['x']) < 25 and abs(z - p['z']) < 25 for p in self.postos):
