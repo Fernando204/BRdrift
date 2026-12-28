@@ -1503,6 +1503,7 @@ export class Game {
     const now = this.mp.serverNow(), hour = hourAt(now), d = daylight(hour);
     this.environment.setDaylight(d.light, d.tint, d.sun, d.glow, moonPhase(now));
     this.lighting.setDaylight(d.light, d.tint);
+    this.world.map?.airport?.setDaylight(d.light, d.tint);
     const night = this.environment.night, ctrl = this.controller;
     if (night !== this.cycleNight) {
       const first = this.cycleNight === undefined;
@@ -1525,7 +1526,7 @@ export class Game {
     this.cycleLights = false;
     this.clockShown = null;
     if (on) this.#updateDayCycle();
-    else this.hud.setClock(null), this.setNight(this.settings.night);
+    else this.world.map?.airport?.setDaylight(null), this.hud.setClock(null), this.setNight(this.settings.night);
     this.menu.refresh();
   }
 

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { AIRPORTS } from '../src/environment/airport/airports.config.js';
 import { AirportLayout, withAirport, HANGAR, LOT, RUNWAY, TAXI } from '../src/environment/airport/AirportLayout.js';
+import { assinatura, assinaturaDaLuz, lerLuz } from '../src/environment/airport/Obra.js';
+import { buildHangar, hangarColors, HANGAR_BLOCKS, LEAF, leafX } from '../src/environment/airport/HangarModel.js';
+import { buildShop, shopColors, SHOP_BLOCKS } from '../src/environment/airport/ShopModel.js';
 import { AIRCRAFT } from '../src/aviation/aircraft.config.js';
 
 const FILE = { salto: 'salto_de_pirapora/salto_de_pirapora', praia: 'enseada_do_sol/enseada_do_sol' };
@@ -78,4 +81,28 @@ test('árvores, casas e postes respeitam o terreno e as aproximações', () => {
     const far = L.toWorld(0, -LOT.hv - 400);
     assert.ok(!L.reserved(far.x, far.z) || L.accessDistance(far.x, far.z) < 9);
   }
+});
+
+// ------------------------------------------------------------------ hangares e loja trabalhados
+test('luz pré-calculada dos prédios: feita para os modelos atuais (senão, rode tools/assar_luz_aeroporto.mjs)', () => {
+  const C = AIRPORTS.salto;                    // (as cores não contam: a mesma luz serve às oito cidades)
+  for (const [nome, bufs] of [['hangar', buildHangar(hangarColors(C))], ['loja', buildShop(shopColors(C))]]) {
+    const f = readFileSync(new URL(`../assets/maps/aeroporto/${nome}.luz.bin`, import.meta.url)), b = f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength);
+    assert.equal(assinaturaDaLuz(b), assinatura(bufs), `${nome}: a luz é de outra versão do modelo`);
+    assert.deepEqual(lerLuz(b).map(l => l.length / 4), bufs.map(x => x.count), nome);
+  }
+});
+
+test('porta do hangar: fechada cobre o vão sem frestas, aberta o deixa livre para o maior avião', () => {
+  const half = LEAF.w / 2, folhas = gap => Array.from({ length: LEAF.n }, (_, k) => leafX(k, gap)).sort((a, b) => a - b);
+  const fechada = folhas(0);
+  assert.ok(fechada[0] - half <= 0.01 && fechada.at(-1) + half >= HANGAR.door / 2 - 0.01);
+  for (let k = 1; k < fechada.length; k++) assert.ok(fechada[k] - fechada[k - 1] <= LEAF.w + 0.001, 'fresta entre as folhas');
+  assert.ok(folhas(HANGAR.door / 2)[0] - half >= HANGAR.door / 2 - 0.05, 'folha sobrando no vão');
+  for (let g = 0; g < HANGAR.door / 2; g += 0.5) assert.ok(folhas(g)[0] - half >= g - 0.05, 'a folha invade o vão que a colisão dá como livre');
+});
+
+test('móveis e equipamentos: fora das vagas dos aviões, do balcão e da entrada da loja', () => {
+  for (const x of HANGAR.bays) for (const [bx, bz, hu, hv] of HANGAR_BLOCKS) assert.ok(Math.abs(bx - x) > hu + 3 || Math.abs(bz) > hv + 7, `equipamento em ${bx}, ${bz} na vaga ${x}`);
+  for (const [x, z, hu, hv] of SHOP_BLOCKS) assert.ok(Math.abs(x) - Math.max(hu, hv) > 2 || z > -4, `móvel em ${x}, ${z} no caminho da entrada ao balcão`);
 });

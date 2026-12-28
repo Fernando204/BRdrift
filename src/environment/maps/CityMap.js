@@ -44,6 +44,7 @@ import { LampField } from '../LampField.js';
 import { TreeField, leafTint } from '../flora.js';
 import { weather } from '../surfaces.js';
 import { Airport } from '../airport/Airport.js';
+import { loadAirportLight } from '../airport/AirportBuildings.js';
 import { withAirport } from '../airport/AirportLayout.js';
 
 const CHUNK = 400;           // lado de cada região (m): culling por distância/frustum e LOD por região
@@ -93,6 +94,7 @@ export class CityMap {
       ? await TerrainField.load(assets, config.terrain).catch(err => (console.warn('relevo não carregado:', err), TerrainField.FLAT))
       : TerrainField.FLAT;
     const loadMs = Math.round(performance.now() - t0);
+    if (airport) await loadAirportLight(assets);
     const map = new CityMap(data, config, boat, terrain, airport);
     await map.#build(data, config);
     if (boat) map.assetUrls.push(BOAT_MODEL);
