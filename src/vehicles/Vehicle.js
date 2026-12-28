@@ -925,7 +925,7 @@ export function toFloatGeometry(source) {
 const isTail = (lights, name) => (Array.isArray(lights.tail) ? lights.tail.includes(name) : name === lights.tail);
 
 /** Divide uma geometria indexada pelo lado do carro (centro do triângulo em x > 0 = esquerda): [[lado, geometria]]. */
-function splitBySide(geo) {
+export function splitBySide(geo) {
   const pos = geo.attributes.position, split = idx => {
     const sides = { L: [], R: [] };
     for (let i = 0; i < idx.length; i += 3) {

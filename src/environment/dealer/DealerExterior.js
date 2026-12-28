@@ -1,6 +1,7 @@
 import { Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, CylinderGeometry, TorusGeometry, Color, DoubleSide } from 'three';
 import { MeshBatcher, canvasTexture, radialGlowTexture, noise } from '../club/ClubGeometry.js';
 import { ExteriorLighting } from '../club/ClubLighting.js';
+import { LAMP } from '../LampField.js';
 import { siteRect } from '../maps/terrain/sites.js';
 import {
   DEALER_LAYOUT as L, DEALER_FLOOR_Y, TURNTABLE_Y, DEALER_SPOTS, DEALER_FIXED_SPOTS, SPOT_RADIUS, dealerWorldPoint, dealerRect, dealerBlocks,
@@ -67,6 +68,11 @@ export class DealerExterior {
     this.lighting.setNight(false);
     for (const r of dealerSolids()) this.map.addObstacle(dealerRect(...r));
     for (const spot of [...DEALER_SPOTS, ...DEALER_FIXED_SPOTS]) this.map.addObstacle(spotRect(spot));
+    // as lâmpadas do salão e do pátio iluminam os carros expostos e o vendedor
+    for (const [u, v, h, r] of [[-7.5, -20.5, 5.4, 18], [7.5, -20.5, 5.4, 18], [0, -25, 5, 13], [0, -6, 4.6, 19]]) {
+      const p = dealerWorldPoint(u, v);
+      this.map.lamps.add(p.x, this.root.position.y + h, p.z, r, LAMP.LED);
+    }
     const totem = dealerWorldPoint(-15.6, -0.9);
     this.map.addCircle([totem.x, totem.z, 0.5]);
   }

@@ -1,6 +1,7 @@
 import { ARENAS } from '../environment/maps/arena/arenas.config.js';
 import { $ } from '../utils/Helpers.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
+import { vehicleConfig } from '../vehicles/registry.js';
 import { carMeters, carPhoto, carTags } from './CarSheet.js';
 import { trackSvg } from './TrackOutline.js';
 import { swatchOf } from '../vehicles/Finishes.js';
@@ -73,8 +74,8 @@ export class Interface {
 
   /** Cartaz do carro em uso no menu: nome, classe, tração e as barras de desempenho (com o que está instalado nele). */
   #renderCaption() {
-    const g = this.game, id = g.vehicleId, cfg = VEHICLES[id];
-    const setup = g.tuningSetup?.() || {}, html = cfg ? `<small>Seu carro</small><h1>${esc(cfg.name)}</h1>${carTags(id, setup)}${carMeters(id, setup)}` : '';
+    const g = this.game, id = g.vehicleId, cfg = vehicleConfig(id);
+    const setup = g.tuningSetup?.() || {}, html = cfg ? `<small>${cfg.kind === 'moto' ? 'Sua moto' : 'Seu carro'}</small><h1>${esc(cfg.name)}</h1>${carTags(id, setup)}${carMeters(id, setup)}` : '';
     if (html !== this.captionHtml) $('car-caption').innerHTML = this.captionHtml = html;
   }
 

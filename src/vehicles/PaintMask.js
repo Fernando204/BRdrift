@@ -11,7 +11,10 @@ const cache = new WeakMap();
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const toLinear = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
-/** { texture, ref, original } ou null (imagem indisponível). spec: { hue: [h0, h1] (graus), minSat, minVal }. */
+/**
+ * { texture, ref, original } ou null (imagem indisponível). spec: { hue: [h0, h1] (graus), minSat, minVal } ou, para pintura
+ * preta, { dark: brilho máximo }.
+ */
 export function paintMaskFor(map, spec) {
   const image = map?.image;
   if (!image || typeof document === 'undefined') return null;
@@ -21,12 +24,13 @@ export function paintMaskFor(map, spec) {
   const g = canvas.getContext('2d', { willReadFrequently: true });
   g.drawImage(image, 0, 0);
   const px = g.getImageData(0, 0, w, h).data, out = new Uint8Array(w * h * 4);
-  const [h0, h1] = spec.hue, feather = 12;
+  const [h0, h1] = spec.hue || [], feather = 12;
   let n = 0, sv = 0, sr = 0, sg = 0, sb = 0;
   for (let i = 0; i < px.length; i += 4) {
     const r = px[i] / 255, gg = px[i + 1] / 255, b = px[i + 2] / 255, max = Math.max(r, gg, b), min = Math.min(r, gg, b), d = max - min;
     let m = 0;
-    if (d > 1e-3) {
+    if (spec.dark) m = 1 - smooth(spec.dark, spec.dark + 0.2, max);
+    else if (d > 1e-3) {
       let hue = max === r ? ((gg - b) / d) % 6 : max === gg ? (b - r) / d + 2 : (r - gg) / d + 4;
       hue = (hue * 60 + 360) % 360;
       m = smooth(h0 - feather, h0, hue) * (1 - smooth(h1, h1 + feather, hue)) * smooth(spec.minSat - 0.1, spec.minSat + 0.05, d / max) * smooth(spec.minVal - 0.08, spec.minVal + 0.05, max);
@@ -71,6 +75,25 @@ export function applyPaintMask(material, mask, uniforms) {
   if (uPaintFinish.y > 0.0) metalnessFactor = mix(metalnessFactor, uPaintFinish.x, paintedPart), roughnessFactor = mix(roughnessFactor, uPaintFinish.y, paintedPart);`);
   };
   material.customProgramCacheKey = () => 'paintMask';
+  material.needsUpdate = true;
+}
+
+/**
+ * Lataria de moto com a cor na textura: onde a máscara marca, valem a cor, o brilho e o verniz do material, como numa pintura
+ * lisa (todos os tipos de Finishes.js servem); fora dela (logotipos, parafusos, cromados), a textura.
+ */
+export function maskedPaint(material, mask) {
+  material.userData.maskedPaint = true;            // de longe, a cor é a da pintura (CarBake.js)
+  material.onBeforeCompile = shader => {
+    cityLight(shader, true);
+    shader.uniforms.uPaintMask = { value: mask.texture };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uPaintMask;\nfloat paintedPart = 0.0;')
+      .replace('#include <map_fragment>', 'paintedPart = texture2D(uPaintMask, vMapUv).r;\ndiffuseColor.rgb = mix(texture2D(map, vMapUv).rgb, diffuse, paintedPart);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n#ifdef USE_ROUGHNESSMAP\nroughnessFactor = mix(texelRoughness.g, roughness, paintedPart);\n#endif')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n#ifdef USE_METALNESSMAP\nmetalnessFactor = mix(texelMetalness.b, metalness, paintedPart);\n#endif');
+  };
+  material.customProgramCacheKey = () => 'maskedPaint';
   material.needsUpdate = true;
 }
 

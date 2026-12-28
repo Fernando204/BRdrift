@@ -47,12 +47,14 @@ const uniforms = {
 /** Os mesmos, com o ambiente e o verniz da pintura. */
 const paintUniforms = { ...uniforms, uCarEnv: { value: null }, uCoatF0: { value: PAINT_F0 }, uUnderCoat: { value: UNDER_COAT } };
 
-const PARS = `
+const LAMP_PARS = `
 uniform float uCoatF0, uUnderCoat;
 uniform float uLampsOn;
 uniform vec3 uLampColors[${LAMP_COLORS.length}];
 uniform vec2 uLampCentre;
 uniform highp sampler2D uLampGrid;
+`;
+const PARS = LAMP_PARS + `
 #ifdef USE_ENVMAP
 uniform sampler2D uCarEnv;
 uniform vec3 uCarEnvPower;
@@ -197,6 +199,27 @@ export const isPaint = m => !!m.userData?.paint;
 
 /** O material não tem shader próprio (além desta luz)? */
 export const isPlainShader = m => m.onBeforeCompile === Material.prototype.onBeforeCompile || m.onBeforeCompile === cityMaterial;
+
+const lampLitMaterials = new WeakSet();
+
+/**
+ * Só as lâmpadas (sem os reflexos dos carros), para quem não é carro: as pessoas. Sem isso elas ficavam quase pretas à noite
+ * ao lado de um carro iluminado. Vai por cima do shader que o material já tem.
+ */
+export function lampLit(m) {
+  if (!m?.isMeshStandardMaterial || lampLitMaterials.has(m)) return m;
+  lampLitMaterials.add(m);
+  const compile = m.onBeforeCompile, base = m.customProgramCacheKey();
+  m.onBeforeCompile = function (shader, renderer) {
+    compile.call(this, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>' + LAMP_PARS)
+      .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + LAMPS);
+  };
+  m.customProgramCacheKey = () => 'lampadas|' + base;
+  return m;
+}
 
 export function lightMaterial(m) {
   if (m?.sheen > 0 && /Borracha|Pneu/i.test(m.name)) m.sheen = 0, m.needsUpdate = true;   // o "veludo" branco do modelo deixava o pneu cinza-claro

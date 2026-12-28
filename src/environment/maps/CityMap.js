@@ -23,6 +23,7 @@ import { ResidenceExterior } from '../residence/ResidenceExterior.js';
 import { GarageExterior } from '../garage/GarageExterior.js';
 import { garageSites } from '../garage/GarageLayout.js';
 import { DealerExterior } from '../dealer/DealerExterior.js';
+import { MotoShopExterior } from '../motoshop/MotoShopExterior.js';
 import { RaceStarts } from '../race/RaceStarts.js';
 import { ParkingStructure } from '../parking/ParkingStructure.js';
 import { RACES } from '../../systems/race/races.data.js';
@@ -160,6 +161,7 @@ export class CityMap {
     if (config.residence) this.features.push(this.residence = new ResidenceExterior(this));      // prédio do protagonista (Rua Mário Antunes dos Santos)
     if (garageSites(config.id).length) this.features.push(this.garages = new GarageExterior(this));   // garagens dos jogadores (3 por cidade)
     if (config.dealer) this.features.push(this.dealer = new DealerExterior(this));               // concessionária (Rua Belarmino Cerqueira César)
+    if (config.dealer) this.features.push(this.motoShop = new MotoShopExterior(this));           // loja de motos: em toda cidade com concessionária, longe dela
     if (config.parking) this.features.push(this.parking = new ParkingStructure(this));          // edifício-garagem VERTICAL PARK (Av. Vicente Leme dos Santos)
     if (RACES.some(r => r.map === config.id)) this.features.push(this.raceStarts = new RaceStarts(this));   // largadas das corridas de rua
     if (restaurantsIn(config.id).length) this.features.push(this.restaurants = new RestaurantDistrict(this, config.id));   // restaurantes (entregas de comida)

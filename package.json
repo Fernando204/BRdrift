@@ -12,7 +12,7 @@
     "embed": "python tools/embed_assets.py",
     "lods": "node tools/build_vehicle_lods.mjs",
     "city": "python tools/gerar_cidade.py",
-    "assets": "npm run optimize:chevette && npm run optimize:mustang && npm run optimize:saveiro && npm run optimize:civic && npm run optimize:porsche && npm run optimize:mustang_rtr && npm run optimize:golf_gti && npm run optimize:gol_g5 && npm run optimize:astra && npm run optimize:escort_xr3 && npm run optimize:civic_type_r && npm run optimize:rodas && npm run lods && npm run embed",
+    "assets": "npm run optimize:chevette && npm run optimize:mustang && npm run optimize:saveiro && npm run optimize:civic && npm run optimize:porsche && npm run optimize:mustang_rtr && npm run optimize:golf_gti && npm run optimize:gol_g5 && npm run optimize:astra && npm run optimize:escort_xr3 && npm run optimize:civic_type_r && npm run optimize:motos && npm run optimize:rodas && npm run lods && npm run embed",
     "optimize:mustang": "node tools/optimize_glb.mjs blender/export/mustang.glb assets/models/vehicles/mustang/mustang.glb",
     "optimize:saveiro": "node tools/optimize_glb.mjs blender/export/saveiro.glb assets/models/vehicles/saveiro/saveiro.glb",
     "optimize:rodas": "node tools/optimize_glb.mjs blender/export/rodas.glb assets/models/wheels/rodas.glb",
@@ -28,6 +28,7 @@
     "optimize:gol_g5": "node tools/optimize_glb.mjs blender/export/gol_g5.glb assets/models/vehicles/gol_g5/gol_g5.glb",
     "optimize:astra": "node tools/optimize_glb.mjs blender/export/astra.glb assets/models/vehicles/astra/astra.glb",
     "optimize:escort_xr3": "node tools/optimize_glb.mjs blender/export/escort_xr3.glb assets/models/vehicles/escort_xr3/escort_xr3.glb",
+    "optimize:motos": "node tools/optimize_glb.mjs blender/export/motos/scooter_50.glb assets/models/vehicles/motos/scooter_50.glb && node tools/optimize_glb.mjs blender/export/motos/scooter_retro.glb assets/models/vehicles/motos/scooter_retro.glb && node tools/optimize_glb.mjs blender/export/motos/seventy_two.glb assets/models/vehicles/motos/seventy_two.glb && node tools/optimize_glb.mjs blender/export/motos/fat_boy.glb assets/models/vehicles/motos/fat_boy.glb && node tools/optimize_glb.mjs blender/export/motos/yzf_r1.glb assets/models/vehicles/motos/yzf_r1.glb",
     "optimize:civic_type_r": "node tools/optimize_glb.mjs blender/export/civic_type_r.glb assets/models/vehicles/civic_type_r/civic_type_r.glb",
     "import:actros": "node tools/build_caminhao.mjs blender/import/actros_prancha.glb assets/models/vehicles/actros/actros.glb assets/models/vehicles/actros/carreta.glb && npm run lods && npm run embed"
   },

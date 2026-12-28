@@ -709,6 +709,7 @@ export class RaceSystem {
   run(id) {
     if (id === 'corrida-painel') {
       const near = this.nearStart();
+      if (this.game.vehicle?.isMotorcycle) return void this.game.hud.message('As corridas são só para carros: volte com um carro para largar.', 3.5);
       if (near) this.panel.show(near.def.id);
     } else if (id === 'corrida-largar') this.go();
     else if (id === 'corrida-sair') this.leave();

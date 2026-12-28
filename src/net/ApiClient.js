@@ -98,6 +98,8 @@ export class ApiClient {
   storeAircraft(hangar) { return this.request('POST', '/aviation/store', { hangar }); }
   /** Avião perdido (queda, saiu da partida voando): volta para um hangar com vaga, sem custo. */
   recoverAircraft(keepalive = false) { return this.request('POST', '/aviation/recover', {}, keepalive); }
+  /** owned: quantas motos deste modelo a conta tinha ao confirmar (um pedido repetido não compra de novo). */
+  buyMotorcycle(model, color, garage, owned) { return this.request('POST', '/motorcycles/buy', { model, color, garage, owned }); }
   dealer() { return this.request('GET', '/dealer'); }
   dealerBuy(cycle, slot, garage) { return this.request('POST', '/dealer/buy', { cycle, slot, garage }); }
   paint(carId, colors, fullColor) { return this.request('POST', '/garage/paint', { carId, colors, fullColor }); }

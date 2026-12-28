@@ -114,7 +114,7 @@ export class PlayerController {
   /** Só sai com o carro (quase) parado; desliga o motor e abre a porta. */
   exit(vehicle, ctrl, map, animate = true) {
     if (ctrl.speedMs > 1.2) {
-      this.onMessage?.('Pare o carro para sair', 1.5);
+      this.onMessage?.(vehicle.isMotorcycle ? 'Pare a moto para descer' : 'Pare o carro para sair', 1.5);
       return false;
     }
     ctrl.stopEngine();
@@ -155,11 +155,12 @@ export class PlayerController {
       const list = [];
       if (ctrl.startTimer > 0) list.push(['', 'Dando partida…', '']);
       else list.push(['partida', ctrl.engineOn ? 'Desligar motor' : 'Dar partida', keyLabel('partida')]);
-      if (ctrl.speedMs < 1.2) list.push(['sair', 'Sair do carro', keyLabel('acao', 'sair')]);
+      if (ctrl.speedMs < 1.2) list.push(['sair', vehicle.isMotorcycle ? 'Descer da moto' : 'Sair do carro', keyLabel('acao', 'sair')]);
       return list;
     }
     const near = vehicle.openings.nearest(this.body, ctrl.state);
     if (!near) return [];
+    if (near.id === 'moto') return [['entrar', 'Subir na moto', keyLabel('acao', 'entrar')]];
     if (near.id !== 'fl') return [['abertura:' + near.id, near.label, keyLabel('acao')]];
     if (!near.open) return [['abrir', 'Abrir porta', keyLabel('acao', 'abrir')]];
     const close = ['fechar', 'Fechar porta', keyLabel('abertura')];

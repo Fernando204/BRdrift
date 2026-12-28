@@ -36,15 +36,15 @@ public class FuelService {
     public record RefillResult(String carId, double liters, long cost, boolean courtesy, double fuel, double tank, long coins) {}
 
     /** Litros no tanque; um carro sem registro (recém-chegado à garagem) vem com parte do tanque. */
-    public double level(CarCatalog.Car car, OwnedCar owned) {
+    public double level(double tank, OwnedCar owned) {
         Double f = owned.getFuel();
-        return f == null ? round(car.tankLiters() * fuel.startFraction()) : Math.min(f, car.tankLiters());
+        return f == null ? round(tank * fuel.startFraction()) : Math.min(f, tank);
     }
 
     /** Nível de cada carro do jogador, pelo id do carro (vai no perfil). */
     public Map<String, Double> levels(UserAccount user) {
         Map<String, Double> out = new LinkedHashMap<>();
-        for (OwnedCar owned : user.getCars()) out.put(key(owned), level(catalog.get(owned.getCarId()), owned));
+        for (OwnedCar owned : user.getCars()) out.put(key(owned), level(catalog.tankLiters(owned.getCarId()), owned));
         return out;
     }
 
@@ -71,13 +71,13 @@ public class FuelService {
         return Retry.onConflict(() -> {
             UserAccount user = user(userId);
             OwnedCar owned = owned(user, carId);
-            CarCatalog.Car car = catalog.get(owned.getCarId());
-            double level = level(car, owned);
+            double tank = catalog.tankLiters(owned.getCarId());
+            double level = level(tank, owned);
             if (liters != null) owned.setFuel(level = Math.min(level, round(liters)));
             if (odometerKm != null)
                 owned.setOdometer(Math.max(owned.getOdometer(), Math.min(odometerKm, owned.getOdometer() + MAX_KM_PER_REPORT)));
             users.save(user);
-            return new FuelState(carId, level, car.tankLiters(), round(owned.getOdometer()));
+            return new FuelState(carId, level, tank, round(owned.getOdometer()));
         });
     }
 
@@ -91,9 +91,9 @@ public class FuelService {
         return Retry.onConflict(() -> {
             UserAccount user = user(userId);
             OwnedCar owned = owned(user, carId);
-            CarCatalog.Car car = catalog.get(owned.getCarId());
-            double level = Math.min(level(car, owned), round(currentLiters));
-            double room = car.tankLiters() - level;
+            double tank = catalog.tankLiters(owned.getCarId());
+            double level = Math.min(level(tank, owned), round(currentLiters));
+            double room = tank - level;
             if (room < 0.05) throw ApiException.badRequest("tank_full", "O tanque já está cheio.");
             double add = Math.min(round(liters), room);
             double price = fuel.pricePerLiter();
@@ -112,7 +112,7 @@ public class FuelService {
             user.setCoins(user.getCoins() - cost);
             owned.setFuel(round(level + add));
             users.save(user);
-            return new RefillResult(carId, round(add), cost, courtesy, owned.getFuel(), car.tankLiters(), user.getCoins());
+            return new RefillResult(carId, round(add), cost, courtesy, owned.getFuel(), tank, user.getCoins());
         });
     }
 

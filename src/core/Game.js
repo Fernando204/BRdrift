@@ -27,6 +27,7 @@ import { WheelController } from '../input/wheel/WheelController.js';
 import { GpsMap } from '../ui/GpsMap.js';
 import { TouchControls } from '../ui/TouchControls.js';
 import { VEHICLES } from '../vehicles/vehicles.config.js';
+import { isMotorcycle, vehicleConfig } from '../vehicles/registry.js';
 import { VehicleCustomization } from '../vehicles/VehicleCustomization.js';
 import { Vehicle } from '../vehicles/Vehicle.js';
 import { GAME, GRAPHICS_PRESETS } from '../utils/Constants.js';
@@ -79,6 +80,7 @@ import { GarageManager } from '../environment/garage/GarageManager.js';
 import { ARENAS, ARENA_IDS } from '../environment/maps/arena/arenas.config.js';
 import { DriftTrail } from '../drift/DriftTrail.js';
 import { DriftGuru } from '../environment/guru/DriftGuru.js';
+import { MotoShopManager } from '../environment/motoshop/MotoShopManager.js';
 import { DealerManager } from '../environment/dealer/DealerManager.js';
 import { TrailerSystem } from '../systems/TrailerSystem.js';
 import { Reconnector } from '../net/Reconnector.js';
@@ -204,6 +206,7 @@ export class Game {
     this.guru = new DriftGuru(this);             // Guru do Drift: avalia o carro na Ilha do Drift
     this.aviation = new Aviation(this);         // aviões, hangares, loja e voos entre cidades
     this.remote.aircraft = this.aviation.remote;
+    this.motoShop = new MotoShopManager(this);   // loja de motos: exposição e compra
     this.dealer = new DealerManager(this);       // concessionária: vitrine do dia e compra de carros
     this.race = new RaceSystem(this);            // corridas de rua: largadas na cidade, grid com NPCs e resultado
     this.boundary = new Boundary(this);         // fim do mapa: leva de volta para trás (sem parede invisível)
@@ -394,7 +397,7 @@ export class Game {
   get vehicle() { return this.vehicles.vehicle; }
   get controller() { return this.vehicles.controller; }
   get vehicleReady() { return !!this.vehicles.vehicle; }
-  get vehicleColors() { return [...VEHICLES[this.vehicleId].colors, ...FINISHES.map(f => f.hex)]; }
+  get vehicleColors() { const cfg = vehicleConfig(this.vehicleId); return [...cfg.colors, ...FINISHES.map(f => f.hex)]; }
   /**
    * Chave do carro em uso nos pedidos ao servidor e no perfil (oficina, combustível, nitro): online, o id dele
    * na conta (o jogador pode ter dois carros do mesmo modelo); offline, o modelo.
@@ -403,7 +406,7 @@ export class Game {
   get playing() { return this.started && this.vehicleReady && !this.paused; }
 
   /** Tela da peixaria, da garagem ou da concessionária aberta (o jogo fica parado atrás dela). */
-  get panelOpen() { return !!(this.aviation?.open || this.social?.ui.modal || this.fishShop?.open || this.garages?.open || this.dealer?.open || this.guru?.open || this.trail?.open || this.race?.panel.open || this.freight?.panel.open || this.delivery?.panel.open); }
+  get panelOpen() { return !!(this.aviation?.open || this.social?.ui.modal || this.fishShop?.open || this.garages?.open || this.dealer?.open || this.motoShop?.open || this.guru?.open || this.trail?.open || this.race?.panel.open || this.freight?.panel.open || this.delivery?.panel.open); }
 
   /** A bordo de um barco ou avião: nem no carro nem a pé. */
   get aboard() { return !!(this.boating?.active || this.aviation?.active); }
@@ -593,6 +596,7 @@ export class Game {
   enterOffline() {
     this.session.offline = true;
     this.nitro.stop();
+    if (isMotorcycle(this.vehicleId)) this.selectVehicle(this.settings.vehicleId);   // as motos são da conta
     queueMicrotask(() => this.applyTuning());   // offline: turbo e nitro do navegador
     this.player.setIdentity(null);
     this.iface.setOffline(true);
@@ -874,6 +878,7 @@ export class Game {
     this.fishShop.reset();
     this.garages.reset();
     this.dealer.reset();
+    this.motoShop.reset();
     this.guru.reset();
     this.trail.stop();
     this.aviation.reset();
@@ -1162,18 +1167,18 @@ export class Game {
    * da memória. O carro novo aparece no mesmo lugar e, se o jogador estava dentro, ele continua sentado.
    */
   async selectVehicle(id) {
-    if (!VEHICLES[id] || (id === this.vehicleId && this.vehicle) || this.loadingVehicle) return;
+    if (!vehicleConfig(id) || (id === this.vehicleId && this.vehicle) || this.loadingVehicle) return;
     this.loadingVehicle = true;
     this.workshop?.reset();
     const st = this.controller?.state;
     const keep = st ? { x: st.x, z: st.z, h: st.h } : null;
-    this.iface.loading('Carregando ' + VEHICLES[id].name + '\u2026');
+    this.iface.loading('Carregando ' + vehicleConfig(id).name + '\u2026');
     try {
       this.player.character.detach();   // o personagem não pode ser descartado junto com o carro antigo
       this.taxi.detachPassenger();
       await this.vehicles.spawn(id);
       this.vehicleId = id;
-      this.settings.vehicleId = id;
+      if (VEHICLES[id]) this.settings.vehicleId = id;   // sem conta só há carros: a moto não fica como o último usado
       this.#setupVehicle(keep);
       if (this.started) this.fuel.useCar(this.carKey, this.vehicles.config);   // cada carro tem o seu tanque
       const b = this.player.body;
@@ -1216,6 +1221,10 @@ export class Game {
       if (this.guru.open) {                     // avaliação do Guru do Drift: Esc fecha
         if (code === 'Escape') e.preventDefault(), this.guru.panel.close();
         return true;
+      }
+      if (this.motoShop.open) {
+        if (code === 'Escape') e.preventDefault(), this.motoShop.panel.close();
+        return code !== 'Enter' && code !== 'Tab' && code !== 'Space';
       }
       if (this.aviation.open) {                 // loja de aviões ou hangar
         if (code === 'Escape') e.preventDefault(), this.aviation.closePanels();
@@ -1428,6 +1437,7 @@ export class Game {
       this.workshop.setMap(map);
       this.garages.setMap(map);
       this.dealer.setMap(map);
+      this.motoShop.setMap(map);
       this.guru.setMap(map);
       this.aviation.setMap(map);
       if (this.trail.running) this.trail.stop();   // saiu da pista no meio do desafio
@@ -1458,6 +1468,7 @@ export class Game {
 
   // ------------------------------------------------------------------ opções
   setDriveMode(drift, announce) {
+    if (this.vehicle?.isMotorcycle && announce) return void this.hud.message('O modo drift é só dos carros', 2);
     this.settings.driftMode = drift;
     this.controller?.setDriftMode(drift);
     this.hud.setDriveModeButton(drift);
@@ -1521,7 +1532,7 @@ export class Game {
   /** Rebaixamento do carro atual: fração de 0 (original) a 1 (máximo permitido para o carro). */
   setLowering(fraction) {
     this.settings.lowering[this.vehicleId] = Math.min(Math.max(fraction, 0), 1);
-    const max = VEHICLES[this.vehicleId].suspension?.maxDrop ?? 0;
+    const max = vehicleConfig(this.vehicleId).suspension?.maxDrop ?? 0;
     this.vehicle?.setRideHeight(this.settings.lowering[this.vehicleId] * max);
     this.menu?.refreshLowering?.();
     if (!this.session?.loggedIn) this.applyTuning();   // offline: o rebaixamento baixa o centro de gravidade
@@ -1529,7 +1540,7 @@ export class Game {
 
   /** Rebaixamento atual em centímetros (para o menu). */
   get loweringCm() {
-    const max = VEHICLES[this.vehicleId].suspension?.maxDrop ?? 0;
+    const max = vehicleConfig(this.vehicleId).suspension?.maxDrop ?? 0;
     return Math.round((this.settings.lowering[this.vehicleId] ?? 0) * max * 100);
   }
 
@@ -1695,7 +1706,7 @@ export class Game {
     const customize = this.player && !this.player.inVehicle
       ? (this.editMode ? ' \xB7 Mire numa pe\xE7a e clique para personalizar' : ' \xB7 Clique numa porta ou no capô para abrir/fechar')
       : '';
-    this.hud.setHelp(k('cam') + ' c\xE2mera \xB7 ' + k('reset') + (city ? ' voltar \xE0 rua \xB7 ' : ' voltar \xE0 pista \xB7 ') + k('lights') + ' far\xF3is \xB7 ' + (this.player?.inVehicle ? k('cabine') + ' luz interna \xB7 ' : '') +
+    this.hud.setHelp(k('cam') + ' c\xE2mera \xB7 ' + k('reset') + (city ? ' voltar \xE0 rua \xB7 ' : ' voltar \xE0 pista \xB7 ') + k('lights') + ' far\xF3is \xB7 ' + (this.player?.inVehicle && !this.vehicle?.isMotorcycle ? k('cabine') + ' luz interna \xB7 ' : '') +
       k('man') + ' manual \xB7 ' + k('acao') + ' porta/entrar/sair \xB7 ' + k('abertura') + ' abrir/fechar portas e capô \xB7 ' + k('partida') + ' partida \xB7 ' +
       (this.nitro?.kit && this.player?.inVehicle ? k('nitro') + ' nitro \xB7 ' : '') +
       (this.controller?.tuning?.thrusters && this.player?.inVehicle ? k('jato') + ' ultra propulsores \xB7 ' : '') +
@@ -1745,6 +1756,7 @@ export class Game {
   /** Luz interna: liga e desliga de dentro do carro. Trocar de câmera não mexe nela (de fora, vê-se pelos vidros). */
   toggleCabinLight() {
     if (!this.player?.inVehicle || this.player.inPassengerSeat || !this.vehicleReady || !this.controller) return;
+    if (this.vehicle.isMotorcycle) return;
     if (!this.inCockpit) return void this.hud.message(`Luz interna: use a câmera interna (${this.input.label('cam')})`, 2);
     this.controller.cabinLight = !this.controller.cabinLight;
     this.hud.message(this.controller.cabinLight ? 'Luz interna ligada' : 'Luz interna desligada', 1.2);
@@ -1755,7 +1767,8 @@ export class Game {
     const ctrl = this.controller;
     this.cabinTimer = ctrl?.cabinLight && !this.player.inVehicle ? (this.cabinTimer || 0) + dt : 0;
     if (this.cabinTimer > CABIN_LIGHT_AFTER_EXIT) ctrl.cabinLight = false;
-    updateCabinLight(this.vehicle, !!ctrl?.cabinLight, this.inCockpit, dt);
+    const cabin = this.vehicle?.isMotorcycle ? null : this.vehicle;
+    updateCabinLight(cabin, !!ctrl?.cabinLight && !!cabin, this.inCockpit && !!cabin, dt);
   }
 
   /** Abre ou fecha uma porta, o capô… (o carro precisa estar parado). */
@@ -1790,10 +1803,10 @@ export class Game {
 
   /** Dica da partida: no celular é o botão "Dar partida" (ações à direita); no teclado, a tecla. */
   #startHint(onFoot) {
-    if (this.gamepadController.active) return onFoot ? 'Ⓨ entra no carro' : 'RT ou ' + this.input.label('partida') + ' dá partida';
-    if (this.wheelController.active && onFoot) return (this.input.wheel.label('vehicle') || this.input.label('acao')) + ' entra no carro';
+    if (this.gamepadController.active) return onFoot ? (this.vehicle?.isMotorcycle ? 'Ⓨ sobe na moto' : 'Ⓨ entra no carro') : 'RT ou ' + this.input.label('partida') + ' dá partida';
+    if (this.wheelController.active && onFoot) return (this.input.wheel.label('vehicle') || this.input.label('acao')) + (this.vehicle?.isMotorcycle ? ' sobe na moto' : ' entra no carro');
     if (!document.body.classList.contains('touch')) return 'Pressione ' + this.input.label('partida') + ' para dar partida';
-    return (onFoot ? 'Entre no carro e toque em' : 'Toque em') + ' “Dar partida”';
+    return (onFoot ? (this.vehicle?.isMotorcycle ? 'Suba na moto e toque em' : 'Entre no carro e toque em') : 'Toque em') + ' “Dar partida”';
   }
 
   exitVehicle() {
@@ -1815,6 +1828,7 @@ export class Game {
     if (id.startsWith('residencia-')) return void this.residence.run(id);
     if (id.startsWith('garagem')) return void this.garages.run(id);
     if (id === 'concessionaria') return void this.dealer.run();
+    if (id.startsWith('loja-motos')) return void this.motoShop.run(id);
     if (id === 'guru' || id === 'guru-pistas') return void this.guru.run(id);
     if (id.startsWith('aviao-')) return void this.aviation.run(id);
     if (id.startsWith('frete')) return void this.freight.runAction(id);
@@ -1877,14 +1891,14 @@ export class Game {
     const passengerTarget = !this.player.inVehicle && this.mp.inRoom ? this.remote.findPassengerTarget(this.player.body) : null;
     const taxiAction = this.taxi.action();   // embarcar o passageiro NPC que espera ao lado
     if (taxiAction) list.unshift([taxiAction[0], taxiAction[1], key]);
-    if (passengerTarget) list.unshift(['entrar-passageiro', 'ENTRAR COMO PASSAGEIRO', key]);
+    if (passengerTarget) list.unshift(['entrar-passageiro', passengerTarget.vehicle.isMotorcycle ? 'SUBIR NA GARUPA' : 'ENTRAR COMO PASSAGEIRO', key]);
     if (this.boating.canBoard()) list.unshift(['barco', this.boating.boardLabel, key]);
     if (this.fishShop.canSell()) list.unshift(['vender', 'Vender peixes', key]);
     // corrida: o painel da largada vem na frente (como o portão da garagem); largar/sair ficam no fim (a tecla de
     // ação continua saindo do carro)
     for (const a of this.race.actions()) a[0] === 'corrida-painel' ? list.unshift([a[0], a[1], key]) : list.push([a[0], a[1], '']);
     if (this.gamepadController.active || this.wheelController.active) list.push(...this.social.ui.actions());   // convite: no mouse e no toque, os botões do aviso
-    const garage = this.garages.outsideAction(), dealer = this.dealer.availableAction();
+    const garage = this.garages.outsideAction(), dealer = this.dealer.availableAction() || this.motoShop.availableAction();
     if (dealer) list.unshift(dealer);
     const guru = this.guru.availableAction();
     if (guru) guru[2] ? list.unshift(guru) : list.push(guru);
@@ -1963,8 +1977,8 @@ export class Game {
       this.trailer.update(dt);
       this.freight.update(dt);
       if (bench?.running) bench.afterPhysics();
-      if (this.remote.count && !this.garages.stored && !this.social.match.watching) this.remote.collideLocal(ctrl.state);
-      this.drift.update(dt, ctrl, this.player.inVehicle);
+      if (this.remote.count && !this.garages.stored && !this.social.match.watching) this.remote.collideLocal(ctrl.state, this.vehicles.config);
+      this.drift.update(dt, ctrl, this.player.inVehicle && !vehicle.isMotorcycle);
       this.trail.update(dt);
       this.fuel.update(dt, ctrl);
       if (this.matchRoom && (this.positionTimer = (this.positionTimer ?? SAVE_POSITION_EVERY) - dt) <= 0) {
@@ -2001,7 +2015,7 @@ export class Game {
       const fishKey = (this.fishing.action()?.[1] || '') + this.fishing.state + (this.fishShop.canSell() ? 'vender' : '');
       const home = this.residence.availableAction();
       const clubKey = (this.club.availableAction()?.[0] || '') + (this.workshop.availableAction()?.[0] || '') + (this.workshop.phase || '')
-        + (home ? home[0] + home[1] : '') + this.garages.actions().map(a => a[0] + a[1]).join() + (this.dealer.availableAction()?.[0] || '') + (this.guru.availableAction()?.[0] || '') + this.race.actionsKey() + this.social.ui.actionsKey;
+        + (home ? home[0] + home[1] : '') + this.garages.actions().map(a => a[0] + a[1]).join() + (this.dealer.availableAction()?.[0] || this.motoShop.availableAction()?.[0] || '') + (this.guru.availableAction()?.[0] || '') + this.race.actionsKey() + this.social.ui.actionsKey;
       const passengerTarget = !this.player.inVehicle && !this.player.inPassengerSeat && this.mp.inRoom
         ? this.remote.findPassengerTarget(this.player.body)?.id || '' : '';
       this.hud.updateActions((this.player.actionsKey(vehicle, ctrl) | extra | (this.keyLabelsVersion << 12))
@@ -2057,6 +2071,7 @@ export class Game {
     if (this.started) {                          // garagens e concessionária: portões, carros expostos, vendedor, vitrine
       this.garages.update(dt);
       this.dealer.update(dt);
+      this.motoShop.update(dt);
       this.guru.update(dt);
       this.aviation.updateScene(dt);
     }
@@ -2071,7 +2086,7 @@ export class Game {
     c.menuOpen = !this.playing;
     c.vehicleState = ctrl ? ctrl.state : ORIGIN;
     c.vehicleModel = vehicle ? vehicle.model : null;
-    c.cockpitOffset = VEHICLES[this.vehicleId].cockpitCamera;
+    c.cockpitOffset = vehicleConfig(this.vehicleId).cockpitCamera;
     c.onFoot = !this.player.inVehicle && !this.aboard;
     c.flight = this.aviation.active ? this.aviation.cameraContext : null;
     c.forceChase = this.boating.active;           // barco: sempre a câmera de fora, mais afastada
@@ -2080,7 +2095,7 @@ export class Game {
     if (watched) c.vehicleState = watched, c.forceChase = true, c.onFoot = false, c.chaseDistance = undefined, c.chaseLookY = undefined;
     else if (this.boating.active) c.vehicleState = this.boating.state, c.chaseDistance = 13, c.chaseLookY = 1.8;
     else {   // caminhão: câmera mais longe (mais ainda com a carreta engatada)
-      const cam = VEHICLES[this.vehicleId].camera;
+      const cam = vehicleConfig(this.vehicleId).camera;
       c.chaseDistance = cam && (this.trailer.coupled ? cam.chaseDistanceCoupled : cam.chaseDistance);
       c.chaseLookY = cam?.lookY;
     }
@@ -2113,7 +2128,7 @@ export class Game {
     this.remote.updateLabels(this.playing && !this.gpsMap.open && !indoors);
     if (this.playing && !this.gpsMap.open && !this.panelOpen) monitor.end('world');
     monitor.begin('render');
-    const studio = this.aviation.shop.studio;       // loja de aviões aberta: o estúdio no lugar do mundo
+    const studio = this.aviation.shop.studio || this.motoShop.studio;       // loja de aviões aberta: o estúdio no lugar do mundo
     if (studio) studio.render(this.renderer.renderer);
     else this.renderer.render(inClub ? this.club.scene : inHome ? this.residence.scene : inGarage ? this.garages.scene : this.scene, this.cameraController.camera);
     monitor.end('render');

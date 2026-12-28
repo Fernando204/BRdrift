@@ -113,7 +113,7 @@ export class PhysicsSystem {
    * @param map    mapa ativo (piso, obstáculos, limites)
    */
   static step(ctrl, input, map, dt) {
-    const K = ctrl.state, P = ctrl.physics, drift = ctrl.driftMode, E = ctrl.engine, C = ctrl.chassis || NEUTRAL;
+    const K = ctrl.state, P = ctrl.physics, drift = ctrl.driftMode && !P.leans, E = ctrl.engine, C = ctrl.chassis || NEUTRAL;
     const mass = P.mass, wb = P.wheelbase, cgF = P.cgToFront, cgR = P.cgToRear, R = P.wheelRadius, ratios = P.gearRatios;
     const staticFront = mass * GRAVITY * cgR / wb, staticRear = mass * GRAVITY * cgF / wb;
     const T = C.tires, S = C.suspension, B = C.brakes;
@@ -344,13 +344,14 @@ export class PhysicsSystem {
     const kicking = ctrl.kickRpm > 0 && !clutchOpen;
     // torque na coroa (N·m): motor × relação × rendimento; daqui em diante quem decide a força no chão são os pneus
     let drive = ratio === 0 || ctrl.shiftTimer > 0 ? 0 : Math.sign(ratio) * shaft * Math.abs(ratio) * eff;
-    if (ctrl.gear === -1) { drive *= 0.6; if (vLong < -12) drive = 0; }
+    if (ctrl.gear === -1) { drive *= 0.6; if (vLong < (P.leans ? -1.3 : -12)) drive = 0; }   // moto não tem ré: o piloto empurra com os pés
     // limitador de velocidade da ECU original (Mustang GT)
     if (E?.speedLimit && drive > 0) drive *= clamp(E.speedLimit / 3.6 - vLong, 0, 1);
 
     // ---- carga e aderência de cada roda: a curva passa peso para as rodas de fora, em cada eixo pela rigidez de rolagem
     const track = P.trackWidth || 1.45, rollF = P.rollFront ?? (fwd ? 0.52 : 0.56);
-    const side = mass * K.ayLoad * (P.cgHeight || 0.5) / track;                       // + tira peso das rodas da esquerda
+    // moto (leans): deita na curva e a força continua passando pela linha das rodas; não há lado de fora para receber peso
+    const side = P.leans ? 0 : mass * K.ayLoad * (P.cgHeight || 0.5) / track;         // + tira peso das rodas da esquerda
     const sideF = clamp(side * rollF, -0.46 * loadF, 0.46 * loadF), sideR = clamp(side * (1 - rollF), -0.46 * loadR, 0.46 * loadR);
     const camber = MU_LAT * (1 + S.camber * Math.min(1, Math.abs(K.ay || 0) / 8));
     for (let i = 0; i < 4; i++) {
@@ -408,15 +409,19 @@ export class PhysicsSystem {
     // o de um carro de verdade. O momento que endireita o carro é o que os pneus conseguem fazer
     K.esc = false;
     K.escCut = 1;
-    if (!drift && !hbOn && vLong > 3) {
+    if (!drift && (!hbOn || P.leans) && vLong > 3) {
       const limit = 1.2 * GRAVITY * grip / vLong, asked = clamp(vLong * steer / (wb * (1 + vLong * vLong / 420)), -limit, limit);
       // e a deriva também conta: passando de ~4°, a guinada desejada diminui até o carro voltar a apontar para onde anda
       const ref = asked + ESC_SLIP * (bodySlip - clamp(bodySlip, -0.07, 0.07)), over = yaw - ref;
       if (over * yaw > 0 && Math.abs(over) > 0.06) {
         const k = clamp((Math.abs(over) - 0.06) / 0.15, 0, 1), moment = -over * 8 * k * P.yawInertia;
+        // moto: as rodas ficam na mesma linha e frear um lado não gira nada; quem endireita é o piloto, com o corpo e o guidão
+        if (P.leans) yaw += moment / P.yawInertia * dt;
         const right = moment < 0 ? 1 : 0, force = Math.abs(moment) / (track / 2);        // freia a direita: o carro gira para a direita
-        _brk[right] += Math.min(force * 0.6, ABS * _room[right]) * Rf;
-        _brk[2 + right] += Math.min(force * 0.4, ABS * _room[2 + right]) * Rr;
+        if (!P.leans) {
+          _brk[right] += Math.min(force * 0.6, ABS * _room[right]) * Rf;
+          _brk[2 + right] += Math.min(force * 0.4, ABS * _room[2 + right]) * Rr;
+        }
         K.esc = true;
         K.escCut = clamp(1 - k * 0.6, 0.3, 1);
       }
@@ -529,7 +534,7 @@ export class PhysicsSystem {
     K.z += K.vz * dt;
     if (map.surfaceHeight) PhysicsSystem.#wheelSteps(ctrl, map, dt, staticFront, staticRear);
 
-    CollisionSystem.vehicleVsObstacles(K, map);
+    CollisionSystem.vehicleVsObstacles(K, map, P.obstacleRadius);
     map.collideVehicle(K, surface, ctrl.config?.bodyHalfSize);
     if (P.collisionPoints && map.collideBody) PhysicsSystem.#collideAlongBody(K, P.collisionPoints, map);
 

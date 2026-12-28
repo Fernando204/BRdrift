@@ -1,5 +1,5 @@
 /**
- * Fotos dos carros para as telas (concessionária, garagem, escolha inicial): assets/ui/cars/<id>.webp (lataria branca,
+ * Fotos dos carros e das motos para as telas (concessionária, loja de motos, garagem, escolha inicial): assets/ui/cars/<id>.webp (lataria branca,
  * fundo transparente e sombra no chão) e <id>-tinta.webp (máscara de onde há tinta, para a tela aplicar a cor por cima).
  *
  *   node tools/gerar_fotos_carros.mjs http://localhost:9333 "http://localhost:8080/index.html?debug"
@@ -19,20 +19,22 @@ const browser = await chromium.connectOverCDP(cdp), context = browser.contexts()
 await page.setViewportSize({ width: 1280, height: 720 });
 await page.goto(url);
 await page.waitForFunction(() => window.__game?.vehicle && window.__game.iface?.screen, null, { timeout: 120000 });
-const ids = only ? only.split(',') : ['chevette', 'saveiro', 'mustang', 'civic', 'porsche', 'mustang_rtr', 'golf_gti', 'gol_g5', 'astra', 'escort_xr3', 'civic_type_r', 'actros'];
+const ids = only ? only.split(',') : ['chevette', 'saveiro', 'mustang', 'civic', 'porsche', 'mustang_rtr', 'golf_gti', 'gol_g5', 'astra', 'escort_xr3', 'civic_type_r', 'actros',
+  'scooter_50', 'scooter_retro', 'seventy_two', 'fat_boy', 'yzf_r1'];
 for (const id of ids) {
   const [photo, mask] = await page.evaluate(async id => {
-    const g = window.__game, show = g.showroom, W = 1280, H = 720, w = 720, h = 405;
+    const g = window.__game, show = g.showroom, moto = ['scooter_50', 'scooter_retro', 'seventy_two', 'fat_boy', 'yzf_r1'].includes(id), W = 1280, H = 720, w = 720, h = 405;
     await g.selectVehicle(id);
     show.show(g.vehicle);
+    g.player.character.root.visible = !moto;
     for (const o of show.scene.children) if (o.isMesh && o !== show.shadow) o.visible = false;   // sem chão nem placas
     const cam = show.camera, scale = show.carScale, bg = show.scene.background, fog = show.scene.fog;
-    show.scene.fog = null, show.shadow.scale.set(0.42 * Math.min(1.5, scale), 0.92 * scale, 1);
+    show.scene.fog = null, show.shadow.scale.set((moto ? 0.2 : 0.42) * Math.min(1.5, scale), (moto ? 0.45 : 0.92) * scale, 1);
     const shot = (paint, back) => {
       g.vehicle.setColor(paint), g.vehicle.setNeon(false), bg.set(back);
-      const r = (id === 'actros' ? 7.4 : 5.7) * scale, a = 0.72;
+      const r = (id === 'actros' ? 7.4 : moto ? 3 : 5.7) * scale, a = moto ? 1.05 : 0.72;
       cam.clearViewOffset();
-      cam.position.set(Math.sin(a) * r, 1.5 + 0.05 * r, Math.cos(a) * r), cam.lookAt(0, (id === 'actros' ? 1.0 : 0.56) * scale, 0);
+      cam.position.set(Math.sin(a) * r, moto ? 1.05 : 1.5 + 0.05 * r, Math.cos(a) * r), cam.lookAt(0, (id === 'actros' ? 1.0 : 0.56) * scale, 0);
       g.vehicle.root.updateMatrixWorld(true);
       show.render(g.renderer.renderer);
       const c = document.createElement('canvas');

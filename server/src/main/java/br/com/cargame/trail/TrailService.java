@@ -44,6 +44,8 @@ public class TrailService {
         trail.level(level).orElseThrow(() -> ApiException.notFound("unknown_level", "Esse nível ainda não existe."));
         return Retry.onConflict(() -> {
             UserAccount user = profiles.account(userId);
+            if (user.car(user.getSelectedCar()).filter(OwnedCar::isMotorcycle).isPresent())
+                throw ApiException.badRequest("car_only", "A trilha do Guru é só de carro.");
             if (level > user.getTrailLevel() + 1) throw ApiException.badRequest("level_locked", "Conclua o nível anterior primeiro.");
             TrailRun run = new TrailRun(UUID.randomUUID().toString(), level, Instant.now());
             user.setTrailRun(run);
@@ -108,6 +110,7 @@ public class TrailService {
             if (skin != null && !user.getSkins().contains(skin)) throw ApiException.badRequest("skin_not_owned", "Essa skin só sai na trilha do Guru do Drift.");
             OwnedCar car = user.car(carKey).orElseThrow(() -> ApiException.badRequest("not_owned", "Você não tem esse carro."));
             if (skin != null && "actros".equals(car.getCarId())) throw ApiException.badRequest("skin_incompatible", "As skins não servem no caminhão.");
+            if (car.isMotorcycle()) throw ApiException.badRequest("skin_incompatible", "As skins são só para carros.");
             car.setSkin(skin);
             return users.save(user);
         });

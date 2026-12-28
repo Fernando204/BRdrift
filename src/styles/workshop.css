@@ -6,6 +6,7 @@
 .workshop-head h2{font-size:26px}
 .workshop-head p{margin-top:2px;font-size:15px}
 .workshop-head .coins{padding-top:3px;font-size:22px}
+.workshop-panel:has(>.ws-tabs[hidden]){grid-template-rows:auto 1fr auto}   /* moto: só a pintura, sem as abas */
 .ws-tabs{grid-column:1/-1;gap:0;padding:0 24px 14px}
 .ws-tabs button{flex:1;min-height:42px;font-size:17px;border-radius:0}
 .ws-tabs button:first-child{border-radius:2px 0 0 2px}.ws-tabs button:last-child{border-radius:0 2px 2px 0}

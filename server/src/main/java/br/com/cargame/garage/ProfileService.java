@@ -48,6 +48,7 @@ public class ProfileService {
      * neonEnabled e neonColor: estado e cor do neon inferior; thrusters: nível dos ultra propulsores instalados (0: nenhum;
      * os outros veem as turbinas); thrustersOwned: maior nível comprado; engine: motor trocado (null: o original);
      * skin: skin exclusiva da trilha do Guru por cima da pintura (null: sem);
+     * kind: "carro" ou "moto" (cada tipo tem as próprias vagas nas garagens);
      * fairyLights: pisca-pisca de Natal, "cores:efeito" (null: sem);
      * enginesOwned: motores já comprados para o carro. parts também guarda as peças de chassi (freios, pneus,
      * transmissão e suspensão).
@@ -58,7 +59,21 @@ public class ProfileService {
                        double nitro, Map<String, Integer> parts, Map<String, Integer> partsOwned, Double boost,
                        boolean neonEnabled, String neonColor, int thrusters, int thrustersOwned, String engine, List<String> enginesOwned,
                        String wheelsRear, Integer rimFront, Integer rimRear, List<Integer> rimsOwned, String wheelColor, String wheelColorRear,
-                       String tireLook, String tireLookRear, List<String> tireLooksOwned, String fairyLights, String skin) {}
+                       String tireLook, String tireLookRear, List<String> tireLooksOwned, String fairyLights, String skin, String kind) {
+        /** Carro (kind "carro"). */
+        public Look(String id, String carId, String garage, Integer bay, Map<String, String> colors, double lowering, List<String> kit,
+                    List<String> kitOwned, String wheels, List<String> wheelsOwned, int turbo, int turboOwned, boolean nitroKit,
+                    double nitro, Map<String, Integer> parts, Map<String, Integer> partsOwned, Double boost,
+                    boolean neonEnabled, String neonColor, int thrusters, int thrustersOwned, String engine, List<String> enginesOwned,
+                    String wheelsRear, Integer rimFront, Integer rimRear, List<Integer> rimsOwned, String wheelColor, String wheelColorRear,
+                    String tireLook, String tireLookRear, List<String> tireLooksOwned, String fairyLights, String skin) {
+            this(id, carId, garage, bay, colors, lowering, kit, kitOwned, wheels, wheelsOwned, turbo, turboOwned, nitroKit, nitro, parts,
+                    partsOwned, boost, neonEnabled, neonColor, thrusters, thrustersOwned, engine, enginesOwned, wheelsRear, rimFront, rimRear,
+                    rimsOwned, wheelColor, wheelColorRear, tireLook, tireLookRear, tireLooksOwned, fairyLights, skin, OwnedCar.CAR);
+        }
+
+        public boolean motorcycle() { return OwnedCar.MOTO.equals(kind); }
+    }
 
     /**
      * selectedCar: id do carro em uso; garages: garagens do jogador; fuel e odometer: litros no tanque e km rodados
@@ -109,7 +124,7 @@ public class ProfileService {
                 car.isNeonEnabled(), car.getNeonColor(), car.getThrusters(), car.getThrustersOwned(),
                 car.getEngine(), List.copyOf(car.getEnginesOwned()), car.getWheelsRear(), car.getRimFront(), car.getRimRear(),
                 List.copyOf(car.getRimsOwned()), car.getWheelColor(), car.getWheelColorRear(),
-                car.getTireLook(), car.getTireLookRear(), List.copyOf(car.getTireLooksOwned()), car.getFairyLights(), car.getSkin());
+                car.getTireLook(), car.getTireLookRear(), List.copyOf(car.getTireLooksOwned()), car.getFairyLights(), car.getSkin(), car.isMotorcycle() ? OwnedCar.MOTO : OwnedCar.CAR);
     }
 
     /** Documento do jogador para as outras regras do jogo (trilha do Guru). */
@@ -151,21 +166,21 @@ public class ProfileService {
         for (OwnedCar c : u.getCars()) {
             if (c.getGarage() != null && u.getGarages().contains(c.getGarage())) continue;
             c.setGarage(null);
-            String free = u.getGarages().stream().filter(id -> u.carsIn(id) < g.capacity()).findFirst().orElse(null);
+            String free = u.getGarages().stream().filter(id -> u.countIn(id, c.isMotorcycle()) < g.capacity(c.isMotorcycle())).findFirst().orElse(null);
             if (free == null) {
                 free = g.list().stream().map(CarCatalog.GarageSpec::id).filter(id -> !u.getGarages().contains(id)).findFirst()
                         .orElse(u.getGarages().isEmpty() ? g.starting().get(0) : u.getGarages().get(0));
                 if (!u.getGarages().contains(free)) u.getGarages().add(free);
             }
-            u.park(c, free, g.capacity());
+            u.park(c, free, g.capacity(c.isMotorcycle()));
             changed = true;
         }
         // box de cada carro: contas de antes dos boxes (ou dois carros no mesmo box) ganham o primeiro livre
         for (OwnedCar c : u.getCars()) {
             Integer bay = c.getBay();
-            boolean clash = bay != null && u.getCars().stream().anyMatch(o -> o != c && c.getGarage().equals(o.getGarage()) && bay.equals(o.getBay()));
-            if (bay != null && bay >= 0 && bay < g.capacity() && !clash) continue;
-            u.park(c, c.getGarage(), g.capacity());
+            boolean clash = bay != null && u.getCars().stream().anyMatch(o -> o != c && o.isMotorcycle() == c.isMotorcycle() && c.getGarage().equals(o.getGarage()) && bay.equals(o.getBay()));
+            if (bay != null && bay >= 0 && bay < g.capacity(c.isMotorcycle()) && !clash) continue;
+            u.park(c, c.getGarage(), g.capacity(c.isMotorcycle()));
             changed = true;
         }
         if (!u.getCars().isEmpty()) {

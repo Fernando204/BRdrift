@@ -9,6 +9,7 @@ import { WORKSHOP_LAYOUT, workshopWorldPoint, atWorkshopEntry, HEADING_INTO_SHOP
 import { PARKING_SITE, toWorld as parkingWorld, LOT, DECK, HELIX } from '../src/environment/parking/ParkingLayout.js';
 import { FREIGHT_SITES } from '../src/freight/FreightSites.js';
 import { GARAGE_SITES } from '../src/environment/garage/GarageLayout.js';
+import { MOTO_SHOP_LAYOUT, motoShopWorldPoint } from '../src/environment/motoshop/MotoShopLayout.js';
 import { restaurantsIn } from '../src/delivery/DeliveryRules.js';
 import { RoadNetwork } from '../src/environment/maps/city/RoadNetwork.js';
 
@@ -22,6 +23,7 @@ const EXTRAS = {
   boate: [CLUB_LAYOUT, clubWorldPoint, () => CLUB_LAYOUT.footprint],
   casa: [RESIDENCE_LAYOUT, residenceWorldPoint, () => RESIDENCE_LAYOUT.footprint],
   concessionária: [DEALER_LAYOUT, dealerWorldPoint, () => DEALER_LAYOUT.footprint],
+  'loja de motos': [MOTO_SHOP_LAYOUT, motoShopWorldPoint, () => MOTO_SHOP_LAYOUT.footprint],
   oficina: [WORKSHOP_LAYOUT, workshopWorldPoint, () => WORKSHOP_LAYOUT.footprint],
   estacionamento: [PARKING_SITE, parkingWorld, () => ({ u0: LOT.u0, u1: HELIX.cu + HELIX.r1, v0: LOT.v0, v1: DECK.v1 })],
 };
@@ -72,7 +74,7 @@ test('os serviços ficam espalhados: nenhum a menos de 200 m de outro e em todos
   const S = CITY_SITES.aurora, F = FREIGHT_SITES.aurora;
   const all = [...Object.entries(S), ['carga', F.carga], ['descarga', F.descarga], ...GARAGE_SITES.aurora.map(g => [g.id, g]),
     ...restaurantsIn('aurora').map(r => [r.id, r.site]), ...D.postos.map(p => ['posto ' + p.id, p])];
-  assert.equal(all.length, 5 + 2 + 3 + 10 + 9);
+  assert.equal(all.length, 6 + 2 + 3 + 10 + 9);
   for (const [a, p] of all) for (const [b, q] of all) if (a !== b) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 200, `${a} perto de ${b}: ${Math.hypot(p.x - q.x, p.z - q.z).toFixed(0)} m`);
   const quad = [0, 0, 0, 0];
   for (const [, p] of all) quad[(p.x > 0 ? 1 : 0) + (p.z > 0 ? 2 : 0)]++;

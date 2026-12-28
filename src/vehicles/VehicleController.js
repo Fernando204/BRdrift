@@ -221,7 +221,7 @@ export class VehicleController {
   }
 
   setDriftMode(drift) {
-    this.driftMode = drift;
+    this.driftMode = !!drift && !this.config.physics.leans;   // moto: só o modo normal
     this.state.slipAngleFront = this.state.slipAngleRear = 0;
   }
 }

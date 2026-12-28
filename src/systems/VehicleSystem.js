@@ -1,5 +1,6 @@
 import { VEHICLES } from '../vehicles/vehicles.config.js';
-import { Vehicle } from '../vehicles/Vehicle.js';
+import { vehicleConfig } from '../vehicles/registry.js';
+import { createVehicle } from '../vehicles/createVehicle.js';
 import { VehicleController } from '../vehicles/VehicleController.js';
 
 /**
@@ -16,9 +17,9 @@ export class VehicleSystem {
     this.modelUsers = new Map();   // carro -> quantos veículos usam o modelo (o seu e os de outros jogadores)
   }
 
-  /** Modelo de um carro, carregado uma vez e compartilhado; conte cada uso com release(). */
+  /** Modelo de um carro ou de uma moto, carregado uma vez e compartilhado; conte cada uso com release(). */
   async acquireModel(id) {
-    const config = VEHICLES[id];
+    const config = vehicleConfig(id);
     if (!config) throw new Error(`Veículo desconhecido: ${id}`);
     const gltf = await this.assets.loadGLTF(config.model, { lods: true });
     this.modelUsers.set(id, (this.modelUsers.get(id) || 0) + 1);
@@ -30,7 +31,7 @@ export class VehicleSystem {
     const n = (this.modelUsers.get(id) || 0) - 1;
     if (n > 0) return void this.modelUsers.set(id, n);
     this.modelUsers.delete(id);
-    this.assets.release(VEHICLES[id].model);
+    this.assets.release(vehicleConfig(id).model);
   }
 
   get available() {
@@ -38,17 +39,17 @@ export class VehicleSystem {
   }
 
   get config() {
-    return VEHICLES[this.id];
+    return vehicleConfig(this.id);
   }
 
   /** Carrega e posiciona o veículo; mantém o controlador se for o mesmo carro. */
   async spawn(id) {
     if (this.id === id && this.vehicle) return this.vehicle;
-    const config = VEHICLES[id];
+    const config = vehicleConfig(id);
     const gltf = await this.acquireModel(id);
     this.despawn();
     this.id = id;
-    this.vehicle = new Vehicle(gltf, config, { assets: this.assets });
+    this.vehicle = createVehicle(gltf, config, { assets: this.assets });
     this.controller = new VehicleController(config);
     this.scene.add(this.vehicle.root);
     return this.vehicle;

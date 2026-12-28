@@ -99,7 +99,7 @@ public class NitroService {
             }
             if (!on) return IDLE;
             OwnedCar owned = user(userId).car(carId).orElse(null);
-            if (owned == null) return new Update(false, true, 0, 0, true);
+            if (owned == null || owned.isMotorcycle()) return new Update(false, true, 0, 0, true);
             CarCatalog.Car car = catalog.get(owned.getCarId());
             double charge = !owned.isNitroKit() ? 0 : owned.nitroCharge();
             if (charge <= EMPTY) return new Update(false, true, 0, car.nitro().tankKg(), true);

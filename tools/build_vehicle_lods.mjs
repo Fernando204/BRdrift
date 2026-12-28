@@ -22,6 +22,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { VEHICLES } from '../src/vehicles/vehicles.config.js';
+import { MOTORCYCLES } from '../src/vehicles/motorcycles.config.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LEVELS = [
@@ -67,7 +68,9 @@ async function build(file) {
     totals[0] += full.length / 3;
     list.push({ m, p, n, count: full.length, pos, nor, mesh, prim, scale: s, index: simplify(full, pos, nor, LEVELS[0]) });
   }));
-  const config = Object.values(VEHICLES).find(v => file.replaceAll('\\', '/').endsWith(v.model));
+  const own = v => file.replaceAll('\\', '/').endsWith(v.model), moto = Object.values(MOTORCYCLES).find(own);
+  // moto: o garfo e o descanso se mexem como as peças soltas de um carro
+  const config = moto ? { wheels: { f: moto.wheels.front.name, r: moto.wheels.rear.name }, steeringWheel: 'Guidao', calipers: { d: 'Cavalete' } } : Object.values(VEHICLES).find(own);
 
   // cada nível parte do anterior: usa um subconjunto dos vértices dele, e o jogo guarda um conjunto de vértices só
   for (const part of list) part.levels = [part.index];

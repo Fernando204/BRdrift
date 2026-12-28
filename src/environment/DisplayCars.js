@@ -1,5 +1,5 @@
-import { VEHICLES } from '../vehicles/vehicles.config.js';
-import { Vehicle } from '../vehicles/Vehicle.js';
+import { vehicleConfig } from '../vehicles/registry.js';
+import { createVehicle } from '../vehicles/createVehicle.js';
 
 /**
  * Carros parados de enfeite com a aparência completa (pintura por peça, body-kit, rodas, altura e neon):
@@ -28,7 +28,7 @@ export class DisplayCars {
   set(list) {
     const keep = new Set();
     for (const it of list) {
-      if (!VEHICLES[it.carId]) continue;
+      if (!vehicleConfig(it.carId)) continue;
       keep.add(it.key);
       const sig = JSON.stringify(it.look || {});
       let cur = this.items.get(it.key);
@@ -86,7 +86,7 @@ export class DisplayCars {
       return;
     }
     if (this.items.get(key) !== cur || cur.token !== token) return void this.vehicles.releaseModel(id);
-    const v = new Vehicle(gltf, VEHICLES[id], { remote: true, assets: this.vehicles.assets });
+    const v = createVehicle(gltf, vehicleConfig(id), { remote: true, assets: this.vehicles.assets });
     v.suspensionOff = true;                 // parado no piso da vaga (sem a suspensão do mapa)
     if (cur.scale !== 1) v.root.scale.setScalar(cur.scale);   // caminhão: miniatura no box da garagem
     v.applyLook(cur.look);

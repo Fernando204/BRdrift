@@ -596,8 +596,16 @@
       ]
     }
   },
+  "motorcycles": [
+    { "id": "scooter_50", "name": "Scooter 125", "price": 500, "tankLiters": 7, "colors": ["#eceae4", "#b3202a", "#1f4fa3", "#15171a", "#e0a21c", "#2f7d5b"] },
+    { "id": "scooter_retro", "name": "Scooter Retrô", "price": 650, "tankLiters": 6, "colors": ["#46b3ac", "#c8402f", "#e3b23c", "#5b7fa8", "#d98aa0", "#2b2d30"] },
+    { "id": "seventy_two", "name": "Harley-Davidson Seventy-Two", "price": 1900, "tankLiters": 8, "colors": ["#a3101c", "#16181b", "#1d4c9c", "#d9d5c8", "#c4641a", "#2c5e45"] },
+    { "id": "fat_boy", "name": "Harley-Davidson Fat Boy 1990", "price": 2300, "tankLiters": 16, "colors": ["#17181a", "#8f1420", "#1c3f7a", "#d8d4c8", "#5a5d61", "#b5561b"] },
+    { "id": "yzf_r1", "name": "Yamaha YZF-R1", "price": 3900, "tankLiters": 17, "colors": ["#1a1b1e", "#1546b8", "#c01822", "#e6e7e8", "#6d7277", "#e2c21a"] }
+  ],
   "garages": {
     "capacity": 4,
+    "motoCapacity": 4,
     "price": 5000,
     "transport": { "sameCity": 150, "otherCity": 400 },
     "starting": ["salto-1", "praia-1"],

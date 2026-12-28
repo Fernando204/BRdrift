@@ -62,6 +62,17 @@ public class CarCatalog {
         }
     }
     /**
+     * Moto à venda na loja de motos (sempre, pelo preço de tabela); colors: cores que se pode escolher na compra (a
+     * primeira é a de fábrica). Fora da lista de carros: concessionária e corridas não as conhecem, e a oficina só as pinta. A parte visual e a física ficam em
+     * src/vehicles/motorcycles.config.js, com os mesmos ids.
+     */
+    public record Motorcycle(String id, String name, int price, double tankLiters, List<String> colors) {
+        public Motorcycle {
+            colors = colors == null ? List.of() : List.copyOf(colors);
+            if (price <= 0 || tankLiters <= 0 || colors.isEmpty()) throw new IllegalStateException("Moto sem preço, tanque ou cor no catálogo: " + id);
+        }
+    }
+    /**
      * Roda à venda para qualquer carro (modelo em assets/models/wheels/rodas.glb, nó "Roda_<id>"); fromCar: é a
      * roda original desse carro (para ele não está à venda: é a "Original").
      */
@@ -174,13 +185,14 @@ public class CarCatalog {
     public record Transport(int sameCity, int otherCity) {}
 
     /**
-     * Garagens: quantos carros cabem em cada uma, preço das que não vêm com a conta e as que todo jogador ganha.
+     * Garagens: quantos carros (capacity) e quantas motos (motoCapacity) cabem em cada uma, em vagas separadas, preço das que não vêm com a conta e as que todo jogador ganha.
      * O máximo de carros de um jogador é capacity × número de garagens.
      */
-    public record Garages(int capacity, int price, Transport transport, List<String> starting, List<GarageSpec> list) {
+    public record Garages(int capacity, int motoCapacity, int price, Transport transport, List<String> starting, List<GarageSpec> list) {
         public Garages {
             if (transport == null || transport.sameCity() < 0 || transport.otherCity() < 0)
                 throw new IllegalStateException("catalog.json sem o preço do transporte entre garagens.");
+            if (capacity <= 0 || motoCapacity <= 0) throw new IllegalStateException("catalog.json sem as vagas das garagens.");
             starting = starting == null ? List.of() : List.copyOf(starting);
             list = list == null ? List.of() : List.copyOf(list);
             for (String id : starting)
@@ -189,6 +201,8 @@ public class CarCatalog {
         public Optional<GarageSpec> get(String id) {
             return list.stream().filter(g -> g.id().equals(id)).findFirst();
         }
+        /** Vagas de carro ou de moto de cada garagem. */
+        public int capacity(boolean motorcycles) { return motorcycles ? motoCapacity : capacity; }
         /** Preço de levar um carro de uma garagem para outra. */
         public int transportPrice(String from, String to) {
             String a = get(from).map(GarageSpec::map).orElse(null), b = get(to).map(GarageSpec::map).orElse(null);
@@ -229,9 +243,10 @@ public class CarCatalog {
         }
     }
 
-    private record File(List<Car> cars, List<Wheel> wheels, int rimPrice, List<TireLook> tireLooks, Performance performance, Garages garages, Dealer dealer) {}
+    private record File(List<Car> cars, List<Motorcycle> motorcycles, List<Wheel> wheels, int rimPrice, List<TireLook> tireLooks, Performance performance, Garages garages, Dealer dealer) {}
 
     private final Map<String, Car> cars = new LinkedHashMap<>();
+    private final Map<String, Motorcycle> motorcycles = new LinkedHashMap<>();
     private final Map<String, Wheel> wheels = new LinkedHashMap<>();
     private final int rimPrice;
     private final List<TireLook> tireLooks;
@@ -243,6 +258,8 @@ public class CarCatalog {
         try (InputStream in = getClass().getResourceAsStream("/catalog.json")) {
             File file = json.readValue(in, File.class);
             for (Car car : file.cars()) cars.put(car.id(), car);
+            if (file.motorcycles() != null) for (Motorcycle m : file.motorcycles())
+                if (cars.containsKey(m.id()) || motorcycles.put(m.id(), m) != null) throw new IllegalStateException("Id de moto repetido: " + m.id());
             if (file.wheels() != null) for (Wheel w : file.wheels()) wheels.put(w.id(), w);
             rimPrice = file.rimPrice();
             tireLooks = file.tireLooks() == null ? List.of() : List.copyOf(file.tireLooks());
@@ -265,6 +282,13 @@ public class CarCatalog {
 
     public List<Car> all() { return List.copyOf(cars.values()); }
 
+    public List<Motorcycle> motorcycles() { return List.copyOf(motorcycles.values()); }
+
+    public Optional<Motorcycle> motorcycle(String id) { return Optional.ofNullable(id == null ? null : motorcycles.get(id)); }
+
+    /** Litros do tanque de um carro ou de uma moto. */
+    public double tankLiters(String id) { return motorcycle(id).map(Motorcycle::tankLiters).orElseGet(() -> get(id).tankLiters()); }
+
     public List<Wheel> wheels() { return List.copyOf(wheels.values()); }
 
     /** Preço de um aro novo com os pneus (pago uma vez por carro, vale para os dois eixos). */
@@ -276,6 +300,7 @@ public class CarCatalog {
 
     public Car get(String carId) {
         Car car = carId == null ? null : cars.get(carId);
+        if (car == null && motorcycle(carId).isPresent()) throw ApiException.badRequest("car_only", "Isso só vale para carros.");
         if (car == null) throw ApiException.notFound("unknown_car", "Carro desconhecido.");
         return car;
     }

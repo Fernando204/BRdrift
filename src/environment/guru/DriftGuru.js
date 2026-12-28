@@ -67,7 +67,9 @@ export class DriftGuru {
   }
 
   run(id) {
-    if (this.availableAction()?.[0] === id) this.panel.show(id === 'guru-pistas' ? 'pistas' : 'trilha');
+    if (this.availableAction()?.[0] !== id) return;
+    if (this.game.vehicle?.isMotorcycle) return void this.game.hud.message('Guru do Drift: “Moto não faz drift comigo, não! Volta com um carro.”', 4);
+    this.panel.show(id === 'guru-pistas' ? 'pistas' : 'trilha');
   }
 
   update(dt) {

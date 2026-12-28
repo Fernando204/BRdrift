@@ -294,8 +294,11 @@ public class SocialHub {
     }
 
     private ObjectNode car(Look look) {
-        int note = classes.note(look);
-        ObjectNode car = json.createObjectNode().put("carId", look.carId()).put("note", note).put("class", classes.classOf(note));
+        ObjectNode car = json.createObjectNode().put("carId", look.carId());
+        if (!look.motorcycle()) {                 // as motos não têm classe de corrida
+            int note = classes.note(look);
+            car.put("note", note).put("class", classes.classOf(note));
+        }
         car.set("colors", json.valueToTree(look.colors()));
         if (look.skin() != null) car.put("skin", look.skin());
         return car;

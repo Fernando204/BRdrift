@@ -187,6 +187,7 @@ public class RoomRace {
         double[] s = p.stateValues();
         if (s == null || s.length < 2 || (p.stateFlags() & ON_FOOT) != 0)
             throw ApiException.badRequest("race_car", "Entre no carro para correr.");
+        if (p.motorcycle()) throw ApiException.badRequest("race_car", "As corridas são só de carro.");
         if (Math.hypot(s[0] - race.start()[0], s[1] - race.start()[1]) > cfg.joinRadius())
             throw ApiException.badRequest("race_far", "Vá até a linha de largada para entrar.");
         CarClasses classes = catalog.classes();
@@ -279,6 +280,12 @@ public class RoomRace {
         for (Player p : room.players()) {
             Entrant en = e.entrants.get(p.userId());
             if (en == null || p.look() == null) continue;
+            if (p.motorcycle()) {
+                e.entrants.remove(en.id);
+                byPlayer.remove(en.id, e);
+                sendTo(en.id, obj("race_error").put("message", "As corridas são só de carro: você saiu do grid."));
+                continue;
+            }
             en.carId = carOf(p);
             en.note = classes.note(p.look());
         }

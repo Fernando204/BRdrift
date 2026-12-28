@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class GarageController {
     private final GarageService garage;
     private final DealerService dealer;
+    private final MotorcycleService motorcycles;
     private final ProfileService profiles;
     private final CarCatalog catalog;
     private final GameProperties.Economy economy;
@@ -28,10 +29,11 @@ public class GarageController {
     private final FishCatalog fishCatalog;
     private final int fishBoxSize;
 
-    public GarageController(GarageService garage, DealerService dealer, ProfileService profiles, CarCatalog catalog,
+    public GarageController(GarageService garage, DealerService dealer, MotorcycleService motorcycles, ProfileService profiles, CarCatalog catalog,
                             FishCatalog fishCatalog, GameProperties props) {
         this.garage = garage;
         this.dealer = dealer;
+        this.motorcycles = motorcycles;
         this.profiles = profiles;
         this.catalog = catalog;
         this.economy = props.economy();
@@ -45,13 +47,15 @@ public class GarageController {
     public record CatalogResponse(List<CarCatalog.Car> cars, List<CarCatalog.Wheel> wheels, int paintPartPrice, double fullPaintDiscount,
                                   int suspensionPricePerCm, double coinsPerPoint, double fuelPricePerLiter,
                                   List<FishCatalog.Species> fish, int fishBoxSize, CarCatalog.Performance performance,
-                                  CarCatalog.Garages garages, DealerInfo dealer, int rimPrice, List<CarCatalog.TireLook> tireLooks) {}
+                                  CarCatalog.Garages garages, DealerInfo dealer, int rimPrice, List<CarCatalog.TireLook> tireLooks,
+                                  List<CarCatalog.Motorcycle> motorcycles) {}
     public record CarRequest(String carId) {}
     public record SelectRequest(String carId, String garage) {}
     public record GarageRequest(String garage) {}
     public record TransportRequest(List<String> cars, String garage) {}
     public record DealerBuyRequest(long cycle, int slot, String garage) {}
     public record DealerResult(Profile profile, long cost, String carId) {}
+    public record MotorcycleBuyRequest(String model, String color, String garage, Integer owned) {}
     public record PaintRequest(String carId, Map<String, String> colors, String fullColor) {}
     public record SuspensionRequest(String carId, double lowering) {}
     public record BodyKitRequest(String carId, List<String> installed) {}
@@ -67,7 +71,7 @@ public class GarageController {
                 economy.suspensionPricePerCm(), economy.coinsPerPoint(), fuel.pricePerLiter(),
                 fishCatalog.all(), fishBoxSize, catalog.performance(), catalog.garages(),
                 new DealerInfo(catalog.dealer().slots(), catalog.dealer().cycleMinutes(), catalog.dealer().openHour(), catalog.dealer().rarities()),
-                catalog.rimPrice(), catalog.tireLooks());
+                catalog.rimPrice(), catalog.tireLooks(), catalog.motorcycles());
     }
 
     @PostMapping("/garage/starter")
@@ -115,6 +119,13 @@ public class GarageController {
     public DealerResult dealerBuy(@CurrentUser String userId, @RequestBody DealerBuyRequest body) {
         DealerService.Purchase p = dealer.buy(userId, body.cycle(), body.slot(), body.garage());
         return new DealerResult(profiles.profile(userId), p.price(), p.carKey());
+    }
+
+    /** Compra uma moto e manda para uma vaga de moto da garagem escolhida. */
+    @PostMapping("/motorcycles/buy")
+    public DealerResult motorcycleBuy(@CurrentUser String userId, @RequestBody MotorcycleBuyRequest body) {
+        MotorcycleService.Purchase p = motorcycles.buy(userId, body.model(), body.color(), body.garage(), body.owned());
+        return new DealerResult(profiles.profile(userId), p.price(), p.motoKey());
     }
 
     @PostMapping("/garage/paint")

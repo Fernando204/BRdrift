@@ -74,7 +74,8 @@ export class WorkshopManager {
     if (this.inService) return ['oficina-sair', 'Sair da oficina', 'Esc'];
     if (this.active || !this.site || !g.player.inVehicle || g.club.active) return null;
     const ctrl = g.controller;
-    return this.frame.atEntry(ctrl.state, ctrl.speedMs) ? ['oficina-entrar', 'ENTRAR NA OFICINA', g.input.label('acao')] : null;
+    if (!this.frame.atEntry(ctrl.state, ctrl.speedMs)) return null;
+    return ['oficina-entrar', 'ENTRAR NA OFICINA', g.input.label('acao')];
   }
 
   /**
@@ -85,6 +86,7 @@ export class WorkshopManager {
   reach() {
     const g = this.game, s = g.controller?.state;
     if (!this.site || !s || this.active) return { ok: false, text: '' };
+    if (g.vehicle.isMotorcycle) return { ok: false, text: 'Moto só recebe pintura: volte com um carro para instalar as peças.' };
     if (g.garages.stored) return { ok: false, text: 'Seu carro está guardado na garagem: traga ele até a Drift Garage para instalar as peças.' };
     if (g.player.inPassengerSeat) return { ok: false, text: 'Você está de carona: venha com o seu carro para instalar as peças.' };
     if (g.trailer.coupled) return { ok: false, text: 'Desengate a carreta para o cavalo caber no elevador.' };
@@ -96,7 +98,7 @@ export class WorkshopManager {
   /** Entra na oficina: pelo portão ou, com `item` (chave da loja, ver PerformanceShop.goTo), direto do pátio e já na peça. */
   async enter({ item = null } = {}) {
     const g = this.game;
-    if (this.active || !(item ? this.reach().ok : this.availableAction())) return;
+    if (this.active || !(item ? this.reach().ok : this.availableAction()?.[0])) return;
     this.item = item;
     const epoch = ++this.epoch;
     this.phase = 'fade';
@@ -111,6 +113,7 @@ export class WorkshopManager {
     const s = g.controller.state, p = this.frame.worldPoint(GATE_POINT.u, GATE_POINT.v);
     g.vehicle.openings.reset();
     g.vehicle.suspensionOff = true;                  // no elevador a suspensão do mapa não vale
+    this.#dismount(true);
     Object.assign(s, { x: p.x, z: p.z, h: this.frame.headingInto, vx: 0, vz: 0, vf: 0, r: 0, omega: null, steer: 0, pitch: 0, roll: 0, groundY: this.#siteY() + WORKSHOP_FLOOR_Y, brake: false, reverse: false });
     this.#addLights();
     this.#placeCamera(true);
@@ -156,11 +159,11 @@ export class WorkshopManager {
       this.#moveCar(GATE_POINT, LIFT_POINT, k, (ease((this.t + dt) / DRIVE_IN) - k) / Math.max(dt, 1e-4));
       if (this.t >= DRIVE_IN) this.phase = 'up', this.t = 0, s.vf = 0, g.controller.stopEngine?.();
     } else if (this.phase === 'up') {
-      this.#setLift(ease(this.t / LIFT_UP) * L.lift.rise);
-      if (this.t >= LIFT_UP) this.phase = 'service', this.#openPanel();
+      this.#setLift(ease(this.t / LIFT_UP) * this.#rise);
+      if (this.t >= LIFT_UP || !this.#rise) this.phase = 'service', this.#openPanel();
     } else if (this.phase === 'down') {
-      this.#setLift((1 - ease(this.t / LIFT_DOWN)) * L.lift.rise);
-      if (this.t >= LIFT_DOWN) this.phase = 'out', this.t = 0;
+      this.#setLift((1 - ease(this.t / LIFT_DOWN)) * this.#rise);
+      if (this.t >= LIFT_DOWN || !this.#rise) this.phase = 'out', this.t = 0;
     } else if (this.phase === 'out') {
       const k = ease(this.t / DRIVE_OUT);
       s.reverse = true;
@@ -200,6 +203,16 @@ export class WorkshopManager {
     s.groundY = this.#siteY() + WORKSHOP_FLOOR_Y + (this.site?.liftHeight || 0);
   }
 
+  /** Moto não sobe no elevador: fica no descanso, no chão, sem o piloto na frente da pintura. */
+  #dismount(on) {
+    const g = this.game;
+    if (!g.vehicle) return;
+    if (g.vehicle.isMotorcycle) g.vehicle.parked = on;
+    g.player.character.root.visible = !(on && g.vehicle.isMotorcycle);
+  }
+
+  get #rise() { return this.game.vehicle?.isMotorcycle ? 0 : L.lift.rise; }
+
   #setLift(h) {
     this.site?.setLift(h);
     this.game.controller.state.groundY = this.#siteY() + WORKSHOP_FLOOR_Y + h;
@@ -209,6 +222,7 @@ export class WorkshopManager {
   #finish(normal) {
     const g = this.game, s = g.controller.state;
     this.#setLift(0);
+    this.#dismount(false);
     this.#removeLights();
     s.reverse = false;
     g.controller.resetMotion();

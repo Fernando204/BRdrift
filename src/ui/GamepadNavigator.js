@@ -116,6 +116,7 @@ export class GamepadNavigator {
     if (g.aviation?.yard.panel.open) return { id: 'hangar', roots: [$('#hangar')], first: '#hangar-body button:not(:disabled)', back: () => g.aviation.yard.panel.close() };
     if (g.guru?.open) return { id: 'guru', roots: [$('#guru .guru-body:not([hidden])'), $('#guru .garagem-foot')], tabs: '#guru-abas button', first: '#guru-leave', back: () => g.guru.panel.close() };
     if (g.dealer?.open) return { id: 'dealer', roots: [$('#concessionaria')], first: '#loja-cars button', back: () => this.#dealerBack() };
+    if (g.motoShop?.open) return { id: 'moto-loja', roots: [$('#moto-loja')], first: '#moto-lista button', back: () => ($('#moto-ficha [data-act="cancel"]') || $('#moto-loja-close')).click() };
     if (g.race?.panel.open) return { id: 'race', roots: [$('#corrida-painel')], first: '#cp-body .btn-primary', back: () => g.race.panel.close() };
     if (g.freight?.panel.open) return { id: 'freight', roots: [$('#central')], first: '#central-list button', back: () => g.freight.panel.close() };
     if (g.delivery?.panel.resultOpen) return { id: 'delivery-result', roots: [$('#ent-resultado')], first: '#ent-resultado .pri', back: () => g.delivery.panel.closeResult() };

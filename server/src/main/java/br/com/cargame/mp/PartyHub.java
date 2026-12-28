@@ -172,9 +172,14 @@ public class PartyHub {
     private void ready(Party party, Member me, Player p, boolean ready) {
         if (party.phase != Phase.LOBBY) return;
         car(me, p);
+        if (ready) checkCar(p);
         if (ready) checkClass(party, me);
         me.ready = ready;
         broadcast(party);
+    }
+
+    private void checkCar(Player p) {
+        if (p.motorcycle()) throw error("party_car", "As disputas são só de carro: troque a moto na garagem.");
     }
 
     private void checkClass(Party party, Member x) {
@@ -320,6 +325,7 @@ public class PartyHub {
         for (Member x : here) {
             Player p = online.get(x.userId);
             if (p != null) car(x, p);
+            if (p != null && p.motorcycle()) throw error("party_car", x.name + " está de moto: as disputas são só de carro.");
             checkClass(party, x);
             if (!x.ready && !x.userId.equals(party.hostId)) throw error("party_wait", x.name + " ainda não está pronto.");
         }

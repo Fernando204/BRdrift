@@ -548,6 +548,7 @@ export class Character {
   }
 
   #seatedPose(vehicle, kind) {
+    if (vehicle.isMotorcycle) return this.#ridePose(vehicle, kind);
     const b = this.model.bones, m = vehicle.model, w = this.seatWeight, s = this.look.scale;
     const hip = _hip.copy(seatHip(vehicle.config, kind)), grip = kind === 'driver' ? gripPoints(vehicle) : null;
     hip.z += this.#seatSlide(vehicle);
@@ -589,6 +590,47 @@ export class Character {
     solveTwoBone(b.upperarm_r, b.lowerarm_r, b.hand_r, _v.copy(grip.right).applyMatrix4(wheel.matrixWorld), sw);
   }
 
+  /**
+   * Pilotando uma moto (config.rider): pés nas pedaleiras ou no assoalho, joelhos para fora do tanque, tronco inclinado o
+   * bastante para os braços chegarem aos punhos, que giram com o guidão. Parada, o pé esquerdo desce e apoia no chão.
+   * Na garupa (rider.pillion): pés nas pedaleiras de trás e mãos na cintura de quem pilota.
+   */
+  #ridePose(vehicle, kind) {
+    const b = this.model.bones, m = vehicle.model, w = this.seatWeight, s = this.look.scale, rides = kind === 'driver', R = rides ? vehicle.config.rider : pillionPose(vehicle.config.rider);
+    if (!b.thigh_l) return;
+    m.updateWorldMatrix(true, false);
+    _rideQ.setFromRotationMatrix(m.matrixWorld);
+    for (const [side, thigh, calf, foot] of [[1, b.thigh_l, b.calf_l, b.foot_l], [-1, b.thigh_r, b.calf_r, b.foot_r]]) {
+      const down = rides && side > 0 ? vehicle.footDown : 0, [px, py, pz] = R.peg, [gx, gy, gz] = R.ground;
+      _v.set(side * (px + (gx - px) * down), py + (gy - py) * down, pz + (gz - pz) * down).applyMatrix4(m.matrixWorld);
+      thigh.getWorldPosition(_p);
+      calf.getWorldPosition(_w);
+      const reach = (_p.distanceTo(_w) + _w.distanceTo(foot.getWorldPosition(_ride))) * 0.985, d = _p.distanceTo(_v);
+      if (d > reach) _v.sub(_p).multiplyScalar(reach / d).add(_p);
+      solveTwoBone(thigh, calf, foot, _v, w, _w.set(side * 0.35, 0.55, 1).applyQuaternion(_rideQ).multiplyScalar(2).add(_p));
+    }
+    const sw = rides ? this.steeringWeight : w, held = rides ? vehicle.gripMatrix : m.matrixWorld;
+    if (sw < 0.01) return;
+    const grip = side => _ride.set(side * R.grip[0], R.grip[1], R.grip[2]).applyMatrix4(held);
+    b.upperarm_l.getWorldPosition(_v), b.upperarm_r.getWorldPosition(_w);
+    const shoulders = _v.add(_w).multiplyScalar(0.5), hips = b.thigh_l.getWorldPosition(_w).add(b.thigh_r.getWorldPosition(_p)).multiplyScalar(0.5);
+    const hands = _p.set(0, R.grip[1], R.grip[2]).applyMatrix4(held);
+    // inclinação do tronco: o menor ângulo que deixa os punhos ao alcance dos braços um pouco dobrados
+    const arm = (b.lowerarm_l.position.length() + b.hand_l.position.length()) * s * 0.86, across = Math.max(0, R.grip[0] - 0.17 * s);
+    const want = Math.sqrt(Math.max(0.01, arm * arm - across * across)), axis = _axis.set(1, 0, 0).applyQuaternion(_rideQ), spine = shoulders.sub(hips);
+    let lean = 0;
+    while (lean < R.lean && _ride.copy(spine).applyAxisAngle(axis, lean).add(hips).distanceTo(hands) > want) lean += 0.03;
+    if (lean) {
+      for (const name of ['spine_01', 'spine_02', 'spine_03']) rotateAboutWorld(b[name], axis, lean * sw / 3);
+      for (const name of ['neck_01', 'Head']) rotateAboutWorld(b[name], axis, -lean * sw * 0.4);   // olhando para a frente
+    }
+    for (const [side, upper, lower, hand] of [[1, b.upperarm_l, b.lowerarm_l, b.hand_l], [-1, b.upperarm_r, b.lowerarm_r, b.hand_r]]) {
+      upper.getWorldPosition(_p);
+      const pole = _w.set(side * 0.8, -0.7, -0.2).applyQuaternion(_rideQ).add(_p);                // cotovelos para fora e para baixo
+      solveTwoBone(upper, lower, hand, grip(side), sw, pole);
+    }
+  }
+
   #holdRod(grips, weight) {
     const b = this.model.bones, o = this.root.position;
     for (const [upper, lower, hand, p, side] of [[b.upperarm_r, b.lowerarm_r, b.hand_r, grips.right, -1], [b.upperarm_l, b.lowerarm_l, b.hand_l, grips.left, 1]]) {
@@ -622,6 +664,8 @@ export class Character {
 }
 
 const Y_AXIS = new Vector3(0, 1, 0);
+const _ride = new Vector3(), _axis = new Vector3(), _rideQ = new Quaternion();   // pose na moto
+
 /** Ossos que recebem ajustes procedurais (IK das mãos e pés, inclinação do tronco, olhar). */
 const PROCEDURAL_BONES = ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'upperarm_l', 'lowerarm_l', 'upperarm_r',
   'lowerarm_r', 'thigh_l', 'calf_l', 'thigh_r', 'calf_r'];
@@ -640,7 +684,15 @@ export function seatHip(cfg, kind = 'driver') {
     }
     Object.defineProperty(cfg, '_hip', { value: hip, enumerable: false });
   }
+  if (kind !== 'driver' && cfg.rider) return _hipMirror.set(0, ...cfg.rider.pillion.hip);   // garupa
   return kind === 'driver' ? hip : _hipMirror.set(-hip.x, hip.y, hip.z);
+}
+
+const pillions = new WeakMap();
+/** Pose da garupa no formato de config.rider: as mãos seguram a cintura de quem pilota. */
+function pillionPose(rider) {
+  if (!pillions.has(rider)) pillions.set(rider, { peg: rider.pillion.peg, ground: rider.pillion.peg, grip: [0.16, rider.hip[0] + 0.13, rider.hip[1] + 0.02], lean: 0.5 });
+  return pillions.get(rider);
 }
 const _hipMirror = new Vector3();
 

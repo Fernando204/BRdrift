@@ -3,10 +3,14 @@ import { characterLibrary } from './CharacterLibrary.js';
 import { Appearance } from './Appearance.js';
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { roomLit } from '../environment/RoomLight.js';
+import { lampLit } from '../vehicles/CityLight.js';
 
 /** Regiões do corpo (atributo _region gerado por tools/build_characters.mjs). */
 export const REGION = { SKIN: 0, SHIRT: 1, SLEEVE: 2, FOREARM: 3, PANTS: 4, SHIN: 5, SHOES: 6 };
 const REGION_COUNT = 7;
+
+/** Luz do lugar: a de teto dos salões e a das lâmpadas do mapa (postes, lojas, garagens), a mesma que os carros recebem. */
+const placeLit = m => lampLit(roomLit(m));
 
 // ------------------------------------------------------------------ material do corpo
 /**
@@ -61,7 +65,7 @@ roughnessFactor = mix(roughnessFactor, vRegionRough, vCloth);`)
 normal = normalize(mix(normal, nonPerturbedNormal, vCloth));`);
   };
   m.customProgramCacheKey = () => 'character-regions';
-  return roomLit(m);
+  return placeLit(m);
 }
 
 const materialCache = new Map();     // chave da aparência -> { material, users }
@@ -86,7 +90,7 @@ function hairMaterial(base, body, color) {
   const key = body + '|' + base.uuid + '|' + color;
   let m = hairCache.get(key);
   if (!m) {
-    m = roomLit(base.clone());
+    m = placeLit(base.clone());
     m.forceSinglePass = true;
     m.color = new Color(color);
     hairCache.set(key, m);
@@ -131,7 +135,7 @@ export class CharacterModel {
       if (!o.isMesh) return;
       const name = o.name;
       if (this.custom) {
-        for (const m of [].concat(o.material)) roomLit(m).forceSinglePass = true;   // cílios e sobrancelhas: uma passada
+        for (const m of [].concat(o.material)) placeLit(m).forceSinglePass = true;   // cílios e sobrancelhas: uma passada
         (name.includes('LOD') ? this.meshes.body1 : this.meshes.body0).push(o);   // "PlayerLOD", "GutoLOD"...
         if (o.morphTargetDictionary && 'eyeBlinkLeft' in o.morphTargetDictionary) this.morphs.push(o);
         return;
@@ -151,7 +155,7 @@ export class CharacterModel {
         o.material = hairMaterial(o.material, look.body, look.hairColor);
         this.meshes.detail.push(o);
       } else {
-        roomLit(o.material);
+        placeLit(o.material);
         this.meshes.detail.push(o);      // olhos
       }
     });

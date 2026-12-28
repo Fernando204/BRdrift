@@ -40,7 +40,7 @@ export class DriftTrail {
   // ------------------------------------------------------------------ skins
   /** Skin no carro em uso (id) ou null. */
   get worn() { return this.online ? this.game.session.look(this.game.carKey).skin || null : this.saved.worn[this.game.vehicleId] || null; }
-  get compatible() { return this.game.vehicleId !== 'actros'; }
+  get compatible() { return this.game.vehicleId !== 'actros' && !this.game.vehicle?.isMotorcycle; }
 
   async wear(id) {
     const g = this.game;
@@ -65,6 +65,7 @@ export class DriftTrail {
     if (g.race.busy) return 'Você está numa corrida. Termine ou desista dela primeiro.';
     if (g.freight.active) return 'Termine o frete primeiro.';
     if (g.delivery.order) return 'Termine a entrega primeiro.';
+    if (g.vehicle?.isMotorcycle) return 'As pistas de drift são só para carros: volte com um carro.';
     if (g.garages.stored) return 'Seu carro está na garagem: tire ele de lá primeiro.';
     return null;
   }

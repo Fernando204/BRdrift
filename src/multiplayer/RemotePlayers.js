@@ -1,8 +1,8 @@
 import { indicatorsLive } from '../vehicles/VehicleElectrics.js';
 import { smokeFromBits } from '../vehicles/TireHeat.js';
 import { Vector3, Box3, Mesh, BoxGeometry, MeshBasicMaterial } from 'three';
-import { Vehicle } from '../vehicles/Vehicle.js';
-import { VEHICLES } from '../vehicles/vehicles.config.js';
+import { createVehicle } from '../vehicles/createVehicle.js';
+import { vehicleConfig } from '../vehicles/registry.js';
 import { engineFor } from '../vehicles/engine/EngineModel.js';
 import { Character } from '../characters/Character.js';
 import { Appearance } from '../characters/Appearance.js';
@@ -17,6 +17,8 @@ const LABEL_RANGE = 160;       // m: nomes só aparecem perto
 const AIR_LABEL_RANGE = 1200;    // m: quem está voando se vê de mais longe
 const CAR_RADIUS = 1.0;        // colisão simples: dois círculos por carro (frente e traseira)
 const CAR_HALF = 1.05;
+const MOTO_RADIUS = 0.45;      // a moto é estreita: os mesmos dois círculos, menores
+const bodyRadius = config => (config?.kind === 'moto' ? MOTO_RADIUS : CAR_RADIUS);
 const PERSON_RADIUS = 0.32;
 const _rigPts = [];            // pontos [x, z, ...] dos círculos da carreta de um jogador (reaproveitado)
 const _v = new Vector3();
@@ -207,8 +209,10 @@ export class RemotePlayers {
     if (!p.vehicle || !p.taxiLevel) return;
     const model = p.vehicle.model, box = new Box3().setFromObject(model), root = p.vehicle.root;
     const top = Math.max(1.2, box.max.y - root.position.y);
-    p.sign = new Mesh(new BoxGeometry(0.55, 0.14, 0.2), new MeshBasicMaterial({ color: 0xffc928 }));
-    p.sign.position.set(0, top + 0.1, 0);
+    const rear = p.vehicle.isMotorcycle && p.vehicle.config.wheels.rear;   // moto não tem teto: a placa vai atrás da rabeta
+    p.sign = new Mesh(rear ? new BoxGeometry(0.28, 0.1, 0.05) : new BoxGeometry(0.55, 0.14, 0.2), new MeshBasicMaterial({ color: 0xffc928 }));
+    if (rear) p.sign.position.set(0, rear.radius * 2 + 0.12, rear.at[1] - rear.radius * 1.05);
+    else p.sign.position.set(0, top + 0.1, 0);
     model.add(p.sign);
   }
 
@@ -240,7 +244,7 @@ export class RemotePlayers {
   }
 
   async #loadCar(p) {
-    const carId = VEHICLES[p.look?.carId] ? p.look.carId : 'chevette';
+    const carId = vehicleConfig(p.look?.carId) ? p.look.carId : 'chevette';
     const token = (p.loading = {});
     const gltf = await this.vehicles.acquireModel(carId);
     if (p.loading !== token || !this.players.has(p.id)) {   // saiu ou trocou de carro enquanto carregava
@@ -248,7 +252,7 @@ export class RemotePlayers {
       return;
     }
     this.#unloadCar(p);
-    p.vehicle = new Vehicle(gltf, VEHICLES[carId], { remote: true, assets: this.vehicles.assets });
+    p.vehicle = createVehicle(gltf, vehicleConfig(carId), { remote: true, assets: this.vehicles.assets });
     p.carId = carId;
     p.vehicle.applyLook(p.look);
     p.vehicle.setNeonNight(this.neonNight);
@@ -349,12 +353,12 @@ export class RemotePlayers {
     let nearest = null, nearestDistance = Infinity;
     for (const p of this.players.values()) {
       if (!p.vehicle || p.noCar || p.onFoot !== false || p.passengerDriverId || p.boatRole || this.driverPassenger.has(p.id) || !this.#here(p)) continue;
-      const state = p.proxy.state, stand = VEHICLES[p.carId].door.standPoint;
+      const state = p.proxy.state, stand = vehicleConfig(p.carId).door.standPoint;
       const lx = -stand[0], lz = stand[1], c = Math.cos(state.h), s = Math.sin(state.h);
       const x = state.x + lx * c + lz * s, z = state.z - lx * s + lz * c;
       const distance = Math.hypot(body.x - x, body.z - z);
       if (distance <= 1.8 && distance < nearestDistance) {
-        nearest = { id: p.id, vehicle: p.vehicle, state, config: VEHICLES[p.carId] };
+        nearest = { id: p.id, vehicle: p.vehicle, state, config: vehicleConfig(p.carId) };
         nearestDistance = distance;
       }
     }
@@ -456,7 +460,7 @@ export class RemotePlayers {
   }
 
   #updateRig(p, A, B, k, footA, footB, dt) {
-    const cfg = VEHICLES[p.carId]?.trailer, rb = cfg && this.#rigOf(B, footB), view = p.rigView;
+    const cfg = vehicleConfig(p.carId)?.trailer, rb = cfg && this.#rigOf(B, footB), view = p.rigView;
     if (!rb) return void (view && this.#dropRig(p));
     if (!view) return void (p.rigToken || this.#makeRig(p, cfg));
     const ra = this.#rigOf(A, footA) || rb, s = p.proxy.state, rig = view.rig;
@@ -483,7 +487,7 @@ export class RemotePlayers {
 
   /** Círculos de colisão ao longo da carreta de um jogador (mundo). */
   #rigCircles(p, out) {
-    const view = p.rigView, cfg = VEHICLES[p.carId]?.trailer;
+    const view = p.rigView, cfg = vehicleConfig(p.carId)?.trailer;
     if (!view || !cfg || !view.rig.root.visible || view.h === undefined) return;
     const sh = Math.sin(view.h), ch = Math.cos(view.h);
     for (const dz of cfg.collisionPoints) out.push(view.x + sh * dz, view.z + ch * dz);
@@ -494,7 +498,7 @@ export class RemotePlayers {
    * entrada progressiva do seu carro, e o alívio do turbo quando ele tira o pé (só se o carro tem turbo).
    */
   #updatePerformance(p, f, onFoot, dt) {
-    const tuning = VEHICLES[p.carId]?.tuning, s = p.proxy.state;
+    const tuning = vehicleConfig(p.carId)?.tuning, s = p.proxy.state;
     const nitroOn = !onFoot && !!(f & STATE_FLAGS.NITRO);
     if (nitroOn && !p.nitroOn) this.onNitroStart?.(p);
     p.nitroOn = nitroOn;
@@ -512,7 +516,7 @@ export class RemotePlayers {
     }
     const throttle = !onFoot && !!(f & STATE_FLAGS.THROTTLE);
     if (p.throttle && !throttle && tuning && Math.abs(s.vf) > 8) {
-      const level = Math.max(0, Math.min(3, p.look?.turbo | 0)), config = VEHICLES[p.carId];
+      const level = Math.max(0, Math.min(3, p.look?.turbo | 0)), config = vehicleConfig(p.carId);
       // motor modelado: a pressão que o turbo dele mantém (kit, peças e o ajuste da ECU, como no carro dele)
       const e = engineFor(config, { engine: p.look?.engine, turbo: level, parts: p.look?.parts, boost: p.look?.boost });
       const bar = e ? e.boostTarget
@@ -539,7 +543,7 @@ export class RemotePlayers {
       burn.vx[i] = ch * side + sh * spin, burn.vz[i] = -sh * side + ch * spin;
       burn.rub[i] = burn.level[i] * 12;
     }
-    if (p.vehicle.root.visible) this.smoke.emitCar(p, VEHICLES[p.carId].tireContacts, s, burn, this.pavedAt, dt);
+    if (p.vehicle.root.visible) this.smoke.emitCar(p, vehicleConfig(p.carId).tireContacts, s, burn, this.pavedAt, dt);
   }
 
   /** O nitro dos outros mais alto que se ouve daqui (0..1, cai com a distância). */
@@ -636,23 +640,24 @@ export class RemotePlayers {
    * quem está a pé é um círculo pequeno (o carro para em vez de atravessar a pessoa).
    * Só o seu carro é empurrado (cada cliente cuida do próprio), perdendo velocidade na direção do impacto.
    */
-  collideLocal(state) {
+  collideLocal(state, config) {
+    const own = bodyRadius(config);
     for (const p of this.players.values()) {
       if (!p.vehicle || p.passengerDriverId || p.boatRole || !p.snapshots.length || !this.#here(p)) continue;
-      const o = p.proxy.state;
+      const o = p.proxy.state, other = bodyRadius(vehicleConfig(p.carId));
       for (const sa of [-1, 1]) {
         const ax = state.x + Math.sin(state.h) * CAR_HALF * sa, az = state.z + Math.cos(state.h) * CAR_HALF * sa;
         for (const sb of [-1, 1]) {
           if (p.noCar) break;                    // carro guardado na garagem: não está na rua
-          pushCircle(state, ax, az, o.x + Math.sin(o.h) * CAR_HALF * sb, o.z + Math.cos(o.h) * CAR_HALF * sb, CAR_RADIUS * 2);
+          pushCircle(state, ax, az, o.x + Math.sin(o.h) * CAR_HALF * sb, o.z + Math.cos(o.h) * CAR_HALF * sb, own + other);
         }
-        if (p.onFoot) pushCircle(state, ax, az, p.foot.x, p.foot.z, CAR_RADIUS + PERSON_RADIUS);
+        if (p.onFoot) pushCircle(state, ax, az, p.foot.x, p.foot.z, own + PERSON_RADIUS);
       }
       // carreta do outro jogador: círculos ao longo dela contra os dois círculos do seu carro
       _rigPts.length = 0;
       this.#rigCircles(p, _rigPts);
       for (let i = 0; i < _rigPts.length; i += 2) {
-        for (const sa of [-1, 1]) pushCircle(state, state.x + Math.sin(state.h) * CAR_HALF * sa, state.z + Math.cos(state.h) * CAR_HALF * sa, _rigPts[i], _rigPts[i + 1], CAR_RADIUS + 1.35);
+        for (const sa of [-1, 1]) pushCircle(state, state.x + Math.sin(state.h) * CAR_HALF * sa, state.z + Math.cos(state.h) * CAR_HALF * sa, _rigPts[i], _rigPts[i + 1], own + 1.35);
       }
     }
   }
@@ -661,7 +666,7 @@ export class RemotePlayers {
   collideBody(body) {
     for (const p of this.players.values()) {
       if (!p.vehicle || p.passengerDriverId || p.boatRole || !p.snapshots.length || !this.#here(p)) continue;
-      if (!p.noCar) CollisionSystem.circleVsVehicle(body, PERSON_RADIUS, p.proxy.state, VEHICLES[p.carId].bodyHalfSize);
+      if (!p.noCar) CollisionSystem.circleVsVehicle(body, PERSON_RADIUS, p.proxy.state, vehicleConfig(p.carId).bodyHalfSize);
       _rigPts.length = 0;
       this.#rigCircles(p, _rigPts);
       for (let i = 0; i < _rigPts.length; i += 2) pushCircle(body, body.x, body.z, _rigPts[i], _rigPts[i + 1], PERSON_RADIUS + 1.35);

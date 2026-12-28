@@ -210,7 +210,7 @@ public class TuningService {
     }
 
     private static OwnedCar owned(UserAccount user, String carId) {
-        return user.car(carId).orElseThrow(() -> ApiException.badRequest("not_owned", "Você não tem esse carro."));
+        return br.com.cargame.garage.GarageService.carOnly(user.car(carId).orElseThrow(() -> ApiException.badRequest("not_owned", "Você não tem esse carro.")));
     }
 
     private static void charge(UserAccount user, long cost) {

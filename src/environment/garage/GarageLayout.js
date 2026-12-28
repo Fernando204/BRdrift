@@ -70,6 +70,12 @@ export const INTERIOR_WALK_DOOR = Object.freeze({ x0: 6.45, x1: 7.55, height: 2.
 /** Vagas, lado a lado: o carro (centro) fica aqui, de frente para o portão. */
 export const INTERIOR_BAYS = Object.freeze([-6.6, -2.2, 2.2, 6.6].map((x, index) => Object.freeze({ index, x, z: -2.8 })));
 export const BAY_WIDTH = 4.4;
+/**
+ * Vagas de moto, no canto livre da frente, à esquerda do portão: lado a lado, com a traseira para a parede da frente e a
+ * roda dianteira para o corredor (é por ali que se chega nelas). Exclusivas das motos, como as de carro são dos carros.
+ */
+export const INTERIOR_MOTO_BAYS = Object.freeze([-7.45, -6.25, -5.05, -3.85].map((x, index) => Object.freeze({ index, x, z: 5.7, h: Math.PI })));
+export const MOTO_BAY_WIDTH = 1.2;
 /** Quem entra a pé aparece aqui (logo depois da porta), olhando para os carros. */
 export const INTERIOR_SPAWN = Object.freeze({ x: 7.0, z: 5.7, h: Math.PI });
 /** Diante da porta, por dentro: aqui aparece SAIR A PÉ. */
@@ -81,7 +87,7 @@ export const TRANSPORT_ZONE = Object.freeze({ x0: 3.6, x1: 5.85, z0: 4.6, z1: 7.
 export const INTERIOR_FURNITURE = Object.freeze([
   Object.freeze([-9.35, -6.2, -8.55, 3.6]),     // estantes da parede esquerda
   Object.freeze([8.55, -6.6, 9.35, -4.2]),      // armário de ferramentas (parede direita)
-  Object.freeze([-9.35, 4.6, -8.1, 6.4]),       // pilha de pneus
+  Object.freeze([-9.35, 3.75, -8.35, 6.4]),     // pilhas de pneus
   Object.freeze([8.45, 0.6, 9.35, 2.1]),        // tambores de óleo
 ]);
 
@@ -175,6 +181,11 @@ export function interiorWalls() {
 export function atInteriorExit(x, z) {
   const E = EXIT_ZONE;
   return x > E.x0 && x < E.x1 && z > E.z0 && z < E.z1;
+}
+
+/** Onde o piloto fica em pé junto da moto da vaga: na frente dela, no corredor. */
+export function motoBaySide(bay) {
+  return { x: bay.x, z: bay.z - 1.75 };
 }
 
 /** Diante do quadro do transporte (botão TRANSPORTAR CARROS)? */

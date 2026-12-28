@@ -67,6 +67,17 @@ class RoomRaceTest {
                 new Random(3), id -> id.equals("taxista"));
     }
 
+    @Test
+    void motoNaoEntraEmCorrida() throws Exception {
+        RoomTaxiTest.Client c = client("motoqueiro", "yzf_r1");
+        ProfileService.Look l = c.player.look();
+        c.player.look(new ProfileService.Look(l.id(), l.carId(), l.garage(), l.bay(), l.colors(), 0, l.kit(), l.kitOwned(), null, l.wheelsOwned(),
+                0, 0, false, 0, Map.of(), Map.of(), null, false, null, 0, 0, null, List.of(), null, null, null, List.of(), null, null, null, null,
+                List.of(), null, null, "moto"));
+        var e = org.junit.jupiter.api.Assertions.assertThrows(br.com.cargame.common.ApiException.class, () -> race.open(c.player, RACE.id()));
+        org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("só de carro"));
+    }
+
     RoomTaxiTest.Client client(String id, String carId) throws Exception {
         RoomTaxiTest.Client c = new RoomTaxiTest.Client(id, room);
         c.player.look(new ProfileService.Look(id + "-car", carId, "salto-1", 0, Map.of(), 0, List.of(), List.of(), null, List.of(),

@@ -271,7 +271,7 @@ function bakeFar(frames, lists, ctx) {
     for (const item of items) {
       const { mesh, material: m } = item;
       if (mesh.userData.lensLayer) continue;
-      const lamp = m.isMeshStandardMaterial && item.geometry.attributes.normal && isPlainShader(m) ? lampOf(m, ctx) : -1;
+      const lamp = m.isMeshStandardMaterial && item.geometry.attributes.normal && (isPlainShader(m) || m.userData.maskedPaint) ? lampOf(m, ctx) : -1;
       const lens = mesh.userData.lens, cut = m.alphaTest > 0 || (m.transparent && (m.map || m.alphaMap));
       const matrix = new Matrix4().multiplyMatrices(toBody, item.matrix);
       if (lamp < 0 || cut) { own.push({ ...item, matrix }); continue; }
@@ -348,7 +348,7 @@ function flatColor(item) {
 
 /** Cor da textura em cada vértice (só de longe, quando ela já não se distingue). */
 function textureColor(item) {
-  const { material: m, geometry } = item, entry = m.map && readImage(m.map), T = geometry.attributes.uv;
+  const { material: m, geometry } = item, entry = m.map && !m.userData.maskedPaint && readImage(m.map), T = geometry.attributes.uv;
   if (!entry || !T) return null;
   const map = m.map, uv = new Vector2(), data = entry.data;
   if (map.matrixAutoUpdate) map.updateMatrix();

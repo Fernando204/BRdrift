@@ -46,6 +46,8 @@ public class Player {
     public void signal() { signalAt = System.currentTimeMillis(); }
     public WebSocketSession session() { return session; }
     public Look look() { return look; }
+    /** O veículo em uso é uma moto? (corridas e disputas são só de carro) */
+    public boolean motorcycle() { return look != null && look.motorcycle(); }
     public void look(Look look) { this.look = look; }
     public Room room() { return room; }
     public void room(Room room) { this.room = room; }

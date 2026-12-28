@@ -4,12 +4,12 @@ import {
 import { MeshBatcher, canvasTexture, noise } from '../club/ClubGeometry.js';
 import { pushOutOfRect } from '../club/ClubLayout.js';
 import {
-  INTERIOR as I, INTERIOR_CAR_DOOR as CD, INTERIOR_WALK_DOOR as WD, INTERIOR_BAYS, BAY_WIDTH, INTERIOR_FURNITURE, TRANSPORT_BOARD as TB, interiorWalls,
+  INTERIOR as I, INTERIOR_CAR_DOOR as CD, INTERIOR_WALK_DOOR as WD, INTERIOR_BAYS, BAY_WIDTH, INTERIOR_MOTO_BAYS, MOTO_BAY_WIDTH, INTERIOR_FURNITURE, TRANSPORT_BOARD as TB, interiorWalls,
 } from './GarageLayout.js';
 
 export const INTERIOR_FLOOR_Y = 0.02;
 const BODY_R = 0.32;          // raio do corpo de quem anda (o mesmo do controle a pé)
-const TIRES = [[-8.75, 5.05], [-8.75, 5.95], [-8.0, 5.5]];   // pilhas de pneus (círculos sólidos)
+const TIRES = [[-8.75, 5.05], [-8.75, 5.95], [-8.75, 4.15]];   // pilhas de pneus (círculos sólidos)
 const MID_Z = (I.z0 + I.z1) / 2;
 
 /** Retângulo [x0, z0, x1, z1] no formato girado usado por pushOutOfRect. */
@@ -18,7 +18,7 @@ const SOLIDS = [...interiorWalls(), ...INTERIOR_FURNITURE].map(box);
 
 /**
  * Interior das garagens (um cenário próprio, como a boate e o prédio do protagonista): um galpão fechado com
- * as 4 vagas lado a lado, faixas e números pintados no piso, batentes de roda, estantes com caixas, armário de
+ * as 4 vagas de carro lado a lado e as 4 de moto no canto da frente, faixas e números pintados no piso, batentes de roda, estantes com caixas, armário de
  * ferramentas, pneus, tambores de óleo, luminárias, o portão dos carros (fechado) e a porta de pedestre com a
  * placa SAÍDA. É o mesmo para as 6 garagens: só o letreiro do fundo muda (setSite). Os carros guardados
  * ficam com o GarageManager (DisplayCars nesta cena); aqui eles só entram na colisão (setCars).
@@ -171,6 +171,10 @@ export class GarageInterior {
       g.fillStyle = '#e0312c', g.beginPath(), g.moveTo(130, 178), g.lineTo(134, 158), g.lineTo(168, 152), g.lineTo(192, 132), g.lineTo(246, 132), g.lineTo(272, 154), g.lineTo(302, 160), g.lineTo(304, 178), g.closePath(), g.fill();
       for (const [x, y, r, c] of [[162, 178, 11, '#0b0d10'], [272, 178, 11, '#0b0d10'], [150, 206, 15, '#c9ced4'], [186, 206, 15, '#c9ced4'], [376, 206, 15, '#c9ced4']]) g.fillStyle = c, g.beginPath(), g.arc(x, y, r, 0, 7), g.fill();
     }, { wrap: false });
+    const motos = canvasTexture(512, 128, (g, w, h) => {
+      g.fillStyle = '#ff7a1a', g.fillRect(0, 0, w, h), g.fillStyle = '#16130f', g.fillRect(8, 8, w - 16, h - 16);
+      g.fillStyle = '#ffffff', g.font = '900 64px "Arial Black", Arial', g.textAlign = 'center', g.textBaseline = 'middle', g.fillText('MOTOS', w / 2, h / 2 + 4);
+    }, { wrap: false });
     this.signCanvas = document.createElement('canvas');
     this.signCanvas.width = 1024, this.signCanvas.height = 192;
     this.signTexture = canvasTexture(4, 4, () => {}, { wrap: false });
@@ -190,6 +194,7 @@ export class GarageInterior {
       hazard: lit(0xffffff, hazard, 0.25, { roughness: 0.6 }),
       door: lit(0x2d4f3c, null, 0.15, { roughness: 0.5, metalness: 0.4 }),
       handle: lit(0xc9ced4, null, 0.2, { roughness: 0.3, metalness: 0.8 }),
+      motos: this.#mat(new MeshStandardMaterial({ map: motos, emissive: new Color(0.5, 0.5, 0.5), emissiveMap: motos, roughness: 0.5 })),
       exit: this.#mat(new MeshBasicMaterial({ map: exit })),
       transport: this.#mat(new MeshStandardMaterial({ map: transport, emissive: new Color(0.6, 0.6, 0.6), emissiveMap: transport, roughness: 0.4 })),
       sign: this.#mat(new MeshStandardMaterial({ map: this.signTexture, emissive: new Color(0.55, 0.55, 0.55), emissiveMap: this.signTexture, roughness: 0.4 })),
@@ -219,6 +224,17 @@ export class GarageInterior {
       for (let k = 0; k < uv.count; k++) uv.setX(k, (bay.index + uv.getX(k)) / 4);
       deco.add(m.numbers, geo, bay.x, y + 0.008, 0.25, -Math.PI / 2, 0, 0);
     }
+    // vagas de moto: faixas brancas, apoio de cavalete e a plaquinha de cada uma na parede da frente
+    const M0 = INTERIOR_MOTO_BAYS[0], MW = MOTO_BAY_WIDTH, mz0 = M0.z - 1.35, mz1 = I.z1 - W - 0.05;
+    for (let k = 0; k <= INTERIOR_MOTO_BAYS.length; k++) deco.floor(m.white, 0.08, mz1 - mz0, M0.x - MW / 2 + k * MW, y + 0.004, (mz0 + mz1) / 2);
+    deco.floor(m.white, INTERIOR_MOTO_BAYS.length * MW + 0.08, 0.08, M0.x + MW * 1.5, y + 0.004, mz0);
+    INTERIOR_MOTO_BAYS.forEach((bay, i) => {
+      deco.box(m.steel, 0.3, 0.02, 0.3, bay.x, y, bay.z - 0.05);
+      const geo = new PlaneGeometry(0.62, 0.62), uv = geo.attributes.uv;
+      for (let k = 0; k < uv.count; k++) uv.setX(k, (i + uv.getX(k)) / 4);
+      deco.add(m.numbers, geo, bay.x, y + 0.008, mz0 - 0.42, -Math.PI / 2, 0, Math.PI);
+    });
+    deco.plane(m.motos, 2.6, 0.65, M0.x + MW * 1.5, 2.1, I.z1 - W - 0.03, 0, Math.PI, 0);
     // faixa zebrada diante do portão (por dentro)
     deco.floor(m.hazard, CD.x1 - CD.x0, 0.6, (CD.x0 + CD.x1) / 2, y + 0.004, I.z1 - W - 0.4, 0, 1);
     // paredes (só a face de dentro), barrado verde e faixa amarela

@@ -263,23 +263,26 @@ public class UserAccount {
                 .or(() -> cars.stream().filter(c -> key.equals(c.getCarId())).findFirst());
     }
 
-    /** Carros guardados numa garagem (o carro em uso conta na garagem dele). */
-    public long carsIn(String garage) {
-        return cars.stream().filter(c -> garage.equals(c.getGarage())).count();
+    /** Carros guardados numa garagem (o carro em uso conta na garagem dele). As motos têm as próprias vagas. */
+    public long carsIn(String garage) { return countIn(garage, false); }
+
+    /** Carros (ou motos) guardados numa garagem. */
+    public long countIn(String garage, boolean motorcycles) {
+        return cars.stream().filter(c -> c.isMotorcycle() == motorcycles && garage.equals(c.getGarage())).count();
     }
 
-    /** Primeiro box livre da garagem (o do carro em uso fica reservado), ou -1 se está cheia. */
-    public int freeBay(String garage, int capacity) {
+    /** Primeira vaga livre de carro (ou de moto) da garagem (a do veículo em uso fica reservada), ou -1 se não há. */
+    public int freeBay(String garage, int capacity, boolean motorcycles) {
         for (int bay = 0; bay < capacity; bay++) {
             final int b = bay;
-            if (cars.stream().noneMatch(c -> garage.equals(c.getGarage()) && c.getBay() != null && c.getBay() == b)) return bay;
+            if (cars.stream().noneMatch(c -> c.isMotorcycle() == motorcycles && garage.equals(c.getGarage()) && c.getBay() != null && c.getBay() == b)) return bay;
         }
         return -1;
     }
 
-    /** Guarda o carro no primeiro box livre da garagem (quem chama já conferiu que há vaga). */
+    /** Guarda o carro (ou a moto) na primeira vaga livre do tipo dele (quem chama já conferiu que há vaga). */
     public void park(OwnedCar car, String garage, int capacity) {
         car.setGarage(null);
-        car.park(garage, Math.max(0, freeBay(garage, capacity)));
+        car.park(garage, Math.max(0, freeBay(garage, capacity, car.isMotorcycle())));
     }
 }

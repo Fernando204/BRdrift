@@ -1,9 +1,9 @@
 import { $ } from '../utils/Helpers.js';
-import { VEHICLES } from '../vehicles/vehicles.config.js';
+import { isMotorcycle, vehicleConfig } from '../vehicles/registry.js';
 import { DEFAULT_NEON_COLOR, NEON_PALETTE } from '../vehicles/Neon.js';
 import { normalizeFairyLights } from '../vehicles/FairyLights.js';
 import { FairyLightsPicker, fairyLightsName } from './FairyLightsPicker.js';
-import { colorName, FINISHES, swatchOf, typeOf, withType } from '../vehicles/Finishes.js';
+import { colorName, FINISHES, hexOf, swatchOf, typeOf, withType } from '../vehicles/Finishes.js';
 import { renderPaintTypes } from './PaintTypes.js';
 import { ORIGINAL, rimSizes, tireSize, wheelSetup } from '../vehicles/WheelSize.js';
 
@@ -61,7 +61,7 @@ export class Garage {
       const b = e.target.closest('button[data-type]');
       if (!b) return;
       this.paintType = b.dataset.type;
-      if (this.full) this.#preview();
+      if (this.full || this.moto) this.#preview();
       this.#renderPalette();
     });
     $('garage-type-only').addEventListener('click', () => this.#applyTypeOnly());
@@ -161,6 +161,9 @@ export class Garage {
   /** O carro em uso na conta (pelo id: pode haver dois do mesmo modelo). */
   get look() { return this.session.look(this.game.carKey); }
 
+  /** Moto: uma peça só (Pintura), que acompanha a cor escolhida; nada de kit, rodas, altura, neon ou pisca-pisca. */
+  get moto() { return isMotorcycle(this.carId); }
+
   /** Cor escolhida com o tipo de pintura. */
   get paint() { return withType(this.color, this.paintType); }
 
@@ -169,6 +172,7 @@ export class Garage {
     this.pending = {};
     this.full = false;
     this.paintType = typeOf(this.#bodyColor()).id;
+    if (this.moto) this.color = hexOf(this.#bodyColor());
     this.lowering = this.look.lowering || 0;
     this.kit = [...(this.look.kit || [])];
     this.wheels = this.#paidWheels();
@@ -186,7 +190,7 @@ export class Garage {
 
   #pickColor(hex) {
     this.color = hex;
-    if (this.full) this.#preview();
+    if (this.full || this.moto) this.#preview();
     this.#renderPalette();
   }
 
@@ -218,6 +222,7 @@ export class Garage {
   #wanted() {
     const car = this.session.carInfo(this.carId);
     if (!car) return {};
+    if (this.moto) return this.paint.toLowerCase() === this.#bodyColor().toLowerCase() ? {} : { Pintura: this.paint };
     if (this.full) return Object.fromEntries([...car.parts.map(p => p.id), ...this.kit].map(id => [id, this.paint]));
     return this.pending;
   }
@@ -261,12 +266,12 @@ export class Garage {
 
   /** Peças pintáveis originais que somem com as peças do kit indicadas. */
   #replacedBy(kit) {
-    const defs = VEHICLES[this.carId]?.bodyKit || {};
+    const defs = vehicleConfig(this.carId)?.bodyKit || {};
     return new Set(kit.flatMap(id => defs[id]?.replaces || []));
   }
 
   #paidWheels() {
-    return wheelSetup(VEHICLES[this.carId], this.look);
+    return wheelSetup(vehicleConfig(this.carId), this.look);
   }
 
   /** Escolhas de roda como a conta as guarda (null na traseira: igual à dianteira). */
@@ -304,7 +309,7 @@ export class Garage {
 
   #costs() {
     const s = this.session, look = this.look;
-    const paint = s.paintCost(this.carId, look.colors, this.full ? {} : this.pending, this.full ? this.paint : null, this.kit);
+    const paint = s.paintCost(this.carId, look.colors, this.full ? {} : this.moto ? this.#wanted() : this.pending, this.full ? this.paint : null, this.kit);
     const height = s.suspensionCost(this.carId, look.lowering || 0, this.lowering);
     const kit = s.kitCost(this.carId, look.kitOwned || [], this.kit);
     const wheels = s.wheelItems(look, this.wheels).reduce((sum, [, price]) => sum + price, 0);
@@ -325,9 +330,12 @@ export class Garage {
   }
 
   render() {
-    const s = this.session, car = s.carInfo(this.carId), cfg = VEHICLES[this.carId];
+    const s = this.session, car = s.carInfo(this.carId), cfg = vehicleConfig(this.carId);
     if (!car || !s.profile) return;
-    const look = this.look, price = s.catalog.paintPartPrice;
+    const look = this.look, price = s.catalog.paintPartPrice, moto = this.moto;
+    $('garage-type-only').hidden = $('garage-pecas').hidden = $('garage-efeitos').hidden = moto;
+    $('garage-moto-paint').hidden = !moto;
+    $('moto-paint-price').textContent = price;
     $('part-price').textContent = price;
     $('cm-price').textContent = s.catalog.suspensionPricePerCm;
     $('paint-note').textContent = this.full ? 'carro inteiro' : '';
@@ -347,7 +355,7 @@ export class Garage {
     }).join('');
 
     this.#renderKit(car, look);
-    this.#renderWheels(look);
+    if (!moto) this.#renderWheels(look);
 
     const maxCm = car.maxDropCm, cm = Math.round(this.lowering * maxCm);
     $('garage-height').value = Math.round(this.lowering * 100);
@@ -355,7 +363,7 @@ export class Garage {
     $('garage-height').title = `Até −${maxCm} cm`;
 
     const { paint, height, total } = this.#costs(), lines = [];
-    if (paint) lines.push([this.full ? 'Pintura completa (−10%)' : `Pintura (${Object.keys(this.pending).length} peça(s))`, paint]);
+    if (paint) lines.push([this.full ? 'Pintura completa (−10%)' : moto ? 'Pintura da moto' : `Pintura (${Object.keys(this.pending).length} peça(s))`, paint]);
     lines.push(...this.#kitLines(car, look));
     if (this.#wheelsChanged()) lines.push(...this.#wheelLines(look));
     if (height) lines.push([`Suspensão (${cm ? '−' + cm + ' cm' : 'original'})`, height]);
@@ -394,7 +402,7 @@ export class Garage {
 
   /** Rodas: "Original" e as que podem ir no carro, com o preço ou "comprada". */
   #renderWheels(look) {
-    const list = this.session.wheelsFor(this.carId), owned = look.wheelsOwned || [], paid = this.#paidWheels(), cfg = VEHICLES[this.carId];
+    const list = this.session.wheelsFor(this.carId), owned = look.wheelsOwned || [], paid = this.#paidWheels(), cfg = vehicleConfig(this.carId);
     const axles = this.axle === 'both' ? ['front', 'rear'] : [this.axle], name = id => list.find(w => w.id === id)?.name || 'Original';
     const has = (setup, key, value) => axles.every(a => setup[a][key] === value);
     // eixos: o que está em cada um, com a medida do pneu
@@ -480,7 +488,7 @@ export class Garage {
         spent += r.cost;
       }
       if (paint) {
-        const r = this.full ? await api.paint(carId, null, this.paint) : await api.paint(carId, this.pending, null);
+        const r = this.full ? await api.paint(carId, null, this.paint) : await api.paint(carId, this.#wanted(), null);
         this.session.set(r.profile);
         spent += r.cost;
       }

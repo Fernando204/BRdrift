@@ -54,7 +54,7 @@ public class GarageService {
         String garage = catalog.garages().starting().get(0);
         if (!user.getGarages().contains(garage)) user.getGarages().add(0, garage);
         OwnedCar car = new OwnedCar(ProfileService.newCarId(user), carId, null);
-        user.park(car, garage, catalog.garages().capacity());
+        user.park(car, garage, catalog.garages().capacity(false));
         user.getCars().add(car);
         user.setSelectedCar(car.getId());
         users.save(user);
@@ -80,11 +80,12 @@ public class GarageService {
         UserAccount user = profiles.user(userId);
         ownedGarage(user, garage);
         OwnedCar current = user.car(user.getSelectedCar())
-                .orElseThrow(() -> ApiException.badRequest("no_car", "Você não está usando nenhum carro."));
-        if (garage.equals(current.getGarage())) throw ApiException.conflict("already_here", "Esse carro já está guardado aqui.");
-        if (user.carsIn(garage) >= catalog.garages().capacity())
-            throw ApiException.badRequest("garage_full", "A " + garageName(garage) + " está cheia.");
-        user.park(current, garage, catalog.garages().capacity());
+                .orElseThrow(() -> ApiException.badRequest("no_car", "Você não está usando nenhum veículo."));
+        if (garage.equals(current.getGarage())) throw ApiException.conflict("already_here", "Esse veículo já está guardado aqui.");
+        boolean moto = current.isMotorcycle();
+        if (user.countIn(garage, moto) >= catalog.garages().capacity(moto))
+            throw ApiException.badRequest("garage_full", "As vagas de " + (moto ? "moto" : "carro") + " da " + garageName(garage) + " estão ocupadas.");
+        user.park(current, garage, catalog.garages().capacity(moto));
         users.save(user);
     }
 
@@ -105,10 +106,13 @@ public class GarageService {
             if (garage.equals(car.getGarage())) throw ApiException.conflict("already_here", "Esse carro já está na " + garageName(garage) + ".");
             cost += g.transportPrice(car.getGarage(), garage);
         }
-        if (user.carsIn(garage) + cars.size() > g.capacity())
-            throw ApiException.badRequest("garage_full", "Não cabem mais " + cars.size() + " carro(s) na " + garageName(garage) + ".");
+        for (boolean moto : new boolean[] {false, true}) {
+            long more = cars.stream().filter(c -> c.isMotorcycle() == moto).count();
+            if (more > 0 && user.countIn(garage, moto) + more > g.capacity(moto))
+                throw ApiException.badRequest("garage_full", "Não cabem mais " + more + (moto ? " moto(s)" : " carro(s)") + " na " + garageName(garage) + ".");
+        }
         charge(user, cost);
-        for (OwnedCar car : cars) user.park(car, garage, g.capacity());
+        for (OwnedCar car : cars) user.park(car, garage, g.capacity(car.isMotorcycle()));
         users.save(user);
         return cost;
     }
@@ -157,6 +161,7 @@ public class GarageService {
     public long paint(String userId, String carKey, Map<String, String> requested, String fullColor) {
         UserAccount user = profiles.user(userId);
         OwnedCar owned = owned(user, carKey);
+        if (owned.isMotorcycle()) return paintMotorcycle(user, owned, requested, fullColor);
         CarCatalog.Car car = catalog.get(owned.getCarId());
         Map<String, String> colors = owned.getColors();
         Map<String, String> wanted = requested == null ? Map.of() : requested;
@@ -176,6 +181,21 @@ public class GarageService {
             owned.getKit().stream().filter(id -> paintable(car, id)).forEach(id -> colors.put(id, fullColor.toLowerCase()));
         } else wanted.forEach((part, hex) -> colors.put(part, hex.toLowerCase()));
         owned.setSkin(null);                       // a tinta nova aparece: a skin volta para o inventário
+        users.save(user);
+        return cost;
+    }
+
+    /** Uma moto tem uma peça só, a pintura: custa como uma peça de carro, e repetir a cor que ela já tem é de graça. */
+    private long paintMotorcycle(UserAccount user, OwnedCar owned, Map<String, String> requested, String fullColor) {
+        String part = MotorcycleService.PAINT_PART;
+        if (fullColor == null && requested != null && !Set.of(part).containsAll(requested.keySet())) throw ApiException.badRequest("unknown_part", "A moto só tem a peça Pintura.");
+        String paint = fullColor != null ? fullColor : requested == null ? null : requested.get(part);
+        if (paint == null) throw ApiException.badRequest("nothing_to_paint", "Escolha a cor da moto.");
+        if (!PAINT.matcher(paint).matches()) throw ApiException.badRequest("invalid_color", "Cor inválida.");
+        String now = owned.getColors().getOrDefault(part, catalog.motorcycle(owned.getCarId()).orElseThrow().colors().get(0));
+        long cost = paint.equalsIgnoreCase(now) ? 0 : economy.paintPartPrice();
+        charge(user, cost);
+        owned.getColors().put(part, paint.toLowerCase());
         users.save(user);
         return cost;
     }
@@ -310,7 +330,7 @@ public class GarageService {
         if (color == null || !HEX.matcher(color).matches())
             throw ApiException.badRequest("invalid_neon_color", "Cor do neon inválida.");
         UserAccount user = profiles.user(userId);
-        OwnedCar owned = owned(user, carKey);
+        OwnedCar owned = carOnly(owned(user, carKey));
         owned.setNeonEnabled(enabled);
         owned.setNeonColor(color.toLowerCase());
         users.save(user);
@@ -322,13 +342,19 @@ public class GarageService {
         if (style != null && !FAIRY_LIGHTS.matcher(style).matches())
             throw ApiException.badRequest("invalid_fairy_lights", "Pisca-pisca inválido.");
         UserAccount user = profiles.user(userId);
-        owned(user, carKey).setFairyLights(style);
+        carOnly(owned(user, carKey)).setFairyLights(style);
         users.save(user);
         return 0;
     }
 
     private static OwnedCar owned(UserAccount user, String carKey) {
         return user.car(carKey).orElseThrow(() -> ApiException.badRequest("not_owned", "Você não tem esse carro."));
+    }
+
+    /** Neon, skins, peças: coisas que as motos não têm (a oficina só as pinta). */
+    public static OwnedCar carOnly(OwnedCar owned) {
+        if (owned.isMotorcycle()) throw ApiException.badRequest("car_only", "Isso só vale para carros.");
+        return owned;
     }
 
     public static void charge(UserAccount user, long cost) {

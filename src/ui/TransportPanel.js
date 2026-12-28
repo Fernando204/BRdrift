@@ -6,7 +6,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const n = v => Math.round(v).toLocaleString('pt-BR');
 
 /**
- * Transporte de carros: um guincho leva os carros escolhidos para outra garagem do jogador, na hora, sem
+ * Transporte de carros e motos: um guincho leva os escolhidos para outra garagem do jogador, na hora, sem
  * dirigir até lá. Abre no quadro dentro de qualquer garagem ou no pátio dela. O jogador escolhe o destino e
  * marca os carros (de qualquer garagem); o preço é por carro (mesma cidade ou outra) e quem cobra é o
  * servidor. O carro em uso só vai se estiver guardado: na rua, está com o jogador.
@@ -39,7 +39,7 @@ export class TransportPanel {
 
   /** here: a garagem onde o jogador está (o destino sugerido, se tiver vaga). */
   show(here) {
-    const g = this.game, free = this.session.freeGarages();
+    const g = this.game, free = this.session.profile.garages.filter(id => this.#free(id, false) + this.#free(id, true) > 0);
     this.dest = free.includes(here) ? here : free[0] ?? null;
     this.chosen.clear();
     this.open = true;
@@ -58,6 +58,11 @@ export class TransportPanel {
     this.game.input.releaseAll();
   }
 
+  /** Vagas livres de carro ou de moto numa garagem. */
+  #free(garage, moto) {
+    return garage ? this.session.capacityFor(moto) - this.session.storedIn(garage, moto).length : 0;
+  }
+
   /** O carro em uso está na rua (com o jogador), e não guardado num galpão. */
   #onStreet(car) {
     return car.id === this.session.profile.selectedCar && !this.manager.stored;
@@ -66,37 +71,33 @@ export class TransportPanel {
   render() {
     const s = this.session;
     if (!s.loggedIn) return this.close();
-    const mine = s.profile.garages, cap = s.garageCapacity, cars = s.profile.cars;
+    const mine = s.profile.garages, cars = s.profile.cars;
     for (const id of this.chosen) {
       const car = cars.find(c => c.id === id);
       if (!car || car.garage === this.dest || this.#onStreet(car)) this.chosen.delete(id);
     }
-    const free = this.dest ? cap - s.carsIn(this.dest).length : 0, count = this.chosen.size;
+    const count = this.chosen.size, going = moto => cars.filter(c => this.chosen.has(c.id) && (c.kind === 'moto') === moto).length;
+    const left = moto => this.#free(this.dest, moto) - going(moto);
     const off = this.busy ? 'disabled' : '';
     $('transporte-dest').innerHTML = mine.map(g => {
-      const used = s.carsIn(g).length, full = used >= cap;
+      const full = !this.#free(g, false) && !this.#free(g, true);
       return `<label class="${full ? 'cheia' : ''}"><input type="radio" name="transporte-destino" value="${g}" ${g === this.dest ? 'checked' : ''} ${full ? 'disabled' : off}>` +
-        `<span>${esc(s.garageLabel(g))}</span><small>${used}/${cap}${full ? ' · cheia' : ''}</small></label>`;
+        `<span>${esc(s.garageLabel(g))}</span><small>${s.carsIn(g).length}/${s.garageCapacity} carros · ${s.motosIn(g).length}/${s.motoCapacity} motos${full ? ' · cheia' : ''}</small></label>`;
     }).join('');
-    $('transporte-cars').innerHTML = mine.filter(g => s.carsIn(g).length).map(g => `<h4>${esc(s.garageLabel(g))}</h4>` + s.carsIn(g).map(car => {
+    $('transporte-cars').innerHTML = mine.filter(g => cars.some(c => c.garage === g)).map(g => `<h4>${esc(s.garageLabel(g))}</h4>` + [...s.carsIn(g), ...s.motosIn(g)].map(car => {
       const street = this.#onStreet(car), here = g === this.dest, on = this.chosen.has(car.id);
-      const blocked = !this.dest || street || here || (!on && count >= free);
+      const blocked = !this.dest || street || here || (!on && left(car.kind === 'moto') <= 0);
       const note = street ? 'em uso, na rua' : here ? 'já está no destino' : this.dest ? `<b class="coins">${n(s.transportPrice(g, this.dest))}</b>` : '';
       return `<label class="${blocked ? 'cheia' : ''}"><input type="checkbox" name="transporte-carro" value="${esc(car.id)}" ${on ? 'checked' : ''} ${blocked ? 'disabled' : off}>` +
-        `${carPhoto(car.carId, this.#color(car).split(':')[0])}<span>${esc(carName(s, car.carId))}</span><small>${note}</small></label>`;
+        `${carPhoto(car.carId, s.swatch(car))}<span>${esc(carName(s, car.carId))}</span><small>${note}</small></label>`;
     }).join('')).join('');
     const cost = this.#cost(), missing = cost - s.coins;
     const info = !this.dest ? 'Todas as suas garagens estão cheias: compre mais uma para abrir vaga.'
-      : !count ? `Marque os carros que vão para lá (${free} ${free === 1 ? 'vaga' : 'vagas'}).`
-        : `${count} ${count === 1 ? 'carro' : 'carros'} por <b class="coins">${n(cost)}</b>`;
+      : !count ? `Marque o que vai para lá (vagas livres: ${left(false)} de carro, ${left(true)} de moto).`
+        : `${count} ${count === 1 ? 'veículo' : 'veículos'} por <b class="coins">${n(cost)}</b>`;
     const label = this.busy ? 'Transportando…' : missing > 0 ? `Faltam ${n(missing)} moedas` : 'Transportar';
     $('transporte-foot').innerHTML = `<span>${info}</span><button class="btn" data-act="close">Fechar</button>` +
       `<button class="btn-primary" data-act="send" ${!count || missing > 0 || this.busy ? 'disabled' : ''}>${label}</button>`;
-  }
-
-  #color(car) {
-    const first = this.session.carInfo(car.carId)?.parts[0]?.id;
-    return this.session.colorOf(car.carId, first, car.colors || {});
   }
 
   #cost() {
@@ -116,7 +117,7 @@ export class TransportPanel {
       s.set(profile);
       g.hud.setCoins?.(s.coins);
       this.manager.carsMoved(ids);
-      const name = ids.length === 1 ? carName(s, s.look(ids[0]).carId) : `${ids.length} carros`;
+      const name = ids.length === 1 ? carName(s, s.look(ids[0]).carId) : `${ids.length} veículos`;
       g.iface.toast(`Transporte concluído: ${name} na ${s.garageLabel(dest)}.`, 'gold');
     } catch (err) {
       $('transporte-error').textContent = err.message;

@@ -1,4 +1,5 @@
 import { $ } from '../utils/Helpers.js';
+import { isMotorcycle } from '../vehicles/registry.js';
 import { carBadge } from './ClassBadge.js';
 import { TURBO_LEVELS, tuningFor, peakFigures } from '../vehicles/Tuning.js';
 import { estimatePerformance, estimateBraking, estimateGrip } from '../vehicles/PerformanceEstimate.js';
@@ -198,6 +199,7 @@ export class PerformanceShop {
 
   /** Troca a categoria (as peças visuais continuam como estavam, inclusive a prévia da pintura). */
   setTab(tab) {
+    if (this.moto) tab = 'look';
     this.tab = tab;
     this.compareKey = null;
     for (const b of document.querySelectorAll('#workshop-tabs button')) {
@@ -244,6 +246,9 @@ export class PerformanceShop {
     const [kind, a, b] = key.split(':'), setup = this.setup, config = this.game.vehicles.config;
     return kind === 'part' ? this.#partCost(setup, a, +b) : kind === 'turbo' ? this.#turboCost(setup, +a) : this.#engineCost(config, setup, a);
   }
+
+  /** Moto na oficina: só a pintura. */
+  get moto() { return isMotorcycle(this.game.vehicleId); }
 
   get online() {
     const s = this.game.session;
@@ -385,11 +390,12 @@ export class PerformanceShop {
   render() {
     const config = this.game.vehicles.config;
     if (!this.root || !config?.tuning) return;
-    const setup = this.setup;
+    const setup = this.setup, moto = this.moto;
+    $('workshop-tabs').hidden = $('ws-stats').hidden = moto;
     this.#renderNav();
-    $('ws-stats').innerHTML = this.#statsPanel(config, setup);
+    if (!moto) $('ws-stats').innerHTML = this.#statsPanel(config, setup);
     if (this.tab === 'look') {
-      const sub = this.sub.look;
+      const sub = moto ? 'paint' : this.sub.look;
       for (const el of document.querySelectorAll('#workshop-online [data-sub], #workshop-offline [data-sub]')) el.hidden = el.dataset.sub !== sub;
       this.susp.hidden = sub !== 'suspension';
       this.susp.innerHTML = sub === 'suspension' ? this.#suspensionView(config, setup) : '';
@@ -410,8 +416,9 @@ export class PerformanceShop {
   }
 
   #renderNav() {
-    $('ws-sub').innerHTML = SUBS[this.tab].map(([id, name]) =>
-      `<button type="button" role="tab" data-sub="${id}" class="${this.sub[this.tab] === id ? 'on' : ''}" aria-selected="${this.sub[this.tab] === id}">${icon(id)}<span>${name}</span></button>`).join('');
+    const subs = this.moto ? SUBS.look.slice(0, 1) : SUBS[this.tab], now = this.moto ? 'paint' : this.sub[this.tab];
+    $('ws-sub').innerHTML = subs.map(([id, name]) =>
+      `<button type="button" role="tab" data-sub="${id}" class="${now === id ? 'on' : ''}" aria-selected="${now === id}">${icon(id)}<span>${name}</span></button>`).join('');
   }
 
   /**

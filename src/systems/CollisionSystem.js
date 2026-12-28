@@ -22,9 +22,9 @@ function supportPoint(state, halfSize, x, z) {
 
 export class CollisionSystem {
   /** Carro contra árvores/postes próximos: empurra para fora e rebate a velocidade. */
-  static vehicleVsObstacles(state, map) {
+  static vehicleVsObstacles(state, map, radius = CAR_RADIUS) {
     map.forEachObstacleNear(state.x, state.z, o => {
-      const dx = state.x - o[0], dz = state.z - o[1], d2 = dx * dx + dz * dz, R = o[2] + CAR_RADIUS;
+      const dx = state.x - o[0], dz = state.z - o[1], d2 = dx * dx + dz * dz, R = o[2] + radius;
       if (d2 >= R * R) return;
       const d = Math.sqrt(d2) || 0.01, nx = dx / d, nz = dz / d;
       state.x = o[0] + nx * R;

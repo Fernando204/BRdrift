@@ -231,9 +231,10 @@ def triangulos(objs=None):
     return n
 
 
-def exportar(caminho, tipos=('MESH',)):
+def exportar(caminho, tipos=('MESH',), imagens='AUTO'):
     """Exporta todos os objetos da cena como GLB (Y para cima), sem câmeras nem luzes.
-    tipos: o que entra no arquivo (só malhas, por padrão; o Chevette também tem vazios, curvas e textos)."""
+    tipos: o que entra no arquivo (só malhas, por padrão; o Chevette também tem vazios, curvas e textos).
+    imagens: 'JPEG' grava assim todas as texturas sem transparência."""
     vl = bpy.context.view_layer
     for o in vl.objects:
         o.hide_set(False)
@@ -242,7 +243,7 @@ def exportar(caminho, tipos=('MESH',)):
     props = {p.identifier for p in bpy.ops.export_scene.gltf.get_rna_type().properties}
     kw = dict(filepath=caminho, export_format='GLB', use_selection=True, export_yup=True, export_apply=True,
               export_texcoords=True, export_normals=True, export_tangents=False, export_materials='EXPORT',
-              export_image_format='AUTO', export_cameras=False, export_lights=False, export_extras=False,
+              export_image_format=imagens, export_image_quality=88, export_cameras=False, export_lights=False, export_extras=False,
               export_animations=False, export_skins=False, export_morph=False,
               export_draco_mesh_compression_enable=False)
     # logo depois de read_homefile o contexto do script fica sem janela (e sem active_object): usa a 1ª janela

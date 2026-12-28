@@ -1,11 +1,11 @@
 import { CameraMode } from '../../core/Camera.js';
 import { $ } from '../../utils/Helpers.js';
-import { VEHICLES } from '../../vehicles/vehicles.config.js';
+import { isMotorcycle, vehicleConfig } from '../../vehicles/registry.js';
 import { DisplayCars } from '../DisplayCars.js';
 import { GaragePanel, carName } from '../../ui/GaragePanel.js';
 import { TransportPanel } from '../../ui/TransportPanel.js';
 import {
-  CAR_EXIT, WALK_EXIT, STORE_SPOT, INTERIOR_BAYS, INTERIOR_SPAWN, GARAGE_FLOOR_Y, GARAGE_CAPACITY,
+  CAR_EXIT, WALK_EXIT, STORE_SPOT, INTERIOR_BAYS, INTERIOR_MOTO_BAYS, motoBaySide, INTERIOR_SPAWN, GARAGE_FLOOR_Y,
   inCarZone, inFootZone, insideGarageBuilding, atInteriorExit, atTransportBoard, bayPoint,
 } from './GarageLayout.js';
 
@@ -31,7 +31,8 @@ const idle = () => new Promise(resolve => (window.requestIdleCallback ? requestI
 /**
  * Garagens no jogo. Por fora são galpões (GarageExterior); chegando perto, o botão do pátio leva ao interior
  * (GarageInterior, um cenário próprio, como o prédio do protagonista), onde ficam os carros daquela garagem
- * estacionados lado a lado, cada um na vaga dele (a vaga vem do servidor).
+ * estacionados lado a lado, cada um na vaga dele (a vaga vem do servidor), e as motos nas vagas delas. São 4 vagas de carro e
+ * 4 de moto, que não se misturam. O painel VAGAS (GaragePanel) mostra as oito e também retira e guarda.
  *
  *   a pé (junto à fachada)  ──ENTRAR NA GARAGEM──▶ interior, logo depois da porta
  *   de carro (no pátio)     ──ENTRAR COM O CARRO──▶ o carro fica guardado aqui e o jogador desce ao lado dele
@@ -130,12 +131,13 @@ export class GarageManager {
   /** O carro em uso cabe nesta garagem? (o que já conta aqui tem a vaga dele) */
   roomFor(id) {
     const s = this.session, active = s.selected;
-    return active?.garage === id || s.carsIn(id).length < (s.garageCapacity || GARAGE_CAPACITY);
+    const moto = active?.kind === 'moto';
+    return active?.garage === id || s.storedIn(id, moto).length < s.capacityFor(moto);
   }
 
-  /** Carros guardados na garagem pela vaga de cada um (índice = vaga; vazia = undefined). */
-  bayCars(id) {
-    const bays = new Array(INTERIOR_BAYS.length), cars = this.session.carsIn(id);
+  /** Carros (ou motos) da garagem pela vaga de cada um (índice = vaga; vazia = undefined). */
+  bayCars(id, moto = false) {
+    const bays = new Array(this.session.capacityFor(moto)), cars = this.session.storedIn(id, moto);
     for (const car of cars) if (Number.isInteger(car.bay) && car.bay >= 0 && car.bay < bays.length && !bays[car.bay]) bays[car.bay] = car;
     for (const car of cars) {
       if (bays.includes(car)) continue;
@@ -151,11 +153,12 @@ export class GarageManager {
     const g = this.game, key = g.input.label('acao');
     if (this.busy) return [];
     if (this.active) {
-      if (this.seat) return [['partida', 'DAR PARTIDA', g.input.label('partida')], ['garagem-levantar', 'SAIR DO CARRO', key]];
+      if (this.seat) return [['partida', 'DAR PARTIDA', g.input.label('partida')], ['garagem-levantar', this.seat.bike ? 'DESCER DA MOTO' : 'SAIR DO CARRO', key]];
       const list = [], b = g.player.body, near = this.#nearestCar(b.x, b.z);
-      if (near) list.push(['garagem-sentar', 'ENTRAR: ' + carName(this.session, near.car.carId).toUpperCase(), key]);
-      if (atTransportBoard(b.x, b.z)) list.push(['garagem-transporte', 'TRANSPORTAR CARROS', key]);
+      if (near) list.push(['garagem-sentar', (near.bike ? 'SUBIR: ' : 'ENTRAR: ') + carName(this.session, near.car.carId).toUpperCase(), key]);
+      if (atTransportBoard(b.x, b.z)) list.push(['garagem-transporte', 'TRANSPORTAR VEÍCULOS', key]);
       if (atInteriorExit(b.x, b.z)) list.push(['garagem-sair', 'SAIR A PÉ', key]);
+      if (!near) list.push(['garagem-vagas', 'VER AS VAGAS', '']);
       return list;
     }
     const a = this.outsideAction();
@@ -164,7 +167,7 @@ export class GarageManager {
 
   /** No pátio de uma garagem do jogador, junto com o botão de entrar (outside: o de outsideAction). */
   transportAction(outside) {
-    return outside && outside[0] !== 'garagem-painel' ? [['garagem-transporte', 'TRANSPORTAR CARROS', '']] : [];
+    return outside && outside[0] !== 'garagem-painel' ? [['garagem-vagas', 'VER AS VAGAS', ''], ['garagem-transporte', 'TRANSPORTAR VEÍCULOS', '']] : [];
   }
 
   /** No pátio: ENTRAR NA GARAGEM (a pé), ENTRAR COM O CARRO (cabe), GARAGEM CHEIA ou a garagem à venda. */
@@ -180,7 +183,9 @@ export class GarageManager {
     if (!session.loggedIn) return ['garagem-painel', 'GARAGEM ' + n, key];
     if (!session.ownsGarage(id)) return ['garagem-painel', `GARAGEM ${n} · À VENDA`, key];
     if (!inCar) return ['garagem-entrar', 'ENTRAR NA GARAGEM ' + n, key];
-    return this.roomFor(id) ? ['garagem-entrar-carro', 'ENTRAR COM O CARRO', key] : ['garagem-cheia', `GARAGEM ${n} CHEIA`, key];
+    const moto = g.vehicle?.isMotorcycle;
+    return this.roomFor(id) ? ['garagem-entrar-carro', moto ? 'ENTRAR COM A MOTO' : 'ENTRAR COM O CARRO', key]
+      : ['garagem-cheia', `GARAGEM ${n}: SEM VAGA DE ${moto ? 'MOTO' : 'CARRO'}`, key];
   }
 
   run(id) {
@@ -188,12 +193,15 @@ export class GarageManager {
     if (id === 'garagem-painel') {
       const s = this.#siteAt(p.x, p.z, g.player.inVehicle);
       if (s) this.panel.show(s.site);
+    } else if (id === 'garagem-vagas') {
+      const s = this.active ? this.site : this.#siteAt(p.x, p.z, g.player.inVehicle);
+      if (s && !this.busy) this.panel.show(s.site);
     } else if (id === 'garagem-transporte') {
       const s = this.active ? this.site : this.#siteAt(p.x, p.z, g.player.inVehicle);
       if (s && !this.busy) this.transport.show(s.site.id);
     } else if (id === 'garagem-entrar') this.enter(false);
     else if (id === 'garagem-entrar-carro') this.enter(true);
-    else if (id === 'garagem-cheia') g.hud.message('Garagem cheia: não cabe mais um carro. Desça e entre a pé.', 3.5);
+    else if (id === 'garagem-cheia') g.hud.message(`Garagem cheia: não cabe mais ${g.vehicle?.isMotorcycle ? 'uma moto' : 'um carro'}. Desça e entre a pé.`, 3.5);
     else if (id === 'garagem-sair') this.exitOnFoot();
     else if (id === 'garagem-sentar') this.sit();
     else if (id === 'garagem-levantar') this.standUp();
@@ -212,6 +220,7 @@ export class GarageManager {
       for (const s of this.exterior.sites) this.exterior.setForSale(s.site.id, online && !this.session.ownsGarage(s.site.id));
     }
     if (this.stored && g.vehicle?.root.visible) g.vehicle.root.visible = false;
+    if (this.seat?.bike) this.seat.vehicle.update(dt, this.seat.pose);   // recolhe o descanso, apoia o pé
     if (!this.active) this.#manage();
   }
 
@@ -221,7 +230,7 @@ export class GarageManager {
     const v = this.seat.vehicle;
     c.onFoot = false;
     c.vehicleModel = v.model;
-    c.cockpitOffset = VEHICLES[this.seat.car.carId].cockpitCamera;
+    c.cockpitOffset = vehicleConfig(this.seat.car.carId).cockpitCamera;
     c.vehicleState = this.seat.state;
     c.forceChase = false;
   }
@@ -289,19 +298,16 @@ export class GarageManager {
       let spawn = INTERIOR_SPAWN;
       if (byCar) {
         this.#storeCar(s);
-        const active = session.selected, bays = this.bayCars(id), i = bays.findIndex(c => c?.id === active?.id);
-        const cfg = VEHICLES[active?.carId];
-        if (i >= 0 && cfg) {   // desce ao lado do próprio carro, já na vaga dele
-          const k = cfg.garageScale ?? 1, [lx, lz] = cfg.door.standPoint, q = bayPoint(INTERIOR_BAYS[i], lx * k + 0.25, lz * k);
-          spawn = { x: q.x, z: q.z, h: Math.PI / 2 };
-        }
+        const active = session.selected, i = this.bayCars(id, active?.kind === 'moto').findIndex(c => c?.id === active?.id);
+        if (i >= 0 && vehicleConfig(active.carId)) spawn = this.#besideBay(active.carId, i);   // desce ao lado do próprio carro, já na vaga dele
       }
       this.place = 'inside';
       this.#showCars();
       this.#placeIn(spawn.x, spawn.z, spawn.h);
       g.cameraController.mode = CameraMode.COCKPIT;
-      const info = session.garageLabel(id), count = session.carsIn(id).length;
-      g.hud.message(byCar ? `Carro guardado: ${carName(session, session.selected?.carId)} · ${info} (${count}/${session.garageCapacity})` : `${info} · ${count}/${session.garageCapacity} carros`, 3);
+      const info = session.garageLabel(id), count = moto => `${session.storedIn(id, moto).length}/${session.capacityFor(moto)} ${moto ? 'motos' : 'carros'}`;
+      const used = session.selected, bike = used?.kind === 'moto';
+      g.hud.message(byCar ? `${bike ? 'Moto guardada' : 'Carro guardado'}: ${carName(session, used?.carId)} · ${info} (${count(bike)})` : `${info} · ${count(false)} · ${count(true)}`, 3);
     }, 'Não foi possível entrar na garagem');
   }
 
@@ -346,7 +352,7 @@ export class GarageManager {
     near.vehicle.doorTarget = 0;
     g.player.character.sitIn(near.vehicle, 'driver');
     g.cameraController.reset(near.state.h);
-    g.hud.message(`${carName(this.session, near.car.carId)}: dê partida (${g.input.label('partida')}) para sair com ele`, 3);
+    g.hud.message(`${carName(this.session, near.car.carId)}: dê partida (${g.input.label('partida')}) para sair com ${near.bike ? 'ela' : 'ele'}`, 3);
   }
 
   /** Desce do carro do interior, ao lado da porta do motorista. */
@@ -354,8 +360,9 @@ export class GarageManager {
     const seat = this.seat;
     if (!seat || this.busy) return;
     this.seat = null;
-    const k = VEHICLES[seat.car.carId].garageScale ?? 1, [lx, lz] = VEHICLES[seat.car.carId].door.standPoint, q = bayPoint(INTERIOR_BAYS[seat.bay], lx * k + 0.25, lz * k);
-    this.#placeIn(q.x, q.z, Math.PI / 2);
+    const q = this.#besideBay(seat.car.carId, seat.bay);
+    this.#placeIn(q.x, q.z, q.h);
+    if (seat.bike) seat.vehicle.settle(), seat.vehicle.update(0, seat.pose);   // de volta ao descanso
   }
 
   /** Partida no carro do interior: a tela escurece e o jogador sai com ele pelo portão, ao volante. */
@@ -369,6 +376,23 @@ export class GarageManager {
     await wait(STARTER_MS);
     if (epoch !== this.epoch) return;
     this.busy = false;
+    await this.#leaveWith(car, s);
+  }
+
+  /** Botão RETIRAR do painel de vagas: sai com o carro ou a moto sem precisar ir até a vaga. */
+  async takeOut(id) {
+    const g = this.game, car = this.session.profile?.cars.find(c => c.id === id);
+    const s = this.active ? this.site : this.#siteAt(g.player.body.x, g.player.body.z, false);
+    if (!car || !s || this.busy || g.player.inVehicle || car.garage !== s.site.id) return;
+    if (this.seat) this.standUp();
+    g.audio.init?.();
+    g.audio.playStarter();
+    await this.#leaveWith(car, s);
+  }
+
+  /** Tela escura e o jogador no pátio, ao volante (ou na moto), com o motor ligado. */
+  async #leaveWith(car, s) {
+    const g = this.game;
     await this.#transition(async () => {
       if (car.id !== this.session.profile?.selectedCar) await g.takeCar(car.id, s.site.id);   // o servidor confere
       else g.onLookChanged();
@@ -388,7 +412,7 @@ export class GarageManager {
       g.updateHelp();
       this.#openDoorFor(s.site.id);
       g.hud.message(`Saindo da garagem: ${carName(this.session, car.carId)}`, 2.5);
-    }, 'Não foi possível sair com esse carro');
+    }, `Não foi possível sair com ${isMotorcycle(car.carId) ? 'essa moto' : 'esse carro'}`);
   }
 
   /** Portão abre (o carro sai) e fecha sozinho depois. */
@@ -423,24 +447,32 @@ export class GarageManager {
   /** Carros desta garagem nas vagas (o carro em uso só aparece se estiver guardado aqui). */
   #showCars() {
     const id = this.site.site.id, activeId = this.session.profile?.selectedCar, list = [];
-    this.bayCars(id).forEach((car, i) => {
-      if (!car || !VEHICLES[car.carId] || (car.id === activeId && this.stored !== id)) return;
-      const bay = INTERIOR_BAYS[i];
-      list.push({ key: car.id, carId: car.carId, look: car, x: bay.x, z: bay.z, h: 0, y: 0.02, bay: i, scale: VEHICLES[car.carId].garageScale });
+    for (const moto of [false, true]) this.bayCars(id, moto).forEach((car, i) => {
+      if (!car || !vehicleConfig(car.carId) || (car.id === activeId && this.stored !== id)) return;
+      const bay = (moto ? INTERIOR_MOTO_BAYS : INTERIOR_BAYS)[i];
+      if (bay) list.push({ key: car.id, carId: car.carId, look: car, x: bay.x, z: bay.z, h: bay.h || 0, y: 0.02, bay: i, scale: vehicleConfig(car.carId).garageScale });
     });
     this.shown = list;
     this.display.set(list);
-    this.interior.setCars(list.map(c => ({ x: c.x, z: c.z, h: 0, half: (VEHICLES[c.carId].bodyHalfSize || [0.9, 2.2]).map(v => v * (VEHICLES[c.carId].garageScale ?? 1)) })));
+    this.interior.setCars(list.map(c => ({ x: c.x, z: c.z, h: c.h, half: (vehicleConfig(c.carId).bodyHalfSize || [0.9, 2.2]).map(v => v * (vehicleConfig(c.carId).garageScale ?? 1)) })));
   }
 
-  /** Carro parado cuja porta do motorista está perto de (x, z): { car, vehicle, state, bay }. */
+  /** Onde se fica em pé junto da vaga: na porta do motorista, ou na frente da moto. */
+  #besideBay(carId, i) {
+    if (isMotorcycle(carId)) return { ...motoBaySide(INTERIOR_MOTO_BAYS[i]), h: 0 };
+    const cfg = vehicleConfig(carId), k = cfg.garageScale ?? 1, [lx, lz] = cfg.door.standPoint;
+    return { ...bayPoint(INTERIOR_BAYS[i], lx * k + 0.25, lz * k), h: Math.PI / 2 };
+  }
+
+  /** Carro parado cuja porta do motorista (ou moto cuja frente) está perto de (x, z): { car, vehicle, state, pose, bay, bike }. */
   #nearestCar(x, z) {
     let best = null, bestD = SEAT_RANGE;
     for (const c of this.shown || []) {
       const item = this.display.get(c.key);
       if (!item?.vehicle) continue;
-      const k = VEHICLES[c.carId].garageScale ?? 1, [lx, lz] = VEHICLES[c.carId].door.standPoint, q = bayPoint(INTERIOR_BAYS[c.bay], lx * k, lz * k), d = Math.hypot(x - q.x, z - q.z);
-      if (d < bestD) bestD = d, best = { car: c.look, vehicle: item.vehicle, state: item.pose.state, bay: c.bay };
+      const bike = isMotorcycle(c.carId), cfg = vehicleConfig(c.carId), k = cfg.garageScale ?? 1, [lx, lz] = cfg.door.standPoint;
+      const q = bike ? motoBaySide(INTERIOR_MOTO_BAYS[c.bay]) : bayPoint(INTERIOR_BAYS[c.bay], lx * k, lz * k), d = Math.hypot(x - q.x, z - q.z);
+      if (d < bestD) bestD = d, best = { car: c.look, vehicle: item.vehicle, state: item.pose.state, pose: item.pose, bay: c.bay, bike };
     }
     return best;
   }

@@ -91,7 +91,7 @@ public class DealerService {
         if (user.getCars().isEmpty()) throw ApiException.badRequest("starter_first", "Escolha o carro inicial primeiro.");
         if (!user.getGarages().contains(garage)) throw ApiException.badRequest("garage_not_owned", "Essa garagem não é sua.");
         if (user.carsIn(garage) >= g.capacity())
-            throw ApiException.badRequest("garage_full", "Essa garagem está cheia: escolha outra ou compre mais uma garagem.");
+            throw ApiException.badRequest("garage_full", "As vagas de carro dessa garagem estão ocupadas: escolha outra ou compre mais uma garagem.");
         if (user.getDealerCycle() != cycle) {
             user.setDealerCycle(cycle);
             user.getDealerBought().clear();
@@ -100,7 +100,7 @@ public class DealerService {
         if (!permanent && user.getDealerBought().contains(slot)) throw ApiException.conflict("already_bought", "Você já comprou esse carro hoje.");
         GarageService.charge(user, offer.price());
         OwnedCar car = new OwnedCar(ProfileService.newCarId(user), offer.carId(), null);
-        user.park(car, garage, g.capacity());
+        user.park(car, garage, g.capacity(false));
         ProfileService.Look l = offer.look();
         car.setColors(l.colors());
         car.setLowering(l.lowering());

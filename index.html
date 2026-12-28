@@ -361,9 +361,13 @@
         <div class="palette" id="garage-palette"></div>
         <div class="paint-types" id="garage-paint-type" role="group" aria-label="Tipo de pintura"></div>
         <button class="btn paint-type-only" id="garage-type-only" type="button">Aplicar só o tipo, mantendo as cores</button>
+        <p class="muted small" id="garage-moto-paint" hidden>Escolha a cor e o tipo: a moto já mostra como fica. A pintura custa <b id="moto-paint-price">0</b> moedas.</p>
+        <div id="garage-pecas">
         <p class="muted small">Escolha a cor e o tipo de pintura e clique nas peças. Cada peça custa <b id="part-price">0</b> moedas.</p>
         <div class="parts" id="garage-parts"></div>
         <label class="check"><input type="checkbox" id="full-paint"><span>Pintar o carro inteiro com esta cor e tipo <b class="discount">−10%</b></span></label>
+        </div>
+        <div id="garage-efeitos">
         <div class="section-title">Efeitos · neon</div>
         <label class="check"><input type="checkbox" id="garage-neon-enabled"><span>Ativar neon inferior</span></label>
         <div class="palette garage-neon-row" id="garage-neon-palette" aria-label="Cores do neon"></div>
@@ -372,6 +376,7 @@
           <input type="color" id="garage-neon-color" value="#2563eb" aria-label="Escolher cor personalizada do neon">
         </label>
         <div id="garage-fairy"></div>
+        </div>
       </div>
       <div data-sub="body">
         <div id="garage-kit-section" hidden>
@@ -567,10 +572,10 @@
   <!-- Transporte de carros entre as garagens do jogador -->
   <div id="transporte" class="ui painel-cidade" hidden>
     <div class="caixa-card transporte-card" role="dialog" aria-labelledby="transporte-title">
-      <div class="caixa-head"><b id="transporte-title">Transporte de carros</b><span class="muted small">chega na hora, sem dirigir</span><button id="transporte-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>
+      <div class="caixa-head"><b id="transporte-title">Transporte de veículos</b><span class="muted small">chega na hora, sem dirigir</span><button id="transporte-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>
       <div class="transporte-cols">
         <section><h3>Levar para</h3><div id="transporte-dest" class="loja-garagens"></div></section>
-        <section><h3>Carros</h3><div id="transporte-cars" class="loja-garagens"></div></section>
+        <section><h3>Carros e motos</h3><div id="transporte-cars" class="loja-garagens"></div></section>
       </div>
       <p id="transporte-error" class="form-error" role="alert"></p>
       <div id="transporte-foot" class="garagem-foot"></div>
@@ -639,12 +644,20 @@
       <p id="hangar-error" class="form-error" role="alert"></p>
     </div>
   </div>
-  <div id="hangar-loja" class="ui" role="dialog" aria-labelledby="aviao-loja-title" hidden>
-    <div id="aviao-palco"></div>
+  <div id="hangar-loja" class="ui loja-3d" role="dialog" aria-labelledby="aviao-loja-title" hidden>
+    <div id="aviao-palco" class="loja-palco"></div>
     <div class="aviao-topo"><b id="aviao-loja-title">Loja de aviões</b><p id="aviao-loja-fala"></p><button id="aviao-loja-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>
     <div id="aviao-lista" class="aviao-lista"></div>
     <div id="aviao-ficha" class="aviao-ficha"></div>
     <div class="aviao-pe"><span id="aviao-carregando" hidden>Trazendo o avião…</span><p id="aviao-loja-error" class="form-error" role="alert"></p></div>
+  </div>
+  <!-- Loja de motos: a moto escolhida aparece atrás, em 3D (o mesmo desenho da loja de aviões) -->
+  <div id="moto-loja" class="ui loja-3d" role="dialog" aria-labelledby="moto-loja-title" hidden>
+    <div id="moto-palco" class="loja-palco"></div>
+    <div class="aviao-topo"><b id="moto-loja-title">Garagem 2T</b><p id="moto-loja-fala"></p><button id="moto-loja-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>
+    <div id="moto-lista" class="aviao-lista"></div>
+    <div id="moto-ficha" class="aviao-ficha"></div>
+    <div class="aviao-pe"><span id="moto-carregando" hidden>Trazendo a moto…</span><p id="moto-loja-error" class="form-error" role="alert"></p></div>
   </div>
   <div id="central" class="ui painel-cidade" hidden>
     <div class="caixa-card central-card" role="dialog" aria-labelledby="central-title">

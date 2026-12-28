@@ -465,7 +465,7 @@ export class TaxiSystem {
     }
   }
 
-  /** Passageiro dentro do carro do taxista (o meu ou o de outro jogador): senta no banco do passageiro. */
+  /** Passageiro no carro do taxista (o meu ou o de outro jogador): senta no banco do passageiro ou, na moto, na garupa. */
   #updateSeated(n, scene) {
     const vehicle = this.#vehicleOf(n.d);
     if (!vehicle) {

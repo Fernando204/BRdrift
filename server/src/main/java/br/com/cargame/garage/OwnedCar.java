@@ -11,11 +11,16 @@ import java.util.Map;
  * numa garagem (o carro em uso conta na última garagem em que foi guardado).
  */
 public class OwnedCar {
+    public static final String CAR = "carro", MOTO = "moto";
+
     /** Id deste carro na conta (contas antigas ganham um ao carregar o perfil, ver GarageService.migrate). */
     private String id;
 
     /** Modelo (id do catálogo, o mesmo de vehicles.config.js). */
     private String carId;
+
+    /** "moto" para as motocicletas; null para os carros (como todos os de contas antigas). Cada tipo tem as suas vagas. */
+    private String kind;
 
     /** Garagem onde o carro está guardado (ids de catalog.json, ex.: "salto-1"). */
     private String garage;
@@ -114,6 +119,14 @@ public class OwnedCar {
         this.carId = carId;
         this.garage = garage;
     }
+
+    public static OwnedCar motorcycle(String id, String model) {
+        OwnedCar moto = new OwnedCar(id, model, null);
+        moto.kind = MOTO;
+        return moto;
+    }
+
+    public boolean isMotorcycle() { return MOTO.equals(kind); }
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }

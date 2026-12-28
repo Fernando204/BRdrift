@@ -112,7 +112,7 @@ export class LobbyPanel {
     return `<h3>Pilotos <i>${p.members.length}/${p.max}</i></h3><ul class="lb-membros">` + p.members.map(x => {
       const me = x.user === this.social.match.me;
       return `<li class="${x.state}${me ? ' eu' : ''}">${photo(this.ui.session, this.#car(x, me))}<button class="am-quem" type="button" data-lobby="perfil" data-id="${x.playerId}"><b>${esc(x.name)}${me ? ' (você)' : ''}</b>` +
-        `<small>${esc(carLabel(x.carId))} ${classBadge(x.class, x.note)}${over(x) ? ' <em class="ruim">acima da classe</em>' : ''}</small></button>` +
+        `<small>${esc(carLabel(x.carId))} ${x.class ? classBadge(x.class, x.note) : ''}${over(x) ? ' <em class="ruim">acima da classe</em>' : ''}</small></button>` +
         `<span class="lb-estado">${x.user === p.host ? 'Anfitrião' : STATES[x.state]}</span>${host && !me ? `<button class="fechar" type="button" data-tirar="${x.user}" title="Remover da disputa" aria-label="Remover ${esc(x.name)}">✕</button>` : ''}</li>`;
     }).join('') + '</ul>';
   }

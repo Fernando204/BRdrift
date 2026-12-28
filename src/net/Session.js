@@ -1,5 +1,6 @@
 import { DEFAULT_NEON_COLOR } from '../vehicles/Neon.js';
 import { colorName } from '../vehicles/Finishes.js';
+import { isMotorcycle } from '../vehicles/registry.js';
 import { wheelColors } from '../vehicles/WheelSize.js';
 
 const MAP_NAMES = { salto: 'Salto de Pirapora', praia: 'Enseada do Sol', aurora: 'Monte Aurora', itavera: 'Itaverá' };
@@ -57,10 +58,19 @@ export class Session {
   get garagePrice() { return this.catalog?.garages?.price ?? 5000; }
   garageInfo(id) { return this.catalog?.garages?.list.find(g => g.id === id) || null; }
   ownsGarage(id) { return !!this.profile?.garages?.includes(id); }
-  /** Carros guardados na garagem (o carro em uso conta na garagem dele). */
-  carsIn(garage) { return (this.profile?.cars || []).filter(c => c.garage === garage); }
-  /** Garagens do jogador com vaga, na ordem em que foram conseguidas. */
-  freeGarages() { return (this.profile?.garages || []).filter(id => this.carsIn(id).length < this.garageCapacity); }
+  /** Carros guardados na garagem (o carro em uso conta na garagem dele). As motos têm as próprias vagas: motosIn. */
+  carsIn(garage) { return this.storedIn(garage, false); }
+  motosIn(garage) { return this.storedIn(garage, true); }
+  storedIn(garage, moto) { return (this.profile?.cars || []).filter(c => c.garage === garage && (c.kind === 'moto') === moto); }
+  get motoCapacity() { return this.catalog?.garages?.motoCapacity ?? 4; }
+  capacityFor(moto) { return moto ? this.motoCapacity : this.garageCapacity; }
+  /** Moto à venda na loja de motos: { id, name, price, colors }. */
+  motoInfo(id) { return this.catalog?.motorcycles?.find(m => m.id === id) || null; }
+  ownedCount(model) { return (this.profile?.cars || []).filter(c => c.carId === model).length; }
+  /** Cor (sem o tipo de pintura) de um carro ou moto da conta, para as fotos. */
+  swatch(car) {
+    return this.colorOf(car.carId, this.carInfo(car.carId)?.parts[0]?.id, car.colors || {}).split(':')[0];
+  }
   /** Preço de transportar um carro entre duas garagens (mesma regra do servidor: na mesma cidade é mais barato). */
   transportPrice(from, to) {
     const t = this.catalog?.garages?.transport, a = this.garageInfo(from)?.map;
@@ -72,8 +82,11 @@ export class Session {
     return g ? `${g.name} · ${MAP_NAMES[g.map] || g.map}` : 'Garagem';
   }
 
+  /** Modelo do catálogo. Uma moto vira um "carro" de uma peça só, a pintura: o que a oficina faz nela. */
   carInfo(carId) {
-    return this.catalog?.cars.find(c => c.id === carId);
+    if (!isMotorcycle(carId)) return this.catalog?.cars.find(c => c.id === carId);
+    const moto = this.motoInfo(carId);
+    return moto && { id: moto.id, name: moto.name, parts: [{ id: 'Pintura', name: 'Pintura', defaultColor: moto.colors[0] }], bodyKit: [], rims: [], maxDropCm: 0 };
   }
 
   /**

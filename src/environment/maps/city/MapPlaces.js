@@ -1,6 +1,7 @@
 import { CLUB_LAYOUT, clubWorldPoint } from '../../club/ClubLayout.js';
 import { WORKSHOP_LAYOUT, workshopWorldPoint } from '../../workshop/WorkshopLayout.js';
 import { DEALER_LAYOUT, dealerWorldPoint } from '../../dealer/DealerLayout.js';
+import { MOTO_SHOP_LAYOUT, motoShopWorldPoint } from '../../motoshop/MotoShopLayout.js';
 import { RESIDENCE_LAYOUT, residenceWorldPoint } from '../../residence/ResidenceLayout.js';
 import { PARKING_SITE, toWorld as parkingWorld } from '../../parking/ParkingLayout.js';
 import { HUB, CITY_NAMES } from '../../../freight/FreightSites.js';
@@ -45,6 +46,10 @@ export function collectPlaces(map) {
   if (map.dealer) {
     const c = dealerWorldPoint(0, -18), d = dealerWorldPoint(0, 2);
     add({ x: c.x, z: c.z, name: DEALER_LAYOUT.name, sub: `Concessionária · ${DEALER_LAYOUT.street}`, dest: d, kind: 'concessionaria' }, { size: scaled(10, 7) });
+  }
+  if (map.motoShop) {
+    const c = motoShopWorldPoint(0, -14), d = motoShopWorldPoint(0, 2);
+    add({ x: c.x, z: c.z, name: MOTO_SHOP_LAYOUT.name, sub: `Loja de motos · ${MOTO_SHOP_LAYOUT.street}`, dest: d, kind: 'motos' }, { size: scaled(10, 7) });
   }
   if (map.residence) {
     const c = residenceWorldPoint(-0.8, -8), d = residenceWorldPoint(0, 2);
