@@ -283,9 +283,9 @@ export function buildAtlas(spec, theme) {
 /** Junta tudo o que foi acumulado em malhas. */
 export function finish(cx) {
   const { U, theme, group } = cx, S = theme.surface || {}, add = m => m && group.add(m);
-  const solid = glowMaterial(U, { vertexColors: true, roughness: 0.8, metalness: 0.02, ...S.solid }), steel = glowMaterial(U, { vertexColors: true, roughness: 0.42, metalness: 0.45 }), soft = glowMaterial(U, { vertexColors: true, roughness: 0.95, side: DoubleSide });
+  const solid = glowMaterial(U, { vertexColors: true, roughness: 0.86, metalness: 0.02, ...S.solid }, { wear: 1.4 }), steel = glowMaterial(U, { vertexColors: true, roughness: 0.42, metalness: 0.45 }), soft = glowMaterial(U, { vertexColors: true, roughness: 0.95, side: DoubleSide });
   chunked(cx.solid, solid).forEach(add), chunked(cx.steel, steel).forEach(add), chunked(cx.soft, soft).forEach(add), chunked(cx.shell, solid, { cast: false }).forEach(add);
-  chunked(cx.kerb, glowMaterial(U, { vertexColors: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), { cast: false, cell: 400 }).forEach(m => { m.renderOrder = 0.6, add(m); });
+  chunked(cx.kerb, glowMaterial(U, { vertexColors: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }, { wear: 1.4 }), { cast: false, cell: 400 }).forEach(m => { m.renderOrder = 0.6, add(m); });
   chunked(cx.neon, cx.mat.neon, { cast: false, receive: false, cell: 160 }).forEach(add);
   add(cx.signs.mesh(new MeshBasicMaterial({ map: cx.atlas, color: new Color().setScalar(theme.signPower ?? 0.9) }), { receive: false }));
   const paint = cx.paint.mesh(glowMaterial(U, { map: cx.atlas, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, opacity: 0.85 }));

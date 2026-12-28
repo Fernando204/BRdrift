@@ -44,6 +44,16 @@ export class Renderer {
     this.shadowProbe.updateMatrixWorld();
     this.shadowProbe.layers.disableAll();
     for (const layer of Object.values(RENDER_LAYERS)) this.shadowProbe.layers.enable(layer);
+    // a da sombra de longe do sol (Lighting.js): só o cenário, porque o mapa dela fica parado e os carros andam
+    this.sun = null, this.sunFar = null;
+    this.farProbe = this.shadowProbe.clone();
+    this.farProbe.layers.disable(RENDER_LAYERS.VEHICLE);
+    this.farProbe.updateMatrixWorld();
+  }
+
+  /** Luzes de sombra do sol, para a de longe ser desenhada à parte. */
+  setSun({ sun, sunFar }) {
+    this.sun = sun, this.sunFar = sunFar;
   }
 
   get canvas() {
@@ -99,6 +109,13 @@ export class Renderer {
       r.autoClear = false;
       shadows.autoUpdate = true;
       monitor?.beginGpu(0);
+      const far = this.sunFar?.visible && this.sunFar.shadow;
+      if (far && far.needsUpdate) {
+        this.sun.shadow.autoUpdate = false;
+        far.camera.userData.far = true;      // (ShadowCasters: quem está mais longe também entra neste mapa)
+        r.render(scene, this.farProbe);
+        this.sun.shadow.autoUpdate = true;
+      }
       r.render(scene, this.shadowProbe);
       monitor?.endGpu();
     }

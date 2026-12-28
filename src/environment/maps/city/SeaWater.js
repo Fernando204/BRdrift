@@ -1,5 +1,6 @@
 import { Mesh, PlaneGeometry, ShaderMaterial, Color, Vector2, Vector3, Vector4 } from 'three';
 import { SUN_DIRECTION } from '../../../utils/Constants.js';
+import { noiseTexture } from '../../surfaces.js';
 
 /**
  * Mar da Enseada do Sol, inspirado no jogo de pesca "Maré Mansa": ondas de Gerstner calculadas no
@@ -63,6 +64,7 @@ const FRAGMENT = /* glsl */`
 #include <fog_pars_fragment>
 uniform float uTime, uNight, uFar, uHalf, uUseNear;
 uniform vec2 uCenter;
+uniform sampler2D uNoise;
 uniform vec3 uSun, uHorizon, uZenith, uDeep, uMid, uShallow, uFoam;
 varying vec3 vWorld;
 varying vec3 vN;
@@ -76,25 +78,26 @@ void main() {
   if (uFar > 0.5 && uUseNear > 0.5 && max(abs(vWorld.x - uCenter.x), abs(vWorld.z - uCenter.y)) < uHalf - 2.0) discard;
   vec3 v = normalize(cameraPosition - vWorld);
   float dist = length(cameraPosition - vWorld);
-  // ondulação miúda sobre as ondas grandes
+  // ondulação miúda sobre as ondas grandes: o ruído comum do jogo em duas escalas que correm em sentidos diferentes
   vec2 q = vWorld.xz;
-  vec2 g = vec2(cos(q.x * 1.7 + q.y * 0.9 + t * 1.3) * 0.5 + cos(q.x * 3.1 - q.y * 2.3 - t * 1.9) * 0.3,
-                cos(q.x * 1.1 - q.y * 1.9 + t * 1.1) * 0.5 + cos(q.x * 2.7 + q.y * 3.3 + t * 2.2) * 0.3) * 0.05 * (1.0 - smoothstep(40.0, 240.0, dist));
+  vec4 m1 = texture2D(uNoise, q * 0.031 + t * vec2(0.011, -0.017)), m2 = texture2D(uNoise, q.yx * 0.0113 - t * vec2(0.004, 0.006)), larga = texture2D(uNoise, q * 0.0021 + 0.3);
+  vec2 g = ((m1.ga - 0.5) * 0.17 + (m2.ga - 0.5) * 0.11) * (1.0 - 0.8 * smoothstep(60.0, 900.0, dist));
   vec3 n = normalize(normalize(vN) + vec3(g.x, 0.0, g.y));
   float shallow = 1.0 - smoothstep(0.0, 45.0, vD);
   float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
   fres *= 1.0 - shallow * 0.55;
-  vec3 body = mix(uDeep, uMid, clamp(vH * 1.6 + 0.5, 0.0, 1.0));
+  vec3 body = mix(uDeep, uMid, clamp(vH * 0.5 + 0.36 + (larga.g - 0.5) * 0.7, 0.0, 1.0));
+  body *= 0.82 + 0.36 * larga.r;
   body = mix(body, uShallow, shallow * 0.9);
   vec3 r = reflect(-v, n); r.y = abs(r.y);
   vec3 sky = mix(uHorizon, uZenith, pow(r.y, 0.5)) * (1.0 - 0.92 * uNight);
   float s = max(dot(r, uSun), 0.0);
-  vec3 col = mix(body * (1.0 - 0.85 * uNight), sky, fres) + vec3(1.0, 0.9, 0.72) * (pow(s, 700.0) * 5.0 + pow(s, 60.0) * 0.22) * (1.0 - uNight);
+  vec3 col = mix(body * (1.0 - 0.85 * uNight), sky, fres) + vec3(1.0, 0.9, 0.72) * (pow(s, 500.0) * 3.0 + pow(s, 48.0) * 0.16) * (1.0 - uNight);
   // espuma: faixas de onda chegando na praia, a beira do espraiamento e as cristas
   float lines = smoothstep(0.8, 1.0, sin(vD * 0.32 + t * 1.25 + x * 0.004)) * (1.0 - smoothstep(4.0, 28.0, vD)) * step(0.0, vD);
   float swash = 1.0 - smoothstep(0.0, 1.5, vD + run);
-  float crest = smoothstep(0.55, 1.0, vH * 2.4 + (1.0 - n.y) * 2.2);
-  float foam = clamp(max(max(lines * 0.75, swash), crest * 0.45), 0.0, 1.0);
+  float crest = smoothstep(0.75, 1.35, vH * 1.7 + (1.0 - vN.y) * 1.5) * smoothstep(0.62, 0.9, m1.g * 0.6 + m2.a * 0.4);   // só carneirinhos esparsos
+  float foam = clamp(max(max(lines * 0.75, swash) * (0.55 + 0.6 * m1.g), crest * 0.5), 0.0, 1.0);
   col = mix(col, uFoam * (1.0 - 0.8 * uNight), foam * 0.85);
   float alpha = max(mix(0.5, 1.0, smoothstep(-1.0, 16.0, vD)), foam * 0.9);   // no raso dá para ver a areia
   gl_FragColor = vec4(col, alpha);
@@ -120,7 +123,7 @@ export class SeaWater {
     this.clip = { x0: SHORE_X0, dx: SHORE_DX, values: shore };
     const sun = new Vector3(...SUN_DIRECTION).normalize();
     this.shared = {
-      uTime: { value: 0 }, uAmp: { value: amp }, uNight: { value: 0 }, uHalf: { value: GRID / 2 }, uLevel: { value: level },
+      uNoise: { value: noiseTexture() }, uTime: { value: 0 }, uAmp: { value: amp }, uNight: { value: 0 }, uHalf: { value: GRID / 2 }, uLevel: { value: level },
       uCenter: { value: new Vector2() }, uUseNear: { value: 1 },
       uW: { value: WAVES.map(w => new Vector4(...w)) },
       uShore: { value: shore },

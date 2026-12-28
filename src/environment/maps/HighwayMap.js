@@ -1,7 +1,7 @@
 import { isArena } from './arena/arenas.config.js';
 import {
   Group, Mesh, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, MeshBasicMaterial, DoubleSide,
-  BoxGeometry, CylinderGeometry, ConeGeometry, PlaneGeometry, InstancedMesh, Matrix4, Vector3, Quaternion, Color,
+  BoxGeometry, CylinderGeometry, ConeGeometry, PlaneGeometry, Matrix4, Vector3, Quaternion, Color,
   AdditiveBlending,
 } from 'three';
 import { createCanvasTexture, noiseFill } from '../textures.js';
@@ -18,6 +18,8 @@ import { ISLAND_TOP, CURB_REACH, circleCurbNormal, pushCapsule } from './highway
 import { RestComplex } from './highway/RestComplex.js';
 import { EndTunnel, END } from './highway/EndTunnel.js';
 import { LampField } from '../LampField.js';
+import { lightPool, surface, weather } from '../surfaces.js';
+import { TreeField, leafTint } from '../flora.js';
 import { DriftComplex } from './highway/DriftComplex.js';
 import { S0 as REST_S0, leftStrip, rightStrip, NOSE_A, NOSE_B, DECEL, ACCEL } from './highway/RestLayout.js';
 const DECEL_NOSE = DECEL.nose, ACCEL_NOSE = ACCEL.nose;
@@ -63,7 +65,17 @@ const STAY_TOWERS = [12200, 12800], STAY_H = 78, STAY_LEG = 13.8;   // trecho es
 const GANTRIES = [400, 5000, 10000, 15000, 20000, 24000];
 const CAR = [0.95, 2.25];     // meia largura e meio comprimento do carro (colisão com as muretas)
 const BODY_R = 0.45;          // pessoa a pé
-const LAND_TREES = 650, ISLANDS = 18;
+const LAND_TREES = 1100, ISLANDS = 18;
+/** Uso das faixas (a textura vai de mureta a mureta): trilhos dos pneus, óleo no meio, areia fina no acostamento. */
+const LANE_WEAR = `float a = abs(vMapUv.x - 0.5) * 22.2, m = vMapUv.y * 12.0, faixa = a < 5.0 ? a - 3.2 : a - 6.8;
+vec4 r = sRuido(vec2(a * 0.045, m * 0.0043));
+float t = (abs(faixa) - 0.85) / 0.36, o = faixa / 0.3, uso = 1.0 - smoothstep(8.4, 9.0, a);
+c *= 1.0 - exp(-t * t) * (0.08 + 0.22 * r.g) * uso;
+c = mix(c, vec3(0.024), exp(-o * o) * smoothstep(0.35, 0.95, r.a) * 0.34 * uso);
+c = sPoeira(c, (smoothstep(9.2, 11.1, a) * 0.42 + (1.0 - smoothstep(0.5, 1.4, a)) * 0.35) * (0.25 + nB.g));`;
+/** Concreto da ponte: fuligem e areia no pé das muretas, limo e maré nos pilares. */
+const BRIDGE_WEAR = `c = mix(c, vec3(0.13, 0.118, 0.095), (1.0 - smoothstep(0.02, 0.3, vSp.y)) * step(-0.05, vSp.y) * 0.45);
+c = mix(c, vec3(0.055, 0.062, 0.04), smoothstep(-4.9, -6.5, vSp.y + sRuido(vSp.xz * 0.11).g) * 0.75);`;
 const DRIFT_REACH = 330;       // até onde (em s) a Ilha do Drift e o trevo dela podem estar
 
 const PARAPET = [[-0.15, 0], [-0.05, 0.08], [0.1, 0.33], [0.25, 1.05], [0.4, 1.05], [0.4, -DECK_DEPTH]];   // o: a partir da face
@@ -186,6 +198,7 @@ export class HighwayMap {
     this.assetUrls = [];
     this.group = new Group();
     this.rects = [];                    // obstáculos retangulares (paredes e encostas do túnel)
+    this.flora = new TreeField(this.group);   // árvores do continente, das ilhas e do posto
     this.lamps = new LampField();       // lâmpadas que iluminam os carros (CityLight.js)
     this.viewDistance = 700;
     this.#axis();
@@ -216,6 +229,8 @@ export class HighwayMap {
     this.land = this.#buildLand();
     this.islands = this.#buildIslands();
     this.#buildSea();
+    this.flora.build();
+    weather(this.group);
     freezeStatic(this.group);
     this.sea.near.matrixAutoUpdate = this.sea.near.matrixWorldAutoUpdate = true;   // acompanha a câmera
   }
@@ -291,9 +306,9 @@ export class HighwayMap {
   #materials() {
     const ROAD_TEX_W = 1024;
     const road = createCanvasTexture(ROAD_TEX_W, 512, (g, w, h) => {
-      noiseFill(g, w, h, '#4a4c51', 30000, 0.1);
+      noiseFill(g, w, h, '#595754', 16000, 0.05);
       const X = l => (l + ROAD) / (2 * ROAD) * w;
-      g.fillStyle = 'rgba(18,18,22,.15)';   // trilhas dos pneus, um pouco mais escuras
+      g.fillStyle = 'rgba(18,18,20,.07)';   // trilhas dos pneus, um pouco mais escuras
       for (const c of LANES) for (const o of [-0.85, 0.85]) g.fillRect(X(c + o - 0.35), 0, X(0.7) - X(0), h);
       const line = (l, color, dashed) => {
         const x0 = X(l - 0.075), x1 = X(l + 0.075);
@@ -307,7 +322,7 @@ export class HighwayMap {
       }
       line(-0.18, '#e6b422', false), line(0.18, '#e6b422', false);   // eixo duplo (só aparece sem a mureta, na saída do túnel)
     });
-    const plainAsphalt = createCanvasTexture(256, 256, (g, w, h) => noiseFill(g, w, h, '#4a4c51', 7e3, 0.1));
+    const plainAsphalt = createCanvasTexture(256, 256, (g, w, h) => noiseFill(g, w, h, '#595754', 4e3, 0.05));
     const concrete = createCanvasTexture(256, 256, (g, w, h) => {
       noiseFill(g, w, h, '#b3b0a8', 6e3, 0.1);
       g.strokeStyle = 'rgba(0,0,0,.13)', g.lineWidth = 2;
@@ -336,18 +351,18 @@ export class HighwayMap {
     });
     const offset = (n, extra = {}) => ({ polygonOffset: true, polygonOffsetFactor: n, polygonOffsetUnits: n, ...extra });
     this.mat = {
-      road: new MeshStandardMaterial({ map: road, roughness: 0.88, ...offset(-2) }),
-      ringRoad: new MeshStandardMaterial({ map: plainAsphalt, roughness: 0.9, ...offset(-3) }),
-      paint: new MeshStandardMaterial({ color: 0xf0efe8, roughness: 0.6, ...offset(-4) }),
-      concrete: new MeshStandardMaterial({ map: concrete, roughness: 0.92, side: DoubleSide }),
+      road: surface(new MeshStandardMaterial({ map: road, roughness: 0.93, ...offset(-2) }), 'asfalto', { wear: 0.36, key: 'pista', extra: LANE_WEAR }),
+      ringRoad: surface(new MeshStandardMaterial({ map: plainAsphalt, roughness: 0.93, ...offset(-3) }), 'asfalto', { wear: 0.5 }),
+      paint: surface(new MeshStandardMaterial({ color: 0xf0efe8, roughness: 0.75, ...offset(-4) }), 'pintura'),
+      concrete: surface(new MeshStandardMaterial({ map: concrete, roughness: 0.94, side: DoubleSide }), 'desgaste', { wear: 1, key: 'ponte', extra: BRIDGE_WEAR }),
       metal: new MeshStandardMaterial({ color: 0x8e959c, metalness: 0.55, roughness: 0.45, side: DoubleSide }),
       cable: new MeshStandardMaterial({ color: 0xe4e7ea, metalness: 0.35, roughness: 0.4 }),
       stripes: new MeshStandardMaterial({ map: stripes, roughness: 0.6 }),
       lamp: new MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xffd58a, emissiveIntensity: 0.15, roughness: 0.4 }),
-      pool: new MeshBasicMaterial({ map: pool, transparent: true, blending: AdditiveBlending, depthWrite: false, opacity: 0.55, ...offset(-6) }),
+      pool: lightPool(new MeshBasicMaterial({ map: pool, transparent: true, blending: AdditiveBlending, depthWrite: false, opacity: 0.6, ...offset(-6) })),
       km: new MeshStandardMaterial({ map: this.kmAtlas, emissive: 0xffffff, emissiveMap: this.kmAtlas, emissiveIntensity: 0, roughness: 0.5 }),
-      grass: new MeshStandardMaterial({ color: 0x4f7d3a, roughness: 1 }),
-      terrain: new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }),
+      grass: surface(new MeshStandardMaterial({ roughness: 1 }), 'grama'),
+      terrain: surface(new MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 'morro'),
     };
     this.mat.pool.visible = false;   // poças de luz dos postes: só à noite
     this.signs = [];                 // materiais das placas (acendem um pouco à noite)
@@ -703,24 +718,21 @@ export class HighwayMap {
     };
 
     // mata no continente (fora da estrada e do morro do túnel)
-    const trunks = new InstancedMesh(new CylinderGeometry(0.25, 0.35, 3, 6, 1, true), new MeshStandardMaterial({ color: 0x5a3b22, roughness: 1 }), LAND_TREES);
-    const crowns = new InstancedMesh(new ConeGeometry(2.2, 7, 7), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), LAND_TREES);
     let n = 0;
     for (let tries = 0; n < LAND_TREES && tries < LAND_TREES * 6; tries++) {
       const x = (rand() - 0.5) * 2600, z = START_Z - 560 + rand() * (SHORE_Z - 30 - (START_Z - 560));
       if (Math.abs(x) < 48 || this.tunnel.blocks(x, z, 4)) continue;
-      const y = hillHeight(x, z) - 0.6, s = 0.8 + rand() * 0.9;
-      trunks.setMatrixAt(n, _m.compose(_v.set(x, y + 1.5 * s, z), _q.identity(), _s.set(s, s, s)));
-      crowns.setMatrixAt(n, _m.compose(_v.set(x, y + 5.5 * s, z), _q.identity(), _s.set(s, s, s)));
-      crowns.setColorAt(n, c.setHSL(0.26 + rand() * 0.08, 0.45, 0.16 + rand() * 0.12));
+      this.#plant(x, hillHeight(x, z) - 0.8, z, rand, group);
       n++;
     }
-    trunks.count = crowns.count = n;
-    for (const m of [trunks, crowns]) m.instanceMatrix.needsUpdate = true, m.receiveShadow = true, m.computeBoundingSphere();
-    crowns.instanceColor.needsUpdate = true;
-    group.add(trunks, crowns);
     this.group.add(group);
     return group;
+  }
+
+  /** Uma árvore da mata (some junto com `group`). */
+  #plant(x, y, z, rand, group) {
+    const v = rand(), t = rand(), k = 1.1 + rand() * 0.8;
+    this.flora.add(v < 0.16 ? 'palm' : v < 0.5 ? 'tree' : v < 0.8 ? 'tall' : 'wide', x, y, z, k, t * 6.28, leafTint(t, v), k * (0.92 + 0.22 * t), group);
   }
 
   /** Ilhas espalhadas dos dois lados da ponte, a algumas centenas de metros. */
@@ -735,6 +747,12 @@ export class HighwayMap {
       const D = this.driftway;
       if (Math.hypot(p.x - D.center.x, p.z - D.center.z) < D.radius + r + 60) { mesh.geometry.dispose(); continue; }   // no lugar da Ilha do Drift (feita e descartada: o sorteio das outras não muda)
       this.group.add(mesh);
+      // mata em cima (mesma curva de altura do morro), com um sorteio à parte
+      const wild = seededRandom(700 + k), trees = Math.round(r * r / 260);
+      for (let i = 0; i < trees; i++) {
+        const a = wild() * Math.PI * 2, q = Math.sqrt(wild()) * 0.72, y = WATER - 3 + (peak - WATER + 3) * (1 - q * q) ** 2;
+        if (y > WATER + 2.5) this.#plant(p.x + Math.sin(a) * q * r, y - 1.1, p.z + Math.cos(a) * q * r, wild, mesh);
+      }
       list.push({ x: p.x, z: p.z, r, mesh });
     }
     return list;
@@ -767,10 +785,12 @@ export class HighwayMap {
     this.land.visible = s < SHORE_S + reach + 2500;
     for (const isl of this.islands) isl.mesh.visible = Math.hypot(isl.x - cam.x, isl.z - cam.z) < this.viewDistance + isl.r + 200;
     this.sea.update(performance.now() / 1000, camera);
+    this.flora.update(cam.x, cam.z);
     void focus;
   }
 
-  setDetail({ viewDistance }) {
+  setDetail({ viewDistance, lodDistance }) {
+    if (lodDistance) this.flora.setDetail(lodDistance);
     if (viewDistance) this.viewDistance = viewDistance;
   }
 

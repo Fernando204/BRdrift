@@ -1,3 +1,4 @@
+import { surface } from '../../surfaces.js';
 import {
   Group, Mesh, Shape, ExtrudeGeometry, BoxGeometry, CylinderGeometry, PlaneGeometry, BufferGeometry,
   Float32BufferAttribute, MeshStandardMaterial, MeshBasicMaterial, DoubleSide, Color,
@@ -160,7 +161,7 @@ export class Tunnel {
       }
       hillGeo.computeVertexNormals();
     }
-    const hill = new Mesh(hillGeo, new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+    const hill = new Mesh(hillGeo, surface(new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), 'morro'));
     hill.receiveShadow = true;
 
     group.add(face, tube, lampMesh, end, sign, hill);

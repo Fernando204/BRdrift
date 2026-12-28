@@ -1,11 +1,13 @@
 import { MeshStandardMaterial, CanvasTexture, SRGBColorSpace, ClampToEdgeWrapping } from 'three';
 import { NOISE_GLSL } from './cityMaterials.js';
+import { noiseTexture } from '../../surfaces.js';
 
 /**
  * Materiais das construções. Tudo é desenhado no shader a partir das medidas de cada instância (a escala
  * da matriz) e de um vec4 por instância (aFac): janelas com moldura, peitoril e recuo sombreado, portas,
  * vitrines de loja, pele de vidro, chapa de galpão, muros rebocados, blocos aparentes, portões, grades e
- * toldos. As janelas acendem à noite (uNight). Nenhuma textura: memória quase zero e nada de emendas.
+ * toldos. As janelas acendem à noite (uNight). A única textura é o ruído comum do jogo (surfaces.js): manchas, escorridos
+ * de chuva e poeira, com a idade de cada construção.
  *
  * aFac = (estilo, altura do andar, parâmetro, semente). Estilos:
  *   0 casa (parâmetro = posição da porta em x local)   1 prédio residencial   2 escritório (pele de vidro)
@@ -49,6 +51,12 @@ varying vec3 vWP;
 float gGlow = 0.0;
 vec3 gGlowCol = vec3(1.0, 0.8, 0.52);   // cor da luz acesa (lâmpada quente, fluorescente, TV)
 float gRough = 0.9;
+/** Laje vista de cima: cimento e manta, com manchas de água seca e fuligem. */
+vec3 sLaje(vec3 base) {
+  vec4 a = sRuido(vWP.xz * 0.061 + 0.3), b = sRuido(vWP.xz * 0.43);
+  vec3 c = mix(base, vec3(0.235, 0.226, 0.205), 0.72) * (0.76 + 0.42 * a.g) * (0.9 + 0.2 * b.b);
+  return mix(c, c * vec3(0.55, 0.54, 0.5), smoothstep(0.55, 0.85, a.a * 0.7 + b.g * 0.3) * 0.65);
+}
 `;
 
 /** Janela com moldura, peitoril e sombra do recuo. Devolve a cor e marca o vidro (para o brilho). */
@@ -61,12 +69,13 @@ const FACADE_GLSL = `
   float fu = side ? vLp.z : vLp.x;
   vec3 col = base;
   // reboco: manchas suaves e sujeira junto ao chão
-  float nz = vn(vWP.xz * 0.9 + vWP.y * 0.7) * 0.6 + vn(vWP.xz * 3.1 + vWP.y * 2.3) * 0.4;
+  float nz = sRuido(vWP.xz * 0.037 + vWP.y * 0.029).g;
   if (style == 10.0) {
-    // liso (lajes, marquises, platibandas, guaritas): reboco pintado, sem janelas nem sujeira de chão
-    col = base * (0.88 + 0.2 * (vn(vWP.xz * 1.3 + vWP.y) * 0.6 + vn(vWP.xz * 4.0 - vWP.y * 2.0) * 0.4));
+    // liso (lajes, marquises, platibandas, guaritas): reboco pintado; por cima, manta e cimento com água empoçada
+    if (top) col = sLaje(base);
+    else col = sDesgaste(base, vWP, normalize(cross(dFdx(vWP), dFdy(vWP))), 1.0);
   } else if (top) {
-    col = style == 4.0 ? base * 0.8 : vec3(0.52, 0.51, 0.49) * (0.85 + 0.3 * nz);   // laje impermeabilizada
+    col = style == 4.0 ? base * 0.8 : sLaje(base);
   } else if (style >= 5.0) {
     if (style == 5.0) {           // muro rebocado com capa (pingadeira) clara
       col = base * (0.9 + 0.16 * nz);
@@ -149,7 +158,10 @@ const FACADE_GLSL = `
         if (style == 0.0 && h21(vec2(ci, seed)) > 0.5) {     // grade de ferro na janela da casa
           if (fract((fu - (ci + 0.5) * cw + W * 0.5 - 0.4) / 0.14) < 0.16) glass = base * 0.35;
         }
-        if (abs(cf * cw) < 0.03 || abs(fy - (y0 + y1) * 0.5) < 0.025) glass = vec3(0.85);    // caixilho
+        float hc = fract(hl * 5.3), alto = 0.25 + 0.6 * fract(hl * 23.1);
+        if (hc < 0.34) glass = mix(glass, vec3(0.5, 0.47, 0.42) * (0.75 + 0.25 * sin(fu * 46.0)), smoothstep(ww * alto * 0.42, ww * alto * 0.42 + 0.03, wx) * 0.6);   // cortina aberta
+        else if (hc < 0.56 && t > 1.0 - alto) { glass = vec3(0.6, 0.59, 0.55) * (0.78 + 0.22 * step(0.35, fract(fy / 0.07))); lit *= 0.25; }                       // persiana meio baixada
+        if (abs(cf * cw) < 0.03 || abs(fy - (y0 + y1) * 0.5) < 0.025) glass = vec3(0.72);    // caixilho
         col = glass;
         gRough = 0.2;
         gGlow = lit;
@@ -202,8 +214,17 @@ const FACADE_GLSL = `
         } else col = base * (0.85 + 0.1 * nz);
       }
     }
-    // sujeira junto ao chão e uma faixa escura de rodapé
-    if (style != 10.0) col *= mix(0.72, 1.0, smoothstep(0.0, 0.7, y));
+    // o tempo na parede: manchas, escorridos de chuva a partir do alto, respingo de barro no pé; cada construção com a sua idade
+    if (gRough > 0.4) {
+      vec2 wq = vec2(fu + seed * 41.0 + (side ? 13.0 : 0.0), y);
+      float velho = 0.3 + 0.7 * fract(seed * 7.31 + 0.17), m2 = sRuido(wq * 0.37 + 0.2).g;
+      col *= (0.89 + 0.22 * sRuido(wq * 0.043).r) * (0.93 + 0.14 * m2) * (0.94 + 0.12 * sRuido(wq * 1.9).b);
+      float esc = smoothstep(0.48, 0.9, sRuido(vec2(wq.x * 0.41, y * 0.021 + seed)).g) * (0.25 + 0.75 * smoothstep(H - 4.0, H, y));
+      col = mix(col, col * vec3(0.52, 0.5, 0.46), esc * velho * 0.7);
+      col = mix(col, vec3(0.21, 0.175, 0.13), (1.0 - smoothstep(0.0, 0.8, y + (m2 - 0.5) * 0.7)) * 0.42 * velho);
+      if (style == 0.0) col *= mix(0.74, 1.0, smoothstep(0.0, 0.4, H - y));     // sombra do beiral
+    }
+    col *= mix(0.78, 1.0, smoothstep(0.0, 0.5, y));                             // encontro com o chão
   }
   diffuseColor.rgb = col;
 `;
@@ -212,7 +233,7 @@ export function createFacadeMaterial(nightUniform) {
   const mat = new MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
   mat.onBeforeCompile = sh => {
     sh.uniforms.uNight = nightUniform;
-    sh.uniforms.uMacro = { value: 0 };
+    sh.uniforms.uNoise = { value: noiseTexture() };
     sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n' + VERT_BODY);
     sh.fragmentShader = FRAG_HEAD + sh.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FACADE_GLSL)
@@ -220,7 +241,7 @@ export function createFacadeMaterial(nightUniform) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += gGlow * uNight * gGlowCol * 0.4;   // o ACES do renderer já clareia bastante`);
   };
-  mat.customProgramCacheKey = () => 'fachada-v1';
+  mat.customProgramCacheKey = () => 'fachada-v2';
   return mat;
 }
 
@@ -229,7 +250,7 @@ export function createRoofMaterial() {
   const mat = new MeshStandardMaterial({ roughness: 0.85, metalness: 0, flatShading: true });
   mat.onBeforeCompile = sh => {
     sh.uniforms.uNight = { value: 0 };
-    sh.uniforms.uMacro = { value: 0 };
+    sh.uniforms.uNoise = { value: noiseTexture() };
     sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n' + VERT_BODY);
     sh.fragmentShader = FRAG_HEAD + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
@@ -239,7 +260,8 @@ export function createRoofMaterial() {
         else {
           vec2 tg = normalize(vec2(-wn.z, wn.x) + 1e-5);
           float along = dot(vWP.xz, tg), kind = floor(vFac.x + 0.5);
-          float n = vn(vWP.xz * 0.6) * 0.6 + vn(vWP.xz * 2.7) * 0.4;
+          vec4 n1 = sRuido(vWP.xz * 0.047 + vFac.w), n2 = sRuido(vWP.xz * 0.31);
+          float n = n1.g * 0.55 + n2.g * 0.45;
           vec3 c = base;
           if (kind == 0.0) {        // telha cerâmica
             float row = floor(vWP.y / 0.19), f = fract(vWP.y / 0.19);
@@ -249,12 +271,14 @@ export function createRoofMaterial() {
           } else {                  // fibrocimento / chapa ondulada
             c *= 0.82 + 0.18 * (0.5 + 0.5 * sin(along * 6.2832 / (kind == 1.0 ? 0.18 : 0.1)));
           }
-          c *= 0.82 + 0.28 * n;                                              // manchas, limo
+          c *= (0.72 + 0.44 * n) * (0.9 + 0.2 * n1.r);
+          c = mix(c, vec3(0.055, 0.056, 0.042), smoothstep(0.6, 0.95, n2.a * 0.7 + n1.g * 0.3) * 0.5);   // limo escuro
+          if (kind > 0.0) c = mix(c, vec3(0.2, 0.09, 0.045), smoothstep(0.66, 0.95, n1.a) * 0.4);           // ferrugem
           diffuseColor.rgb = c;
         }
       }`);
   };
-  mat.customProgramCacheKey = () => 'telhado-v1';
+  mat.customProgramCacheKey = () => 'telhado-v2';
   return mat;
 }
 
@@ -262,7 +286,7 @@ export function createRoofMaterial() {
 export function createPlainMaterial(extra = {}) {
   const mat = new MeshStandardMaterial(Object.assign({ roughness: 0.88, metalness: 0 }, extra));
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uMacro = { value: 0 };
+    sh.uniforms.uNoise = { value: noiseTexture() };
     sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
       vec4 wq = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
@@ -270,9 +294,13 @@ export function createPlainMaterial(extra = {}) {
       #endif
       vWP = (modelMatrix * wq).xyz;`);
     sh.fragmentShader = NOISE_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      diffuseColor.rgb *= 0.88 + 0.2 * (vn(vWP.xz * 1.3 + vWP.y) * 0.6 + vn(vWP.xz * 4.0 - vWP.y * 2.0) * 0.4);`);
+      {
+        vec3 gN = normalize(cross(dFdx(vWP), dFdy(vWP)));
+        diffuseColor.rgb = sDesgaste(diffuseColor.rgb, vWP, gN, 1.0);
+        if (gN.y > 0.6) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.235, 0.226, 0.205) * (0.72 + 0.5 * sRuido(vWP.xz * 0.061 + 0.3).g), 0.6);
+      }`);
   };
-  mat.customProgramCacheKey = () => 'liso-v1';
+  mat.customProgramCacheKey = () => 'liso-v2';
   return mat;
 }
 

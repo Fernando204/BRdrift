@@ -1,10 +1,12 @@
 import {
-  Mesh, InstancedMesh, BufferGeometry, Float32BufferAttribute, PlaneGeometry, BoxGeometry, CylinderGeometry,
-  ConeGeometry, SphereGeometry, IcosahedronGeometry, MeshStandardMaterial, MeshBasicMaterial, DoubleSide, Color,
+  Mesh, InstancedMesh, BufferGeometry, Float32BufferAttribute, BoxGeometry, CylinderGeometry,
+  ConeGeometry, SphereGeometry, MeshStandardMaterial, MeshBasicMaterial, DoubleSide, Color,
   Matrix4, Quaternion, Vector3, Euler, AdditiveBlending,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCanvasTexture, noiseFill } from '../../textures.js';
+import { surface } from '../../surfaces.js';
+import { leafTint } from '../../flora.js';
 import { SeaWater, SEA_Y } from './SeaWater.js';
 import { Boat, BOAT_KINDS } from './Boat.js';
 import { seededRandom } from '../../../utils/MathUtils.js';
@@ -204,7 +206,7 @@ export class Coast {
     geo.setIndex(idx);
     geo.computeVertexNormals();
     const tex = createCanvasTexture(256, 256, (c, w, h) => noiseFill(c, w, h, '#dcc8a0', 9e3, 0.09));
-    const sand = new Mesh(geo, new MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    const sand = new Mesh(geo, surface(new MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'areia'));
     sand.receiveShadow = true;
     group.add(sand);
   }
@@ -282,37 +284,12 @@ export class Coast {
   }
 
   #buildPalms(group) {
-    const trunkGeo = new CylinderGeometry(0.15, 0.25, 8.6, 7, 8);
-    trunkGeo.translate(0, 4.3, 0);
-    bend(trunkGeo, y => 0.7 * (y / 8.6) ** 2);
-    const leaves = [];
-    for (let i = 0; i < 9; i++) {
-      const leaf = new PlaneGeometry(0.9, 4.6, 1, 8), a = leaf.attributes.position;
-      for (let k = 0; k < a.count; k++) {
-        const s = a.getY(k) + 2.3, x = a.getX(k) * (1 - 0.6 * s / 4.6);
-        a.setXYZ(k, x, 0.5 * s - 0.16 * s * s, s);
-      }
-      leaf.rotateZ((i % 2 ? 0.25 : -0.25)), leaf.rotateY(i / 9 * Math.PI * 2 + (i % 3) * 0.2);
-      leaves.push(leaf);
-    }
-    for (let i = 0; i < 3; i++) leaves.push(new SphereGeometry(0.17, 6, 5).translate(Math.cos(i * 2.1) * 0.2, -0.25, Math.sin(i * 2.1) * 0.2));
-    const crownGeo = mergeGeometries(leaves.map(l => l.toNonIndexed()));
-    leaves.forEach(l => l.dispose());
-    crownGeo.translate(0.7, 8.55, 0);
-    crownGeo.computeVertexNormals();
-    const n = this.palms.length;
-    const trunks = new InstancedMesh(trunkGeo, new MeshStandardMaterial({ color: 0x8c6d4c, roughness: 1 }), n);
-    const crowns = new InstancedMesh(crownGeo, new MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, side: DoubleSide }), n);
-    const m = new Matrix4(), q = new Quaternion(), e = new Euler(), pos = new Vector3(), sc = new Vector3(), c = new Color(), rand = seededRandom(33);
-    this.palms.forEach(([x, z, s], i) => {
-      m.compose(pos.set(x, 0, z), q.setFromEuler(e.set(0, rand() * Math.PI * 2, 0)), sc.set(s, s, s));
-      trunks.setMatrixAt(i, m), crowns.setMatrixAt(i, m);
-      crowns.setColorAt(i, c.setHSL(0.27 + rand() * 0.05, 0.5, 0.26 + rand() * 0.08));
+    const rand = seededRandom(33);
+    for (const [x, z, s] of this.palms) {
+      const turn = rand() * Math.PI * 2, v = rand();
+      this.map.flora.add('palm', x, 0, z, 1.3 * s, turn, leafTint(v, 0.6), 1.35 * s * (0.92 + v * 0.16), group);
       this.map.addCircle([x, z, 0.3 * s]);
-    });
-    trunks.castShadow = crowns.castShadow = true;
-    trunks.receiveShadow = true;
-    for (const im of [trunks, crowns]) im.computeBoundingSphere(), group.add(im);
+    }
   }
 
   #buildBeachStuff(group) {
@@ -378,30 +355,24 @@ export class Coast {
     geo.setAttribute('color', new Float32BufferAttribute(col, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const hills = new Mesh(geo, new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+    const hills = new Mesh(geo, surface(new MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 'morro'));
     hills.receiveShadow = true;
     group.add(hills);
 
-    // mata atlântica por cima dos morros (só copas)
+    // mata atlântica por cima dos morros 
     const spots = [];
     for (const m of this.hills) {
-      const count = Math.round(m.rx * m.rz / 900);
+      const count = Math.round(m.rx * m.rz / 170);
       for (let i = 0; i < count; i++) {
         const a = rand() * Math.PI * 2, t = Math.sqrt(rand()) * 0.93;
         const x = m.x + Math.cos(a) * m.rx * t, z = m.z + Math.sin(a) * m.rz * t, h = this.hillHeight(x, z);
         if (h > 3 && z < this.shoreZ(x) - 5) spots.push([x, h, z]);
       }
     }
-    const crowns = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), spots.length);
-    const mm = new Matrix4(), q = new Quaternion(), pos3 = new Vector3(), sc = new Vector3();
-    spots.forEach(([x, y, z], i) => {
-      const s = 3.5 + rand() * 3;
-      mm.compose(pos3.set(x, y + s * 0.4, z), q, sc.set(s, s * (0.8 + rand() * 0.4), s));
-      crowns.setMatrixAt(i, mm);
-      crowns.setColorAt(i, c.setHSL(0.27 + rand() * 0.08, 0.45, 0.13 + rand() * 0.1));
-    });
-    crowns.computeBoundingSphere();
-    group.add(crowns);
+    for (const [x, y, z] of spots) {
+      const v = rand(), t = rand(), k = 1.35 + rand() * 0.9;
+      this.map.flora.add(v < 0.12 ? 'palm' : v < 0.5 ? 'tree' : v < 0.8 ? 'tall' : 'wide', x, y - 0.8, z, k, t * 6.28, leafTint(t, v), k * (0.9 + 0.25 * t), group);
+    }
   }
 
   #buildLighthouse(group) {
@@ -485,13 +456,6 @@ function uvMeters(geo, su, sv) {
   const uv = geo.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
   return geo;
-}
-
-/** Entorta um cilindro vertical: desloca x conforme a altura (tronco do coqueiro). */
-function bend(geo, dx) {
-  const a = geo.attributes.position;
-  for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) + dx(a.getY(i)));
-  geo.computeVertexNormals();
 }
 
 

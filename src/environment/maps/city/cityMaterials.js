@@ -3,11 +3,12 @@ import {
   DataArrayTexture, LinearFilter, LinearMipmapLinearFilter,
 } from 'three';
 import { createCanvasTexture } from '../../textures.js';
+import { SURFACE_GLSL, lightPool, noiseTexture, surface } from '../../surfaces.js';
 
 /**
  * Materiais do chão da cidade (asfaltos, calçadas, meio-fio, gramados, pinturas), todos com texturas
- * desenhadas em canvas e uma variação de cor em grande escala calculada no shader (pela posição no mundo),
- * que quebra a repetição das texturas sem custo de memória.
+ * desenhadas em canvas (só o desenho: juntas, pedras, trincas) e o desgaste somado no shader (surfaces.js), pela posição
+ * no mundo: manchas, poeira, óleo, trilhos dos pneus. Assim nada se repete e a memória não cresce.
  */
 
 // ------------------------------------------------------------------ ruído determinístico (texturas iguais a cada carga)
@@ -43,20 +44,19 @@ function cracks(g, w, h, r, n, color, width = 1.2) {
 const TEX = {
   asfaltoNovo: (g, w, h) => {
     const r = rng(11);
-    g.fillStyle = '#34363b', g.fillRect(0, 0, w, h);
-    speckle(g, w, h, r, 26000, ['#2b2d31', '#3f4146', '#474a50', '#25272a', '#55575c']);
-    cracks(g, w, h, r, 2, 'rgba(15,15,17,.35)');
+    g.fillStyle = '#474645', g.fillRect(0, 0, w, h);
+    speckle(g, w, h, r, 22000, ['#434241', '#4d4c4a', '#51504d', '#403f3e'], [1, 2]);
   },
   asfaltoGasto: (g, w, h) => {
     const r = rng(12);
-    g.fillStyle = '#4d4e51', g.fillRect(0, 0, w, h);
-    speckle(g, w, h, r, 30000, ['#3e3f42', '#5b5c5f', '#666769', '#45464a', '#77787a', '#38393c'], [1, 3]);
+    g.fillStyle = '#565450', g.fillRect(0, 0, w, h);
+    speckle(g, w, h, r, 24000, ['#504e4a', '#5d5b56', '#625f5a', '#4c4a47'], [1, 2.2]);
     for (let k = 0; k < 10; k++) {   // manchas de óleo e desgaste
       const x = r() * w, y = r() * h, rad = 12 + r() * 40, gr = g.createRadialGradient(x, y, 0, x, y, rad);
       gr.addColorStop(0, `rgba(25,25,28,${0.08 + r() * 0.14})`), gr.addColorStop(1, 'rgba(25,25,28,0)');
       g.fillStyle = gr, g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
-    cracks(g, w, h, r, 9, 'rgba(22,22,24,.55)', 1.4);
+    cracks(g, w, h, r, 4, 'rgba(26,25,24,.4)', 1.2);
   },
   paralelepipedo: (g, w, h) => {
     const r = rng(13);
@@ -161,45 +161,71 @@ function roundRect(g, x, y, w, h, rad) {
   g.arcTo(x, y + h, x, y, rr), g.arcTo(x, y, x + w, y, rr), g.closePath();
 }
 
-// ------------------------------------------------------------------ shader: UV pelo mundo, variação grande, remendos
+// ------------------------------------------------------------------ shader: UV pelo mundo, desgaste, remendos
+const HASH_GLSL = `
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+`;
+/** Para os materiais das construções: a posição no mundo, um sorteio por célula e o ruído comum (vn: um valor de 0 a 1). */
 const NOISE_GLSL = `
 varying vec3 vWP;
-uniform float uMacro;
-float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vn(vec2 p) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+${HASH_GLSL}${SURFACE_GLSL}
+float vn(vec2 p) { return sRuido(p * 0.0625).g; }
+`;
+
+/** Remendos de asfalto: retângulos em ~parte das células de 7 m, com a emenda de piche em volta. */
+const PATCH_GLSL = `
+vec3 sRemendo(vec3 c, vec2 g, float parte) {
+  vec2 pc = floor(g / 7.0); float pr = h21(pc);
+  if (pr < 1.0 - parte) return c;
+  vec2 f = fract(g / 7.0), m = vec2(h21(pc + 3.1), h21(pc + 7.7)) * 0.4 + 0.3, hs = vec2(0.1 + 0.2 * h21(pc + 1.3), 0.08 + 0.22 * h21(pc + 5.2));
+  vec2 q = (abs(f - m) - hs) * 7.0;
+  float d = max(q.x, q.y) + (nC.g - 0.5) * 0.12, w = max(fwidth(g.x), 0.012);
+  c = mix(c, c * (pr > 1.0 - parte * 0.55 ? 0.66 : 1.2), 1.0 - smoothstep(-w, w, d));
+  return mix(c, vec3(0.022), (1.0 - smoothstep(0.03, 0.03 + w * 1.5, abs(d))) * 0.55 * (1.0 - smoothstep(0.02, 0.09, w)));
 }
 `;
 
+/** Tipos de piso do chão da cidade (número no shader do chão em camadas). */
+const FLOOR = { grama: 0, brita: 1, calcada: 2, terra: 3, pedra: 4, asfalto: 5, concreto: 6, guia: 7 };
+/** via: u de -1 a 1 (borda a borda) e v em metros ao longo; 0 onde o piso não é uma via. */
+const FLOOR_GLSL = {
+  0: 'c = sGrama(g);',
+  // acostamento: a brita se desfaz no gramado
+  1: 'c = sPoeira(c, 0.25) * (0.7 + 0.4 * nA.r) * (0.62 + 0.4 * nC.b + 0.36 * nC.g); c = mix(c, sGrama(g), smoothstep(0.86, 0.99, abs(via.x) + (nB.g - 0.5) * 0.16 + (nC.g - 0.5) * 0.09));',
+  2: 'c = sPiso(c);',
+  // estrada de terra: dois trilhos batidos, mato no meio e nas beiras
+  3: `{ float a = abs(via.x), t = (a - 0.46) / 0.17, trilho = exp(-t * t) * step(0.001, a);
+c = mix(c, sTerra() * 1.12, 0.6) * (0.84 + 0.32 * nB.r); c *= 1.0 + trilho * 0.16;
+float mato = smoothstep(0.72, 1.0, a + (nB.g - 0.5) * 0.5 + (nC.g - 0.5) * 0.2);
+mato = max(mato, step(0.001, a) * (1.0 - smoothstep(0.03, 0.17, a)) * smoothstep(0.42, 0.62, nB.g * 0.6 + nC.g * 0.4) * 0.75);
+c = mix(c, sGrama(g), mato); }`,
+  4: 'c = sPiso(c) * (0.9 + 0.2 * nC.g); c = mix(c, c * 0.72, smoothstep(0.4, 0.9, nA.a) * 0.4);',
+  5: 'c = sRemendo(sAsfalto(c, g, VELHO), g, REMENDO); c = sTrilhos(c, via.x, via.y);',
+  6: 'c = sPiso(c); c = sTrilhos(c, 0.0, via.y);',
+  7: 'c = sPiso(c); c = sPoeira(c, 0.3 * smoothstep(0.5, 0.9, nB.a));',
+};
+const floorBody = (kind, patches, wear) => FLOOR_GLSL[FLOOR[kind]].replace('VELHO', wear.toFixed(2)).replace('REMENDO', patches.toFixed(3));
+
 /**
  * @param o.world   escala (m por repetição) da UV calculada pela posição no mundo (0 = usa a UV da malha)
- * @param o.macro   intensidade da variação de cor em grande escala
- * @param o.patches remendos de asfalto (0 = nenhum)
+ * @param o.kind    tipo de piso (FLOOR): o desgaste que ele ganha
+ * @param o.patches parte das células com remendo de asfalto
+ * @param o.wear    idade do asfalto (0 a 1)
  */
-function patchGround(mat, { world = 0, macro = 0.12, patches = 0 } = {}) {
-  mat.userData.ground = { world, macro, patches };
+function patchGround(mat, { world = 0, kind = 'calcada', patches = 0, wear = 0.5 } = {}) {
+  mat.userData.ground = { world, kind };
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uMacro = { value: macro };
-    sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+    sh.uniforms.uNoise = { value: noiseTexture() };
+    sh.vertexShader = 'varying vec3 vWP;\nvarying vec2 vVia;\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
       vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      vVia = uv;
       ${world ? `#ifdef USE_MAP
         vMapUv = vWP.xz / ${world.toFixed(3)};
       #endif` : ''}`);
-    sh.fragmentShader = NOISE_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      float mN = vn(vWP.xz * 0.043) * 0.62 + vn(vWP.xz * 0.21) * 0.38;
-      diffuseColor.rgb *= 1.0 + uMacro * (mN - 0.5) * 2.0;
-      ${patches ? `{
-        vec2 pc = floor(vWP.xz / 7.0); float pr = h21(pc);
-        if (pr > ${(1 - patches).toFixed(3)}) {
-          vec2 f = fract(vWP.xz / 7.0), c = vec2(h21(pc + 3.1), h21(pc + 7.7)) * 0.4 + 0.3;
-          vec2 hs = vec2(0.1 + 0.2 * h21(pc + 1.3), 0.08 + 0.22 * h21(pc + 5.2));
-          vec2 q = abs(f - c) - hs;
-          if (max(q.x, q.y) < 0.0) diffuseColor.rgb *= pr > ${(1 - patches * 0.45).toFixed(3)} ? 0.74 : 1.13;
-        }
-      }` : ''}`);
+    sh.fragmentShader = 'varying vec3 vWP;\nvarying vec2 vVia;\n' + HASH_GLSL + SURFACE_GLSL + PATCH_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      { vec2 g = vWP.xz, via = vVia; vec3 c = diffuseColor.rgb; sRuidos(g); ${floorBody(kind, patches, wear)} diffuseColor.rgb = c; }`);
   };
-  mat.customProgramCacheKey = () => `ground-${world}-${patches}`;
+  mat.customProgramCacheKey = () => `ground-${world}-${kind}-${patches}-${wear}`;
   return mat;
 }
 
@@ -218,20 +244,20 @@ export function createGroundMaterials() {
   }, extra)), opts);
   const M = {
     // asfaltos por tipo de pavimento (PAV_NOVO, GASTO, PARALELEPÍPEDO, TERRA, CONCRETO)
-    pav0: ground(tex('asfaltoNovo', 512), -6, { world: 7, macro: 0.1, patches: 0.06 }),
-    pav1: ground(tex('asfaltoGasto', 512), -5, { world: 8, macro: 0.16, patches: 0.2 }),
-    pav2: ground(tex('paralelepipedo', 512), -3, { macro: 0.14 }, { roughness: 0.85 }),
-    pav3: ground(tex('terra', 512), -2, { world: 9, macro: 0.2 }),
-    pav4: ground(tex('concretoVia', 512), -4, { macro: 0.1 }, { roughness: 0.88 }),
-    shoulder: ground(tex('cascalho', 256), -1, { world: 5, macro: 0.2 }),
+    pav0: ground(tex('asfaltoNovo', 512), -6, { world: 7, kind: 'asfalto', patches: 0.05, wear: 0.25 }),
+    pav1: ground(tex('asfaltoGasto', 512), -5, { world: 8, kind: 'asfalto', patches: 0.17, wear: 0.85 }),
+    pav2: ground(tex('paralelepipedo', 512), -3, { kind: 'pedra' }, { roughness: 0.9 }),
+    pav3: ground(tex('terra', 512), -2, { world: 9, kind: 'terra' }),
+    pav4: ground(tex('concretoVia', 512), -4, { kind: 'concreto' }, { roughness: 0.92 }),
+    shoulder: ground(tex('cascalho', 256), -1, { world: 5, kind: 'brita' }),
     // calçadas (UV alinhada ao meio-fio, em metros) e meio-fio
-    piso0: ground(tex('calcadaConcreto', 512, 0.5), -2, { macro: 0.08 }, { vertexColors: true }),
-    piso1: ground(tex('bloquete', 512, 1 / 1.6), -2, { macro: 0.08 }, { vertexColors: true, roughness: 0.88 }),
-    piso2: ground(tex('portuguesa', 512, 0.25), -2, { macro: 0.05 }, { vertexColors: true, roughness: 0.8 }),
-    curb: ground(tex('meioFio', 256), -7, { macro: 0.07 }, { vertexColors: true, roughness: 0.9 }),
-    grama: ground(tex('grama', 512), -1, { world: 6, macro: 0.18 }),
-    pracaPiso: ground(tex('portuguesa', 512), -3, { world: 4, macro: 0.05 }, { roughness: 0.8 }),
-    pracaTerra: ground(tex('cascalho', 256), -2, { world: 3, macro: 0.12 }),
+    piso0: ground(tex('calcadaConcreto', 512, 0.5), -2, {}, { vertexColors: true }),
+    piso1: ground(tex('bloquete', 512, 1 / 1.6), -2, {}, { vertexColors: true, roughness: 0.92 }),
+    piso2: ground(tex('portuguesa', 512, 0.25), -2, {}, { vertexColors: true, roughness: 0.86 }),
+    curb: ground(tex('meioFio', 256), -7, { kind: 'guia' }, { vertexColors: true, roughness: 0.9 }),
+    grama: ground(tex('grama', 16), -1, { world: 6, kind: 'grama' })   , // a cor vem toda do shader (sGrama)
+    pracaPiso: ground(tex('portuguesa', 512), -3, { world: 4 }, { roughness: 0.86 }),
+    pracaTerra: ground(tex('cascalho', 256), -2, { world: 3 }),
   };
   // UV das vias de paralelepípedo e concreto: (lateral, ao longo) em metros; a textura cobre 2 m e 8 m
   M.pav2.map.repeat.set(0.5, 0.5);
@@ -243,7 +269,7 @@ export function createGroundMaterials() {
 /**
  * Junta materiais do chão de mesma prioridade (mesmo polygonOffset) num só: as texturas viram camadas de uma
  * DataArrayTexture e cada vértice diz a sua camada (aLayer). Escala da UV (pelo mundo ou pela UV da malha),
- * variação de cor, remendos e aspereza continuam por camada. Uma malha por região no lugar de várias.
+ * desgaste e aspereza continuam por camada. Uma malha por região no lugar de várias.
  * @param M    materiais de createGroundMaterials()
  * @param keys chaves a juntar (todas com o mesmo polygonOffset)
  * @returns { material, layerOf: { chave: camada } }
@@ -284,8 +310,7 @@ export function createGroundArrayMaterial(M, keys) {
     uArr: { value: tex },
     uWorld: { value: mats.map(m => m.userData.ground.world) },
     uRep: { value: mats.map(m => m.map.repeat.clone()) },
-    uMacroL: { value: mats.map(m => m.userData.ground.macro) },
-    uPatch: { value: mats.map(m => m.userData.ground.patches) },
+    uNoise: { value: noiseTexture() },
     uRough: { value: mats.map(m => m.roughness) },
   };
   mat.onBeforeCompile = sh => {
@@ -296,39 +321,34 @@ uniform float uWorld[${N}];
 uniform vec2 uRep[${N}];
 varying vec3 vWP;
 varying vec2 vUvL;
+varying vec2 vVia;
 varying float vLayer;
 ` + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
       vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
       int gL = int(aLayer + 0.5);
       vLayer = aLayer;
+      vVia = uvL;
       vUvL = uWorld[gL] > 0.0 ? vWP.xz / uWorld[gL] : uvL * uRep[gL];`);
     sh.fragmentShader = `precision highp sampler2DArray;
 uniform sampler2DArray uArr;
-uniform float uMacroL[${N}];
-uniform float uPatch[${N}];
 uniform float uRough[${N}];
+varying vec3 vWP;
 varying vec2 vUvL;
+varying vec2 vVia;
 varying float vLayer;
-` + NOISE_GLSL.replace('uniform float uMacro;', '') + sh.fragmentShader
+` + SURFACE_GLSL + sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
       int gL = int(vLayer + 0.5);
-      diffuseColor *= texture(uArr, vec3(vUvL, float(gL)));
-      float mN = vn(vWP.xz * 0.043) * 0.62 + vn(vWP.xz * 0.21) * 0.38;
-      diffuseColor.rgb *= 1.0 + uMacroL[gL] * (mN - 0.5) * 2.0;
-      float gP = uPatch[gL];
-      if (gP > 0.0) {
-        vec2 pc = floor(vWP.xz / 7.0); float pr = h21(pc);
-        if (pr > 1.0 - gP) {
-          vec2 f = fract(vWP.xz / 7.0), c = vec2(h21(pc + 3.1), h21(pc + 7.7)) * 0.4 + 0.3;
-          vec2 hs = vec2(0.1 + 0.2 * h21(pc + 1.3), 0.08 + 0.22 * h21(pc + 5.2));
-          vec2 q = abs(f - c) - hs;
-          if (max(q.x, q.y) < 0.0) diffuseColor.rgb *= pr > 1.0 - gP * 0.45 ? 0.74 : 1.13;
-        }
+      vec3 cT = texture(uArr, vec3(vUvL, float(gL))).rgb;
+      {
+        vec2 g = vWP.xz, via = vVia; vec3 c = diffuseColor.rgb * cT; sRuidos(g);
+        ${mats.map((m, i) => `if (gL == ${i}) { ${floorBody(m.userData.ground.kind, 0, 0)} }`).join(' else ')}
+        diffuseColor.rgb = c;
       }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor = uRough[gL];`);
   };
-  mat.customProgramCacheKey = () => 'chao-camadas-' + N;
+  mat.customProgramCacheKey = () => 'chao-camadas-' + mats.map(m => m.userData.ground.kind).join('-');
   mat.addEventListener('dispose', () => tex.dispose());   // é um uniforme: disposeObject3D não a encontraria
   // as texturas originais não são mais usadas
   for (const m of mats) m.map.dispose();
@@ -361,6 +381,8 @@ export function createMarkingMaterials() {
   const text = new MeshStandardMaterial({
     map: words, alphaTest: 0.5, roughness: 0.62, polygonOffset: true, polygonOffsetFactor: -9, polygonOffsetUnits: -9,
   });
+  // a tinta gasta mostra o asfalto
+  for (const m of [paint, text]) surface(m, 'pintura');
   return { paint, text };
 }
 
@@ -387,10 +409,10 @@ export function pullTowardCamera(material, meters) {
 export function createLightPoolMaterial() {
   const t = createCanvasTexture(128, 128, (g, w, h) => {
     const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    gr.addColorStop(0, 'rgba(255,214,150,0.9)'), gr.addColorStop(0.35, 'rgba(255,190,120,0.45)'), gr.addColorStop(1, 'rgba(255,170,90,0)');
+    gr.addColorStop(0, 'rgba(255,220,168,0.62)'), gr.addColorStop(0.25, 'rgba(255,212,156,0.45)'), gr.addColorStop(0.6, 'rgba(255,200,138,0.15)'), gr.addColorStop(1, 'rgba(255,190,120,0)');
     g.fillStyle = gr, g.fillRect(0, 0, w, h);
   });
-  return new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 });
+  return lightPool(new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.95, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }));
 }
 
 export { rng, roundRect, patchGround, NOISE_GLSL };

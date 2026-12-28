@@ -1,3 +1,4 @@
+import { surface } from '../../surfaces.js';
 import { Mesh, BoxGeometry, CylinderGeometry, PlaneGeometry, MeshStandardMaterial } from 'three';
 import { Mapper, put } from './RestKit.js';
 import { stationIn } from './RestLayout.js';
@@ -394,7 +395,7 @@ export class Interchange {
     this.#piers(B);
     this.#lamps(B);
     this.#signs(B, group);
-    yellowMat ??= new MeshStandardMaterial({ color: 0xf2c31b, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    yellowMat ??= surface(new MeshStandardMaterial({ color: 0xf2c31b, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 'pintura');
     for (const [b, m, opts] of [[B.road, mat.ringRoad, { up: true, cast: false }], [B.paint, mat.paint, { up: true, cast: false }], [B.yellow, yellowMat, { up: true, cast: false }],
       [B.grass, mat.grass, { up: true, cast: false }], [B.conc, mat.concrete], [B.metal, mat.metal], [B.lamp, mat.lamp], [B.stripes, mat.stripes]]) {
       const mesh = b.mesh(m, opts);

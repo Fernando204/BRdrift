@@ -1,6 +1,8 @@
-import { DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial, RGBAFormat, RepeatWrapping, SRGBColorSpace } from 'three';
+import { DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial, RGBAFormat } from 'three';
+import { noiseTexture } from '../../surfaces.js';
+import { foliageTexture } from '../../flora.js';
 import { litMaterial, patchLit } from './DriftKit.js';
-import { INNER_TREES, LINKS, PAD, PAVED, linkMargin, ring, seeded, surfaceKind, toPolar } from './DriftLayout.js';
+import { INNER_TREES, LINKS, PAD, PAVED, linkMargin, ring, surfaceKind, toPolar } from './DriftLayout.js';
 
 /**
  * Superfícies da Ilha do Drift: asfalto, grama, zebras, brita, pintura, marcas de pneu e concreto das muretas.
@@ -9,40 +11,10 @@ import { INNER_TREES, LINKS, PAD, PAVED, linkMargin, ring, seeded, surfaceKind, 
  * pequeno (256²) lido em escalas diferentes, da mancha de 90 m ao grão de milímetros, e um mapa do terreno (384²) que diz onde
  * o asfalto encontra a grama e onde há borracha. Assim nada se repete à vista e a memória é a de duas texturas pequenas.
  */
-const NOISE = 256, MASK = 384;
+const MASK = 384;
 export const MASK_AREA = Object.freeze({ u: -240, v: 200, size: 480 });
 
 // ------------------------------------------------------------------ ruído e mapa do terreno
-/** Ruído que emenda nas bordas: R manchas largas, G manchas miúdas, B grão, A manchas médias (outra semente). */
-function noisePixels() {
-  const layer = (seed, octaves) => {
-    const out = new Float32Array(NOISE * NOISE);
-    octaves.forEach(([cells, weight], o) => {
-      const rand = seeded(seed + o * 77), grid = Float32Array.from({ length: cells * cells }, rand), step = NOISE / cells;
-      const fade = t => t * t * (3 - 2 * t);
-      for (let y = 0; y < NOISE; y++) for (let x = 0; x < NOISE; x++) {
-        const gx = x / step, gy = y / step, i = Math.floor(gx), j = Math.floor(gy), a = fade(gx - i), b = fade(gy - j);
-        const g = (p, q) => grid[(q % cells) * cells + p % cells];
-        out[y * NOISE + x] += weight * ((g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b);
-      }
-    });
-    const sorted = Float32Array.from(out).sort(), lo = sorted[Math.floor(out.length * 0.01)], hi = sorted[Math.floor(out.length * 0.99)];
-    return out.map(v => Math.max(0, Math.min(1, (v - lo) / (hi - lo))));
-  };
-  const L = [layer(11, [[4, 1], [8, 0.6], [16, 0.3]]), layer(23, [[16, 1], [32, 0.7], [64, 0.5]]), layer(37, [[256, 1], [128, 0.8]]), layer(53, [[8, 1], [16, 0.7], [32, 0.4]])];
-  const data = new Uint8Array(NOISE * NOISE * 4);
-  for (let i = 0; i < NOISE * NOISE; i++) for (let k = 0; k < 4; k++) data[i * 4 + k] = L[k][i] * 255;
-  return data;
-}
-
-/** Só o ruído, numa textura que se repete (piso das arenas). */
-export function createNoiseTexture() {
-  const t = new DataTexture(noisePixels(), NOISE, NOISE, RGBAFormat);
-  t.magFilter = LinearFilter, t.minFilter = LinearMipmapLinearFilter, t.generateMipmaps = true, t.anisotropy = 4;
-  t.wrapS = t.wrapT = RepeatWrapping, t.needsUpdate = true;
-  return t;
-}
-
 /**
  * Mapa do terreno: R o quanto se está perto do encontro de pavimento com terra (terra batida, poeira), G borracha nas ligações,
  * B chão sem grama ao pé das árvores. kinds: o piso em cada ponto (para plantar as touceiras).
@@ -81,15 +53,14 @@ function groundMask() {
 }
 
 export function createGroundMaps() {
-  const make = (data, n, wrap) => {
+  const make = (data, n) => {
     const t = new DataTexture(data, n, n, RGBAFormat);
     t.magFilter = LinearFilter, t.minFilter = LinearMipmapLinearFilter, t.generateMipmaps = true, t.anisotropy = 4;
-    if (wrap) t.wrapS = t.wrapT = RepeatWrapping;
     t.needsUpdate = true;
     return t;
   };
   const mask = groundMask();
-  return { noise: make(noisePixels(), NOISE, true), mask: make(mask.data, MASK, false), kinds: mask.kinds, cell: mask.cell };
+  return { noise: noiseTexture(), mask: make(mask.data, MASK), kinds: mask.kinds, cell: mask.cell };
 }
 
 // ------------------------------------------------------------------ shaders
@@ -256,54 +227,9 @@ export function wallMaterial(maps, k) {
 }
 
 // ------------------------------------------------------------------ folhagem
-/** Quadros do atlas da folhagem (512²): [u0, v0, u1, v1]. */
-export const LEAF = Object.freeze({ cluster: [0, 0.5, 0.5, 1], frond: [0.5, 0.5, 1, 1], bark: [0.01, 0.01, 0.49, 0.49], dense: [0.51, 0.01, 0.99, 0.49] });
-
-function leafTexture() {
-  const c = document.createElement('canvas'), S = 256, rand = seeded(909), g = c.getContext('2d');
-  c.width = c.height = S * 2;
-  const leaf = (x, y, r, a, light) => {
-    g.save(), g.translate(x, y), g.rotate(a);
-    g.fillStyle = `hsl(${84 + rand() * 26},${34 + rand() * 18}%,${light}%)`;
-    g.beginPath(), g.moveTo(-r, 0), g.quadraticCurveTo(0, -r * 0.62, r, 0), g.quadraticCurveTo(0, r * 0.62, -r, 0), g.fill();
-    g.strokeStyle = 'rgba(190,205,130,.28)', g.lineWidth = 1, g.beginPath(), g.moveTo(-r, 0), g.lineTo(r, 0), g.stroke(), g.restore();
-  };
-  // cacho de folhas, com galhos finos e borda irregular
-  g.save(), g.beginPath(), g.rect(0, 0, S, S), g.clip();
-  g.strokeStyle = '#4a3a24', g.lineWidth = 3;
-  for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28 + rand() * 0.4; g.beginPath(), g.moveTo(S / 2, S / 2), g.lineTo(S / 2 + Math.cos(a) * 88, S / 2 + Math.sin(a) * 88), g.stroke(); }
-  for (let k = 0; k < 330; k++) { const a = rand() * 6.28, q = Math.sqrt(rand()) * (88 + 26 * Math.sin(a * 5 + 1)); leaf(S / 2 + Math.cos(a) * q, S / 2 + Math.sin(a) * q, 8 + rand() * 8, a + (rand() - 0.5) * 1.8, 21 + k / 330 * 20 + rand() * 9); }
-  g.restore();
-  // folha de palmeira: nervura no meio e folíolos inclinados
-  g.save(), g.translate(S, 0), g.beginPath(), g.rect(0, 0, S, S), g.clip();
-  for (const s of [-1, 1]) for (let k = 0; k < 44; k++) {
-    const x = 6 + k * 5.6, l = (S * 0.47) * Math.sin(Math.min(1, 0.25 + k / 44 * 0.9) * Math.PI) ** 0.7 * (0.85 + rand() * 0.15) + 4;
-    g.fillStyle = `hsl(${86 + rand() * 18},${38 + rand() * 12}%,${20 + rand() * 12}%)`;
-    g.beginPath(), g.moveTo(x - 2.6, S / 2), g.lineTo(x + l * 0.42, S / 2 + s * l), g.lineTo(x + 2.8, S / 2), g.fill();
-  }
-  g.fillStyle = '#8f9a52', g.fillRect(0, S / 2 - 3, S - 4, 6), g.restore();
-  // casca: sulcos na vertical, que emendam dos lados
-  g.save(), g.translate(0, S), g.beginPath(), g.rect(0, 0, S, S), g.clip(), g.fillStyle = '#75614a', g.fillRect(0, 0, S, S);
-  for (let k = 0; k < 420; k++) { const x = rand() * S, y = rand() * S, v = 34 + rand() * 90; g.fillStyle = `rgba(${v + 14},${v},${v - 16},.5)`; for (const o of [-S, 0, S]) g.fillRect(x + o, y, 2 + rand() * 4, 14 + rand() * 46); }
-  g.restore();
-  // folhagem fechada (o miolo da copa)
-  g.save(), g.translate(S, S), g.beginPath(), g.rect(0, 0, S, S), g.clip(), g.fillStyle = '#26371a', g.fillRect(0, 0, S, S);
-  for (let k = 0; k < 760; k++) leaf(rand() * S, rand() * S, 8 + rand() * 8, rand() * 6.28, 18 + k / 760 * 17 + rand() * 9);
-  g.restore();
-  // os pontos vazios levam o verde das folhas (num canvas virariam preto e escureceriam o contorno nos mipmaps)
-  const W = S * 2, src = g.getImageData(0, 0, W, W).data, data = new Uint8Array(src.length);
-  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-    const a = (y * W + x) * 4, b = ((W - 1 - y) * W + x) * 4, empty = src[a + 3] < 24;
-    data[b] = empty ? 74 : src[a], data[b + 1] = empty ? 98 : src[a + 1], data[b + 2] = empty ? 44 : src[a + 2], data[b + 3] = src[a + 3];
-  }
-  const t = new DataTexture(data, W, W, RGBAFormat);
-  t.colorSpace = SRGBColorSpace, t.magFilter = LinearFilter, t.minFilter = LinearMipmapLinearFilter, t.generateMipmaps = true, t.anisotropy = 4, t.needsUpdate = true;
-  return t;
-}
-
 /** Folhas, troncos e palmas num material só; a normal vem da copa (não da folha), então a árvore recebe luz como um volume. */
 export function foliageMaterial() {
-  const m = litMaterial({ map: leafTexture(), alphaTest: 0.42, vertexColors: true, side: DoubleSide, roughness: 1 }, 0.42);
+  const m = litMaterial({ map: foliageTexture(), alphaTest: 0.42, vertexColors: true, side: DoubleSide, roughness: 1 }, 0.42);
   m.onBeforeCompile = shader => {
     patchLit(shader, 0.42);
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');

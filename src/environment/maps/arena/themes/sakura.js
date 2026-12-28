@@ -1,8 +1,7 @@
-import { Color, IcosahedronGeometry, Mesh, PlaneGeometry, Float32BufferAttribute } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FX, glowMaterial } from '../ArenaKit.js';
+import { Color, Mesh, PlaneGeometry } from 'three';
+import { FX, glowMaterial, patchGlow } from '../ArenaKit.js';
+import { TreeField } from '../../../flora.js';
 import { place } from '../ArenaLayout.js';
-import { ColorBuf } from '../ArenaParts.js';
 import { along, centerOf, clearance, instancesByCell, noise2, rockGeometry, scatterSpots, smooth, terrain } from './common.js';
 
 /**
@@ -22,6 +21,7 @@ const SKY = `
   colour = mix(colour, mix(vec3(0.5, 0.3, 0.42), vec3(1.55, 0.78, 0.55), clamp((c - e) * 6.0 + 0.45, 0.0, 1.0)), veil * 0.72);
   if (h < 0.0) colour = mix(vec3(0.72, 0.42, 0.36), vec3(0.16, 0.15, 0.14), smoothstep(0.0, 0.3, -h));`;
 
+const tint = new Color();
 export const sakura = {
   palette: { a: '#ff8fbd', b: '#ffd27a', dark: '#2a1420' }, air: 0.7, ambient: [0.25, 0.2, 0.27], glow: 1.5,
   pulse: t => 1 + 0.025 * sin(t * 1.9) + 0.02 * sin(t * 4.3),
@@ -98,14 +98,15 @@ export const sakura = {
     along(cx, 13, 1, 6.5, (x, z) => spots.push([x, z])), along(cx, 17, -1, 6, (x, z) => spots.push([x, z]), { t0: 0.01 });
     for (const [x, z] of spots) { const c = clearance(cx, x, z); if (c > 4 && castleD(x, z) > 15.5 && taken.every(o => hypot(o.x - x, o.z - z) > o.r + 2.6)) trees.push([x, z, 0.85 + rand() * 0.45]), taken.push({ x, z, r: 2.5 }); }
     for (const s of scatterSpots(cx, 190, { r: 3.6, near: 120, far: 200, gap: 0.8, taken })) if (pond(s.x, s.z) < 0.05 && castleD(s.x, s.z) > 15) trees.push([s.x, s.z, 0.9 + rand() * 0.7]);
-    const list = trees.map(([x, z, s]) => ({ x, y: height(x, z) - 0.15, z, s: [s, s * (0.9 + rand() * 0.25), s], ry: rand() * 6.28, color: PINKS[floor(rand() * PINKS.length)] }));
-    const variants = [sakuraTree(1), sakuraTree(2), sakuraTree(3)], bark = glowMaterial(U, { color: '#4a3530', roughness: 1 }), bloom = blossom(U);
-    variants.forEach((v, i) => { const part = list.filter((_, k) => k % 3 === i); instancesByCell(cx, v.wood, bark, part.map(o => ({ ...o, color: undefined })), { cell: 150 }), instancesByCell(cx, v.crown, bloom, part, { cell: 150 }); });
+    const flora = cx.flora = new TreeField(cx.group, { shadows: 60, light: s => patchGlow(s, U, { k: 0.9 }) });
+    for (const [x, z, s] of trees) {
+      const tall = s * (0.9 + rand() * 0.25), turn = rand() * 6.28;
+      flora.add('bloom', x, height(x, z) - 0.15, z, s * 1.4, turn, tint.set(PINKS[floor(rand() * PINKS.length)]).multiplyScalar(1.35).toArray(), tall * 1.2);
+    }
     // pinheiros escuros nos morros e pedras de jardim
-    const pines = [];
-    for (let k = 0; k < 1500 && pines.length < 420; k++) { const a = rand() * 6.28, r = 195 + rand() * 230, x = C.x + sin(a) * r * 1.2, z = C.z + cos(a) * r, y = height(x, z); if (y < 4 || y > 72) continue; const s = 0.8 + rand() * 0.9; pines.push({ x, y: y - 0.6, z, s: [s, s * (0.9 + rand() * 0.5), s], ry: rand() * 6, color: ['#3f5a40', '#4c6a48', '#35503c'][k % 3] }); }
-    const cone = new ColorBuf().cyl(0, 0, 0, 0.5, 0.3, 2.2, '#5a4030', 5, false).cyl(0, 1.6, 0, 3.2, 1.2, 4, '#ffffff', 7, false).cyl(0, 4.4, 0, 2.5, 0.8, 3.6, '#ffffff', 7, false).cyl(0, 7, 0, 1.7, 0, 4, '#ffffff', 7, false).geometry();
-    instancesByCell(cx, cone, glowMaterial(U, { vertexColors: true, roughness: 1 }, { k: 0.6 }), pines, { cell: 220, cast: false });
+    let pines = 0;
+    for (let k = 0; k < 1500 && pines < 420; k++) { const a = rand() * 6.28, r = 195 + rand() * 230, x = C.x + sin(a) * r * 1.2, z = C.z + cos(a) * r, y = height(x, z); if (y < 4 || y > 72) continue; const s = 0.8 + rand() * 0.9; flora.add('pine', x, y - 0.6, z, s * 1.25, rand() * 6, [[0.8, 0.95, 0.85], [0.95, 1.05, 0.85], [0.7, 0.85, 0.8]][k % 3], s * (1.05 + rand() * 0.5)), pines++; }
+    flora.build();
     const rocks = scatterSpots(cx, 46, { r: 1.7, near: 60, far: 150, taken }).map(s => { const k = 0.5 + rand() * 1.2; return { x: s.x, y: height(s.x, s.z), z: s.z, s: [k * 1.2, k * 0.8, k], ry: rand() * 6, color: rand() < 0.5 ? '#827d74' : '#6d6a63' }; });
     instancesByCell(cx, rockGeometry(4, 1), glowMaterial(U, { roughness: 1 }), rocks);
     cx.drifters.push(cx.drift({ count: 520, hexes: ['#ffc4d8', '#ffa8c6', '#ffe0ea'], size: 0.062, box: [64, 16, 64], velocity: [1.3, -0.95, 0.7], wobble: 1.1, kind: 1, power: 1.05 }));
@@ -184,31 +185,3 @@ function stall(cx, x, y, z, nrm) {
   (cx.people ||= []).push(...[[-0.7, -0.4, 0], [1.1, 2.6, PI], [-1.2, 2.9, PI * 0.9]].map(([i, j, h]) => { const q = place(o, i, j); return { u: q.x, v: q.z, y: y + 0.02, h: rot + h, standing: true, seed: cx.rand(), module: -1 }; }));
 }
 function rope(cx, a, b, d) { const n = floor(d / 3); for (let k = 1; k < n; k++) { const t = k / n, y = 5.4 - 1.5 * 4 * t * (1 - t); lantern(cx, a.x + (b.x - a.x) * t, y, a.z + (b.z - a.z) * t, 0.24, k % 2 ? PAPER : '#ff6a4a'); } for (const p of [a, b]) cx.solid.at(p.x + 2.6, p.z).box(0, -1, 0, 0.16, 7, 0.16, WOOD); }
-
-/** Cerejeira: tronco torto com galhos e a copa em nuvens de flor. Três formatos, repetidos em instâncias. */
-function sakuraTree(seed) {
-  let s = seed * 97; const R = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296, wood = new ColorBuf(), crowns = [];
-  const limb = (a, b, r0, r1) => { const n = 5, d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = hypot(...d), f = d.map(v => v / l), u = abs(f[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], x = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]], xl = hypot(...x), X = x.map(v => v / xl), Y = [f[1] * X[2] - f[2] * X[1], f[2] * X[0] - f[0] * X[2], f[0] * X[1] - f[1] * X[0]], P = (o, r, k) => { const t = k / n * PI * 2; return [0, 1, 2].map(q => o[q] + (X[q] * cos(t) + Y[q] * sin(t)) * r); }; for (let k = 0; k < n; k++) wood.quad(P(a, r0, k), P(a, r0, k + 1), P(b, r1, k + 1), P(b, r1, k), '#ffffff'); };
-  const top = [(R() - 0.5) * 0.7, 2.1, (R() - 0.5) * 0.7]; limb([0, -0.4, 0], top, 0.36, 0.25);
-  for (let k = 0; k < 5; k++) { const a = k / 5 * 6.28 + R() * 0.7, r = 1.7 + R() * 0.9, e = [top[0] + sin(a) * r, 3.4 + R() * 1.3, top[2] + cos(a) * r]; limb(top, e, 0.17, 0.07), crowns.push([...e, 1.25 + R() * 0.55]); }
-  crowns.push([top[0], 5.1 + R() * 0.5, top[2], 1.75], [top[0] + (R() - 0.5) * 2, 4.4, top[2] + (R() - 0.5) * 2, 1.6]);
-  const n = noise2(seed), blobs = crowns.map(([x, y, z, r]) => {
-    const g = new IcosahedronGeometry(1, 2), p = g.attributes.position, shade = new Float32Array(p.count * 3), nor = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getY(i), c = p.getZ(i), k = r * (0.8 + 0.42 * n(a * 2.3 + x + 5, c * 2.3 + b * 1.7 + 9, 2)), l = 0.7 + 0.3 * smooth(-0.8, 0.7, b); nor.set([a, b * 0.8 + 0.35, c], i * 3), p.setXYZ(i, x + a * k, y + b * k * 0.72, z + c * k), shade.set([l, l * 0.98, l], i * 3); }
-    g.setAttribute('color', new Float32BufferAttribute(shade, 3)), g.setAttribute('normal', new Float32BufferAttribute(nor, 3)), g.deleteAttribute('uv');
-    return g;
-  }), crown = mergeGeometries(blobs);
-  return { wood: wood.geometry(), crown };
-}
-/** Flores: a copa é furada e salpicada por ruído, e a luz atravessa as pétalas do lado do sol. */
-function blossom(U) {
-  const m = glowMaterial(U, { vertexColors: true, roughness: 1 }, { k: 0.9 }), before = m.onBeforeCompile;
-  m.onBeforeCompile = s => { before(s), s.uniforms.uTime = U.uTime;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vO = position; float sway = instanceMatrix[3][0] * 0.13 + instanceMatrix[3][2] * 0.17; transformed.xz += vec2(sin(uTime * 1.1 + sway), cos(uTime * 0.9 + sway)) * 0.022 * max(position.y - 1.5, 0.0);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO; float bh(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }').replace('#include <color_fragment>', `#include <color_fragment>
-  float away = length(vAt - cameraPosition), fine = smoothstep(46.0, 14.0, away); vec3 c1 = vO * 21.0; float b1 = bh(floor(c1)), b2 = bh(floor(vO * 4.0 + 3.0)), rim = abs(dot(normalize(vNormal), normalize(vViewPosition)));
-  if (fine > 0.05 && rim < 0.42 * fine && b1 > rim * 2.0 + 0.25) discard;
-  diffuseColor.rgb *= mix(1.0, 0.84 + 0.28 * b1, fine) * (0.97 + 0.05 * b2);`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(0.16, 0.10, 0.12);'); };
-  m.customProgramCacheKey = () => 'arena-sakura-bloom';
-  return m;
-}

@@ -2,14 +2,14 @@ import {
   Scene, Fog, Color, Mesh, SphereGeometry, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
   Float32BufferAttribute, BackSide, PMREMGenerator, Vector3,
 } from 'three';
-import { createGrassTexture } from './textures.js';
+import { surface } from './surfaces.js';
 import { SUN_DIRECTION } from '../utils/Constants.js';
 import { NIGHT_BELOW } from './DayCycle.js';
 import { Sky } from './Sky.js';
 
 const DAY = { fog: 13229292, fogNear: 150, envIntensity: 0.9 };
 export const SEA_CLIP_SAMPLES = 145;   // linha da costa amostrada (recorte do gramado no mar)
-const NIGHT = { fog: 659488, fogNear: 40, fogFar: 320, envIntensity: 0.18 };
+const NIGHT = { fog: 659488, fogNear: 40, fogFar: 320, envIntensity: 0.34 };
 /** Nascer/pôr do sol: horizonte alaranjado, alto do céu azul-arroxeado e neblina quente. */
 const DUSK_FOG = new Color(0xc98d6e);
 const DEFAULT_SUN = new Vector3(...SUN_DIRECTION).normalize();
@@ -41,11 +41,12 @@ export class Environment {
     pmrem.dispose();
     envSky.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
 
-    this.groundTexture = createGrassTexture(400, 400);
-    this.ground = new Mesh(new PlaneGeometry(2e3, 2e3), new MeshStandardMaterial({ map: this.groundTexture, roughness: 1 }));
+    this.ground = new Mesh(new PlaneGeometry(2e3, 2e3), surface(new MeshStandardMaterial({ roughness: 1 }), 'grama'));
     // recorte do mar: na praia o gramado não existe depois da linha d'água (senão aparece nos vales das ondas)
     this.seaClip = { on: { value: 0 }, x0: { value: 0 }, dx: { value: 1 }, shore: { value: new Float32Array(SEA_CLIP_SAMPLES) } };
+    const grass = this.ground.material.onBeforeCompile;
     this.ground.material.onBeforeCompile = shader => {
+      grass(shader);
       Object.assign(shader.uniforms, { uSeaClip: this.seaClip.on, uSeaX0: this.seaClip.x0, uSeaDx: this.seaClip.dx, uSeaShore: this.seaClip.shore });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ;')
@@ -89,7 +90,6 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
   /** O gramado acompanha o tamanho do mapa (a cidade é maior que o circuito). */
   setGroundScale(scale) {
     this.ground.scale.setScalar(scale);
-    this.groundTexture.repeat.set(400 * scale, 400 * scale);
   }
 
   /** Mapa com relevo: a malha do terreno (TerrainMesh) faz o papel do chão plano, que some. */
@@ -165,7 +165,7 @@ uniform float uSeaShore[${SEA_CLIP_SAMPLES}];`)
 function createSkyDome(radius, sunDirection, withSun) {
   const geo = new SphereGeometry(radius, 32, 16);
   const pos = geo.attributes.position;
-  const horizon = new Color(13624306), zenith = new Color(3108804), below = new Color(7176034), c = new Color();
+  const horizon = new Color(13624306), zenith = new Color(0x5f86ae), below = new Color(0x87826f), c = new Color();   // mais neutro que o céu que se vê: a sombra não fica azul-marinho
   const colors = [];
   for (let i = 0; i < pos.count; i++) {
     const h = pos.getY(i) / radius;

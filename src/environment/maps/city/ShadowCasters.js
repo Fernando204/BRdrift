@@ -16,9 +16,11 @@ export class ShadowCasters {
   /**
    * @param kinds  { nome: { geometry, material, matrices: Float32Array (16 por instância), x: Float32Array, z: Float32Array } }
    * @param radius raio (m) a partir do jogador com as instâncias que projetam sombra
+   * @param farRadius raio das que entram só no mapa de sombra de longe (Lighting.js), refeito de vez em quando
    */
-  constructor(kinds, parent, radius) {
+  constructor(kinds, parent, radius, farRadius = 210) {
     this.radius = radius;
+    this.farRadius = farRadius;
     this.lastX = Infinity;
     this.lastZ = Infinity;
     this.enabled = true;
@@ -43,7 +45,7 @@ export class ShadowCasters {
         const list = cells.get(k);
         list ? list.push(i) : cells.set(k, [i]);
       }
-      const capacity = Math.min(n, 2048);
+      const capacity = Math.min(n, 4096);
       const mesh = new InstancedMesh(kind.geometry, kind.material, capacity);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.count = 0;
@@ -52,7 +54,11 @@ export class ShadowCasters {
       mesh.frustumCulled = false;
       mesh.layers.set(RENDER_LAYERS.SHADOW_ONLY);
       parent.add(mesh);
-      this.pools.push({ kind, cells, mesh, capacity });
+      // as instâncias de perto vêm primeiro na lista: o mapa de sombra de perto desenha só elas
+      const pool = { kind, cells, mesh, capacity, near: 0, total: 0 };
+      mesh.onBeforeShadow = (_r, _o, _c, shadowCamera) => { mesh.count = shadowCamera.userData.far ? pool.total : pool.near; };
+      mesh.onAfterShadow = () => { mesh.count = pool.total; };
+      this.pools.push(pool);
     }
   }
 
@@ -67,25 +73,29 @@ export class ShadowCasters {
     if (!this.enabled || (Math.abs(x - this.lastX) < 10 && Math.abs(z - this.lastZ) < 10)) return;
     this.lastX = x;
     this.lastZ = z;
-    const R = this.radius, R2 = R * R;
+    const R = this.farRadius, R2 = R * R, N2 = this.radius ** 2;
     const i0 = Math.floor((x - R) / CELL), i1 = Math.floor((x + R) / CELL);
     const j0 = Math.floor((z - R) / CELL), j1 = Math.floor((z + R) / CELL);
     for (const p of this.pools) {
       const { kind, cells, mesh, capacity } = p, src = kind.matrices, dst = mesh.instanceMatrix.array;
       let count = 0;
-      for (let i = i0; i <= i1 && count < capacity; i++) {
-        for (let j = j0; j <= j1 && count < capacity; j++) {
-          const list = cells.get(i * 100003 + j);
-          if (!list) continue;
-          for (const idx of list) {
-            const dx = kind.x[idx] - x, dz = kind.z[idx] - z;
-            if (dx * dx + dz * dz > R2) continue;
-            dst.set(src.subarray(idx * 16, idx * 16 + 16), count * 16);
-            if (++count === capacity) break;
+      for (const ring of [0, 1]) {           // 0: até o raio de perto; 1: o resto
+        for (let i = i0; i <= i1 && count < capacity; i++) {
+          for (let j = j0; j <= j1 && count < capacity; j++) {
+            const list = cells.get(i * 100003 + j);
+            if (!list) continue;
+            for (const idx of list) {
+              const dx = kind.x[idx] - x, dz = kind.z[idx] - z, d2 = dx * dx + dz * dz;
+              if (d2 > R2 || (d2 > N2) !== (ring === 1)) continue;
+              const o = idx * 16, q = count * 16;
+              for (let e = 0; e < 16; e++) dst[q + e] = src[o + e];
+              if (++count === capacity) break;
+            }
           }
         }
+        if (!ring) p.near = count;
       }
-      mesh.count = count;
+      p.total = mesh.count = count;
       mesh.visible = count > 0;            // sem instâncias perto: nem entra na lista de desenho
       mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.addUpdateRange(0, count * 16);

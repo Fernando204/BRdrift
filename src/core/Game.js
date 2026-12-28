@@ -129,6 +129,7 @@ export class Game {
     this.scene = this.environment.scene;
     initCityLight(this.renderer.renderer, this.scene);   // postes e reflexos do lugar nos carros
     this.lighting = new Lighting(this.scene, this.environment.sunDirection);
+    this.renderer.setSun(this.lighting);
     this.cameraController = new CameraController(this.renderer.canvas);
     this.applyGraphics();
     this.world = new World(this.environment, this.assets);

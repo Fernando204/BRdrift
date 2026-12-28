@@ -1,7 +1,8 @@
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute, CylinderGeometry, ConeGeometry, IcosahedronGeometry, InstancedMesh, InstancedBufferAttribute, MeshStandardMaterial } from 'three';
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, CylinderGeometry, ConeGeometry, InstancedMesh, InstancedBufferAttribute, MeshStandardMaterial } from 'three';
 import { Grow } from './MeshBuckets.js';
 import { Plates } from './StreetSurfaces.js';
 import { rng } from './cityMaterials.js';
+import { leafTint } from '../../flora.js';
 
 // tipos desenhados juntos (mesma caixa, mesmo material): paredes, muros/portões/grades e lajes/marquises (estilo LISO)
 const DRAW_AS = { wallSmall: 'wall', slab: 'wall', slabSmall: 'wall' };
@@ -63,7 +64,6 @@ export class BuildingKit {
       awning: [awning(), null, true, false],
       tank: [tank, createPlainMaterial({ roughness: 0.5 }), true, true],
       sign: [box, createSignMaterial(this.night), true, false],
-      bush: [bushGeo(), new MeshStandardMaterial({ roughness: 0.95, flatShading: true }), true, false],
     };
     this.kinds.wallSmall[1] = this.kinds.wall[1];
     this.kinds.awning[1] = this.kinds.wall[1];
@@ -291,7 +291,7 @@ export class BuildingKit {
         mesh.instanceMatrix.array.set(mats);
         mesh.instanceColor = new InstancedBufferAttribute(cols, 3);
         mesh.castShadow = false;
-        mesh.receiveShadow = key !== 'sign' && key !== 'bush';
+        mesh.receiveShadow = key !== 'sign';
         mesh.computeBoundingSphere();
         chunk.group.add(mesh);
         if (detail) chunk.detail.push(mesh);
@@ -377,8 +377,8 @@ class Lot {
     for (let i = 0; i < n; i++) {
       const u = u0 + (u1 - u0) * this.r(), v = v0 + (v1 - v0) * this.r(), s = 0.5 + this.r() * 0.6;
       const [x, z] = this.world(u, v);
-      const green = [0x4c7a32, 0x3f6b2a, 0x5a8a3c, 0x6b8f3a, 0x48703a][(this.r() * 5) | 0];
-      this.kit.put('bush', x, this.base + this.sidewalk - 0.1, z, this.r() * 6, s, s * (0.8 + this.r() * 0.6), s, green);
+      const green = leafTint(this.r(), s - 0.4);
+      this.kit.map.flora?.add('bush', x, this.base + this.sidewalk - 0.05, z, s * 0.62, this.r() * 6, green, s * 0.62 * (0.8 + this.r() * 0.6), this.kit.map.chunks.at(x, z).group);
     }
   }
 
@@ -644,12 +644,6 @@ function mergeTank() {
   pos.set(a), pos.set(b, a.length);
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
-  return g;
-}
-
-function bushGeo() {
-  const g = new IcosahedronGeometry(0.6, 0);
-  g.translate(0, 0.45, 0);
   return g;
 }
 

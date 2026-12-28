@@ -4,6 +4,7 @@ import {
   NormalBlending,
 } from 'three';
 import { ColorBuf } from '../highway/DriftKit.js';
+import { SURFACE_GLSL } from '../../surfaces.js';
 
 /**
  * Ferramentas de desenho das arenas de drift.
@@ -86,8 +87,14 @@ export function patchGlow(shader, U, { k = 1, drop = 0.05, up = 0 } = {}) {
 }
 export function glowMaterial(U, params, opts = {}) {
   const m = new MeshStandardMaterial({ roughness: 0.85, ...params });
-  m.onBeforeCompile = s => patchGlow(s, U, opts);
-  m.customProgramCacheKey = () => 'arena-glow-' + [opts.k ?? 1, opts.drop ?? 0.05, opts.up ?? 0];
+  m.onBeforeCompile = s => {
+    patchGlow(s, U, opts);
+    if (!opts.wear) return;
+    s.uniforms.uNoise = U.uNoise;      // concreto, pedra e madeira com manchas e escorridos
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + SURFACE_GLSL)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = sDesgaste(diffuseColor.rgb, vAt, normalize(cross(dFdx(vAt), dFdy(vAt))), ' + opts.wear.toFixed(2) + ');');
+  };
+  m.customProgramCacheKey = () => 'arena-glow-' + [opts.k ?? 1, opts.drop ?? 0.05, opts.up ?? 0, opts.wear ?? 0];
   return m;
 }
 

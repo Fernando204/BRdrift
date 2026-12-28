@@ -1,3 +1,4 @@
+import { surface } from '../surfaces.js';
 import { Group, Mesh, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, Color } from 'three';
 import { Tunnel, TUBE_LENGTH } from './city/Tunnel.js';
 import { seededRandom } from '../../utils/MathUtils.js';
@@ -95,7 +96,7 @@ export class Exit {
     g.setAttribute('color', new Float32BufferAttribute(colr, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const m = new Mesh(g, new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: 2 }));
+    const m = new Mesh(g, surface(new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: 2 }), 'morro'));
     m.position.set(T.x, 0, T.z), m.rotation.y = T.h;
     m.receiveShadow = true;
     return m;

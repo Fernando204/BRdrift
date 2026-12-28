@@ -23,11 +23,11 @@ export class StreetSurfaces {
     const L = this.D.larguras, layer = alignedLayers(this.roads);
     for (const r of this.roads) {
       const hw = L[r.c];
-      if (r.c === 7) { ribbon(buckets, r.P, hw, 0.035, 'pav3', false); continue; }
+      if (r.c === 7) { ribbon(buckets, r.P, hw, 0.034 + layer.get(r) * 0.0008, 'pav3', false); continue; }
       const aligned = r.pav === 2 || r.pav === 4;
-      // paralelepípedo e concreto têm a UV da própria via: onde duas vias se sobrepõem (cruzamentos), cada uma
+      // o desenho do piso e os trilhos dos pneus seguem a via: onde duas vias se sobrepõem (cruzamentos), cada uma
       // fica numa camada 1,2 mm acima da outra; no mesmo plano as duas texturas brigavam (z-fighting)
-      ribbon(buckets, r.P, hw, ROAD_Y + (aligned ? layer.get(r) * 0.0012 : 0), 'pav' + r.pav, aligned);
+      ribbon(buckets, r.P, hw, ROAD_Y + layer.get(r) * 0.0012, 'pav' + r.pav, aligned);
       if (!r.urban) ribbon(buckets, r.P, hw + 1.3, ROAD_Y - 0.012, 'shoulder', false);
     }
   }
@@ -379,7 +379,7 @@ function rect(b, x, z, ux, uz, hu, hv, y, color) {
   const vx = -uz, vz = ux, c = color || [255, 255, 255];
   const P = [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv]].map(([u, v]) => [x + ux * u + vx * v, z + uz * u + vz * v, u, v]);
   const i0 = b.count;
-  for (const [px, pz, u, v] of P) vtx(b, px, y, pz, 0, 1, 0, color ? 0.5 : u, color ? 0.75 : v, ...c);
+  for (const [px, pz, u, v] of P) vtx(b, px, y, pz, 0, 1, 0, color ? 0.5 : 0, color ? 0.75 : 0, ...c);   // (sem cor: a UV vem do mundo)
   // (u, v) = (1,0) x (0,1) em x-z: v = (-uz, ux) fica à esquerda de u -> sequência 0,3,2,1 é anti-horária vista de cima
   quad(b, i0, i0 + 3, i0 + 2, i0 + 1);
 }
@@ -395,16 +395,17 @@ function disc(b, x, z, r, y, S) {
 
 /**
  * Faixa de rolamento ao longo da polilinha (juntas em "miter", discos nas pontas e curvas), repartida
- * por região. aligned: UV em metros (lateral, ao longo) para pisos com desenho (paralelepípedo, placas).
+ * por região. UV: (lateral, ao longo) em metros nos pisos com desenho (aligned); nos outros a lateral vai de -1 a 1,
+ * de borda a borda (trilhos dos pneus e sujeira no shader).
  */
 /**
- * Camada (1, 2, 3...) de cada via de paralelepípedo ou concreto: vias que se tocam num nó (ou que ficam a
+ * Camada (1, 2, 3...) de cada via: vias que se tocam num nó (ou que ficam a
  * menos de 1 m nas pontas) nunca dividem a mesma camada (coloração gulosa das arestas). A camada 0 fica
  * para o avental junto às guias.
  */
 function alignedLayers(roads) {
   const key = (x, z) => Math.round(x) + ',' + Math.round(z), at = new Map(), layer = new Map();
-  const list = roads.filter(r => r.c !== 7 && (r.pav === 2 || r.pav === 4));
+  const list = roads;
   const ends = r => [[r.P[0], r.P[1]], [r.P[r.P.length - 2], r.P[r.P.length - 1]]];
   for (const r of list) for (const [x, z] of ends(r)) {
     const k = key(x, z), l = at.get(k);
@@ -428,8 +429,8 @@ function ribbon(buckets, P, hw, y, key, aligned) {
     let base = m.get(k);
     if (base !== undefined) return base;
     const x = P[k * 2], z = P[k * 2 + 1], d = hw * line.m[k], nx = line.nx[k], nz = line.nz[k], s = line.acc[k];
-    base = vtx(b, x - nx * d, y, z - nz * d, 0, 1, 0, aligned ? -hw : 0, aligned ? s : 0);
-    vtx(b, x + nx * d, y, z + nz * d, 0, 1, 0, aligned ? hw : 0, aligned ? s : 0);
+    base = vtx(b, x - nx * d, y, z - nz * d, 0, 1, 0, aligned ? -hw : -1, s);
+    vtx(b, x + nx * d, y, z + nz * d, 0, 1, 0, aligned ? hw : 1, s);
     m.set(k, base);
     return base;
   };
@@ -448,10 +449,10 @@ function ribbon(buckets, P, hw, y, key, aligned) {
     const x = P[k * 2], z = P[k * 2 + 1], b = buckets.at(x, z, key), S = 14;
     // UV do disco nos eixos da via (lateral = normal, ao longo = tangente), como a faixa: sem pedras giradas
     const nx = line.nx[k], nz = line.nz[k], s0 = line.acc[k];
-    const c = vtx(b, x, y, z, 0, 1, 0, 0, aligned ? s0 : 0);
+    const c = vtx(b, x, y, z, 0, 1, 0, 0, s0);
     for (let s = 0; s <= S; s++) {
       const t = s / S * Math.PI * 2, ox = Math.cos(t) * hw, oz = Math.sin(t) * hw;
-      vtx(b, x + ox, y, z + oz, 0, 1, 0, aligned ? ox * nx + oz * nz : 0, aligned ? s0 + ox * nz - oz * nx : 0);
+      vtx(b, x + ox, y, z + oz, 0, 1, 0, (ox * nx + oz * nz) / (aligned ? 1 : hw), s0 + ox * nz - oz * nx);
     }
     for (let s = 0; s < S; s++) tri(b, c, c + 2 + s, c + 1 + s);
   }

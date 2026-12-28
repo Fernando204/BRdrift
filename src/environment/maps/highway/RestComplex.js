@@ -2,6 +2,7 @@ import {
   Group, Mesh, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, BoxGeometry, CylinderGeometry, PlaneGeometry, Color,
 } from 'three';
 import { createCanvasTexture, noiseFill } from '../../textures.js';
+import { surface } from '../../surfaces.js';
 import { seededRandom } from '../../../utils/MathUtils.js';
 import {
   S0, PLATFORM, FACE, F_WIDTH, STRIP_CENTER, AVENUE_B, RING, ROAD_W, VIA_W, DECEL, ACCEL, leftStrip, rightStrip, RIGHT_TAPER, NOSE_A, NOSE_B,
@@ -59,15 +60,15 @@ export class RestComplex {
     });
     this.mat = {
       asphalt: hw.mat.ringRoad,
-      plaza: new MeshStandardMaterial({ map: pavers, roughness: 0.92, ...offset(-1) }),
+      plaza: surface(new MeshStandardMaterial({ map: pavers, roughness: 0.94, ...offset(-1) }), 'piso'),
       paint: hw.mat.paint,
-      yellow: new MeshStandardMaterial({ color: 0xe6b422, roughness: 0.6, ...offset(-5) }),
-      red: new MeshStandardMaterial({ color: 0xc23a2c, roughness: 0.7, ...offset(-5) }),
+      yellow: surface(new MeshStandardMaterial({ color: 0xe6b422, roughness: 0.75, ...offset(-5) }), 'pintura'),
+      red: surface(new MeshStandardMaterial({ color: 0xc23a2c, roughness: 0.75, ...offset(-5) }), 'pintura'),
       concrete: hw.mat.concrete,
       metal: hw.mat.metal,
       lamp: hw.mat.lamp,
       pool: hw.mat.pool,
-      grass: new MeshStandardMaterial({ color: 0x4f7d3a, roughness: 1, ...offset(-2) }),
+      grass: surface(new MeshStandardMaterial({ roughness: 1, ...offset(-2) }), 'grama'),
       curb: std(0xc9c6bd, { roughness: 0.9 }),
       terrain: hw.mat.terrain,
       stripes: hw.mat.stripes,
@@ -149,7 +150,7 @@ export class RestComplex {
     g.setAttribute('color', new Float32BufferAttribute(colors, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const skirt = new Mesh(g, new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: 2 }));
+    const skirt = new Mesh(g, surface(new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: 2 }), 'morro'));
     skirt.receiveShadow = true;
     this.group.add(skirt);
 

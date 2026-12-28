@@ -1,4 +1,5 @@
-import { Mesh, SphereGeometry, InstancedMesh, Matrix4, Color, CylinderGeometry, Vector3, Quaternion, MeshStandardMaterial } from 'three';
+import { leafTint } from '../../flora.js';
+import { Mesh, MeshStandardMaterial } from 'three';
 import { seededRandom } from '../../../utils/MathUtils.js';
 import { AVENUE_B, PLATFORM, RING, CAR_LOT } from './RestLayout.js';
 import { put } from './RestKit.js';
@@ -84,23 +85,11 @@ export function buildBuildings(cx) {
   for (let a = -200; a < 200; a += 10) place(a, 72), place(a, 99.5);
   for (let a = -148; a < 148; a += 12) place(a, 21);
   for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const t = k / 5 * Math.PI * 2, cc = pos(s * RING.a, AVENUE_B); trees.push([s * RING.a + Math.sin(t) * 3.6, AVENUE_B + Math.cos(t) * 3.6]); void cc; }
-  const trunkMat = std(0x5a3b22, { roughness: 1 }), crownMat = std(0xffffff, { roughness: 0.9 });
-  const n = trees.length;
-  const trunks = new InstancedMesh(new CylinderGeometry(0.18, 0.28, 3, 6), trunkMat, n), crowns = new InstancedMesh(new SphereGeometry(1.9, 8, 6), crownMat, n);
-  const m4 = new Matrix4(), col = new Color(), tp = new Vector3(), tq = new Quaternion(), ts = new Vector3();
-  trees.forEach(([a, b], i) => {
-    const p = pos(a, b), sc = 0.8 + rand() * 0.6;
-    m4.compose(tp.set(p.x, 1.5 * sc, p.z), tq, ts.set(sc, sc, sc));
-    trunks.setMatrixAt(i, m4);
-    m4.compose(tp.set(p.x, 4.2 * sc, p.z), tq, ts.set(sc * 1.1, sc, sc * 1.1));
-    crowns.setMatrixAt(i, m4);
-    crowns.setColorAt(i, col.setHSL(0.27 + rand() * 0.07, 0.5, 0.2 + rand() * 0.1));
+  for (const [a, b] of trees) {
+    const p = pos(a, b), sc = 0.8 + rand() * 0.6, v = rand(), t = rand();
+    cx.hw.flora.add(v < 0.3 ? 'royal' : v < 0.62 ? 'tree' : v < 0.86 ? 'wide' : 'bloom', p.x, 0, p.z, sc * 0.95, t * 6.28, v < 0.86 ? leafTint(t, v) : [1, 0.66, 0.07], sc * 0.95, cx.group);
     cx.circles.push([p.x, p.z, 0.45 * sc]);
-  });
-  for (const m of [trunks, crowns]) m.instanceMatrix.needsUpdate = true, m.receiveShadow = m.castShadow = false, m.computeBoundingSphere();
-  crowns.instanceColor.needsUpdate = true;
-  cx.group.add(trunks, crowns);
-  cx.trees = [trunks, crowns];
+  }
 
   // canteiros de grama: faixas entre as ruas (sem colisão, só visual)
   const lawn = (a0, a1, b0, b1) => {

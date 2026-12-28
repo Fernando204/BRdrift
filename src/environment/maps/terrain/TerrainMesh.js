@@ -1,5 +1,5 @@
 import { BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial } from 'three';
-import { createGrassTexture } from '../../textures.js';
+import { surface } from '../../surfaces.js';
 
 /**
  * Malha do relevo (no lugar do chão plano), repartida nas mesmas regiões de 400 m do mapa (ChunkGrid):
@@ -22,6 +22,13 @@ const NEAR_RADIUS = 250;                        // m da câmera até a borda da 
 const UV_SCALE = 1 / 5;                         // gramado repete a cada 5 m (como no chão plano)
 const DIRT = [0.72, 0.6, 0.45];                 // multiplica a textura do gramado nas encostas
 
+/** Gramado de todos os mapas, virando terra nas encostas íngremes (a cor por vértice diz quanto). */
+function terrainMaterial() {
+  return surface(new MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 'grama', {
+    key: 'relevo', extra: `float barro = clamp((1.0 - vColor.b) / ${(1 - DIRT[2]).toFixed(3)}, 0.0, 1.0); c = mix(c, sTerra(), smoothstep(0.25, 0.75, barro + (nB.g - 0.5) * 0.5 + (nC.g - 0.5) * 0.25));`,
+  });
+}
+
 export class TerrainMesh {
   /**
    * @param terrain TerrainField ativo
@@ -31,7 +38,7 @@ export class TerrainMesh {
   constructor(terrain, chunks, options = {}) {
     this.terrain = terrain;
     this.chunks = chunks;
-    this.material = options.material || new MeshStandardMaterial({ map: createGrassTexture(), vertexColors: true, roughness: 1 });
+    this.material = options.material || terrainMaterial();
     this.entries = [];
     this.frame = 0;
     this.nearCount = 0;

@@ -138,9 +138,11 @@ test('asfalto e pintura drapeados: acima do terreno, sem fresta, crescimento lim
   const b = m.get('pav1'), p = b.p.a;
   let worst = 0, exact = 0;
   for (let v = 0; v < b.count; v++) {
-    const d = Math.abs(p[v * 3 + 1] - 0.04 - terrain.heightAt(p[v * 3], p[v * 3 + 2]));
+    // cada via fica numa camada de 1,2 mm (0 a 5) acima dos 4 cm: nos cruzamentos uma cobre a outra sem tremer
+    const over = p[v * 3 + 1] - 0.04 - terrain.heightAt(p[v * 3], p[v * 3 + 2]), layer = Math.min(5, Math.max(0, Math.round(over / 0.0012)));
+    const d = Math.abs(over - layer * 0.0012);
     worst = Math.max(worst, d);
-    if (d < 1e-3) exact++;
+    if (d < 1e-4) exact++;
   }
   assert.ok(worst < 0.05, `vértice do asfalto a ${worst} m do terreno + 4 cm`);
   assert.ok(exact / b.count > 0.9, `só ${exact} de ${b.count} vértices exatamente sobre o terreno`);

@@ -1,10 +1,11 @@
 import {
-  BoxGeometry, CylinderGeometry, ConeGeometry, IcosahedronGeometry, SphereGeometry, PlaneGeometry, BufferGeometry, Float32BufferAttribute,
+  BoxGeometry, CylinderGeometry, ConeGeometry, SphereGeometry, PlaneGeometry, BufferGeometry, Float32BufferAttribute,
   InstancedMesh, InstancedBufferAttribute, MeshStandardMaterial, LineSegments, LineBasicMaterial, Matrix4, Quaternion, Vector3, Euler,
   CanvasTexture, SRGBColorSpace, ClampToEdgeWrapping,
 } from 'three';
 import { Grow } from './MeshBuckets.js';
 import { rng, createLightPoolMaterial } from './cityMaterials.js';
+import { leafTint } from '../../flora.js';
 
 // espécies (tools/urbanismo.py)
 const REDONDA = 0, IPE_AMARELO = 1, IPE_ROSA = 2, PALMEIRA = 3, PINHEIRO = 4, ARBUSTO = 5, COQUEIRO = 6, SIBIPIRUNA = 7, IPE_ROXO = 8;
@@ -50,13 +51,8 @@ export class StreetFurniture {
     this.time = { value: 0 };
     this.signals = [];
     const vc = createMoldMaterial(this.night);
-    const leaf = new MeshStandardMaterial({ roughness: 0.95, flatShading: true });
     this.kinds = {
       // nome: [geometria, material, detalhe (some longe), projeta sombra, tintável]
-      trunk: [trunkGeo(), new MeshStandardMaterial({ roughness: 1 }), true, true],
-      crown: [crownGeo(1), leaf, false, true],
-      fronds: [frondsGeo(), new MeshStandardMaterial({ roughness: 0.9, flatShading: true, side: 2 }), false, true],
-      cone: [coneGeo(), leaf, false, true],
       pit: [pitGeo(), vc, true, false],
       pole: [streetPole(), vc, false, true],
       lantern: [plazaLamp(), vc, true, true],
@@ -137,43 +133,20 @@ export class StreetFurniture {
     }
   }
 
-  /** Uma árvore da espécie sp na base (x, y, z). Também usada pelas árvores rurais. */
+  /** Uma árvore da espécie sp na base (x, y, z), no conjunto do mapa (flora.js). */
   tree(sp, x, y, z, s, h, r) {
-    const bark = [0x5a4632, 0x6b5640, 0x4e3d2c, 0x7a6a58][(r() * 4) | 0];
+    const F = this.map.flora, group = this.map.chunks.at(x, z).group, green = leafTint(r(), r()), k = s * 1.1, tall = k * (0.92 + r() * 0.24);
     switch (sp) {
-      case PALMEIRA: {   // palmeira-imperial: tronco cinza alto, liso, e o "palmito" verde no topo
-        const H = 9 + r() * 4 * s;
-        this.put('trunk', x, y, z, h, 0.85, H / 3, 0.85, 0x9c968c);
-        this.put('fronds', x, y + H, z, h, 1.25 * s, 1.05 * s, 1.25 * s, 0x4f7f34);
-        break;
-      }
-      case COQUEIRO: {
-        const H = 6 + r() * 3 * s;
-        this.put('trunk', x, y, z, h, 0.75, H / 3, 0.75, 0x8a7a62);
-        this.put('fronds', x, y + H, z, h, 1.1 * s, 0.9 * s, 1.1 * s, 0x5f8a2e);
-        break;
-      }
-      case PINHEIRO:
-        this.put('trunk', x, y, z, h, s, s, s, bark);
-        this.put('cone', x, y + 2.2 * s, z, h, s, s * (1 + r() * 0.3), s, hsl(0.3 + r() * 0.05, 0.42, 0.17 + r() * 0.06));
-        break;
-      case ARBUSTO:
-        this.put('crown', x, y - 0.4 * s, z, h, 0.45 * s, 0.4 * s, 0.45 * s, hsl(0.26 + r() * 0.08, 0.45, 0.2 + r() * 0.08));
-        break;
-      case SIBIPIRUNA:   // copa larga e baixa, verde-amarelada (às vezes florida de amarelo)
-        this.put('trunk', x, y, z, h, s * 1.1, s * 1.2, s * 1.1, bark);
-        // copa larga e achatada: a mesma malha da copa redonda, esticada (uma chamada de desenho a menos)
-        this.put('crown', x, y + 4.0 * s, z, h, s * 1.25 * 1.25, s * 0.9 * 0.59, s * 1.25 * 1.25, r() < 0.3 ? hsl(0.14, 0.62, 0.42) : hsl(0.22 + r() * 0.05, 0.42, 0.24 + r() * 0.06));
-        break;
+      case PALMEIRA: return F.add('royal', x, y, z, 0.95 * s, h, green, 0.85 + r() * 0.35 * s, group);
+      case COQUEIRO: return F.add('palm', x, y, z, 1.05 * s, h, green, 1 + r() * 0.4 * s, group);
+      case PINHEIRO: return F.add('pine', x, y, z, k, h, green, tall, group);
+      case ARBUSTO: return F.add('bush', x, y, z, 1.05 * s, h, green, 0.95 * s, group);
+      case SIBIPIRUNA: return F.add('wide', x, y, z, k, h, r() < 0.3 ? [1.25, 1.12, 0.6] : green, tall, group);
       case IPE_AMARELO: case IPE_ROSA: case IPE_ROXO: {   // ipês floridos
-        const col = sp === IPE_AMARELO ? hsl(0.135 + r() * 0.02, 0.85, 0.52) : sp === IPE_ROSA ? hsl(0.92 + r() * 0.03, 0.55, 0.66) : hsl(0.78 + r() * 0.03, 0.4, 0.55);
-        this.put('trunk', x, y, z, h, s, s * 1.3, s, 0x5c4a3a);
-        this.put('crown', x, y + 4.4 * s, z, h, s * 0.95, s * 0.85, s * 0.95, col);
-        break;
+        const v = 0.82 + r() * 0.22, c = sp === IPE_AMARELO ? [1.0, 0.66, 0.07] : sp === IPE_ROSA ? [0.92, 0.4, 0.56] : [0.56, 0.3, 0.7];
+        return F.add('bloom', x, y, z, k, h, c.map(q => q * v), tall, group);
       }
-      default:
-        this.put('trunk', x, y, z, h, s, s * 1.25, s, bark);
-        this.put('crown', x, y + 4.2 * s, z, h, s, s * (0.9 + r() * 0.25), s, hsl(0.24 + r() * 0.1, 0.42, 0.16 + r() * 0.1));
+      default: return F.add(r() < 0.6 ? 'tree' : 'tall', x, y, z, k, h, green, tall, group);
     }
   }
 
@@ -291,7 +264,7 @@ export class StreetFurniture {
       }
     }
     // poças de luz (só aparecem à noite)
-    for (const [x, z, y, size] of this.pools) this.put('pool', x, y + 0.02, z, 0, size, 1, size);
+    for (const [x, z, y, size] of this.pools) this.put('pool', x, y + 0.02, z, 0, size * 1.55, 1, size * 1.55);
   }
 
   #wires(x, z) {
@@ -324,7 +297,6 @@ export class StreetFurniture {
         chunk.group.add(mesh);
         if (name === 'pool') { mesh.visible = false; mesh.renderOrder = 2; this.poolMeshes.push(mesh); continue; }
         if (detail) chunk.detail.push(mesh);
-        if (name === 'crown' || name === 'fronds' || name === 'cone') chunk.thinned.push([mesh, n]);
         if (casts) {
           const sd = shadow[name] || (shadow[name] = { geometry: base, material: shadowMat, matrices: new Grow(Float32Array), x: new Grow(Float32Array), z: new Grow(Float32Array) });
           sd.matrices.reserve(L.m.n), sd.matrices.a.set(L.m.a.subarray(0, L.m.n), sd.matrices.n), sd.matrices.n += L.m.n;
@@ -359,10 +331,6 @@ export class StreetFurniture {
   }
 }
 
-const hsl = (h, s, l) => {
-  const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h * 12) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
-  return (Math.round(f(0) * 255) << 16) | (Math.round(f(8) * 255) << 8) | Math.round(f(4) * 255);
-};
 
 // ---------------------------------------------------------------------- moldes (cores por vértice)
 const C = s => [((s >> 16) & 255) / 255, ((s >> 8) & 255) / 255, (s & 255) / 255];
@@ -554,56 +522,6 @@ function fountain() {
   m.cyl(0.95, 0.95, 0.03, 0x5aa0c0, { y: 2.18 }, 14);
   m.cyl(0.12, 0.18, 0.6, 0xd8d2c6, { y: 2.45 }, 8);
   return m.geometry();
-}
-
-/** Luminárias (o vidro acende à noite): pétala da rua e globo da praça. */
-function trunkGeo() {
-  // tronco sem tampas, levemente cônico, 3 m de altura na escala 1
-  const g = new CylinderGeometry(0.17, 0.27, 3.0, 7, 1, true);
-  g.translate(0, 1.5, 0);
-  return g;
-}
-
-/** Copa irregular (icosaedro deformado de forma fixa): 1 = redonda, 2 = larga e achatada. */
-function crownGeo(kind) {
-  const g = new IcosahedronGeometry(2.4, 1);
-  const p = g.attributes.position, r = rng(kind * 31 + 7);
-  const keyOf = (x, y, z) => `${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}`, disp = new Map();
-  for (let i = 0; i < p.count; i++) {
-    const k = keyOf(p.getX(i), p.getY(i), p.getZ(i));
-    if (!disp.has(k)) disp.set(k, 0.82 + r() * 0.36);
-    const f = disp.get(k);
-    p.setXYZ(i, p.getX(i) * f * (kind === 2 ? 1.25 : 1), p.getY(i) * f * (kind === 2 ? 0.62 : 1.05), p.getZ(i) * f * (kind === 2 ? 1.25 : 1));
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-function coneGeo() {
-  const g = new ConeGeometry(2.0, 6.5, 8);
-  g.translate(0, 3.25, 0);
-  return g;
-}
-
-/** Folhas de palmeira: 9 folhas caídas em volta do topo (base em y = 0). */
-function frondsGeo() {
-  const pos = [], N = 9;
-  for (let i = 0; i < N; i++) {
-    const a = i / N * Math.PI * 2 + (i % 2) * 0.2, ca = Math.cos(a), sa = Math.sin(a);
-    const S = 5;
-    for (let s = 0; s < S; s++) {
-      const t0 = s / S, t1 = (s + 1) / S;
-      const r0 = t0 * 4.2, r1 = t1 * 4.2, y0 = 0.6 * Math.sin(t0 * 2.2) - t0 * t0 * 2.4, y1 = 0.6 * Math.sin(t1 * 2.2) - t1 * t1 * 2.4;
-      const w0 = 0.55 * Math.sin(Math.PI * Math.min(1, t0 + 0.08)), w1 = 0.55 * Math.sin(Math.PI * Math.min(1, t1 + 0.08));
-      const P = (r, y, w) => [ca * r - sa * w, y, sa * r + ca * w];
-      const A = P(r0, y0, -w0), B = P(r0, y0, w0), Cc = P(r1, y1, w1), D = P(r1, y1, -w1);
-      pos.push(...A, ...B, ...Cc, ...A, ...Cc, ...D);
-    }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
 }
 
 /** Canteiro da árvore na calçada: terra escura com borda de concreto (quase plano). */

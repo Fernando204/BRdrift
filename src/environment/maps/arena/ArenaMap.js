@@ -7,7 +7,7 @@ import { TerrainField } from '../terrain/TerrainField.js';
 import { LampField } from '../../LampField.js';
 import { DriftCollision } from '../highway/DriftCollision.js';
 import { DriftCrowd } from '../highway/DriftCrowd.js';
-import { createNoiseTexture } from '../highway/DriftGround.js';
+import { noiseTexture } from '../../surfaces.js';
 import { seeded } from '../highway/DriftLayout.js';
 import { ARENAS } from './arenas.config.js';
 import { arenaCrowd, buildLayout, pitCrew, place } from './ArenaLayout.js';
@@ -47,7 +47,7 @@ export class ArenaMap {
 
   #build(spec, theme, L, U, renderer) {
     const atlas = buildAtlas(spec, theme), group = this.group;
-    U.uNoise.value = createNoiseTexture();
+    U.uNoise.value = noiseTexture();
     const cx = this.cx = {
       spec, theme, L, U, group, renderer, rand: seeded(spec.id.length * 977 + 31), glow: new GlowField(L.bounds), lamps: this.lamps, atlas: atlas.texture, rects: atlas.rects, sponsors: theme.sponsors.length, textures: [],
       solid: new ColorBuf(), steel: new ColorBuf(), soft: new ColorBuf(), shell: new ColorBuf(), kerb: new ColorBuf(), neon: new GlowBuf(), signs: new PanelBuf(), paint: new PanelBuf(), screens: new ScreenBuf(), halos: new Halos(), flames: new Flames(), beams: new Beams(),
@@ -92,6 +92,7 @@ export class ArenaMap {
   updateView(camera, focus) {
     const p = camera.position;
     this.sky.follow(p);
+    this.cx.flora?.update(p.x, p.z, focus);
     this.crowd.updateView({ u: p.x, v: p.z }, camera, Math.hypot(p.x - this.bounds.center.x, p.z - this.bounds.center.z) - 300);
     for (const d of this.cx.drifters) d.follow(p);
     const c = this.cx.glow.sample(focus.x, focus.z, this.#tint), max = Math.max(c.r, c.g, c.b, 0.001), force = 0.6 * Math.min(this.theme.carLight.max, this.theme.carLight.min + max * this.uniforms.uGlowPower.value * 1.4);

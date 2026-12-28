@@ -566,6 +566,7 @@ npm run assets
 - **Opções gráficas** (Menu → Opções): predefinições Baixa/Média/Alta em `GRAPHICS_PRESETS` (`src/utils/Constants.js`), mais ajustes de sombras, resolução e distância.
 - **Diagnóstico:** `F3` (ou Opções → Painel de desempenho) mostra FPS (agora, média e 1 % pior), tempos de CPU/GPU, gargalo, draw calls e triângulos por passada, veículos, jogadores, pessoas, luzes e objetos em cena, shaders reavaliados e memória (vídeo e JavaScript). Fechado, não mede nada disso.
 - **Benchmark reproduzível:** abra `index.html?bench=salto`, `?bench=salto&noite=1` ou `?bench=circuito`.
+- **Superfícies, árvores e sombras:** todos os mapas usam a mesma base: `environment/surfaces.js` (desgaste pelo ruído comum: `surface(material, tipo)` e `weather(grupo)`), `environment/flora.js` (`TreeField`: árvores em três níveis de detalhe) e a sombra do sol em dois alcances (`environment/shadowChunks.js`). Um cenário novo deve usar essas peças em vez de criar materiais e árvores próprios. Números em [docs/desempenho/08-atualizacao-grafica.md](docs/desempenho/08-atualizacao-grafica.md).
 - **Relatórios:** detalhes e números em [docs/desempenho](docs/desempenho/01-auditoria.md).
 
 ## Créditos

@@ -1,9 +1,10 @@
 import { drawPlayers } from '../../ui/PlayerMarkers.js';
 import {
-  Group, Vector3, Color, Matrix4, Quaternion, Mesh, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial,
-  CylinderGeometry, ConeGeometry, BoxGeometry, InstancedMesh, CatmullRomCurve3,
+  Group, Vector3, Mesh, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, CylinderGeometry, BoxGeometry, CatmullRomCurve3,
 } from 'three';
-import { createCanvasTexture } from '../textures.js';
+import { createCanvasTexture, noiseFill } from '../textures.js';
+import { surface } from '../surfaces.js';
+import { TreeField, leafTint } from '../flora.js';
 import { disposeObject3D, storage, freezeStatic } from '../../utils/Helpers.js';
 import { formatLapTime } from '../../utils/MathUtils.js';
 import { STORAGE_KEYS } from '../../utils/Constants.js';
@@ -17,7 +18,14 @@ const SAMPLES = 700;          // pontos ao longo da pista
 const ROAD_HALF_WIDTH = 8.2;  // até onde conta como asfalto (inclui a zebra)
 /** Altura do piso pela distância ao eixo: asfalto (fita a 2 cm), zebra (3 cm) e gramado (0). */
 const trackHeight = d => (d < 7 ? 0.02 : d < 8.3 ? 0.03 : 0);
-const TREE_COUNT = 420;
+const TREE_COUNT = 620;
+/** Linha de borracha que passeia pela pista, marbles e poeira nas beiradas (vMapUv.x de borda a borda, 12 m por repetição). */
+const RACE_LINE = `float x = vMapUv.x, m = vMapUv.y * 12.0;
+float d1 = (x - 0.3 - 0.3 * (sRuido(vSp.xz * 0.0046).a - 0.5)) / 0.1, d2 = (x - 0.66 - 0.26 * (sRuido(vSp.zx * 0.0061 + 0.2).r - 0.5)) / 0.14;
+float bor = (exp(-d1 * d1) * 0.75 + exp(-d2 * d2)) * (0.35 + 0.85 * sRuido(vec2(x * 3.0, m * 0.012)).g) * (0.6 + 0.8 * sRuido(vec2(x * 9.0, m * 0.03)).a);
+c = mix(c, S_BORRACHA, clamp(bor * 0.6, 0.0, 0.8));
+c = sPoeira(c, (1.0 - smoothstep(0.0, 0.08, min(x, 1.0 - x))) * (0.12 + 0.45 * nB.g));`;
+const CURB_WEAR = 'c = mix(c, S_BORRACHA * 2.0, smoothstep(0.45, 0.8, sRuido(vec2(vMapUv.x * 0.7, vMapUv.y * 0.12)).g) * 0.55); c = sPoeira(c, 0.18 * nB.g);';
 
 /** Circuito fechado com zebras, pórtico de largada, árvores e contagem de voltas. */
 export class TrackMap {
@@ -53,7 +61,7 @@ export class TrackMap {
   }
 
   // ------------------------------------------------------------------ construção
-  #ribbon(from, to, y, texture, offset) {
+  #ribbon(from, to, y, texture, offset, kind, extra) {
     const pos = [], uv = [], idx = [];
     for (let h = 0; h <= SAMPLES; h++) {
       const p = this.points[h % SAMPLES], n = this.normals[h % SAMPLES];
@@ -67,28 +75,24 @@ export class TrackMap {
     geo.setIndex(idx);
     geo.computeVertexNormals();
     if (geo.attributes.normal.getY(0) < 0) { geo.setIndex(idx.reverse()); geo.computeVertexNormals(); }
-    const mesh = new Mesh(geo, new MeshStandardMaterial({
-      map: texture, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset,
-    }));
+    const mesh = new Mesh(geo, surface(new MeshStandardMaterial({
+      map: texture, roughness: 0.93, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset,
+    }), kind, { wear: 0.45, key: 'circuito', extra }));
     mesh.receiveShadow = true;
     this.group.add(mesh);
   }
 
   #buildRoad() {
     const asphalt = createCanvasTexture(256, 256, (g, w, h) => {
-      g.fillStyle = '#3b3e43', g.fillRect(0, 0, w, h);
-      for (let n = 0; n < 5e3; n++) {
-        const s = (Math.random() * 255) | 0;
-        g.fillStyle = `rgba(${s},${s},${s},.12)`, g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
-      }
+      noiseFill(g, w, h, '#4d4b49', 3e3, 0.05);
       g.fillStyle = '#e8e8e8', g.fillRect(w * 0.035, 0, 7, h), g.fillRect(w * 0.965 - 7, 0, 7, h), g.fillRect(w / 2 - 3, 0, 6, h * 0.5);
     }, 1, this.length / 12);
     const curb = createCanvasTexture(64, 64, (g, w, h) => {
       g.fillStyle = '#dcdcdc', g.fillRect(0, 0, w, h), g.fillStyle = '#c8191f', g.fillRect(0, 0, w, h / 2);
     }, 1, this.length / 2.6);
-    this.#ribbon(-7, 7, 0.02, asphalt, -2);
-    this.#ribbon(7, 8.3, 0.03, curb, -3);
-    this.#ribbon(-8.3, -7, 0.03, curb, -3);
+    this.#ribbon(-7, 7, 0.02, asphalt, -2, 'asfalto', RACE_LINE);
+    this.#ribbon(7, 8.3, 0.03, curb, -3, 'pintura', CURB_WEAR);
+    this.#ribbon(-8.3, -7, 0.03, curb, -3, 'pintura', CURB_WEAR);
   }
 
   #buildGate() {
@@ -115,24 +119,28 @@ export class TrackMap {
 
   #buildTrees() {
     this.trees = [];   // [x, z, raio]
-    const trunks = new InstancedMesh(new CylinderGeometry(0.25, 0.35, 3, 6, 1, true), new MeshStandardMaterial({ color: 5913378, roughness: 1 }), TREE_COUNT);
-    const crowns = new InstancedMesh(new ConeGeometry(2.2, 7, 8), new MeshStandardMaterial({ color: 16777215, roughness: 0.9 }), TREE_COUNT);
-    const m = new Matrix4(), q = new Quaternion(), pos = new Vector3(), scale = new Vector3(), color = new Color();
+    this.flora = new TreeField(this.group, { shadows: 60 });
     for (let t = 0; t < TREE_COUNT;) {
       const x = (Math.random() - 0.5) * 840, z = (Math.random() - 0.5) * 840;
       this.index = 0;
       if (this.distanceToTrack(x, z) < 18) continue;
-      const r = 0.8 + Math.random() * 0.8;
-      scale.set(r, r, r);
-      trunks.setMatrixAt(t, m.compose(pos.set(x, 1.5 * r, z), q, scale));
-      crowns.setMatrixAt(t, m.compose(pos.set(x, 5.5 * r, z), q, scale));
-      crowns.setColorAt(t, color.setHSL(0.27 + Math.random() * 0.08, 0.45, 0.18 + Math.random() * 0.12));
+      const r = 0.8 + Math.random() * 0.8, v = Math.random(), k = r * 1.2;
+      this.flora.add(v < 0.34 ? 'pine' : v < 0.66 ? 'tree' : v < 0.9 ? 'tall' : 'wide', x, 0, z, k, v * 60, leafTint(Math.random(), Math.random()), k * (0.9 + 0.25 * Math.random()));
       this.trees.push([x, z, 0.4 * r]);
       t++;
     }
     this.index = 0;
-    trunks.castShadow = crowns.castShadow = true;
-    this.group.add(trunks, crowns);
+    this.flora.build();
+  }
+
+  /** A cada quadro: árvores de perto e de longe, e as que projetam sombra. */
+  updateView(camera, focus) {
+    this.flora.update(camera.position.x, camera.position.z, focus);
+  }
+
+  setDetail({ lodDistance, shadows }) {
+    if (lodDistance) this.flora.setDetail(lodDistance);
+    if (shadows !== undefined) this.flora.casters.setEnabled(shadows);
   }
 
   #buildMinimapPath() {

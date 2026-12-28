@@ -3,7 +3,7 @@ import { Autodrome } from './city/Autodrome.js';
 import { drawPlayers } from '../../ui/PlayerMarkers.js';
 import {
   Group, Mesh, BufferGeometry, Float32BufferAttribute, BufferAttribute, MeshStandardMaterial, DoubleSide,
-  BoxGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, InstancedMesh, Matrix4, Quaternion, Vector3, Color,
+  BoxGeometry, ConeGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3, Color,
 } from 'three';
 import { createCanvasTexture, noiseFill } from '../textures.js';
 import { RoadNetwork } from './city/RoadNetwork.js';
@@ -43,6 +43,9 @@ import { TerrainField, terrainRequested } from './terrain/TerrainField.js';
 import { TerrainMesh } from './terrain/TerrainMesh.js';
 import { siteRect } from './terrain/sites.js';
 import { LampField } from '../LampField.js';
+import { TreeField, leafTint } from '../flora.js';
+import { surface, weather } from '../surfaces.js';
+import { FAC, createFacadeMaterial, createRoofMaterial, createPlainMaterial } from './city/buildingMaterials.js';
 
 const WALLS = [
   ['#efe4cf', '#f3d9b8', '#e6ecef', '#f2e6a8', '#d9e8cf', '#f0d0c8', '#e2d4ef', '#fafafa'],   // casas
@@ -129,6 +132,7 @@ export class CityMap {
     this.group = new Group();
     this.rand = seededRandom(20240611);
     this.chunks = new ChunkGrid(CHUNK, this.group);
+    this.flora = new TreeField(this.group, { shadows: SHADOW_RADIUS });   // todas as árvores do mapa (as dos extras também)
 
     // i: índice da via nos dados (o recorte na floresta pode partir uma via em pedaços)
     let roads = D.ruas.map((r, i) => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10), i }));
@@ -201,6 +205,10 @@ export class CityMap {
     await lap('construcoes');
     for (const f of this.features) f.build?.(), await breathe();
     await lap('extras');
+    const chunkOf = new Map(this.chunks.list.map(c => [c.group, c]));
+    this.flora.build((group, mesh, total) => chunkOf.get(group)?.thinned.push([mesh, total]));
+    await lap('arvores');
+    weather(this.group);                    // construções dos extras (postos, oficinas, garagens...): tempo nas paredes e telhados
     this.#buildMinimap(roads, D.larguras);
     this.gps = new GpsRoute(this.network, this.names, this.group, this.terrain);
     this.streetLabel = '';
@@ -239,10 +247,10 @@ export class CityMap {
 
   // ------------------------------------------------------------------ ruas e calçadas
   #buildRoads(roads, D) {
-    const asphalt = createCanvasTexture(256, 256, (g, w, h) => noiseFill(g, w, h, '#4a4c51', 7e3, 0.1));
+    const asphalt = createCanvasTexture(256, 256, (g, w, h) => noiseFill(g, w, h, '#5a5855', 5e3, 0.05));
     const dirt = createCanvasTexture(256, 256, (g, w, h) => noiseFill(g, w, h, '#8a6a45', 6e3, 0.12));
     const sidewalk = createCanvasTexture(256, 256, (g, w, h) => {
-      noiseFill(g, w, h, '#b8b4ab', 4e3, 0.08);
+      noiseFill(g, w, h, '#aaa69d', 4e3, 0.06);
       g.strokeStyle = 'rgba(0,0,0,.16)', g.lineWidth = 2;
       for (let k = 0; k <= 4; k++) g.beginPath(), g.moveTo(k * 64, 0), g.lineTo(k * 64, h), g.moveTo(0, k * 64), g.lineTo(w, k * 64), g.stroke();
     });
@@ -265,10 +273,10 @@ export class CityMap {
     const floorMaterial = (map, offset, extra) => new MeshStandardMaterial(Object.assign({
       map, roughness: 0.92, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset,
     }, extra || {}));
-    if (buffers.sidewalk) this.#addFlatMeshes(buffers.sidewalk, floorMaterial(sidewalk, -1), 4);
-    if (buffers.asphalt) this.#addFlatMeshes(buffers.asphalt, floorMaterial(asphalt, -2), 6);
-    if (buffers.dirt) this.#addFlatMeshes(buffers.dirt, floorMaterial(dirt, -2), 6);
-    if (lines.p.length) this.#addFlatMeshes(lines, floorMaterial(dashes, -3, { transparent: true, alphaTest: 0.5, roughness: 0.6 }), 1, true);
+    if (buffers.sidewalk) this.#addFlatMeshes(buffers.sidewalk, surface(floorMaterial(sidewalk, -1), 'piso'), 4);
+    if (buffers.asphalt) this.#addFlatMeshes(buffers.asphalt, surface(floorMaterial(asphalt, -2), 'asfalto', { wear: 0.8 }), 6);
+    if (buffers.dirt) this.#addFlatMeshes(buffers.dirt, surface(floorMaterial(dirt, -2), 'terra'), 6);
+    if (lines.p.length) this.#addFlatMeshes(lines, surface(floorMaterial(dashes, -3, { transparent: true, alphaTest: 0.5, roughness: 0.75 }), 'pintura'), 1, true);
   }
 
   /**
@@ -316,7 +324,8 @@ export class CityMap {
       // largura do avental: anda do meio-fio para a rua até entrar na faixa de alguma via
       for (const st of [0.5, 1, 1.6, 2.3, 3.2, 4.2, 5.5, 7, 9, 11.5, 14]) {
         const p = net.nearest(x - nx * st, z - nz * st);
-        if (p && p[0] - p[2][4] < -0.25) return [st + 0.35, 'pav' + (net.roads[p[2][7]].pav ?? 1), roadUV(p[2])];
+        const pav = p && (net.roads[p[2][7]].pav ?? 1);
+        if (p && p[0] - p[2][4] < -0.25) return [st + 0.35, 'pav' + pav, pav === 2 || pav === 4 ? roadUV(p[2]) : null];
       }
       return [0.8, 'pav1', null];
     });
@@ -468,26 +477,19 @@ export class CityMap {
     const bodyGeo = new BoxGeometry(1, 1, 1); bodyGeo.translate(0, 0.5, 0);
     const roofGeo = new ConeGeometry(Math.SQRT1_2, 1, 4); roofGeo.rotateY(Math.PI / 4); roofGeo.translate(0, 0.5, 0);
     const slabGeo = new BoxGeometry(1, 1, 1); slabGeo.translate(0, 0.5, 0);
-    // tronco sem tampas: o topo fica dentro da copa e a base no chão (as tampas nunca aparecem)
-    const trunkGeo = new CylinderGeometry(0.25, 0.35, 3, 6, 1, true), crownGeo = new ConeGeometry(2.2, 7, 8);
-    const leafyGeo = new IcosahedronGeometry(2.7, 1); leafyGeo.scale(1, 1.15, 1);   // copa redonda (mata nativa)
     const kinds = {
-      body: [bodyGeo, createWindowMaterial(this.windowUniform)],
-      roof: [roofGeo, new MeshStandardMaterial({ roughness: 0.8, flatShading: true })],
-      slab: [slabGeo, new MeshStandardMaterial({ color: 0x8c8c88, roughness: 0.95 })],
-      trunk: [trunkGeo, new MeshStandardMaterial({ color: 5913378, roughness: 1 })],
-      crown: [crownGeo, new MeshStandardMaterial({ color: 16777215, roughness: 0.9 })],
-      leafy: [leafyGeo, new MeshStandardMaterial({ color: 16777215, roughness: 0.95, flatShading: true })],
+      body: [bodyGeo, createFacadeMaterial(this.windowUniform)],
+      roof: [roofGeo, createRoofMaterial()],
+      slab: [slabGeo, createPlainMaterial({ color: 0x8c8c88, roughness: 0.95 })],
     };
 
-    const perChunk = new Map();     // chunk -> { tipo: [[matriz, cor], ...], trees: [[tronco, copa, cor], ...] }
+    const perChunk = new Map();     // chunk -> { tipo: [[matriz, cor, fachada], ...] }
     const listFor = (x, z) => {
       const chunk = this.chunks.at(x, z);
-      if (!perChunk.has(chunk)) perChunk.set(chunk, { body: [], roof: [], slab: [], trunk: [], crown: [], leafy: [], trees: [] });
+      if (!perChunk.has(chunk)) perChunk.set(chunk, { body: [], roof: [], slab: [] });
       return perChunk.get(chunk);
     };
     const m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), pos = new Vector3(), scale = new Vector3(), color = new Color();
-    const noRotation = new Quaternion();
 
     // construções: [x, z, ângulo*10 (graus), largura, profundidade, altura (dm), tipo, cor]
     const addRect = o => this.addObstacle(o);
@@ -502,7 +504,7 @@ export class CityMap {
       }
       const bl = listFor(x, z);
       q.setFromAxisAngle(up, -a);
-      bl.body.push([m.compose(pos.set(x, 0, z), q, scale.set(w, h, d)).clone(), WALLS[type][c]]);
+      bl.body.push([m.compose(pos.set(x, 0, z), q, scale.set(w, h, d)).clone(), WALLS[type][c], [[FAC.CASA, FAC.LOJA, FAC.PREDIO][type], 3, type === 1 ? 3.4 : 0, (Math.abs(x * 7.3 + z * 3.1) % 97) / 97]]);
       if (type === 0) bl.roof.push([m.compose(pos.set(x, h, z), q, scale.set(w * 1.1, 1.5 + this.rand() * 0.8, d * 1.1)).clone(), ROOF_TILES[c]]);
       else bl.slab.push([m.compose(pos.set(x, h, z), q, scale.set(w + 0.3, 0.35, d + 0.3)).clone(), null]);
       addRect([x, z, Math.cos(a), Math.sin(a), w / 2, d / 2]);
@@ -512,13 +514,11 @@ export class CityMap {
     // árvores: [x, z, escala*100] dos dados e as dos extras (floresta: [x, z, escala, copa redonda])
     // relevo: o pé do tronco no terreno; numa encosta de mais de 25%, 0,3 m enterrado (o lado de baixo não fica no ar)
     const T = this.terrain;
+    const F = this.flora;
     const plant = (x, z, s, round) => {
-      scale.set(s, s, s);
-      const g = T.active ? T.heightAt(x, z) - (T.slopeAt(x, z) > 0.25 ? 0.3 : 0) : 0;
-      const trunk = m.compose(pos.set(x, g + 1.5 * s, z), noRotation, scale).clone();
-      const crown = m.compose(pos.set(x, g + (round ? 5.2 : 5.5) * s, z), noRotation, scale).clone();
-      const tint = round ? color.setHSL(0.24 + this.rand() * 0.1, 0.42, 0.14 + this.rand() * 0.1) : color.setHSL(0.27 + this.rand() * 0.08, 0.45, 0.18 + this.rand() * 0.12);
-      listFor(x, z).trees.push([trunk, crown, tint.getHex(), round]);
+      const g = T.active ? T.heightAt(x, z) - (T.slopeAt(x, z) > 0.25 ? 0.3 : 0) : 0, v = this.rand(), t = this.rand(), turn = (x * 12.9898 + z * 78.233) % 6.283;
+      const kind = round ? (v < 0.45 ? 'tree' : v < 0.85 ? 'tall' : 'wide') : t < 0.6 ? 'pine' : t < 0.86 ? 'tall' : 'tree', k = s * (kind === 'pine' ? 1.05 : 1.28);
+      F.add(kind, x, g, z, k, turn, leafTint(v, t), k * (0.9 + 0.25 * t), this.chunks.at(x, z).group);
       this.addCircle([x, z, 0.4 * s]);
     };
     const A = D.arvores;
@@ -531,18 +531,16 @@ export class CityMap {
     for (const t of this.stations.circles) this.addCircle(t);   // totens dos postos
 
     // Uma malha instanciada por tipo e por chunk; geometrias e materiais são compartilhados.
-    // Árvores em ordem embaralhada (fixa): "menos densidade" no LOD distante mostra um subconjunto espalhado.
     const shadowData = Object.fromEntries(Object.keys(kinds).map(n => [n, { matrices: [], x: [], z: [] }]));
     for (const [chunk, bl] of perChunk) {
-      const trees = bl.trees;
-      for (let i = trees.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [trees[i], trees[j]] = [trees[j], trees[i]]; }
-      for (const [trunk, crown, c, round] of trees) bl.trunk.push([trunk, null]), bl[round ? 'leafy' : 'crown'].push([crown, c]);
       for (const [name, [geo, mat]] of Object.entries(kinds)) {
         const list = bl[name];
         if (!list.length) continue;
-        const mesh = new InstancedMesh(geo, mat, list.length);
+        const fac = new Float32Array(list.length * 4), own = new BufferGeometry().copy(geo), mesh = new InstancedMesh(own, mat, list.length);
+        own.setAttribute('aFac', new InstancedBufferAttribute(fac, 4));
         const sd = shadowData[name];
-        list.forEach(([mm, c], i) => {
+        list.forEach(([mm, c, f], i) => {
+          if (f) fac.set(f, i * 4);
           mesh.setMatrixAt(i, mm);
           if (c != null) mesh.setColorAt(i, color.set(c));
           for (let e = 0; e < 16; e++) sd.matrices.push(mm.elements[e]);
@@ -550,13 +548,11 @@ export class CityMap {
           sd.z.push(mm.elements[14]);
         });
         mesh.castShadow = false;                 // a sombra vem das ShadowCasters (só o que está perto)
-        mesh.receiveShadow = name !== 'trunk';
+        mesh.receiveShadow = true;
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
         mesh.computeBoundingSphere();
         chunk.group.add(mesh);
-        if (name === 'trunk') chunk.detail.push(mesh);
-        if (name === 'crown' || name === 'leafy') chunk.thinned.push([mesh, list.length]);
       }
     }
     const casterKinds = {};
@@ -593,6 +589,7 @@ export class CityMap {
     this.chunks.update(camera.position.x, camera.position.z);
     this.terrainMesh?.update(camera.position.x, camera.position.z);
     this.shadowCasters.update(focus.x, focus.z);
+    this.flora.update(camera.position.x, camera.position.z, focus);
     const now = performance.now(), t = now / 1000;
     this.furniture?.update(now);
     for (const f of this.hooks.update) f.update(t, camera);
@@ -621,7 +618,8 @@ export class CityMap {
   /** Distâncias de visão e de LOD, densidade distante e sombras (opções gráficas). */
   setDetail({ viewDistance, lodDistance, farDensity, shadows }) {
     this.chunks.configure({ viewDistance, lodDistance, farDensity });
-    if (shadows !== undefined) this.shadowCasters.setEnabled(shadows);
+    if (lodDistance) this.flora.setDetail(lodDistance);
+    if (shadows !== undefined) this.shadowCasters.setEnabled(shadows), this.flora.casters?.setEnabled(shadows);
   }
 
   // ------------------------------------------------------------------ minimapa (pré-desenhado uma vez)
@@ -1013,34 +1011,4 @@ function centerLine(B, P) {
     B.i.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
     dist += L;
   }
-}
-
-/** Material das paredes com janelas procedurais (acendem à noite), calculadas no shader. */
-function createWindowMaterial(nightUniform) {
-  const mat = new MeshStandardMaterial({ roughness: 0.88 });
-  mat.onBeforeCompile = sh => {
-    sh.uniforms.uNoite = nightUniform;
-    sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-      vec4 wp4 = vec4(transformed, 1.0);
-      mat3 nm3 = mat3(modelMatrix);
-      #ifdef USE_INSTANCING
-        wp4 = instanceMatrix * wp4; nm3 = nm3 * mat3(instanceMatrix);
-      #endif
-      vWP = (modelMatrix * wp4).xyz; vWN = normalize(nm3 * objectNormal);`);
-    sh.fragmentShader = 'uniform float uNoite; varying vec3 vWP; varying vec3 vWN; float gJan = 0.0; float gLuz = 0.0;\n' + sh.fragmentShader
-      .replace('#include <color_fragment>', `#include <color_fragment>
-      if (abs(vWN.y) < 0.5) {
-        vec3 tg = normalize(cross(vec3(0.0, 1.0, 0.0), vWN));
-        float hu = dot(vWP, tg) / 3.1, hv = (vWP.y - 0.15) / 3.0;
-        float fu = fract(hu), fv = fract(hv);
-        gJan = step(0.24, fu) * step(fu, 0.76) * step(0.34, fv) * step(fv, 0.8) * step(0.0, hv);
-        float cel = fract(sin(dot(floor(vec2(hu, hv)) + floor(vWP.xz * 0.05), vec2(12.9898, 78.233))) * 43758.5453);
-        gLuz = gJan * step(0.45, cel);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.09, 0.12), gJan * 0.92);
-        diffuseColor.rgb *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.7, vWP.y));
-      }`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += gLuz * uNoite * vec3(1.0, 0.78, 0.45) * 1.6;`);
-  };
-  return mat;
 }
