@@ -14,7 +14,7 @@ export const FRONT = -48;
 export const ROAD = Object.freeze({ v: -88, half: 4.2, u0: -214, u1: 214 });
 export const SERVICE = Object.freeze({ u: -60, half: 6 });                          // passagem de veículos para o pátio
 export const PAVE_Y = 0.03;                                                          // pisos acima do terreno
-export const HANGAR = Object.freeze({ w: 54, d: 28, h: 8.4, door: 50.4, doorH: 6.4, wall: 0.35, bays: [-16.8, 0, 16.8], exitV: -16 });
+export const HANGAR = Object.freeze({ w: 54, d: 28, h: 8.4, door: 50.4, doorH: 6.7, wall: 0.35, bays: [-16.8, 0, 16.8], exitV: -16 });
 export const SHOP = Object.freeze({ u: 112, w: 44, d: 28, h: 7.2, wall: 0.3, door: 2.2, desk: { v: -58.5, w: 5, d: 1 }, seller: { v: -57 } });
 export const HANGAR_U = Object.freeze([-106, -168]);
 /** Prédios: [nome, u, v do centro, largura, profundidade, altura]. */
@@ -145,6 +145,8 @@ export class AirportLayout {
       out.push([h.u, h.v - d + t, w, t, HANGAR.h + 2.4], [h.u - w + t, h.v, t, d, HANGAR.h + 2.4], [h.u + w - t, h.v, t, d, HANGAR.h + 2.4]);
       const pillar = (HANGAR.w - HANGAR.door) / 2;
       for (const s of [-1, 1]) out.push([h.u + s * (w - pillar / 2), FRONT - t, pillar / 2, t, HANGAR.h + 2.4]);
+      // bolsões da porta: as folhas recolhidas, de cada lado do vão
+      for (const s of [-1, 1]) out.push([h.u + s * (HANGAR.door / 2 + HANGAR.door / 20 + 0.15), FRONT + 0.85, HANGAR.door / 20 + 0.15, 0.8, HANGAR.doorH + 0.7]);
     }
     // loja: paredes, vitrines e balcão; a porta fica do lado da cidade
     const S = SHOP, sh = this.shop, w = S.w / 2, d = S.d / 2, t = S.wall / 2, side = (w - S.door) / 2;

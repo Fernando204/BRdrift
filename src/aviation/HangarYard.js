@@ -1,12 +1,31 @@
-import { Quaternion, Vector3 } from 'three';
+import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { FRONT, HANGAR, PAVE_Y } from '../environment/airport/AirportLayout.js';
 import { HangarPanel } from '../ui/HangarPanel.js';
 import { AircraftView } from './AircraftView.js';
 
-const OPEN_AT = 30;                             // m da porta em que ela abre para o dono (a pé, de carro ou de avião)
+const OPEN_AT = 42;                             // m da porta em que ela abre para o dono (a pé, de carro ou de avião)
 const SHOW_AT = 60, HIDE_AT = 85;               // m: aviões guardados carregados só com o dono por perto
 const _p = new Vector3(), _q = new Quaternion(), UP = new Vector3(0, 1, 0);
 const STILL = { engine: false, throttle: 0, gear: 1, flaps: 0, surfaces: { pitch: 0, roll: 0, yaw: 0 }, spin: [0, 0, 0], compress: [0.06, 0.06, 0.06], steer: 0 };
+
+/** Sombra de contato do avião guardado (lá dentro o sol não chega): fuselagem, asa e cauda borradas, uma textura para todos. */
+let contact = null;
+function contactShadow(cfg) {
+  if (!contact) {
+    const S = 128, c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = c.height = S;
+    for (let k = 14; k > 0; k--) {                      // camadas concêntricas: mais escuro no meio
+      const e = k / 14 * 9;
+      x.fillStyle = 'rgba(10,12,14,0.055)';
+      for (const [cx, cy, rx, ry] of [[64, 60, 3, 44], [64, 58, 48, 4], [64, 108, 16, 2]]) x.beginPath(), x.ellipse(cx, cy, rx + e, ry + e, 0, 0, 7), x.fill();
+    }
+    const g = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    contact = [g, new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })];
+  }
+  const m = new Mesh(...contact);
+  m.scale.set(cfg.span * 1.2, 1, cfg.length * 1.2), m.position.y = 0.035, m.renderOrder = 2;
+  return m;
+}
 
 /**
  * Hangares do aeroporto da cidade: a porta abre para o dono, a placa À VENDA nos que ele não tem, e os aviões guardados, em
@@ -25,6 +44,7 @@ export class HangarYard {
   get airport() { return this.aviation.airport; }
 
   setMap() {
+    if (this.airport) this.airport.audio = this.game.audio;       // som da porta
     this.reset();
     this.onData();
   }
@@ -75,14 +95,17 @@ export class HangarYard {
       const view = new AircraftView(gltf, a.model, { color: a.color }), spot = A.layout.hangarBay(h, a.bay);
       view.place(_p.set(spot.x, A.y + PAVE_Y, spot.z), _q.setFromAxisAngle(UP, spot.h));
       view.apply(STILL, 0.016);
-      this.game.scene.add(view.root);
-      keep.push({ id: a.id, bay: a.bay, model: a.model, view });
+      const shadow = contactShadow(view.config);
+      shadow.position.add(view.root.position), shadow.quaternion.copy(view.root.quaternion);
+      this.game.scene.add(view.root, shadow);
+      keep.push({ id: a.id, bay: a.bay, model: a.model, view, shadow });
     }
   }
 
   #drop(s) {
     if (!s.view) return;
     s.view.dispose(), s.view = null;
+    s.shadow.removeFromParent();
     this.aviation.library.release(s.model);
   }
 

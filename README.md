@@ -160,6 +160,7 @@ No controle: analógico esquerdo para nariz e rolagem, RT/LT potência, LB/RB le
 - **Batida, água ou pouso duro:** resgate sem custo; o avião volta para o hangar. Sair do jogo com ele fora também o devolve.
 - **Servidor** (`/api/aviation/*`, catálogo em `server/src/main/resources/aviation.json`): preços, vagas e posse são conferidos lá. Só um avião por conta fica fora.
 - **Rede:** 12 estados por segundo voando e 2 parado (`air`, `air_state`); o modelo dos outros só carrega a menos de 1.500 m.
+- **Hangares e loja** (`src/environment/airport/`): modelos em `HangarModel.js` e `ShopModel.js`, material único em `Obra.js`, montagem, porta e hora do dia em `AirportBuildings.js`, painéis em `AirportBoards.js`. Não há lâmpada dinâmica: a luz de dentro é pré-calculada nos vértices. **Mudou a forma de um deles?** `node tools/assar_luz_aeroporto.mjs hangar` (ou `loja`; uns 50 s), `python tools/embed_assets.py` e `npm run build`; o teste acusa luz desatualizada. O interior só é montado com alguém por perto.
 - **Avião novo:** script em `blender/scripts/avioes/` → GLB em `assets/models/aircraft/` (nomes de peças como nos outros), entrada em `src/aviation/aircraft.config.js` e em `aviation.json`, `python tools/embed_assets.py`, `node tools/gerar_fotos_avioes.mjs` e `npm run build`.
 - **Aeroporto novo:** entrada em `src/environment/airport/airports.config.js`; `test/Airport.test.js` confere ruas, táxi e hangares.
 

@@ -43,10 +43,8 @@ c *= 1.0 - 0.45 * (1.0 - smoothstep(0.02, 0.05 + w, min(j.x, j.y))) * (1.0 - smo
     grama: surface(lit(off(0), night, 0.02), 'grama'),
     pintura: surface(lit(off(-4), night, 0.3), 'pintura'),
     corpo: surface(lit({}, night, 0.3), 'desgaste', { wear: 0.5 }),
-    interno: lit({ roughness: 0.75 }, night, 0.62),
     metal: lit({ roughness: 0.42, metalness: 0.55 }, night, 0.25),
     vidro: new MeshStandardMaterial({ color: 0x22323d, roughness: 0.06, metalness: 0.75, emissive: 0xffd9a0, emissiveIntensity: 0 }),
-    vitrine: new MeshStandardMaterial({ color: 0x9fb8c4, roughness: 0.04, metalness: 0.4, transparent: true, opacity: 0.2, depthWrite: false, side: DoubleSide }),
     aceso: new MeshBasicMaterial({ color: 0xfff4dc }),
     placa: new MeshStandardMaterial({ map: signs.texture, roughness: 0.6, emissiveMap: signs.texture, emissive: 0xffffff, emissiveIntensity: 0.05, side: DoubleSide }),
     tela: new MeshStandardMaterial({ map: fenceTexture(), alphaTest: 0.35, side: DoubleSide, roughness: 0.6, metalness: 0.3 }),
@@ -76,35 +74,16 @@ export function buildSigns(layout) {
   const plain = 'bold {}px Arial, sans-serif', roads = 'bold {}px Arial, sans-serif';
   board('nome', 2040, 150, S.trim, '#ffffff', [S.name.toUpperCase()], { font: plain, size: 0.6 });
   board('codigo', 420, 150, S.accent, '#ffffff', [S.code], { font: plain });
-  board('loja', 1240, 150, '#10202e', '#ffffff', ['ASAS DO SUL · AERONAVES'], { font: plain, size: 0.6 });
   board('embarque', 420, 90, '#14161b', '#ffd23f', ['EMBARQUE'], { font: plain });
   board('desembarque', 420, 90, '#14161b', '#ffd23f', ['DESEMBARQUE'], { font: plain });
   board('bombeiros', 620, 90, '#a81e1e', '#ffffff', ['BOMBEIROS DO AEROPORTO'], { font: plain });
   board('combustivel', 420, 90, '#1c3f7c', '#ffffff', ['AVGAS · QAV'], { font: plain });
-  layout.hangars.forEach(h => board('hangar' + h.number, 420, 120, S.trim, '#ffffff', ['HANGAR ' + h.number], { font: plain }));
   board('venda', 420, 170, '#d8232a', '#ffffff', ['À VENDA', 'fale na placa'], { font: plain, size: 0.7 });
   const [t0, t1] = layout.thresholds;
   board('pistaA', 260, 90, '#a81e1e', '#ffffff', [`${t0.number}-${t1.number}`], { font: roads });
   for (const k of 'ABCD') board('taxi' + k, 160, 90, '#f2c230', '#14161b', [k + ' →'], { font: roads });
   board('servico', 420, 90, '#0b6a39', '#ffffff', ['PÁTIO · VEÍCULOS'], { font: roads, border: '#ffffff' });
   board('entrada', 620, 130, '#0b6a39', '#ffffff', ['✈ AEROPORTO', S.name.replace(/^Aer\S+ (Internacional de |de )?/, '')], { font: roads, border: '#ffffff', size: 0.72 });
-  // quadros da loja: a silhueta de cada avião visto de cima
-  const plane = (g, w, h, wing, len, sweep) => {
-    g.save(), g.translate(w / 2, h * 0.52), g.fillStyle = '#f4f4f2';
-    g.beginPath(), g.ellipse(0, 0, 9, len, 0, 0, 7), g.fill();
-    g.beginPath(), g.moveTo(-6, -14), g.lineTo(-wing, sweep), g.lineTo(-wing, sweep + 16), g.lineTo(0, 22), g.lineTo(wing, sweep + 16), g.lineTo(wing, sweep), g.lineTo(6, -14), g.fill();
-    g.beginPath(), g.moveTo(-4, len * 0.68), g.lineTo(-wing * 0.36, len * 0.9), g.lineTo(-wing * 0.36, len), g.lineTo(wing * 0.36, len), g.lineTo(wing * 0.36, len * 0.9), g.lineTo(4, len * 0.68), g.fill();
-    g.restore();
-  };
-  [['#1f4e8c', 'SABIÁ S-172', 118, 78, -8], ['#c8151b', 'CARCARÁ X-330', 96, 74, -4], ['#23324a', 'ALBATROZ AX-300', 122, 92, 26]].forEach(([bg, name, wing, len, sweep], i) => {
-    R['quadro' + i] = A.add('quadro' + i, 300, 260, (g, w, h) => {
-      const grad = g.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, bg), grad.addColorStop(1, '#0c1118');
-      g.fillStyle = grad, g.fillRect(0, 0, w, h);
-      plane(g, w, h * 0.88, wing, len, sweep);
-      g.fillStyle = '#ffffff', fitText(g, name, w / 2, h * 0.92, w * 0.9, 24, plain);
-    });
-  });
   for (const t of [t0, t1]) R['num' + t.end] = A.add('num' + t.end, 200, 150, (g, w, h) => { g.fillStyle = '#ffffff', fitText(g, t.number, w / 2, h * 0.54, w * 0.96, 150, plain); });
   return { texture: A.texture(), rects: R };
 }

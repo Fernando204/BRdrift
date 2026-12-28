@@ -2,6 +2,9 @@ import { Group, Mesh, MeshStandardMaterial, ConeGeometry } from 'three';
 import { disposeObject3D } from '../../utils/Helpers.js';
 import { seededRandom } from '../../utils/MathUtils.js';
 import { AirportLayout, LOT, RUNWAY, TAXI, APRON, FRONT, ROAD, SERVICE, PAVE_Y, HANGAR, SHOP } from './AirportLayout.js';
+import { AirportBuildings } from './AirportBuildings.js';
+import { HANGAR_BLOCKS } from './HangarModel.js';
+import { SHOP_BLOCKS } from './ShopModel.js';
 import { ColorBuf, PanelBuf, LightPoints, buildSigns, createAirportMaterials } from './AirportKit.js';
 
 /**
@@ -20,7 +23,8 @@ export class Airport {
     this.layout = layout;
     this.site = layout.site;
     this.y = layout.y;
-    this.doors = new Map();                       // hangar → { open (0..1), target, meshes }
+    this.sale = new Map();                        // hangar → placa À VENDA
+    this.daylight = null;                         // [luz, laranja] do ciclo de dia e noite, quando ele manda
     this.night = false;
   }
 
@@ -64,14 +68,14 @@ export class Airport {
     else if (base) out.onRoad = false, out.kind = 2, out.height = base;
   }
 
-  /** Porta do hangar fechada: parede para quem anda. */
+  /** Folhas da porta do hangar: parede para quem anda, menos no vão já aberto. */
   collide(body) {
-    const p = this.layout.toLocal(body.x, body.z);
-    if (p.v < FRONT - 3 || p.v > FRONT + 3) return;
-    for (const h of this.layout.hangars) {
-      const d = this.doors.get(h.id);
-      if (!d || d.open > 0.8 || Math.abs(p.u - h.u) > HANGAR.door / 2) continue;
-      const side = p.v > FRONT ? 1 : -1, pen = 0.55 - Math.abs(p.v - FRONT);
+    const p = this.layout.toLocal(body.x, body.z), mid = FRONT + 0.8;
+    if (Math.abs(p.v - mid) > 3) return;
+    for (const d of this.buildings.hangars) {
+      const du = Math.abs(p.u - d.u);
+      if (du > HANGAR.door / 2 || du < d.gap - 0.4) continue;
+      const side = p.v > mid ? 1 : -1, pen = 1.25 - Math.abs(p.v - mid);
       if (pen <= 0) continue;
       const nx = -this.layout.s * side, nz = this.layout.c * side, vn = body.vx * nx + body.vz * nz;
       body.x += nx * pen, body.z += nz * pen;
@@ -106,7 +110,7 @@ export class Airport {
     this.root.add(this.base, this.detail);
     this.map.group.add(this.root);
     const B = this.B = Object.fromEntries(['asfalto', 'concreto', 'grama', 'pintura', 'corpo', 'metal', 'vidro', 'aceso'].map(k => [k, new ColorBuf()]));
-    const D = this.D = Object.fromEntries(['corpo', 'interno', 'metal', 'vidro', 'vitrine', 'aceso'].map(k => [k, new ColorBuf()]));
+    const D = this.D = Object.fromEntries(['corpo', 'metal', 'vidro', 'aceso'].map(k => [k, new ColorBuf()]));
     this.signs = new PanelBuf(), this.inner = new PanelBuf(), this.net = new PanelBuf();
     this.points = new LightPoints();
     if (this.site.raised) this.#embankment();
@@ -114,8 +118,7 @@ export class Airport {
     this.#markings();
     this.#terminal();
     this.#tower();
-    for (const h of L.hangars) this.#hangar(h);
-    this.#shop();
+    for (const h of L.hangars) this.#saleSign(h);
     this.#services();
     this.#yard();
     this.#fence();
@@ -125,16 +128,24 @@ export class Airport {
     this.casters = ['corpo', 'metal'].map(k => add(this.base, B[k], M[k], { cast: false })).filter(Boolean);
     add(this.base, B.vidro, M.vidro, { cast: false }), add(this.base, B.aceso, M.aceso, { cast: false, receive: false });
     add(this.base, this.signs, M.placa);
-    for (const k of ['corpo', 'interno', 'metal', 'vidro', 'aceso']) add(this.detail, D[k], M[k], { cast: false });
+    for (const k of ['corpo', 'metal', 'vidro', 'aceso']) add(this.detail, D[k], M[k], { cast: false });
     add(this.detail, this.inner, M.placa), add(this.detail, this.net, M.tela);
-    const glass = add(this.detail, D.vitrine, M.vitrine, { cast: false, receive: false });
-    if (glass) glass.renderOrder = 4;
+    this.buildings = new AirportBuildings(this);
+    this.base.add(this.buildings.group);
     this.pointMesh = this.points.mesh(5.5);
     this.base.add(this.pointMesh);
     this.#windsock();
     for (const [u, v, hu, hv, h] of L.solids) { const p = L.toWorld(u, v); this.map.addObstacle([p.x, p.z, L.c, L.s, hu, hv, this.y + h]); }
+    // móveis e equipamentos dos interiores
+    for (const h of L.hangars) for (const [x, z, hu, hv, t] of HANGAR_BLOCKS) this.#block(h.u + x, h.v + z, hu, hv, t);
+    for (const [x, z, hu, hv, t, r] of SHOP_BLOCKS) this.#block(L.shop.u + x, L.shop.v + z, hu, hv, t, r);
     this.B = this.D = this.signs = this.inner = this.net = null;
     this.setNight(this.night);
+  }
+
+  #block(u, v, hu, hv, h, turn = 0) {
+    const L = this.layout, p = L.toWorld(u, v), a = L.a - turn;
+    this.map.addObstacle([p.x, p.z, Math.cos(a), Math.sin(a), hu, hv, this.y + h]);
   }
 
   /** Aterro no mar: plataforma gramada, talude de pedras e a via de acesso. */
@@ -229,7 +240,7 @@ export class Airport {
       for (const [o, dash] of [[0, 0], [0.45, 0], [0.9, 1], [1.35, 1]]) for (let u = -8; u < 8; u += dash ? 1.8 : 16) line(l + u, l + u + (dash ? 0.9 : 16), 59 + o, 59.16 + o, Y);
     }
     // pátio: entrada de cada hangar, vagas de passagem e a faixa de segurança
-    for (const h of L.hangars) line(h.u - 0.12, h.u + 0.12, FRONT, TAXI.v, Y), line(h.u - HANGAR.door / 2, h.u + HANGAR.door / 2, FRONT + 1.2, FRONT + 1.5, '#d8232a');
+    for (const h of L.hangars) line(h.u - 0.12, h.u + 0.12, FRONT + 2.2, TAXI.v, Y);
     const stands = [-34, 6, 46, 86, 126, 166].map(u => u * L.k);
     for (const u of stands) line(u - 0.1, u + 0.1, -26, TAXI.v, Y), line(u - 3, u + 3, -26.2, -25.9, Y), line(u - 9, u - 8.8, -34, -8, W), line(u + 8.8, u + 9, -34, -8, W);
     line(APRON.u0 + 4, APRON.u1 - 4, 24, 24.18, '#d8232a');
@@ -324,89 +335,12 @@ export class Airport {
     this.beacon = [T.u, H + 9.2, T.v];
   }
 
-  // ------------------------------------------------------------------ hangares
-  #hangar(h) {
-    const S = this.site, G = HANGAR, b = this.B.corpo.at(h.u, h.v), m = this.B.metal.at(h.u, h.v), i = this.D.interno.at(h.u, h.v), dm = this.D.metal.at(h.u, h.v), lamp = this.D.aceso.at(h.u, h.v);
-    const w = G.w / 2, d = G.d / 2, t = G.wall, N = 14, rise = 3.4, arc = x => G.h - 1 + rise * Math.cos(x / w * Math.PI / 2) ** 0.9;
-    // casca: paredes com duas faces, cobertura em arco com ondas da telha
-    const wallBox = (x, z, sx, sz, hh) => b.box(x, 0, z, sx, hh, sz, S.wall);
-    wallBox(-w + t / 2, 0, t, G.d, G.h - 1), wallBox(w - t / 2, 0, t, G.d, G.h - 1), wallBox(0, -d + t / 2, G.w, t, G.h - 1);
-    const pillar = (G.w - G.door) / 2;
-    for (const s of [-1, 1]) b.box(s * (w - pillar / 2), 0, d - t / 2, pillar, G.h - 1, t, S.trim);
-    for (let k = 0; k < N; k++) {
-      const x0 = -w - 0.4 + (G.w + 0.8) * k / N, x1 = -w - 0.4 + (G.w + 0.8) * (k + 1) / N, y0 = arc(Math.max(-w, Math.min(w, x0))), y1 = arc(Math.max(-w, Math.min(w, x1))), z0 = -d - 0.6, z1 = d + 1.1;
-      m.quad([x0, y0 + 0.25, z1], [x1, y1 + 0.25, z1], [x1, y1 + 0.25, z0], [x0, y0 + 0.25, z0], S.hangar), i.quad([x1, y1, z1], [x0, y0, z1], [x0, y0, z0], [x1, y1, z0], '#c9ccc9');
-      m.quad([x0, y0, z1], [x1, y1, z1], [x1, y1 + 0.25, z1], [x0, y0 + 0.25, z1], S.trim), m.quad([x1, y1, z0], [x0, y0, z0], [x0, y0 + 0.25, z0], [x1, y1 + 0.25, z0], S.trim);
-      // oitões: do alto da porta (ou da parede do fundo) até a cobertura
-      const a = Math.max(x0, -w), c = Math.min(x1, w), lo = G.doorH, bk = G.h - 1;
-      b.quad([a, lo, d], [c, lo, d], [c, y1, d], [a, y0, d], S.wall), b.quad([c, lo, d - t], [a, lo, d - t], [a, y0, d - t], [c, y1, d - t], '#d9d9d4');
-      b.quad([c, bk, -d], [a, bk, -d], [a, y0, -d], [c, y1, -d], S.wall), b.quad([a, bk, -d + t], [c, bk, -d + t], [c, y1, -d + t], [a, y0, -d + t], '#d9d9d4');
-      if (k % 2 === 0) for (const z of [-9, 0, 9]) lamp.box((x0 + x1) / 2, Math.min(y0, y1) - 1.5, z, 2.4, 0.1, 0.35, WHITE);
-    }
-    b.box(0, G.doorH - 0.25, d - t / 2, G.door, 0.25, t + 0.1, S.trim, 0, true);
-    // tesouras do telhado
-    for (const z of [-9.5, -3.2, 3.2, 9.5]) for (let k = 0; k < 10; k++) {
-      const x0 = -w + G.w * k / 10, x1 = -w + G.w * (k + 1) / 10, y0 = arc(x0) - 0.1, y1 = arc(x1) - 0.1, c = '#77828a';
-      dm.bar([x0, y0, z], [x1, y1, z], 0.16, c), dm.bar([x0, G.h - 1.3, z], [x1, G.h - 1.3, z], 0.14, c), dm.bar([x0, G.h - 1.3, z], [(x0 + x1) / 2, (y0 + y1) / 2, z], 0.09, c), dm.bar([(x0 + x1) / 2, (y0 + y1) / 2, z], [x1, G.h - 1.3, z], 0.09, c);
-    }
-    // piso pintado, vagas, bancadas e armários do fundo
-    i.quad([-w + t, PAVE_Y + 0.012, d], [w - t, PAVE_Y + 0.012, d], [w - t, PAVE_Y + 0.012, -d + t], [-w + t, PAVE_Y + 0.012, -d + t], '#a9b1b4');
-    const mark = (x0, x1, z0, z1, c) => i.quad([x0, PAVE_Y + 0.022, z1], [x1, PAVE_Y + 0.022, z1], [x1, PAVE_Y + 0.022, z0], [x0, PAVE_Y + 0.022, z0], c);
-    for (const x of G.bays) mark(x - 0.1, x + 0.1, -9, d - 1, YELLOW), mark(x - 1.4, x + 1.4, -9.2, -8.9, YELLOW);
-    for (const x of [-8.4, 8.4]) mark(x - 0.07, x + 0.07, -d + 2, d - 1, '#d8232a');
-    for (const x of [-22, -16, 16, 22]) i.box(x, 0, -d + 1, 4.6, 0.92, 0.9, '#5b6670'), i.box(x, 0.92, -d + 1, 4.8, 0.07, 1, '#b98a52'), dm.box(x, 1.4, -d + 0.45, 4.4, 1.1, 0.06, '#8d989e');
-    for (const x of [-10, -8.9, 8.9, 10]) i.box(x, 0, -d + 0.8, 1, 2, 0.6, x < 0 ? S.trim : S.accent);
-    for (const x of [-4.5, 4.5]) dm.cyl(x, 0, -d + 1.2, 0.42, 0.42, 1.25, '#c0392b', 12);
-    // porta: duas folhas que dobram para cima (Airport.update as move)
-    const leaf = (hh, y0) => { const c = new ColorBuf(); c.box(0, y0, 0, G.door, hh, 0.12, S.hangar); for (let x = -G.door / 2 + 1; x < G.door / 2; x += 1.5) c.box(x, y0, 0.08, 0.12, hh, 0.06, S.trim); return c.mesh(this.materials.metal, { cast: false }); };
-    const half = (G.doorH - 0.25) / 2, up = leaf(half, -half), low = leaf(half, -half), hinge = new Group();
-    hinge.position.set(h.u, G.doorH - 0.25, FRONT - 0.15);
-    low.position.y = -half;
-    hinge.add(up), up.add(low);
-    this.base.add(hinge);
-    this.doors.set(h.id, { open: 0, target: 0, hinge, up, low, sale: null });
-    this.signs.panel(h.u, G.h + 0.55, FRONT + 0.06, 9, 2, 0, this.R['hangar' + h.number]), this.signs.panel(h.u, 4.6, FRONT - G.d - 0.06, 7, 1.8, Math.PI, this.R['hangar' + h.number]);
-    // placa À VENDA (some quando o jogador é dono)
-    const sale = new PanelBuf().panel(h.u + w - 8, 2.9, FRONT + 0.32, 4.2, 1.7, 0, this.R.venda).panel(h.u, 2.6, FRONT - G.d - 0.08, 4.2, 1.7, Math.PI, this.R.venda).mesh(this.materials.placa);
+  // ------------------------------------------------------------------ hangares e loja (AirportBuildings.js)
+  #saleSign(h) {
+    const u = h.u, sale = new PanelBuf().panel(u, 2.6, FRONT + 1.46, 4.2, 1.7, 0, this.R.venda).panel(u, 2.6, FRONT - HANGAR.d - 0.2, 4.2, 1.7, Math.PI, this.R.venda).mesh(this.materials.placa);
     sale.visible = false;
     this.base.add(sale);
-    this.doors.get(h.id).sale = sale;
-  }
-
-  // ------------------------------------------------------------------ loja
-  #shop() {
-    const S = SHOP, L = this.layout, u = L.shop.u, v = L.shop.v, w = S.w / 2, d = S.d / 2, t = S.wall, H = S.h;
-    const b = this.B.corpo.at(u, v), i = this.D.interno.at(u, v), g = this.D.vitrine.at(u, v), dm = this.D.metal.at(u, v), lamp = this.D.aceso.at(u, v);
-    b.box(-w + t / 2, 0, 0, t, H, S.d, '#eef0f1'), b.box(w - t / 2, 0, 0, t, H, S.d, '#eef0f1');
-    b.box(0, H, 0, S.w + 3, 0.7, S.d + 4, '#10202e', 0, true), b.box(0, H + 0.7, 0, S.w + 1, 0.15, S.d + 2, '#cfd6da');
-    b.box(0, H - 1.5, -d + t / 2, S.w, 1.5, t, '#10202e'), b.box(0, H - 1.5, d - t / 2, S.w, 1.5, t, '#10202e');
-    for (const s of [-1, 1]) this.signs.panel(u, H - 0.72, v + s * (d + 0.03), 17, 1.25, s > 0 ? 0 : Math.PI, this.R.loja);
-    // fachadas de vidro com montantes; porta aberta do lado da cidade
-    const top = H - 1.5;
-    g.box(0, 0.1, d - t / 2, S.w - 0.6, top - 0.1, 0.06, '#fff');
-    for (const s of [-1, 1]) g.box(s * (S.door + (w - S.door) / 2), 0.1, -d + t / 2, w - S.door - 0.3, top - 0.1, 0.06, '#fff');
-    g.box(0, 2.9, -d + t / 2, S.door * 2, top - 2.9, 0.06, '#fff');
-    for (let x = -w + 2.2; x < w; x += 4.4) { dm.box(x, 0, d - t / 2, 0.14, top, 0.2, '#e4e8ea'); if (Math.abs(x) > 1) dm.box(x, 0, -d + t / 2, 0.14, top, 0.2, '#e4e8ea'); }
-    dm.box(0, 2.8, -d + t / 2, S.door * 2 + 0.3, 0.14, 0.22, '#e4e8ea');
-    // interior: porcelanato, tapete, balcão, quadros, sofás e forro com luz
-    const flat = (x0, x1, z0, z1, c, y = PAVE_Y + 0.012) => i.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], c);
-    flat(-w + t, w - t, -d, d, '#d9dadb'), flat(-3, 3, -d + 1, S.desk.v - v - 1.2, '#1f4e8c', PAVE_Y + 0.02);
-    i.quad([w, top + 0.4, d], [-w, top + 0.4, d], [-w, top + 0.4, -d], [w, top + 0.4, -d], '#f2f3f3');
-    for (const e of [-1, 1]) i.box(e * (w - t - 0.03), 0, 0, 0.06, top + 0.4, S.d - 0.4, '#efeae0'), i.box(e * (w - t - 0.08), 0, 0, 0.04, 0.9, S.d - 0.4, '#23324a');
-    for (let x = -16; x <= 16; x += 8) for (const z of [-8, 0, 8]) lamp.box(x, top + 0.3, z, 3.4, 0.06, 0.4, WHITE);
-    const dk = S.desk;
-    i.box(0, 0, dk.v - v, dk.w, 1.0, dk.d, '#10202e'), i.box(0, 1.0, dk.v - v, dk.w + 0.3, 0.08, dk.d + 0.25, '#e8e3d8'), i.box(1.4, 1.08, dk.v - v + 0.1, 0.6, 0.4, 0.05, '#0c0d10');
-    // parede de fundo do vendedor com os quadros dos três modelos
-    i.box(0, 0, d - 4.2, 18, 4.6, 0.25, '#23324a');
-    for (const k of [0, 1, 2]) this.inner.panel(u + (k - 1) * 5.6, 2.6, v + d - 4.36, 4.6, 3.6, Math.PI, this.R['quadro' + k]);
-    for (const s of [-1, 1]) {
-      i.box(s * 15, 0, -6, 4.6, 0.45, 1.5, '#b7bdc2'), i.box(s * 15, 0.45, -5.4, 4.6, 0.5, 0.35, '#a5acb2'), i.box(s * 15, 0, -9, 1.8, 0.4, 1, '#6d4c33');
-      i.cyl(s * 19.6, 0, -12, 0.34, 0.42, 0.6, '#e6e2d8', 10), i.cyl(s * 19.6, 0.6, -12, 0.5, 0.05, 1.7, '#3d6b35', 7);
-      // maquetes na vitrine do pátio: pedestal com um avião em miniatura
-      const x = s * 14, z = 4;
-      i.cyl(x, 0, z, 1.5, 1.4, 0.8, '#10202e', 18), dm.cyl(x, 0.8, z, 0.05, 0.05, 0.8, '#c9ced1', 6);
-      dm.box(x, 1.6, z, 0.3, 0.3, 2.4, '#f2f1ec'), dm.box(x, 1.72, z + 0.35, 3, 0.06, 0.5, s > 0 ? '#c8151b' : '#1f4e8c'), dm.box(x, 1.72, z - 1, 1, 0.05, 0.3, s > 0 ? '#c8151b' : '#1f4e8c'), dm.box(x, 1.75, z - 1, 0.05, 0.55, 0.3, '#f2f1ec');
-    }
+    this.sale.set(h.id, sale);
   }
 
   // ------------------------------------------------------------------ bombeiros, combustível, pátio e entrada
@@ -430,7 +364,7 @@ export class Airport {
     for (const z of [-3.4, -6.4]) d.box(0, 0.4, z, 1.5, 0.12, 2.4, '#8d9498'), d.box(0.1, 0.52, z, 1.2, 0.6, 1.8, z < -5 ? '#6b4a35' : '#34506b');
     for (const [x, z] of [[-0.6, 0.9], [0.6, 0.9], [-0.6, -0.9], [0.6, -0.9], [-0.6, -3], [0.6, -3], [-0.6, -6], [0.6, -6]]) d.box(x, 0, z, 0.25, 0.5, 0.5, '#17181a');
     d.at(0, 0);
-    for (const h of this.layout.hangars) for (const s of [-1, 1]) d.cyl(h.u + s * (HANGAR.w / 2 + 1.5), 0, FRONT + 2, 0.24, 0.05, 0.75, '#ee5a1c', 8);
+    for (const h of this.layout.hangars) for (const s of [-1, 1]) d.cyl(h.u + s * (HANGAR.w / 2 + 3.2), 0, FRONT + 3.1, 0.24, 0.05, 0.75, '#ee5a1c', 8);
   }
 
   #yard() {
@@ -445,7 +379,7 @@ export class Airport {
       const q = L.toWorld(u, v);
       this.map.addObstacle([q.x, q.z, L.c, L.s, 0.3, 0.3, this.y + h + 0.4]);
     };
-    for (const u of [-136.5, -76, 82, 142, 186]) mast(u * L.k, FRONT + 1.4, 15, 1);
+    for (const [u, v] of [[-137, 2.9], [-74.4, 1.4], [82, 1.4], [142, 1.4], [186, 1.4]]) mast(u * L.k, FRONT + v, 15, 1);
     for (const p of L.parking) for (const u of [p.u0 + 6, p.u1 - 6]) mast(u, p.v0 - 1.2, 8, 1);
     // placas do taxiamento e da pista
     const sign = (u, v, w, rect, yaw) => { this.inner.panel(u, 0.85, v, w, 0.9, yaw, rect), this.inner.panel(u, 0.85, v, w, 0.9, yaw + Math.PI, rect), d.box(u, 0, v, w * 0.8, 0.4, 0.1, '#17181a', yaw); };
@@ -502,13 +436,12 @@ export class Airport {
   // ------------------------------------------------------------------ por quadro
   unfreeze() {
     this.sock.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = true; });
-    for (const d of this.doors.values()) d.hinge.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = true; });
   }
 
   /** Abre ou fecha a porta de um hangar (animada em update). */
-  setDoor(id, open) { const d = this.doors.get(id); if (d) d.target = open ? 1 : 0; }
-  doorOpen(id) { return (this.doors.get(id)?.open ?? 0) > 0.8; }
-  setForSale(id, on) { const d = this.doors.get(id); if (d?.sale) d.sale.visible = on; }
+  setDoor(id, open) { const d = this.buildings.door(id); if (d) d.target = open ? 1 : 0; }
+  doorOpen(id) { return (this.buildings.door(id)?.open ?? 0) > 0.8; }
+  setForSale(id, on) { const s = this.sale.get(id); if (s) s.visible = on; }
 
   update(t, camera) {
     const dt = Math.min(0.1, Math.max(0, t - (this.last ?? t))), c = camera.position, p = this.layout.toLocal(c.x, c.z);
@@ -520,11 +453,7 @@ export class Airport {
     this.detail.visible = town < DETAIL;
     const cast = town < SHADOW;
     if (cast !== this.casting) { this.casting = cast; for (const m of this.casters) m.castShadow = cast; }
-    for (const d of this.doors.values()) if (d.open !== d.target) {
-      d.open += Math.sign(d.target - d.open) * Math.min(Math.abs(d.target - d.open), dt / 3.2);
-      const a = d.open * d.open * (3 - 2 * d.open) * 1.42;
-      d.up.rotation.x = -a, d.low.rotation.x = a * 2;
-    }
+    this.buildings.update(dt, { u: p.u, v: p.v, y: h > 12 ? h - 12 : 0 }, this.audio);
     this.sock.rotation.y = 0.5 + Math.sin(t * 0.7) * 0.12, this.sock.rotation.z = -0.12 + Math.sin(t * 2.3) * 0.05;
     // PAPI: vermelho abaixo da rampa, branco acima (2 e 2 na rampa de ~3,5°); farol da torre
     const col = this.pointMesh.geometry.attributes.color;
@@ -544,11 +473,18 @@ export class Airport {
     const M = this.materials;
     if (!M) return;
     M.night.value = night ? 1 : 0;
+    this.buildings.setDaylight(...(this.daylight || [night ? 0 : 1, 0]));
     M.vidro.emissiveIntensity = night ? 0.55 : 0;
     M.placa.emissiveIntensity = night ? 0.8 : 0.05;
     M.aceso.color.setHex(night ? 0xfff0cf : 0xf4f2ea);
     this.pointMesh.material.opacity = night ? 1 : 0.35;
     this.pointMesh.material.size = night ? 5.5 : 2.6;
+  }
+
+  /** Ciclo de dia e noite: a luz natural dos interiores muda aos poucos. null: volta ao dia ou noite fixos. */
+  setDaylight(light, tint) {
+    this.daylight = light === null ? null : [light, tint];
+    this.buildings?.setDaylight(...(this.daylight || [this.night ? 0 : 1, 0]));
   }
 
   // ------------------------------------------------------------------ mapas
@@ -573,6 +509,7 @@ export class Airport {
   }
 
   dispose() {
+    this.buildings?.dispose();
     disposeObject3D(this.root);
     for (const m of Object.values(this.materials || {})) m.dispose?.();
   }
