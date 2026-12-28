@@ -528,6 +528,11 @@ export class CityMap {
     return out.height + base;
   }
 
+  /** Água em que se pesca em (x, z): lagos, baía e mar da cidade; null fora dela. (A Rodovia do Mar não tem: lá é proibido.) */
+  waterAt(x, z) {
+    return this.town?.waterAt(x, z) || this.coast?.waterAt(x, z) || null;
+  }
+
   /** Piso em (x, z) pavimentado? (marcas de pneu escuras ou de terra) */
   pavedAt(x, z, refY) {
     const out = this.#surface;

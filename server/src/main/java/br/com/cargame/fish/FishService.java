@@ -16,7 +16,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Service;
 
 /**
- * Pesca (no barco da Enseada do Sol). Para o jogo não escolher o peixe nem pescar rápido demais,
+ * Pesca (no barco da Enseada do Sol e nas margens de lagos e mares). Para o jogo não escolher o peixe nem pescar rápido demais,
  * quem sorteia é o servidor, em três passos:
  *   cast: lança a linha; o servidor sorteia o peixe e quando ele morde (3 a 12 s) e devolve só a espera;
  *   hook: o jogador fisgou na hora da mordida; aí o jogo fica sabendo qual é o peixe (para a briga);
@@ -45,8 +45,8 @@ public class FishService {
 
     public int boxSize() { return boxSize; }
 
-    /** @param distance metros de mar entre a areia e o barco */
-    public long cast(String userId, double distance) {
+    /** @param distance metros de água entre a margem e a boia (ou o barco) · @param fresh lago: peixes de água doce */
+    public long cast(String userId, double distance, boolean fresh) {
         if (!Double.isFinite(distance)) throw ApiException.badRequest("invalid_distance", "Distância inválida.");
         double d = Math.max(0, Math.min(MAX_DISTANCE, distance));
         return Retry.onConflict(() -> {
@@ -56,7 +56,7 @@ public class FishService {
                 throw ApiException.badRequest("too_fast", "Calma: espere um pouco para lançar de novo.");
             if (user.getFishBox().size() >= boxSize)
                 throw ApiException.badRequest("box_full", "A caixa térmica está cheia: venda na peixaria ou solte algum peixe.");
-            FishCatalog.Roll roll = catalog.roll(d, ThreadLocalRandom.current());
+            FishCatalog.Roll roll = catalog.roll(d, fresh, ThreadLocalRandom.current());
             long wait = ThreadLocalRandom.current().nextLong(MIN_WAIT_MS, MAX_WAIT_MS + 1);
             user.setFishBite(new FishBite(roll.species().id(), roll.weightKg(), now.plusMillis(wait), null));
             user.setLastCastAt(now);

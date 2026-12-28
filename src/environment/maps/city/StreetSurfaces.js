@@ -97,11 +97,12 @@ export class StreetSurfaces {
   }
 
   /**
-   * Praças e canteiros (na altura da calçada), caminhos das praças e o largo do coreto/chafariz.
+   * Praças e canteiros (na altura da calçada), caminhos das praças e o largo do coreto/chafariz,
+   * cada um com a lateral até o chão (#skirts).
    * Registra as áreas para a consulta de altura (`plates`).
    */
   buildPlazas(buckets, plates) {
-    const q = {};
+    const q = {}, lawns = [], paved = [];
     for (const rec of this.D.areas || []) {
       const pts = [];
       let x = rec[1], z = rec[2];
@@ -120,6 +121,7 @@ export class StreetSurfaces {
       const grown = grow(pts, 0.35);
       plates.addPolygon(grown, h, false);
       fillPolygon(buckets, grown, h, 'grama');
+      lawns.push([Array.from({ length: grown.length / 2 }, (_, k) => [grown[k * 2], grown[k * 2 + 1]]), h]);
     }
     // caminhos (retângulos de pedra portuguesa)
     const C = this.D.caminhos || [];
@@ -140,6 +142,7 @@ export class StreetSurfaces {
     }
     // calçadões do OpenStreetMap (triângulos prontos)
     for (const t of this.D.pracas || []) {
+      const edges = [];
       const b = buckets.at(t[0] / 10, t[1] / 10, 'pracaPiso');
       for (let k = 0; k < t.length; k += 6) {
         const P = [[t[k] / 10, t[k + 1] / 10], [t[k + 2] / 10, t[k + 3] / 10], [t[k + 4] / 10, t[k + 5] / 10]];
@@ -147,6 +150,40 @@ export class StreetSurfaces {
         const ids = P.map(([px, pz]) => vtx(b, px, ROAD_Y + 0.15, pz, 0, 1, 0, 0, 0));
         up ? tri(b, ids[0], ids[1], ids[2]) : tri(b, ids[0], ids[2], ids[1]);
         plates.addPolygon(P.flat(), ROAD_Y + 0.15, true);
+        edges.push(P);
+      }
+      paved.push(edges);
+    }
+    for (const edges of paved) this.#skirts(buckets, plates, edges, ROAD_Y + 0.15);
+    for (const [P, h] of lawns) this.#skirts(buckets, plates, [P], h);
+  }
+
+  /**
+   * Lateral dos pisos elevados (praças, calçadões, gramados): em cada aresta de fora de `polys` desce uma borda de concreto
+   * até dentro do chão, como a borda externa das calçadas. Onde encosta em outro piso ou numa calçada não aparece: não é feita.
+   */
+  #skirts(buckets, plates, polys, h) {
+    const count = new Map(), q = {}, id = ([x, z]) => Math.round(x * 10) + ',' + Math.round(z * 10);
+    for (const P of polys) P.forEach((a, i) => {
+      const b = P[(i + 1) % P.length], ka = id(a), kb = id(b), k = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+      count.set(k, count.has(k) ? null : [P, a, b]);          // aresta de dois triângulos do mesmo piso: fica por dentro
+    });
+    for (const e of count.values()) {
+      if (!e) continue;
+      const [P, [ax, az], [bx, bz]] = e, L = Math.hypot(bx - ax, bz - az);
+      if (L < 0.05) continue;
+      const ccw = P.reduce((s, [x, z], i) => { const [u, v] = P[(i + 1) % P.length]; return s + x * v - u * z; }, 0) > 0 ? 1 : -1;
+      const nx = (bz - az) / L * ccw, nz = -(bx - ax) / L * ccw, n = Math.max(1, Math.ceil(L / 4));   // trechos de até 4 m
+      for (let i = 0; i < n; i++) {
+        const x0 = ax + (bx - ax) * i / n, z0 = az + (bz - az) * i / n, x1 = ax + (bx - ax) * (i + 1) / n, z1 = az + (bz - az) * (i + 1) / n;
+        const mx = (x0 + x1) / 2 + nx * 0.12, mz = (z0 + z1) / 2 + nz * 0.12, it = plates.at(mx, mz);
+        if (it && !it.abs && it.h >= h - 0.02) continue;
+        this.curbs.query(mx, mz, q);
+        if (q.zone === 2 && q.height >= h - 0.02) continue;
+        const b = buckets.at(mx, mz, 'curb', true), u = L / n / 1.5, i0 = b.count;
+        vtx(b, x0, h, z0, nx, 0, nz, 0, 0.2, 172, 169, 160), vtx(b, x1, h, z1, nx, 0, nz, u, 0.2, 172, 169, 160);
+        vtx(b, x1, -0.3, z1, nx, 0, nz, u, 0, 118, 114, 105), vtx(b, x0, -0.3, z0, nx, 0, nz, 0, 0, 118, 114, 105);
+        (z1 - z0) * nx - (x1 - x0) * nz > 0 ? quad(b, i0, i0 + 1, i0 + 2, i0 + 3) : quad(b, i0, i0 + 3, i0 + 2, i0 + 1);
       }
     }
   }

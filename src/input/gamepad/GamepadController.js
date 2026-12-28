@@ -38,6 +38,7 @@ export function contextOf(game) {
   if (game.garages?.seated) return 'seat';
   if (game.boating?.active) return game.boating.role === 'pilot' ? 'boat' : 'boatPassenger';
   if (game.player?.inPassengerSeat) return 'passenger';
+  if (game.fishing?.onShore) return 'fishing';
   return game.player?.inVehicle ? 'car' : 'foot';
 }
 

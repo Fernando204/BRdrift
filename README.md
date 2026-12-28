@@ -53,7 +53,7 @@ Com o servidor (pasta `server/`, Java + Spring Boot) o jogo tem conta, moedas, c
 - **Floresta e túnel:** Salto de Pirapora é cercada por um anel de mata a ~3,1 km do centro; as ruas que saem da cidade terminam numa cancela no meio da floresta. Na saída leste (Rodovia João Guimarães) fica o **Túnel da Serra**: entrando nele de carro aparece a tela de carregamento e você sai pelo túnel do outro lado, na **Enseada do Sol** (e vice-versa). O túnel funciona em todos os modos da cidade: no treino solo, no táxi (com passageiro, termine a corrida antes) e nas salas online, onde você continua na mesma sala e passa a ver só quem está no mesmo mapa (o servidor só repassa a posição entre jogadores do mesmo mapa).
 - **Enseada do Sol:** cidade litorânea fictícia (`tools/gerar_praia.py`), planejada quadra a quadra como as outras cidades: orla com calçadão de pedra portuguesa, prédios, coqueiros, pérgolas, guarda-sóis e quiosques, centro comercial, bairros, galpões, praças e feira, ruas em grade até o pé da serra, um posto, morros com mata, farol na ponta da enseada e um pier de madeira (para ir a pé: desça do carro e suba pela rampa).
 - **Lancha:** na ponta do pier fica atracada uma lancha com dois motores de popa (modelo `assets/models/boats/speedboat.glb`), com a física do jogo de pesca "Maré Mansa": motor, arrasto, quilha, ondas empurrando e balanço; a proa sobe quando ela plana, as hélices giram e os motores e o volante viram com o leme, e as luzes de navegação acendem à noite. A pé, perto dela, aparece a opção para pilotar; use acelerar/frear (motor) e virar (leme), até ~36 nós. No multiplayer, a lancha é compartilhada: um jogador pilota e até três entram como passageiros, acompanhando o casco em movimento; o estado do barco e os ocupantes são sincronizados na sala. Para sair, encoste no pier ou na areia. Ela bate no pier, nos costões e no raso; mar adentro demais, volta para trás como em terra.
-- **Pesca:** no barco, quase parado, aparece "Pescar" (**Espaço**). A vara lança a boia para o lado direito; depois de 3 a 12 s o peixe morde (a boia afunda) e é preciso fisgar na hora (Espaço de novo). Na briga, segure Espaço (ou o botão "Puxar") para recolher a linha e solte quando o peixe correr, senão a linha arrebenta; se ficar solto demais, o peixe escapa. Quanto mais longe da areia, maiores e mais raros os peixes: sardinha e tainha na beira; corvina, robalo e pescada-amarela no meio; anchova, garoupa, bonito e dourado mar adentro (pesos e preços em `catalog.json`, lista `fish`). Online, quem sorteia o peixe e confere os tempos é o servidor.
+- **Pesca:** em qualquer lago ou mar do jogo (Tupi, Monte Aurora, Itaverá, Maracá e Enseada do Sol), a pé, de frente para a água, aparece "Pescar" (tecla de ação, **G**); depois, **Espaço** recolhe, fisga e puxa a linha, e andar recolhe. Nos lagos saem peixes de água doce (lambari, tilápia, traíra, pacu e tucunaré). Na Rodovia do Mar é proibido pescar, e há placas avisando. No barco da Enseada, quase parado, também aparece "Pescar" (**Espaço**), com a boia para o lado direito. Nos dois casos, depois de 3 a 12 s o peixe morde (a boia afunda) e é preciso fisgar na hora (Espaço de novo). Na briga, segure Espaço (ou o botão "Puxar") para recolher a linha e solte quando o peixe correr, senão a linha arrebenta; se ficar solto demais, o peixe escapa. Quanto mais longe da areia, maiores e mais raros os peixes: sardinha e tainha na beira; corvina, robalo e pescada-amarela no meio; anchova, garoupa, bonito e dourado mar adentro (pesos e preços em `catalog.json`, lista `fish`). Online, quem sorteia o peixe e confere os tempos é o servidor.
 - **Caixa térmica:** os peixes pescados nas salas online e no táxi vão para a caixa térmica da conta, com limite de **10 peixes** (`game.fishing.box-size`); cheia, não dá para lançar. O botão 🐟 no canto da tela mostra a caixa e permite soltar peixes. No treino solo e offline o peixe é solto depois de pescado.
 - **Peixaria:** fica na Rua dos Ipês, na Enseada do Sol (ícone azul com um peixe no minimapa e no mapa). A pé, perto do peixeiro, atrás do balcão, aparece "Vender peixes": a tela mostra os peixes da caixa, você marca quais vender e recebe **peso × preço do kg** de cada um (de 9 a 16 moedas o kg, conforme a espécie). No treino solo a peixaria não compra.
 - **Personagens 3D:** os jogadores (você e os outros online) usam o modelo "The DJ"; os NPCs (passageiros do táxi, frentistas, peixeiro, mecânico, gente da boate) são humanoides com esqueleto e animações (parado, caminhar, trotar, correr, pular, entrar e sair do carro, dirigir com as mãos no volante, sentar, conversar, abastecer, dançar, consertar ajoelhado). Cada NPC tem corpo, tom de pele, cabelo e roupas sorteados. O modelo do jogador pisca os olhos e usa as mesmas animações (passadas para o esqueleto dele ao carregar).
@@ -76,7 +76,7 @@ Os controles podem ser trocados em **Menu → Controles**. Os padrões são:
 |---|---|
 | W / S | acelerar / frear e ré |
 | A / D | virar |
-| Espaço | freio de mão · no barco: pescar, fisgar e (segurando) puxar a linha |
+| Espaço | freio de mão · pescando: recolher, fisgar e (segurando) puxar a linha (no barco, também lança) |
 | O | abrir / fechar a porta ou o capô mais perto |
 | I | partida |
 | G | porta / entrar / sair |
@@ -246,7 +246,7 @@ Preços e limites ficam em `server/src/main/resources/application.yml` (`game.ec
 | `POST /api/garage/wheels` | rodas do carro (`{carId, wheels, wheelsRear, rimFront, rimRear, tireLook, tireLookRear, wheelColor, wheelColorRear}`; `null` = originais; atrás, `null` = igual à dianteira e `"original"` = a do carro). Só cobra modelo, aro e pneu ainda não comprados e cada eixo que muda de cor |
 | `POST /api/garage/bodykit` | peças do body-kit que ficam no carro (`{carId, installed: ["aerofolio", ...]}`; lista vazia = tudo original). Só cobra as peças ainda não compradas; peças do mesmo `group` do catálogo (as opções de aerofólio, por exemplo; uma peça pode ter mais de um grupo, separados por espaço) não vão juntas: `kit_conflict` |
 | `POST /api/score/drift` | registra um drift (`{points, durationMs}`) e paga as moedas |
-| `POST /api/fish/cast` | lança a linha (`{distance}`: metros de mar desde a areia); o servidor sorteia o peixe e devolve só a espera (`{waitMs}`) |
+| `POST /api/fish/cast` | lança a linha (`{distance, fresh}`: metros de água desde a margem; `fresh`: num lago); o servidor sorteia o peixe e devolve só a espera (`{waitMs}`) |
 | `POST /api/fish/hook` | fisga (a partir da hora da mordida); devolve o peixe (`{species, weightKg}`) |
 | `POST /api/fish/land` | peixe puxado até o barco (pelo menos 1,5 s depois de fisgar): vai para a caixa térmica (`fishBox` no perfil) |
 | `POST /api/fish/release`, `/api/fish/sell` | solta / vende peixes da caixa (`{ids}`); a venda paga peso × preço do kg |
@@ -285,7 +285,7 @@ src/
     VehicleSystem.js       cria e descarta veículos (modelos compartilhados com contagem de uso)
     TrafficSystem.js       trânsito urbano em pool, rotas da malha viária e colisões simplificadas
     DriftScoring.js        pontos e combo de drift
-    Fishing.js             pesca no barco: vara, linha, boia, mordida, briga e o peixe pendurado
+    Fishing.js             pesca no barco e nas margens: vara, linha, boia, mordida, briga e o peixe pendurado
     FishRules.js           sorteio do peixe, preço e a briga (sem gráficos, testados no node)
     FishShop.js            peixeiro, botão "Vender" e a tela da caixa térmica / peixaria
     race/                  corridas de rua
@@ -341,6 +341,7 @@ src/
       city/Tunnel.js       túnel entre os mapas (boca, tubo e morro)
       city/Coast.js        mar, areia, pier, barco, coqueiros, morros e farol (praia)
       city/FishMarket.js   peixaria (rua sorteada da praia): loja, toldo, balcão e ícone no mapa
+      city/LakeWater.js    água dos lagos (ondas leves, cor pela profundidade) e a areia da prainha
       city/RoadNetwork.js  grafo de ruas, índice espacial e rotas A*
       city/GpsRoute.js     destino, linha da rota e marcador
       HighwayMap.js        Rodovia do Mar (ponte de 25 km, posto, trevos, retorno); as peças ficam em highway/

@@ -504,6 +504,10 @@ export class Character {
     // aceno
     this.gestureWeight += ((this.gesture === 'wave' ? 1 : 0) - this.gestureWeight) * Math.min(1, animDt * 5);
     if (this.gestureWeight > 0.01) this.#wave();
+    // vara de pesca nas mãos (rodGrips: pontos no espaço do corpo, +z à frente; null solta)
+    this.rodWeight = (this.rodWeight || 0) + ((this.rodGrips && !seat ? 1 : 0) - (this.rodWeight || 0)) * Math.min(1, animDt * 8);
+    if (this.rodGrips) this.lastGrips = this.rodGrips;
+    if (this.rodWeight > 0.01 && this.lastGrips) this.#holdRod(this.lastGrips, this.rodWeight);
     // NPC olha para quem chega perto (ou para quem ele está acompanhando: lookTarget)
     const look = this.lookTarget || (this.lookAtViewer !== false ? viewer : null);
     if (this.npc && look && !this.seat && !this.transition) {
@@ -583,6 +587,16 @@ export class Character {
     const sw = this.steeringWeight;
     solveTwoBone(b.upperarm_l, b.lowerarm_l, b.hand_l, _v.copy(grip.left).applyMatrix4(wheel.matrixWorld), sw);
     solveTwoBone(b.upperarm_r, b.lowerarm_r, b.hand_r, _v.copy(grip.right).applyMatrix4(wheel.matrixWorld), sw);
+  }
+
+  #holdRod(grips, weight) {
+    const b = this.model.bones, o = this.root.position;
+    for (const [upper, lower, hand, p, side] of [[b.upperarm_r, b.lowerarm_r, b.hand_r, grips.right, -1], [b.upperarm_l, b.lowerarm_l, b.hand_l, grips.left, 1]]) {
+      if (!upper) continue;
+      _v.copy(p).applyAxisAngle(Y_AXIS, this.yaw).add(o);
+      _w.set(side * 0.45, 0.7, -0.35).applyAxisAngle(Y_AXIS, this.yaw).add(o);   // cotovelos para baixo e um pouco para fora
+      solveTwoBone(upper, lower, hand, _v, weight, _w);
+    }
   }
 
   #wave() {

@@ -2,13 +2,17 @@
  * Regras da pesca sem gráficos (testáveis no node): sorteio do peixe (igual ao do servidor,
  * FishCatalog.roll), preço na peixaria e a briga com o peixe fisgado.
  *
- * Espécies vêm do catálogo do servidor: { id, name, minKg, maxKg, pricePerKg, rarity, minDistance, fight }.
+ * Espécies vêm do catálogo do servidor: { id, name, minKg, maxKg, pricePerKg, rarity, minDistance, fight, fresh }.
  */
 
-/** Peixe sorteado a `distance` metros da areia: espécie pela raridade, peso puxando para os menores. */
-export function rollFish(species, distance, random = Math.random) {
-  let here = species.filter(s => s.minDistance <= distance);
-  if (!here.length) here = species;
+/**
+ * Peixe sorteado a `distance` metros da margem: espécie pela raridade, peso puxando para os menores.
+ * `fresh`: água doce (lagos), que tem espécies próprias.
+ */
+export function rollFish(species, distance, random = Math.random, fresh = false) {
+  const water = species.filter(s => !!s.fresh === fresh);
+  let here = water.filter(s => s.minDistance <= distance);
+  if (!here.length) here = water.length ? water : species;
   let pick = random() * here.reduce((sum, s) => sum + s.rarity, 0), chosen = here[here.length - 1];
   for (const s of here) {
     pick -= s.rarity;
@@ -16,6 +20,21 @@ export function rollFish(species, distance, random = Math.random) {
   }
   const kg = chosen.minKg + (chosen.maxKg - chosen.minKg) * Math.pow(random(), 2.2);
   return { species: chosen.id, weightKg: Math.round(kg * 100) / 100 };
+}
+
+/**
+ * Onde a boia cai para quem pesca a pé em (x, z) olhando para o rumo h: a água mais à frente, a até 9 m.
+ * `water(x, z)`: { y, distance, fresh } ou null (Town.waterAt, Coast.waterAt). Devolve { x, z, h, y, distance, fresh } ou null.
+ */
+export function castSpot(water, x, z, h) {
+  for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.5, -1.5]) {
+    const a = h + turn, sx = Math.sin(a), sz = Math.cos(a);
+    for (const d of [9, 7, 5, 3.5]) {
+      const w = water(x + sx * d, z + sz * d);
+      if (w) return { x: x + sx * d, z: z + sz * d, h: a, ...w };
+    }
+  }
+  return null;
 }
 
 /** Moedas que a peixaria paga (peso × preço do kg, pelo menos 1). */

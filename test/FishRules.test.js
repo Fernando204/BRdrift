@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { rollFish, fishPrice, createFight, stepFight } from '../src/systems/FishRules.js';
+import { rollFish, castSpot, fishPrice, createFight, stepFight } from '../src/systems/FishRules.js';
 
 // a lista de peixes é a do servidor (o jogo recebe pelo /api/catalog)
 const FISH = JSON.parse(readFileSync(new URL('../server/src/main/resources/catalog.json', import.meta.url), 'utf8')).fish;
@@ -37,4 +37,21 @@ test('dá para pescar até o maior peixe soltando nas corridas; segurando sempre
   let result = null;
   for (let t = 0; t < 120 && !result; t += 1 / 30) result = stepFight(f, 1 / 30, true);
   assert.equal(result, 'broke');
+});
+
+test('nos lagos só saem peixes de água doce, e no mar nenhum deles', () => {
+  const rnd = seeded(9), fresh = new Set(FISH.filter(s => s.fresh).map(s => s.id));
+  for (let i = 0; i < 1500; i++) {
+    assert.ok(fresh.has(rollFish(FISH, 40, rnd, true).species));
+    assert.ok(!fresh.has(rollFish(FISH, 300, rnd).species));
+  }
+});
+
+test('da margem, a boia cai na água à frente; longe dela ou de costas não há onde pescar', () => {
+  const water = (x, z) => (z > 0 ? { y: 0, distance: z, fresh: true } : null);   // lago para z > 0
+  const s = castSpot(water, 0, -2, 0);
+  assert.ok(s.z > 0 && Math.abs(s.x) < 1e-9 && Math.abs(s.distance - 7) < 1e-9);
+  assert.ok(castSpot(water, 0, -2, 1.2).z > 0);
+  assert.equal(castSpot(water, 0, -2, Math.PI), null);
+  assert.equal(castSpot(water, 0, -12, 0), null);
 });

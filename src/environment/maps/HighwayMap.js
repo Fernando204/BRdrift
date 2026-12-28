@@ -62,6 +62,7 @@ const RING_ENTRY = RING_S - Math.sqrt(RING.face ** 2 - FACE ** 2);   // ~L - 7,8
 const RING_EXIT = 2 * RING_S - RING_ENTRY;             // o mesmo do outro lado: onde começa o trecho até o Túnel da Aurora
 const SEG = 400, PIER_EVERY = 50, LAMP_EVERY = 60;
 const STAY_TOWERS = [12200, 12800], STAY_H = 78, STAY_LEG = 13.8;   // trecho estaiado (vão livre entre as torres)
+const NO_FISHING = [620, 5250, 9000, 12500, 18600, 23000];   // placas "Proibido pescar" nas duas muretas
 const GANTRIES = [400, 5000, 10000, 15000, 20000, 24000];
 const CAR = [0.95, 2.25];     // meia largura e meio comprimento do carro (colisão com as muretas)
 const BODY_R = 0.45;          // pessoa a pé
@@ -385,6 +386,27 @@ export class HighwayMap {
     return mat;
   }
 
+  /** Placa branca com o peixe e o anzol riscados: "Proibido pescar". */
+  #noFishingMaterial() {
+    const tex = createCanvasTexture(384, 486, (g, w, h) => {
+      g.fillStyle = '#f7f7f3', g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#c01818', g.lineWidth = 12, g.strokeRect(12, 12, w - 24, h - 24);
+      const x = w / 2, y = 176;
+      g.fillStyle = '#16181a', g.strokeStyle = '#16181a';
+      g.beginPath(), g.ellipse(x - 8, y + 26, 66, 31, 0, 0, 7), g.fill();
+      g.beginPath(), g.moveTo(x + 44, y + 26), g.lineTo(x + 92, y - 6), g.lineTo(x + 92, y + 58), g.fill();
+      g.fillStyle = '#f7f7f3', g.beginPath(), g.arc(x - 46, y + 18, 6, 0, 7), g.fill();
+      g.lineWidth = 8, g.beginPath(), g.moveTo(x - 82, y - 92), g.lineTo(x - 82, y + 14), g.arc(x - 68, y + 14, 14, Math.PI, 0, true), g.stroke();
+      g.strokeStyle = '#c01818', g.lineWidth = 24, g.beginPath(), g.arc(x, y, 128, 0, 7), g.stroke();
+      g.beginPath(), g.moveTo(x - 90, y - 90), g.lineTo(x + 90, y + 90), g.stroke();
+      g.fillStyle = '#c01818', g.textAlign = 'center', g.textBaseline = 'middle', g.font = 'bold 62px system-ui,sans-serif';
+      g.fillText('PROIBIDO', x, 362, w - 60), g.fillText('PESCAR', x, 428, w - 60);
+    });
+    const mat = new MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0, roughness: 0.5 });
+    this.signs.push(mat);
+    return mat;
+  }
+
   // ------------------------------------------------------------------ trechos da ponte
   /** s de a até b, de 10 em 10 m (de 4 em 4 perto do túnel, onde as muretas fazem o funil), com as pontas. */
   #rows(a, b) {
@@ -499,6 +521,19 @@ export class HighwayMap {
         B.metal.add(box, placed(back.x, 2.05, back.z, h, 0.95, 0.5, 0.02));
         const front = P(s + side * 0.02, side * 11.38);
         B.km.add(plate, placed(front.x, 2.05, front.z, h, 0.9, 0.45, 1), rect);
+      }
+    }
+
+    // proibido pescar: a ponte não tem onde parar com segurança (e o mapa não tem waterAt: a ação não aparece)
+    for (const s of NO_FISHING) {
+      if (s < s0 || s >= s1 || underOverpass(s) || inAux(s)) continue;
+      for (const side of [-1, 1]) {
+        const p = P(s, side * 11.45), h = side < 0 ? p.h + Math.PI : p.h, f = P(s + side * 0.06, side * 11.45);
+        B.metal.add(box, placed(p.x, 1.05 + 1.25, p.z, p.h, 0.09, 2.5, 0.09));
+        B.metal.add(box, placed(p.x, 2.85, p.z, h, 1.56, 1.96, 0.05));
+        const panel = new Mesh(new PlaneGeometry(1.5, 1.9), this.mat.noFishing ||= this.#noFishingMaterial());
+        panel.position.set(f.x, 2.85, f.z), panel.rotation.y = h;
+        group.add(panel);
       }
     }
 

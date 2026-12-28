@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Pesca no barco, caixa térmica e venda na peixaria (ver FishService). */
+/** Pesca, caixa térmica e venda na peixaria (ver FishService). */
 @RestController
 @RequestMapping("/api/fish")
 public class FishController {
@@ -21,17 +21,17 @@ public class FishController {
         this.profiles = profiles;
     }
 
-    public record CastRequest(double distance) {}
+    public record CastRequest(double distance, boolean fresh) {}
     public record CastResult(long waitMs) {}
     public record Hooked(String species, double weightKg) {}
     public record Landed(Profile profile, CaughtFish fish) {}
     public record FishIds(List<String> ids) {}
     public record Sold(Profile profile, long coins) {}
 
-    /** Lança a linha (distance: metros de mar desde a areia); devolve em quanto tempo o peixe morde. */
+    /** Lança a linha (distance: metros de água desde a margem; fresh: num lago); devolve em quanto tempo o peixe morde. */
     @PostMapping("/cast")
     public CastResult cast(@CurrentUser String userId, @RequestBody CastRequest body) {
-        return new CastResult(fishing.cast(userId, body.distance()));
+        return new CastResult(fishing.cast(userId, body.distance(), body.fresh()));
     }
 
     @PostMapping("/hook")

@@ -117,6 +117,13 @@ export class Coast {
     return Math.abs(x) > L.x + 6;
   }
 
+  /** Mar em (x, z), para quem pesca da areia ou do pier (ver Town.waterAt); o pier e a areia molhada não contam. */
+  waterAt(x, z) {
+    const distance = z - this.shoreZ(x);
+    if (distance < 4 || this.#onPier(x, z)) return null;
+    return { y: this.sea.heightAt(x, z, performance.now() / 1000), distance, fresh: false };
+  }
+
   /** O barco foi longe demais mar adentro (o jogo traz de volta para trás, como em terra). */
   isOutsideBoat(x, z) {
     return z - this.shoreZ(x) > 700 || Math.abs(x) > 1600;

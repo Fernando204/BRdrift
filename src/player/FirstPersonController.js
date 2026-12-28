@@ -170,7 +170,7 @@ export class FirstPersonController {
 
     body.y ??= 0;
     body.vy ??= 0;
-    const jumpPressed = input.isDown('hb') && !this.jumpHeld;
+    const jumpPressed = input.isDown('hb') && !this.jumpHeld && !this.noJump;
     if (jumpPressed && body.grounded) {
       body.vy = FPS_CONFIG.jumpSpeed;
       body.grounded = false;

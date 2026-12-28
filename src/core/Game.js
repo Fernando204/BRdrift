@@ -193,7 +193,7 @@ export class Game {
     this.thrusters.onMessage = (text, seconds) => this.hud.message(text, seconds);
     this.refuel = new Refueling(this);
     this.boating = new Boating(this);           // barco de pesca da praia
-    this.fishing = new Fishing(this);           // pesca no barco
+    this.fishing = new Fishing(this);           // pesca no barco e nas margens
     this.fishShop = new FishShop(this);         // caixa térmica e peixaria
     this.garages = new GarageManager(this);      // garagens dos jogadores: galpões com interior (pegar e guardar carros)
     this.trailer = new TrailerSystem(this);       // carreta do caminhão: engate, desengate e física articulada
@@ -1184,7 +1184,7 @@ export class Game {
     });
     input.on('carreta', () => { if (this.playing && this.player.inVehicle) this.trailer.toggle(); });
     input.on('jato', () => this.thrusters.toggle());
-    input.on('pesca', () => this.fishing.press());   // no barco: lança, recolhe, fisga
+    input.on('pesca', () => this.fishing.press());   // no barco ou na margem: lança, recolhe, fisga
     input.on('map', () => { if (!this.vehicleCustomization.open && !this.workshop.active) this.gpsMap.show(this.focus); });
     input.on('paint', () => this.#freePaint());
     input.on('up', () => { if (this.player.inVehicle) ctrl().shiftUp(); });
@@ -1575,6 +1575,7 @@ export class Game {
     this.input.context.driving = !!((this.player?.inVehicle && !this.workshop?.active)
       || (this.boating?.active && this.boating.role === 'pilot'));
     this.input.context.boating = !!this.boating?.active;
+    this.input.context.fishing = !!this.fishing?.onShore;
     this.gamepadController?.sync();
     const k = a => this.input.label(a), city = !!this.world.map?.gps;
     if (this.input.source === 'wheel' && this.input.wheel.active) {
@@ -1590,6 +1591,10 @@ export class Game {
         ? k('accel') + '/' + k('brake') + ' motor · ' + k('left') + '/' + k('right') + ' leme · '
         : 'Passageiro · sem controles de pilotagem · ';
       this.hud.setHelp(boatControls + k('pesca') + ' pescar · ' + k('acao') + ' sair (encostado no pier ou na areia) · ' + k('map') + ' mapa · Esc menu');
+      return;
+    }
+    if (this.fishing?.onShore) {
+      this.hud.setHelp(k('pesca') + ' recolher, fisgar e (segurando) puxar a linha · andar recolhe a linha · ' + k('map') + ' mapa · Esc menu');
       return;
     }
     const customize = this.player && !this.player.inVehicle
@@ -1742,6 +1747,7 @@ export class Game {
     else if (id === 'barco') this.boating.board();
     else if (id === 'descer') this.boating.leave();
     else if (id === 'pescar') this.fishing.press();
+    else if (id === 'pescar-margem') this.fishing.castFromShore();
     else if (id === 'vender') this.fishShop.show('sell');
     else if (id === 'parar') this.refuel.stopFilling();
   }
@@ -1769,6 +1775,8 @@ export class Game {
     }
     const list = this.garages.stored ? [] : this.player.availableActions(this.vehicle, this.controller, label => this.input.label(label));
     if (this.player.inPassengerSeat) return list;
+    const fish = this.fishing.action();
+    if (this.fishing.onShore) return fish ? [fish] : [];   // com a linha na água: só a pesca (andar recolhe)
     const passengerTarget = !this.player.inVehicle && this.mp.inRoom ? this.remote.findPassengerTarget(this.player.body) : null;
     const taxiAction = this.taxi.action();   // embarcar o passageiro NPC que espera ao lado
     if (taxiAction) list.unshift([taxiAction[0], taxiAction[1], key]);
@@ -1792,6 +1800,7 @@ export class Game {
     if (freight) list.unshift([freight[0], freight[1], freight[0] ? key : '']);
     const delivery = this.delivery.action();   // restaurante (painel), retirar ou entregar o pedido, aceitar a oferta
     if (delivery) list.unshift([delivery[0], delivery[1], delivery[0] ? key : '']);
+    if (fish) list.push([fish[0], fish[1], list.some(a => a[0]) ? '' : key]);   // na margem: a tecla de ação, se não houver outra coisa ali
     if (clubAction) list.unshift(clubAction);
     if (shop) list.unshift(shop);
     // portão: no fim da lista (a tecla de ação continua entrando/saindo do carro); porta do prédio: na frente
@@ -1818,6 +1827,7 @@ export class Game {
     this.input.context.driving = !!((this.player.inVehicle && !this.workshop.active)
       || (this.boating.active && this.boating.role === 'pilot'));
     this.input.context.boating = !!this.boating.active;
+    this.input.context.fishing = this.fishing.onShore;
     this.gamepadController.update(dt);
     this.wheelController.update(dt);
     const map = this.world.map, ctrl = this.controller, vehicle = this.vehicle;
@@ -1888,7 +1898,7 @@ export class Game {
       ctrl.updateEngine(dt);
       const extra = (this.refuel.filling ? 128 : 0) | (this.#needsTow() ? 256 : 0) | (this.boating.canBoard() ? 512 : 0)
         | (this.boating.active ? 1024 : 0) | (this.boating.landing() ? 2048 : 0);
-      const fishKey = this.boating.active ? (this.fishing.action()?.[1] || '') : this.fishShop.canSell() ? 'vender' : '';
+      const fishKey = (this.fishing.action()?.[1] || '') + this.fishing.state + (this.fishShop.canSell() ? 'vender' : '');
       const home = this.residence.availableAction();
       const clubKey = (this.club.availableAction()?.[0] || '') + (this.workshop.availableAction()?.[0] || '') + (this.workshop.phase || '')
         + (home ? home[0] + home[1] : '') + this.garages.actions().map(a => a[0] + a[1]).join() + (this.dealer.availableAction()?.[0] || '') + (this.guru.availableAction()?.[0] || '') + this.race.actionsKey() + this.social.ui.actionsKey;

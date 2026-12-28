@@ -137,7 +137,7 @@ export class FishShop {
       const s = this.spec(f.species), price = fishPrice(s, f.weightKg);
       return `<label class="peixe" data-fish="${f.id}"><input type="checkbox"${this.selected.has(f.id) ? ' checked' : ''}>` +
         `<span class="pnome">${s?.name || f.species}</span><span class="ppeso">${kgText(f.weightKg)}</span><span class="pvalor">${price}</span></label>`;
-    }).join('') : '<p class="muted small">A caixa está vazia. Pesque no barco da Enseada do Sol.</p>';
+    }).join('') : '<p class="muted small">A caixa está vazia. Pesque na margem de um lago ou do mar, ou no barco da Enseada do Sol.</p>';
     const total = box.filter(f => this.selected.has(f.id)).reduce((sum, f) => sum + fishPrice(this.spec(f.species), f.weightKg), 0);
     $('caixa-total').textContent = total;
     $('caixa-sell').hidden = !sell;
@@ -189,7 +189,7 @@ export class FishShop {
 
   /** Botão 🐟 n/10 no HUD: na praia ou com peixe na caixa (logado, jogando). */
   #chip() {
-    const g = this.game, show = g.started && this.session.loggedIn && (!!this.market || this.box.length > 0);
+    const g = this.game, show = g.started && this.session.loggedIn && (!!this.market || this.box.length > 0 || g.fishing.active);
     const text = show ? `${this.box.length}/${this.boxSize}` : '';
     if (text === this.chipText) return;
     this.chipText = text;

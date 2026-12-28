@@ -142,7 +142,7 @@ class GameApiTest {
     @Test
     void pescaSoPegaOPeixeSorteadoNaHoraCertaEVendeNaPeixaria() throws Exception {
         Cookie c = register("Pescador1");
-        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.fish.length()").value(9)).andExpect(jsonPath("$.fishBoxSize").value(10));
+        mvc.perform(get("/api/catalog")).andExpect(jsonPath("$.fish.length()").value(14)).andExpect(jsonPath("$.fishBoxSize").value(10));
         mvc.perform(get("/api/me").cookie(c)).andExpect(jsonPath("$.fishBox.length()").value(0));
         // sem lançar não tem o que fisgar
         mvc.perform(post("/api/fish/hook").cookie(c)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("no_bite"));

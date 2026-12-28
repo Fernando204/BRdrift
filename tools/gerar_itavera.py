@@ -439,10 +439,10 @@ class Itavera(Aurora):
                     self.arvore(x, z, [PALMEIRA, IPE_AMARELO, PALMEIRA, SIBIPIRUNA, IPE_ROXO][k % 5], 1.15)
 
     def represa(self):
-        """Parque da Represa: lago com deck, calçadão, brinquedos e bosque, a oeste do centro."""
+        """Parque da Represa: lago com prainha e píer, calçadão, brinquedos e bosque, a oeste do centro."""
         cx, cz = -690, -130
         rl = lambda t: 88 + 13 * sin(2 * t + 1) + 8 * sin(3 * t + 0.4)  # noqa: E731
-        self.agua([(cx + 1.12 * rl(t) * cos(t), cz + rl(t) * sin(t)) for t in [2 * pi * k / 72 for k in range(72)]], tipo="lago", borda="pedra", deck=4.0)
+        self.agua([(cx + 1.12 * rl(t) * cos(t), cz + rl(t) * sin(t)) for t in [2 * pi * k / 72 for k in range(72)]], tipo="lago", borda="praia")
         self.reservar(Forma(cx, cz, 162))
         self.planos.append((cx, cz, 168))
         for q in range(64):
@@ -453,18 +453,38 @@ class Itavera(Aurora):
             elif q % 4 == 2:
                 self.banco_para(cx + 137.5 * cos(a), cz + 137.5 * sin(a), cx, cz)
 
-        def marco(tipo, g, dist, res, **kw):
+        def marco(tipo, g, dist, res, frente=pi, **kw):
             x, z = cx + dist * cos(g * DEG), cz + dist * sin(g * DEG)
-            self.marco(tipo, x, z, pi / 2 - g * DEG + pi, reservar=res, solido=True, **kw)
+            self.marco(tipo, x, z, pi / 2 - g * DEG + frente, reservar=res, solido=True, **kw)
         marco("coreto", 20, 151, (7,), r=5.2)
         marco("playground", 140, 150, (11, 8))
         marco("pergolado", 250, 150, (14, 4), w=26, d=5)
-        marco("anfiteatro", 310, 152, (18, 10), r=16)
+        # concha acústica com o palco de costas para o lago e a plateia na grama (a 310 graus a Alameda passa rente ao parque:
+        # ali só cabe um gramado livre)
+        self.reservar(Forma(cx + 152 * cos(310 * DEG), cz + 152 * sin(310 * DEG), 18, 10, a=310 * DEG - pi / 2), solido=True)
+        ga, da = 352, 146
+        ax, az = cx + da * cos(ga * DEG), cz + da * sin(ga * DEG)
+        marco("anfiteatro", ga, da, None, frente=0, r=22)
+        self.reservar(Forma(ax + 10 * cos(ga * DEG), az + 10 * sin(ga * DEG), 25))
+        # píer: do calçadão para dentro do lago
+        gp, lago = 8, self.aguas[0]["pts"]
+        dp = next(d for d in range(100, 134) if ate_margem(lago, cx + d * cos(gp * DEG), cz + d * sin(gp * DEG)) >= 7.5)   # antes de a areia descer
+        marco("trapiche", gp, dp, None, comp=48, larg=3.4)
+        dm, hp = (dp - 0.4 + 132.5) / 2, (132.5 - dp + 0.4) / 2
+        self.piso_rect(cx + dm * cos(gp * DEG), cz + dm * sin(gp * DEG), hp, 1.7, gp * DEG)
+        px, pz = cx + dp * cos(gp * DEG), cz + dp * sin(gp * DEG)
         for _ in range(150):
             a, r = self.rnd.uniform(0, 2 * pi), self.rnd.choice([self.rnd.uniform(116, 129), self.rnd.uniform(140, 160)])
             x, z = cx + r * cos(a), cz + r * sin(a)
             if not self.eh_solido(x, z) and not poly_dentro(self.aguas[0]["pts"], cx + (r - 9) * cos(a), cz + (r - 9) * sin(a)):
-                self.arvore(x, z, self.rnd.choice([IPE_ROXO, SIBIPIRUNA, REDONDA, IPE_AMARELO, PINHEIRO, IPE_ROSA]), self.rnd.uniform(0.9, 1.4))
+                esp, esc = self.rnd.choice([IPE_ROXO, SIBIPIRUNA, REDONDA, IPE_AMARELO, PINHEIRO, IPE_ROSA]), self.rnd.uniform(0.9, 1.4)
+                if ate_margem(lago, x, z) > 10 and hypot(x - ax - 10 * cos(ga * DEG), z - az - 10 * sin(ga * DEG)) > 27 and hypot(x - px, z - pz) > 13:
+                    self.arvore(x, z, esp, esc)
+        for k in range(0, 72, 4):                                # coqueiros na beira da areia
+            (x0, z0), a = lago[k], math.atan2(lago[k][1] - cz, lago[k][0] - cx)
+            x, z = x0 + 8.5 * cos(a), z0 + 8.5 * sin(a)
+            if hypot(x - px, z - pz) > 11:
+                self.arvore(x, z, PALMEIRA, 0.95 + 0.05 * (k % 3))
         # alto do morro: o cruzeiro e o mirante
         self.reservar(Forma(-470, -1330, 60))
         self.planos.append((-470, -1330, 32))
@@ -592,6 +612,19 @@ def zona(x, z, c):
     return t
 
 
+
+def ate_margem(P, x, z):
+    """Distância de (x, z) à margem do lago P (negativa dentro d'água)."""
+    d = min(dist_trecho(x, z, a, b) for a, b in zip(P, P[1:] + P[:1]))
+    return -d if poly_dentro(P, x, z) else d
+
+
+def dist_trecho(x, z, a, b):
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    t = max(0, min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)))
+    return hypot(x - a[0] - dx * t, z - a[1] - dz * t)
+
+
 ruido_zona = U.ruido(31, 420.0)
 
 
@@ -717,6 +750,14 @@ def relevo(T, D):
     em_praca = np.zeros(H.shape, bool)
     G.gravar_pracas(D, H, c, corredor, em_praca)
     cota, _desceu = G.platos_exatos(H, c, cota, geo, corredor | em_praca)
+    # bacia dos lagos com prainha: a areia começa a descer 7 m antes da margem (Town.js põe a água 0,42 m abaixo do gramado)
+    for w in T.aguas:
+        if w.get("borda") != "praia":
+            continue
+        xs, zs = [p[0] for p in w["pts"]], [p[1] for p in w["pts"]]
+        for i in range(int((min(zs) - 12 + G.MEIA) // G.PASSO), int((max(zs) + 12 + G.MEIA) // G.PASSO) + 2):
+            for j in range(int((min(xs) - 12 + G.MEIA) // G.PASSO), int((max(xs) + 12 + G.MEIA) // G.PASSO) + 2):
+                H[i, j] -= np.interp(-ate_margem(w["pts"], c[j], c[i]), [-7, 0, 6, 16, 30], [0, .42, 1.05, 2.4, 3.2])
     datum = float(G.bilinear(H, 0.0, 330.0))
     dentro = (np.abs(GX) <= G.MEIA) & (np.abs(GZ) <= G.MEIA)
     TG[dentro] = G.bilinear(H, GX[dentro], GZ[dentro])

@@ -3,14 +3,17 @@ import {
   Float32BufferAttribute, Line, LineBasicMaterial, Vector3,
 } from 'three';
 import { $ } from '../utils/Helpers.js';
-import { rollFish, fishPrice, kgText, createFight, stepFight } from './FishRules.js';
+import { angleDiff } from '../utils/MathUtils.js';
+import { CameraMode } from '../core/Camera.js';
+import { rollFish, castSpot, fishPrice, kgText, createFight, stepFight } from './FishRules.js';
 
 /**
- * Pesca no barco da Enseada do Sol. Com o barco quase parado aparece "Pescar": a vara lança a boia
- * para o lado direito do barco; depois de alguns segundos o peixe morde (a boia afunda) e é preciso
+ * Pesca, no barco da Enseada do Sol ou a pé, na margem de qualquer lago ou mar (areia, píer, ponte, cais), menos na
+ * Rodovia do Mar, onde é proibido (o mapa dela não tem waterAt). Com o barco quase parado, ou parado perto da água,
+ * aparece "Pescar": a vara lança a boia para o lado direito do barco ou para a água à frente; depois de alguns segundos o peixe morde (a boia afunda) e é preciso
  * fisgar na hora. Na briga, segure o botão para recolher a linha e solte quando o peixe correr (senão
- * a linha arrebenta). Puxado até o barco, o peixe vai para a caixa térmica (online) — no treino solo
- * e offline ele é solto. Quanto mais longe da areia, maiores e mais raros os peixes.
+ * a linha arrebenta). Puxado para fora da água, o peixe vai para a caixa térmica (online) — no treino solo
+ * e offline ele é solto. Quanto mais longe da margem, maiores e mais raros os peixes; os lagos têm espécies próprias.
  *
  * Online quem sorteia o peixe e confere os tempos é o servidor (FishService): /cast ao lançar,
  * /hook ao fisgar e /land ao tirar da água.
@@ -22,12 +25,18 @@ const BITE_WINDOW = 1.6;    // s para fisgar depois da mordida
 const RESULT_TIME = 4;      // s mostrando o peixe pescado
 const CAST_DIST = 7;        // m do barco até a boia (lado direito)
 const LINE_POINTS = 16;
+const WALK_AWAY = 1.2;      // m: a pé, afastou-se de onde lançou: a linha é recolhida
+const SPOT_EVERY = 200;     // ms entre as procuras de água por perto
 const FISH_COLORS = {
   sardinha: 0x9fb7c9, tainha: 0x8c9aa5, corvina: 0xb9a27a, robalo: 0xaab4b8, pescada: 0xd6b24c,
   anchova: 0x5f7f9a, garoupa: 0x8a5a3b, bonito: 0x3f5f8f, dourado: 0xd8c23a,
+  lambari: 0xc9ced0, tilapia: 0x7f8a86, traira: 0x5c4d38, pacu: 0x6b6f74, tucunare: 0xc8a63a,
 };
 
 const _a = new Vector3(), _b = new Vector3();
+// a vara a pé, no espaço do corpo (+z à frente, -x à direita), e onde as mãos a seguram
+const ROD_BASE = new Vector3(-0.16, 0.98, 0.24), ROD_DIR = new Vector3(0.05, 0.62, 0.78).normalize();
+const ROD_GRIPS = { right: ROD_BASE.clone().addScaledVector(ROD_DIR, 0.08), left: ROD_BASE.clone().addScaledVector(ROD_DIR, 0.34) };
 
 export class Fishing {
   constructor(game) {
@@ -42,6 +51,21 @@ export class Fishing {
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(ev, hold(false));
   }
 
+  /** Pescando a pé agora (Espaço puxa a linha em vez de pular; ver Game e FirstPersonController). */
+  get onShore() { return this.state !== 'idle' && !!this.shore; }
+
+  /** Água ao alcance de quem está a pé, parado e à vontade: castSpot() ou null. */
+  shoreSpot() {
+    const g = this.game, p = g.player, map = g.world.map;
+    if (!map?.waterAt || !g.playing || !p || p.inVehicle || p.inPassengerSeat || this.boating.active || !p.body.grounded
+      || g.club.active || g.residence.active || g.garages.active || g.workshop.active) return this.spot = null;
+    const now = performance.now(), b = p.body;
+    if (now - (this.spotAt || 0) < SPOT_EVERY) return this.spot;
+    this.spotAt = now;
+    const first = g.cameraController.mode === CameraMode.COCKPIT;   // em 1ª pessoa vale para onde se olha
+    return this.spot = castSpot((x, z) => map.waterAt(x, z), b.x, b.z, first ? p.firstPerson.yaw : b.h);
+  }
+
   get boating() { return this.game.boating; }
   get boat() { return this.boating.boat; }
   get session() { return this.game.session; }
@@ -53,10 +77,11 @@ export class Fishing {
   get active() { return this.state !== 'idle'; }
   spec(id) { return this.species.find(s => s.id === id); }
 
-  /** Botão de ação no barco (null: nenhum). */
+  /** Botão de ação (null: nenhum). A pé, o primeiro lance é na tecla de ação ('pescar-margem': Espaço ali é pular). */
   action() {
-    if (!this.boating.active || !this.species.length) return null;
+    if (!this.species.length) return null;
     const key = this.game.input.label('pesca');
+    if (!this.boating.active && !this.onShore) return this.shoreSpot() ? ['pescar-margem', 'Pescar', this.game.input.label('acao')] : null;
     switch (this.state) {
       case 'idle': return this.boat.speed < MAX_SPEED ? ['pescar', 'Pescar', key] : null;
       case 'waiting': case 'casting': return ['pescar', 'Recolher a linha', key];
@@ -68,10 +93,16 @@ export class Fishing {
 
   /** Tecla/botão de pesca: lança, recolhe, fisga ou lança de novo, conforme o momento. */
   press() {
-    if (!this.boating.active) return;
+    if (!this.boating.active && !this.onShore) return;
     if (this.state === 'idle' || this.state === 'result') this.#cast();
     else if (this.state === 'waiting' || this.state === 'casting') this.cancel('Linha recolhida');
     else if (this.state === 'bite') this.#hook();
+  }
+
+  /** Lança a linha a pé, da margem. */
+  castFromShore() {
+    this.spotAt = 0;
+    if (this.state === 'idle' && this.shoreSpot()) this.#cast();
   }
 
   /** Recolhe tudo (saiu do barco, fim de partida, troca de mapa). */
@@ -79,6 +110,7 @@ export class Fishing {
     this.token++;
     this.state = 'idle';
     this.fight = null;
+    this.shore = null;
     this.#gear(false);
     this.#panel(null);
     if (message) this.game.hud.message(message, 2.2);
@@ -88,10 +120,16 @@ export class Fishing {
   // ------------------------------------------------------------------ etapas
   async #cast() {
     const g = this.game, boat = this.boat, coast = g.world.map?.coast;
-    if (!boat || !coast || boat.speed >= MAX_SPEED) return g.hud.message('Pare o barco para pescar', 2);
+    const afloat = this.boating.active;
+    if (afloat && (!boat || !coast || boat.speed >= MAX_SPEED)) return g.hud.message('Pare o barco para pescar', 2);
+    if (!afloat) this.spotAt = 0;
+    const spot = afloat ? null : this.shoreSpot();
+    if (!afloat && !spot) return this.cancel('Chegue mais perto da água, de frente para ela');
     if (this.keeps && this.box.length >= this.boxSize)
       return g.hud.message(`Caixa térmica cheia (${this.box.length}/${this.boxSize}): venda na peixaria ou solte peixes`, 3.5);
-    const token = ++this.token, distance = Math.max(0, boat.state.z - coast.shoreZ(boat.state.x));
+    const b = g.player.body, fresh = !!spot?.fresh;
+    this.shore = spot && { ...spot, px: b.x, pz: b.z };
+    const token = ++this.token, distance = afloat ? Math.max(0, boat.state.z - coast.shoreZ(boat.state.x)) : spot.distance;
     this.state = 'casting';
     this.timer = CAST_TIME;
     this.wait = null;
@@ -99,13 +137,14 @@ export class Fishing {
     this.fight = null;
     this.#gear(true);
     this.#panel('Lançando…', '');
+    g.updateHelp?.();
     if (!this.keeps) {
       this.wait = 3 + Math.random() * 9;
-      this.local = rollFish(this.species, distance);
+      this.local = rollFish(this.species, distance, Math.random, fresh);
       return;
     }
     try {
-      const r = await g.api.fishCast(distance);
+      const r = await g.api.fishCast(distance, fresh);
       if (token === this.token) this.wait = r.waitMs / 1000;
     } catch (err) {
       if (token === this.token) this.cancel(err.message);
@@ -165,10 +204,19 @@ export class Fishing {
 
   // ------------------------------------------------------------------ quadro
   update(dt) {
+    this.game.player.firstPerson.noJump = this.onShore;          // Espaço fisga e puxa a linha
+    this.game.player.character.rodGrips = this.onShore && this.gearParts?.rod.visible ? ROD_GRIPS : null;
     if (this.state === 'idle') return;
-    const boat = this.boat;
-    if (!this.boating.active || !boat) return this.cancel();
-    if (this.state !== 'result' && boat.speed > REEL_SPEED) return this.cancel('O barco andou: linha recolhida');
+    if (this.shore) {
+      const p = this.game.player, b = p.body;
+      if (p.inVehicle || p.inPassengerSeat || this.boating.active || !this.game.world.map?.waterAt) return this.cancel();
+      if (Math.hypot(b.x - this.shore.px, b.z - this.shore.pz) > WALK_AWAY) return this.cancel(this.state === 'result' ? '' : 'Você andou: linha recolhida');
+      if (b.speed < 0.2) b.h += angleDiff(this.shore.h, b.h) * Math.min(1, dt * 8);      // de frente para a boia
+    } else {
+      const boat = this.boat;
+      if (!this.boating.active || !boat) return this.cancel();
+      if (this.state !== 'result' && boat.speed > REEL_SPEED) return this.cancel('O barco andou: linha recolhida');
+    }
     const t = performance.now() / 1000;
     switch (this.state) {
       case 'casting':
@@ -201,8 +249,10 @@ export class Fishing {
       case 'result':
         if ((this.timer -= dt) <= 0) {
           this.state = 'idle';
+          this.shore = null;
           this.#gear(false);
           this.#panel(null);
+          this.game.updateHelp?.();
         }
         break;
     }
@@ -220,13 +270,15 @@ export class Fishing {
   }
 
   #buildGear() {
-    const boat = this.boat;
-    if (this.gearParts?.boat === boat) return;
+    const boat = this.shore ? null : this.boat;
+    if (this.gearParts && this.gearParts.boat === boat) return;
     this.#disposeGear();
-    const k = boat.kind, rodMat = new MeshStandardMaterial({ color: 0x1d2a36, roughness: 0.4, metalness: 0.3 });
-    // vara num suporte na borda direita, ao lado do leme, inclinada para fora
-    const base = new Vector3(k.helm[0] - 0.55, k.helm[1] + 0.95, k.helm[2] + 0.25);
-    const dir = new Vector3(-0.78, 0.6, 0.18).normalize(), length = 2.5;
+    const rodMat = new MeshStandardMaterial({ color: 0x1d2a36, roughness: 0.4, metalness: 0.3 });
+    // no barco, num suporte na borda direita, ao lado do leme, inclinada para fora; a pé, nas mãos, apontada para a frente
+    // (coordenadas do corpo: +z é a frente, -x a direita)
+    const k = boat?.kind, base = boat ? new Vector3(k.helm[0] - 0.55, k.helm[1] + 0.95, k.helm[2] + 0.25) : ROD_BASE.clone();
+    const dir = (boat ? new Vector3(-0.78, 0.6, 0.18) : ROD_DIR.clone()).normalize(), length = 2.5;
+    const holder = boat ? boat.model : new Group();
     const rod = new Group();
     const pole = new Mesh(new CylinderGeometry(0.008, 0.022, length, 8), rodMat);
     pole.position.y = length / 2;
@@ -236,7 +288,7 @@ export class Fishing {
     rod.add(pole, reel);
     rod.position.copy(base);
     rod.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), dir);
-    boat.model.add(rod);
+    holder.add(rod);
     const tip = base.clone().addScaledVector(dir, length);
     const line = new Line(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(new Float32Array(LINE_POINTS * 3), 3)),
       new LineBasicMaterial({ color: 0xe8edf0, transparent: true, opacity: 0.75 }));
@@ -257,13 +309,15 @@ export class Fishing {
     fish.visible = false;
     const scene = this.game.scene;
     scene.add(line, bobber, fish);
-    this.gearParts = { boat, rod, tip, line, bobber, fish, fishMat, scene };
+    if (!boat) scene.add(holder);
+    this.gearParts = { boat, holder, rod, tip, line, bobber, fish, fishMat, scene };
   }
 
   #disposeGear() {
     const p = this.gearParts;
     if (!p) return;
     p.rod.removeFromParent();
+    if (!p.boat) p.holder.removeFromParent();
     for (const o of [p.line, p.bobber, p.fish]) o.removeFromParent();
     for (const root of [p.rod, p.line, p.bobber, p.fish]) root.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
     this.gearParts = null;
@@ -276,18 +330,27 @@ export class Fishing {
   }
 
   #drawGear(t) {
-    const p = this.gearParts, boat = this.boat;
-    if (!p) return;
-    const s = boat.state, sea = this.game.world.map?.coast?.sea;
-    boat.model.updateMatrixWorld();
-    const tip = _a.copy(p.tip).applyMatrix4(boat.model.matrixWorld);
-    // boia: ao lado direito do barco (mais perto conforme o peixe vem), boiando nas ondas
-    const near = this.fight ? 1 - this.fight.progress / 100 * 0.8 : 1;
-    const running = this.fight && this.fight.run > 0;
-    const side = CAST_DIST * near + (running ? Math.sin(t * 9) * 0.6 : 0);
-    const rx = -Math.cos(s.h), rz = Math.sin(s.h), fx = Math.sin(s.h), fz = Math.cos(s.h);
-    let bx = s.x + rx * side - fx * 0.6, bz = s.z + rz * side - fz * 0.6;
-    let by = (sea?.heightAt(bx, bz, t) ?? 0) + 0.03;
+    const p = this.gearParts, shore = this.shore;
+    if (!p || !shore === !p.boat) return;
+    const near = this.fight ? 1 - this.fight.progress / 100 * 0.8 : 1;    // mais perto conforme o peixe vem
+    const running = this.fight && this.fight.run > 0, sway = running ? Math.sin(t * 9) * 0.6 : 0;
+    let bx, bz, by, heading;
+    if (shore) {
+      const b = this.game.player.body;
+      p.holder.position.set(b.x, b.y, b.z), p.holder.rotation.y = heading = shore.h;
+      const reach = Math.hypot(shore.x - shore.px, shore.z - shore.pz), d = Math.max(reach * near, Math.min(reach, 2.4));
+      bx = shore.px + Math.sin(heading) * d + Math.cos(heading) * sway, bz = shore.pz + Math.cos(heading) * d - Math.sin(heading) * sway;
+      by = Math.max(shore.fresh ? shore.y : this.game.world.map?.waterAt?.(bx, bz)?.y ?? shore.y, near < 1 ? this.game.world.map.surfaceHeight(bx, bz, shore.y) : -Infinity) + 0.03;
+    } else {
+      // boia ao lado direito do barco, boiando nas ondas
+      const s = this.boat.state, sea = this.game.world.map?.coast?.sea, side = CAST_DIST * near + sway;
+      heading = s.h;
+      const rx = -Math.cos(s.h), rz = Math.sin(s.h), fx = Math.sin(s.h), fz = Math.cos(s.h);
+      bx = s.x + rx * side - fx * 0.6, bz = s.z + rz * side - fz * 0.6;
+      by = (sea?.heightAt(bx, bz, t) ?? 0) + 0.03;
+    }
+    p.holder.updateMatrixWorld();
+    const tip = _a.copy(p.tip).applyMatrix4(p.holder.matrixWorld);
     if (this.state === 'bite') by -= 0.12 + 0.08 * Math.sin(t * 20);
     else if (this.state === 'fight') by -= 0.08 + (running ? 0.1 * Math.abs(Math.sin(t * 14)) : 0);
     else if (this.state === 'waiting') by += Math.sin(t * 2.3) * 0.015;
@@ -309,7 +372,7 @@ export class Fishing {
     pos.needsUpdate = true;
     if (p.fish.visible) {                               // peixe pescado, pendurado na ponta da vara
       p.fish.position.set(tip.x, tip.y - 0.25 - p.fish.scale.y * 0.5, tip.z);
-      p.fish.rotation.set(0, s.h + Math.sin(t * 3) * 0.4, Math.sin(t * 7) * 0.12);
+      p.fish.rotation.set(0, heading + Math.sin(t * 3) * 0.4, Math.sin(t * 7) * 0.12);
     }
   }
 

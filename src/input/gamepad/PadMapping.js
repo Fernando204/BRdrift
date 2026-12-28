@@ -82,6 +82,13 @@ const CONTEXTS = {
     ['back', 'cam', 'Segurar + RS ↑↓: zoom'],
     ...COMMON,
   ],
+  fishing: [
+    ['a', 'pesca', 'Fisgar, recolher e puxar a linha (segurar)'],
+    ['ls', 'move', 'Andar (recolhe a linha)'],
+    ['rs', 'look', 'Olhar'],
+    ['back', 'cam', 'Trocar câmera (segurar + RS ↑↓: zoom)'],
+    ...COMMON,
+  ],
   passenger: [
     ['rs', 'look', 'Olhar em volta'],
     ['y', 'vehicle', 'Sair do veículo'],
@@ -163,7 +170,7 @@ const ARROWS = { left: ' ←', right: ' →', accel: ' ↑', brake: ' ↓' };
 
 /** Nome do botão que faz a ação agora: "Ⓐ", "✚←"… ou a roda, para o que não tem botão direto. */
 export function padLabel(action, context, options) {
-  if (context === 'foot' || context === 'menu') {
+  if (context === 'foot' || context === 'fishing' || context === 'menu') {
     if (action in ARROWS) return PAD_GLYPHS.ls + ARROWS[action];   // andar
     if (action === 'hb') return PAD_GLYPHS.x;                       // a mesma tecla do freio de mão pula
   }
@@ -273,7 +280,7 @@ export function wheelSlot(x, y, count, threshold = 0.45) {
 // ------------------------------------------------------------------ lista da aba Controles
 
 const SHEET = [
-  ['car', 'Dirigindo'], ['foot', 'A pé'], ['boat', 'Barco e pesca'], ['map', 'Mapa / GPS'],
+  ['car', 'Dirigindo'], ['foot', 'A pé'], ['boat', 'Barco e pesca'], ['fishing', 'Pescando na margem'], ['map', 'Mapa / GPS'],
   ['wheel', 'Roda de ações'], ['menu', 'Menus, lojas e painéis'], ['keyboard', 'Teclado na tela'],
 ];
 
@@ -303,6 +310,8 @@ export function helpLine(context, { manual = false, nitro = false } = {}) {
       return `RT/LT motor · LS leme · ${g.a} pescar · ${g.y} sair (encostado) · ${g.up} mapa · ${g.down} mais ações · Menu pausar`;
     case 'boatPassenger':
       return `Passageiro · ${g.a} pescar · ${g.y} sair (encostado) · ${g.up} mapa · Menu pausar`;
+    case 'fishing':
+      return `${g.a} fisgar e puxar a linha (segurar) · LS andar recolhe · RS olhar · ${g.up} mapa · Menu pausar`;
     case 'passenger':
       return `Passageiro · RS olhar · ${g.y} sair do veículo · ${g.up} mapa · View câmera · Menu pausar`;
     case 'seat':

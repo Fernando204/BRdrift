@@ -33,7 +33,7 @@ export const ACTIONS = [
   ['modo', 'Modo normal / drift', ['KeyB', '']],
   ['carreta', 'Engatar / desengatar carreta', ['KeyJ', '']],
   ['jato', 'Ultra propulsores (ligar / desligar)', ['KeyU', '']],
-  ['pesca', 'Pescar / puxar a linha (barco)', ['Space', '']],
+  ['pesca', 'Pesca: fisgar / puxar a linha', ['Space', '']],
   ['radioEstacao', 'Rádio: trocar estação', ['Comma', '']],
   ['radioMusica', 'Rádio: próxima música', ['Period', '']],
   ['aceitar', 'Convite de amigo: aceitar', ['Digit1', '']],
@@ -115,6 +115,7 @@ export class InputSystem {
     this.source = 'keyboard';
     this.context = { driving: false };
     this.context.boating = false;
+    this.context.fishing = false;
     this.context.pad = 'menu';               // situação do controle (PadMapping): carro, a pé, barco, menu…
     this.context.manual = false;
     this.onGamepadChange = null;
@@ -146,13 +147,13 @@ export class InputSystem {
   value(action) {
     const keyboard = this.bindings[action].some(code => code && this.down[code]) || !!this.down['@' + action] ? 1 : 0;
     const driving = this.context.driving;
-    if (action === 'run' && !driving && (this.padHeld('a') || this.padHeld('leftStick'))) return 1;
+    if (action === 'run' && !driving && !this.context.fishing && (this.padHeld('a') || this.padHeld('leftStick'))) return 1;
     if (action === 'hb' && (driving ? this.padHeld('a') || this.padHeld('rb') : this.padHeld('x'))) return 1;   // a pé: pular
     if (action === 'nitro' && driving && this.padHeld('lb')) return 1;
     const w = this.context.driving && this.wheel.active ? this.wheel.out : null;
     if (action === 'hb' && w && w.handbrake > 0.5) return 1;
     let pad = 0;
-    if (action === 'pesca' && this.context.boating) pad = this.padHeld('a') ? 1 : 0;
+    if (action === 'pesca' && (this.context.boating || this.context.fishing)) pad = this.padHeld('a') ? 1 : 0;
     if (action === 'accel') pad = this.context.driving ? Math.max(this.trigger('rt'), w ? w.throttle : 0) : Math.max(0, this.movement().forward);
     else if (action === 'brake') pad = this.context.driving ? Math.max(this.trigger('lt'), w ? w.brake : 0) : Math.max(0, -this.movement().forward);
     else if (action === 'left') pad = this.context.driving ? Math.max(0, -this.axis('leftX'), w ? -w.steer : 0) : Math.max(0, -this.movement().right);

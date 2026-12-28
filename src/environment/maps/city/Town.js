@@ -1,12 +1,14 @@
 import {
   Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, BufferGeometry, Float32BufferAttribute, CylinderGeometry, CircleGeometry,
-  PlaneGeometry, ExtrudeGeometry, Shape, ShapeUtils, Vector2, Vector3, CatmullRomCurve3, TubeGeometry, DoubleSide, AdditiveBlending,
-  Matrix4, ConeGeometry, SphereGeometry,
+  PlaneGeometry, ExtrudeGeometry, Shape, Vector3, CatmullRomCurve3, TubeGeometry, DoubleSide, AdditiveBlending,
+  Matrix4, ConeGeometry, SphereGeometry, TorusGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCanvasTexture, noiseFill } from '../../textures.js';
 import { seededRandom } from '../../../utils/MathUtils.js';
+import { surface } from '../../surfaces.js';
 import { ROAD_Y } from './Curbs.js';
+import { createLakeMaterial, lakeGeometry, sandGeometry } from './LakeWater.js';
 import { Parts, Frame, createTownMaterials, hex } from './TownParts.js';
 
 /**
@@ -21,6 +23,8 @@ import { Parts, Frame, createTownMaterials, hex } from './TownParts.js';
  */
 export const FLOOR_Y = ROAD_Y + 0.15;       // piso das praças (a mesma altura da calçada)
 const WATER_Y = 0.09;
+const BEACH_WATER = -0.42;                  // lago com prainha: a água fica abaixo do gramado (a bacia vem no relevo do gerador)
+const WADE = 3.2, WADE_CAR = 0.5;            // m que dá para entrar na água de uma prainha, a pé e de carro
 
 const K = {
   stone: 0xcbc4b4, stoneD: 0x9a9384, stoneL: 0xe4ddcc, white: 0xf4f0e6, cream: 0xe9dfc3, roof: 0xa8452f, roofD: 0x7e3524,
@@ -42,7 +46,7 @@ function footprint(m) {
     case 'prefeitura': return [{ r: [0, 0.8, w / 2 + 0.5, d / 2 + 2.2] }];
     case 'mercado': return [{ r: [0, 0, w / 2 + 0.4, d / 2 + 0.4] }];
     case 'pergolado': return pergolaColumns(m).map(([x, z]) => ({ c: [x, z, 0.45] }));
-    case 'anfiteatro': return [{ r: [0, 0, m.r + 0.5, m.r * 0.55] }];
+    case 'anfiteatro': return [{ r: [0, m.r * 0.35, m.r + 0.5, m.r * 0.65 + 0.5] }];   // palco e arquibancada
     case 'playground': return [{ r: [0, 0, 7, 5.5] }];
     case 'estufa': return [{ r: [0, 0, w / 2 + 0.3, d / 2 + 0.3] }];
     case 'moinho': return [{ c: [0, 0, 5.4] }];
@@ -76,7 +80,7 @@ function prepareWater(w) {
     x0 = Math.min(x0, x), x1 = Math.max(x1, x), z0 = Math.min(z0, z), z1 = Math.max(z1, z);
     area += x * zn - xn * z;
   }
-  return { ...w, x0, x1, z0, z1, ccw: area > 0, n, shoreN: w.trecho || n };
+  return { ...w, x0, x1, z0, z1, ccw: area > 0, n, shoreN: w.trecho || n, beach: w.borda === 'praia', y: 0 };
 }
 
 /** Ponto dentro do polígono d'água, distância à borda e o ponto mais perto dela. */
@@ -143,6 +147,18 @@ export class Town {
     return false;
   }
 
+  /** Água em (x, z), longe de pontes, píeres e ilhas: { y, distance (m até a margem), fresh (água doce) } ou null. */
+  waterAt(x, z) {
+    for (const w of this.waters) {
+      if (x < w.x0 || x > w.x1 || z < w.z0 || z > w.z1) continue;
+      waterQuery(w, x, z, _wq);
+      if (!_wq.inside || _wq.d < (w.beach ? 2 : 0.8)) continue;
+      if (this.onWalk(x, z) || this.islands.some(i => Math.hypot(x - i.x, z - i.z) < i.r + 1.8)) return null;
+      return { y: w.y, distance: _wq.d, fresh: w.tipo !== 'baia' };
+    }
+    return null;
+  }
+
   walkHeight(x, z) {
     for (const k of this.walks) {
       const dx = k.x1 - k.x0, dz = k.z1 - k.z0, L2 = dx * dx + dz * dz;
@@ -150,7 +166,8 @@ export class Town {
       if (t < -0.002 || t > 1.002) continue;
       const lx = (x - k.x0) - dx * t, lz = (z - k.z0) - dz * t;
       if (lx * lx + lz * lz > (k.w / 2) ** 2) continue;
-      return k.h0 + (k.h1 - k.h0) * t + k.arch * Math.sin(Math.PI * Math.min(1, Math.max(0, t)));
+      const h = k.h0 + (k.h1 - k.h0) * t + k.arch * Math.sin(Math.PI * Math.min(1, Math.max(0, t)));
+      return k.ground === undefined ? h : h + k.ground - this.map.terrain.heightAt(x, z);   // sobre a bacia do lago: o deck não desce com o fundo
     }
     return null;
   }
@@ -169,25 +186,52 @@ export class Town {
     }
   }
 
-  /** Quem cai n'água (ou chega perto demais da borda) é empurrado de volta (menos nas pontes e píeres). */
+  /**
+   * Quem cai n'água (ou chega perto demais da borda) é empurrado de volta (menos nas pontes, píeres e ilhas). Numa prainha
+   * dá para molhar os pés; quem pisa fora de um píer ou de uma ilha volta para cima dele, não para a margem.
+   */
   collide(body) {
+    const person = body.grounded !== undefined && body.phase !== undefined;
     for (const w of this.waters) {
-      const m = body.vx !== undefined && body.h !== undefined ? 1.7 : 0.5;
-      if (body.x < w.x0 - m || body.x > w.x1 + m || body.z < w.z0 - m || body.z > w.z1 + m) continue;
-      if (this.onWalk(body.x, body.z)) continue;
+      const m = w.beach ? (person ? -WADE : -WADE_CAR) : person ? 0.4 : 1.7;   // distância com sinal à margem (> 0 em terra)
+      if (body.x < w.x0 - 2 || body.x > w.x1 + 2 || body.z < w.z0 - 2 || body.z > w.z1 + 2) continue;
+      const deck = this.nearWalk(body.x, body.z, 1.6);
+      if (deck && deck.off <= 0) continue;
       waterQuery(w, body.x, body.z, _wq);
-      if (!_wq.inside && _wq.d >= m) continue;
-      let nx = body.x - _wq.qx, nz = body.z - _wq.qz;
+      const sd = _wq.inside ? -_wq.d : _wq.d;
+      if (sd >= m) continue;
+      let nx = body.x - _wq.qx, nz = body.z - _wq.qz, push = m - sd;
       const l = Math.hypot(nx, nz) || 1e-3;
       nx /= l, nz /= l;
       if (_wq.inside) nx = -nx, nz = -nz;
-      const push = _wq.inside ? _wq.d + m : m - _wq.d;
+      if (_wq.inside) {
+        const isle = this.islands.find(i => Math.hypot(body.x - i.x, body.z - i.z) < i.r + 1.5);
+        if (isle) {
+          const dx = isle.x - body.x, dz = isle.z - body.z, d = Math.hypot(dx, dz);
+          if (d < isle.r) continue;
+          nx = dx / d, nz = dz / d, push = d - isle.r + 0.02;
+        } else if (deck) {
+          nx = deck.nx, nz = deck.nz, push = deck.push;
+        }
+      }
       body.x += nx * push, body.z += nz * push;
       if (body.vx !== undefined) {
         const vn = body.vx * nx + body.vz * nz;
         if (vn < 0) body.vx -= 1.2 * vn * nx, body.vz -= 1.2 * vn * nz;
       }
     }
+  }
+
+  /** O píer ou a ponte a até `reach` m da borda, e o empurrão { nx, nz, push } para voltar a ele; null se não há. */
+  nearWalk(x, z, reach) {
+    let best = null;
+    for (const k of this.walks) {
+      const dx = k.x1 - k.x0, dz = k.z1 - k.z0, L2 = dx * dx + dz * dz;
+      const t = Math.max(0, Math.min(1, ((x - k.x0) * dx + (z - k.z0) * dz) / L2));
+      const ex = k.x0 + dx * t - x, ez = k.z0 + dz * t - z, d = Math.hypot(ex, ez), off = d - k.w / 2;
+      if (off < reach && (!best || off < best.off)) best = { off, nx: ex / (d || 1), nz: ez / (d || 1), push: off + 0.05 };
+    }
+    return best;
   }
 
   onWalk(x, z) {
@@ -206,12 +250,18 @@ export class Town {
     // chão plano em volta)
     const root = this.group, T = this.map.terrain;
     const onGround = (x, z) => {
-      if (!T?.active) return;
+      if (!T?.active) return 0;
       this.group = new Group();
       this.group.position.y = T.heightAt(x, z);
       root.add(this.group);
+      return this.group.position.y;
     };
-    for (const w of this.waters) onGround((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2), this.buildWater(w);
+    for (const w of this.waters) {            // na cota do gramado em volta (o fundo do lago pode ser uma bacia)
+      const x = (w.x0 + w.x1) / 2, z = (w.z0 + w.z1) / 2, [px, pz] = w.pts[0], d = Math.hypot(px - x, pz - z);
+      const ground = onGround(px + (px - x) / d * 11, pz + (pz - z) / d * 11);
+      w.y = ground + (w.beach ? BEACH_WATER : WATER_Y);
+      this.buildWater(w, ground);
+    }
     for (const m of this.marcos) {
       onGround(m.x, m.z);
       const fn = BUILDERS[m.t];
@@ -244,6 +294,7 @@ export class Town {
   update(t) {
     const dt = Math.min(0.1, t - (this.lastT ?? t));
     this.lastT = t;
+    this.lakeMat.userData.time.value = t;
     this.waterMap.offset.set((t * 0.011) % 1, (t * 0.006) % 1);
     this.arcMap.offset.x = -(t * 0.9) % 1;
     for (const a of this.animated) a.fn(t, dt);
@@ -268,6 +319,7 @@ export class Town {
     }, 14, 14);
     this.waterMat = new MeshStandardMaterial({ map: this.waterMap, roughness: 0.14, metalness: 0.15, transparent: true, opacity: 0.9 });
     this.waterMat.polygonOffset = true, this.waterMat.polygonOffsetFactor = -2, this.waterMat.polygonOffsetUnits = -2;
+    this.lakeMat = createLakeMaterial();
     this.arcMap = createCanvasTexture(64, 8, (g, w, h) => {
       for (let i = 0; i < 4; i++) { g.fillStyle = `rgba(255,255,255,${i % 2 ? 0.28 : 0.85})`; g.fillRect(i * 16, 0, 14, h); }
     }, 5, 1);
@@ -333,23 +385,8 @@ export class Town {
   }
 
   // ------------------------------------------------------------------ águas (lagos e baía)
-  buildWater(w) {
+  buildWater(w, ground = 0) {
     const P = w.pts, n = w.n;
-    const tri = ShapeUtils.triangulateShape(P.map(([x, z]) => new Vector2(x, z)), []);
-    const pos = [], nor = [], uv = [], idx = [];
-    for (const [x, z] of P) pos.push(x, WATER_Y, z), nor.push(0, 1, 0), uv.push(x / 24, z / 24);
-    for (const [a, b, c] of tri) {
-      const up = (P[b][1] - P[a][1]) * (P[c][0] - P[a][0]) - (P[b][0] - P[a][0]) * (P[c][1] - P[a][1]) > 0;
-      up ? idx.push(a, b, c) : idx.push(a, c, b);
-    }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
-    g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    const mesh = new Mesh(g, this.waterMat);
-    mesh.receiveShadow = true;
-    this.group.add(mesh);
     // margem: o contorno vai para fora do polígono (normal média das arestas), orientado pelo sentido da lista
     const parts = new Parts(), F = new Frame(parts, 0, 0, 0, 0), sgn = w.ccw ? 1 : -1;
     const out = i => {
@@ -361,6 +398,10 @@ export class Town {
       const l = Math.hypot(nx, nz) || 1;
       return [nx / l, nz / l];
     };
+    const mesh = new Mesh(lakeGeometry(P, out, w.y - ground, w.tipo === 'lago', w.beach ? 2.5 : 0), this.lakeMat);
+    mesh.receiveShadow = true, mesh.renderOrder = 2;
+    this.group.add(mesh);
+    if (w.beach) this.beach(w, out, ground, parts);
     const last = w.borda === 'cais' ? Math.min(n - 1, (w.trecho || n) - 1) : n;
     if (w.borda === 'pedra') {
       const stripe = (o0, o1, y0, y1, color) => {      // faixa entre dois deslocamentos (o0 < o1), do nível y0 ao y1
@@ -404,17 +445,40 @@ export class Town {
     parts.add('solid', g, new Matrix4(), color);
   }
 
+  /** Prainha: a areia desce do gramado até o fundo, com guarda-sóis e toalhas. */
+  beach(w, out, ground, parts) {
+    const T = this.map.terrain, at = (x, z) => T.heightAt(x, z) - ground;
+    const sand = new Mesh(sandGeometry(w.pts, out, at), surface(new MeshStandardMaterial({ color: 0xdcc8a0, vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'areia'));
+    sand.receiveShadow = true, sand.name = 'prainha';
+    this.group.add(sand);
+    const F = new Frame(parts, 0, 0, 0, 0), cores = [0xe63946, 0xf4a261, 0x2a9d8f, 0x457b9d, 0xe9c46a];
+    for (let k = 0; k < 14; k++) {
+      const i = Math.round((k + 0.5) * w.n / 14) % w.n, o = out(i), d = 4.2 + (k % 3) * 0.7, x = w.pts[i][0] + o[0] * d, z = w.pts[i][1] + o[1] * d;
+      if (this.marcos.some(m => m.t === 'trapiche' && Math.hypot(m.x - x, m.z - z) < 9)) continue;
+      const y = at(x, z), c = cores[k % cores.length], a = Math.atan2(o[0], o[1]);
+      F.cyl(0.035, 0.035, 2.3, x, y, z, K.white, 6), F.cone(1.35, 0.5, x, y + 1.95, z, c, 10);
+      F.box(0.75, 0.03, 1.7, x + Math.cos(a) * 1.3, at(x + Math.cos(a) * 1.3, z - Math.sin(a) * 1.3) + 0.06, z - Math.sin(a) * 1.3, cores[(k + 2) % cores.length], a, 'solid', 0.06);
+    }
+  }
+
   /** Passarela de madeira em volta do lago. */
   deckRing(w, out) {
-    const P = w.pts, n = w.n, pos = [], uv = [], idx = [], o0 = 1.15, o1 = 1.15 + w.deck;
+    const P = w.pts, n = w.n, pos = [], uv = [], idx = [], side = [], sideIdx = [], o0 = 1.15, o1 = 1.15 + w.deck;
     let s = 0;
     for (let i = 0; i <= n; i++) {
       const k = i % n, nk = out(k), p = P[k];
       if (i) s += Math.hypot(p[0] - P[(i - 1) % n][0], p[1] - P[(i - 1) % n][1]);
       pos.push(p[0] + nk[0] * o0, 0.27, p[1] + nk[1] * o0, p[0] + nk[0] * o1, 0.27, p[1] + nk[1] * o1);
       uv.push(s / 4, 0, s / 4, 1);
-      if (i) { const b = (i - 1) * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+      side.push(p[0] + nk[0] * o1, 0.27, p[1] + nk[1] * o1, p[0] + nk[0] * o1, -0.15, p[1] + nk[1] * o1);
+      if (i) { const b = (i - 1) * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3), sideIdx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
     }
+    // lateral de fora, até dentro do chão (o deck não flutua sobre o gramado)
+    const sg = new BufferGeometry();
+    sg.setAttribute('position', new Float32BufferAttribute(side, 3));
+    sg.setIndex(sideIdx);
+    sg.computeVertexNormals();
+    this.group.add(new Mesh(sg, new MeshStandardMaterial({ color: K.wood, roughness: 0.9, side: DoubleSide })));
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
@@ -915,19 +979,26 @@ const BUILDERS = {
     return {};
   },
 
+  /** Concha acústica: palco em meio disco e arquibancada de grama para a frente (+z); `r`: raio da arquibancada. */
   anfiteatro(F, m) {
-    const rows = 7;
-    for (let i = 0; i < rows; i++) {                    // arquibancada: meios-anéis subindo para longe do palco
-      const r0 = 12 + i * 3.1, hgt = 0.3 + i * 0.32;
-      F.lathe([[r0, 0], [r0 + 3.1, 0], [r0 + 3.1, hgt], [r0, hgt], [r0, 0]], 0, 0, 0, i % 2 ? 0x6fa352 : 0x5f9748, 40, 'solid', 0, -Math.PI / 2, Math.PI);
-      F.lathe([[r0 + 3.1, 0], [r0 + 3.1, hgt]], 0, 0, 0, K.stoneL, 40, 'solid', 0, -Math.PI / 2, Math.PI);
+    const rows = 7, k = m.r / 34;
+    for (let i = 0; i < rows; i++) {                    // meios-anéis subindo para longe do palco
+      const r0 = (12 + i * 3.1) * k, r1 = r0 + 3.1 * k, hgt = 0.3 + i * 0.32;
+      F.lathe([[r0, 0], [r1, 0], [r1, hgt], [r0, hgt], [r0, 0]], 0, 0, 0, i % 2 ? 0x6fa352 : 0x5f9748, 40, 'solid', 0, -Math.PI / 2, Math.PI);
+      F.lathe([[r1, 0], [r1, hgt]], 0, 0, 0, K.stoneL, 40, 'solid', 0, -Math.PI / 2, Math.PI);
     }
-    F.cyl(11, 11, 1.25, 0, 0, 0, K.woodL, 28, false, 'solid', 1, 1);               // palco (meio disco)
-    F.box(22, 1.25, 1.2, 0, 0, 0, K.woodL);
-    F.dome(10.4, 0, 1.25, -1.0, K.white, 24, 0.9);
-    F.dome(9.4, 0, 1.25, -1.0, K.stoneL, 24, 0.85);
-    F.box(0.5, 9.5, 0.5, -10.3, 1.25, 0.2, K.stoneL), F.box(0.5, 9.5, 0.5, 10.3, 1.25, 0.2, K.stoneL);
-    for (let i = 0; i < 5; i++) F.sph(0.28, -8 + i * 4, 1.4 + 6.0 - Math.abs(i - 2) * 0.9, -4.6, K.lamp, 1, 1, 1, 6, 'glow');
+    F.cyl(11 * k, 11 * k, 1.25, 0, 0, 0, K.woodL, 28, false, 'solid', 1, 1);               // palco (meio disco)
+    F.box(22 * k, 1.25, 1.2, 0, 0, 0, K.woodL);
+    // concha: meia cúpula atrás do palco, aberta para a plateia (por fora e por dentro) e o arco da boca
+    const half = (r, inner) => {
+      const g = new SphereGeometry(r, 24, 10, Math.PI, Math.PI, 0, Math.PI / 2);
+      if (inner) { const I = g.index.array; for (let q = 0; q < I.length; q += 3) [I[q + 1], I[q + 2]] = [I[q + 2], I[q + 1]]; g.computeVertexNormals(); }
+      F.P.add('solid', g, F.mat(0, 1.25, 1.2 * k, 0, 1, 0.9, 1), inner ? K.cream : K.white);
+    };
+    half(10.4 * k), half(9.9 * k, true);
+    F.P.add('solid', new TorusGeometry(10.15 * k, 0.32 * k, 8, 32, Math.PI), F.mat(0, 1.25, 1.2 * k, 0, 1, 0.9, 1), K.stoneL);
+    F.box(0.5, 9.5 * k, 0.5, -10.3 * k, 1.25, 0.2, K.stoneL), F.box(0.5, 9.5 * k, 0.5, 10.3 * k, 1.25, 0.2, K.stoneL);
+    for (let i = 0; i < 5; i++) F.sph(0.28 * k, (-8 + i * 4) * k, 1.4 + (6.6 - Math.abs(i - 2) * 1.1) * k, 0.6 * k, K.lamp, 1, 1, 1, 6, 'glow');
     return {};
   },
 
@@ -970,6 +1041,25 @@ const BUILDERS = {
     sign.position.set(p.x, F.y + (m.nome ? 6.2 : 4.6), p.z), sign.rotation.y = F.a;
     this.group.add(sign);
     for (let i = 0; i < 6; i++) F.box(1.0, 0.75, 0.7, -w / 2 + 2 + i * 1.5 + (i > 2 ? 4 : 0), 0, d / 2 + 2.2, pick([0xe0e6ea, 0x1d6fa5, 0xf2c14e]));
+    return {};
+  },
+
+  /** Píer de madeira de um lago, de (x, z) para a frente (+z), com um deck largo na ponta para pescar. */
+  trapiche(F, m) {
+    const L = m.comp, w = m.larg || 3.4, ang = m.a, T = this.map.terrain, ground = T?.active ? T.heightAt(m.x, m.z) : undefined;
+    const G = new Frame(F.P, m.x, m.z, ang, 0), end = G.world(0, L), HW = 5.5, HL = 6, H = 0.3;
+    const a = G.world(0, 0), h0 = G.world(0, L - HL);
+    this.walks.push({ x0: a.x, z0: a.z, x1: end.x, z1: end.z, w, h0: H, h1: H, arch: 0, ground });
+    this.walks.push({ x0: h0.x, z0: h0.z, x1: end.x, z1: end.z, w: HW * 2, h0: H, h1: H, arch: 0, ground });
+    const plank = (hw, z0, z1) => { for (let z = z0; z < z1 - 0.01; z += 0.5) G.box(hw * 2, 0.07, 0.46, 0, H - 0.07, z + 0.25, Math.round(z * 2) % 3 ? 0x9a7448 : 0x8d683f); };
+    plank(w / 2, 0, L - HL), plank(HW, L - HL, L);
+    for (const s of [-1, 1]) {
+      G.box(0.16, 0.24, L - HL, s * (w / 2 - 0.1), H - 0.31, (L - HL) / 2, K.wood), G.box(0.16, 0.24, HL, s * (HW - 0.1), H - 0.31, L - HL / 2, K.wood);
+      for (let z = 1; z < L; z += 5) G.cyl(0.13, 0.15, 5.1, s * (z > L - HL ? HW : w / 2), -4.2, z, K.wood, 8);
+      for (let z = 6; z < L; z += 15) G.cyl(0.05, 0.05, 2.6, s * (w / 2 - 0.05), H, z + (s > 0 ? 7 : 0), K.iron, 6), G.sph(0.17, s * (w / 2 - 0.05), H + 2.7, z + (s > 0 ? 7 : 0), K.lamp, 1, 1.2, 1, 8, 'glow');
+      G.box(1.7, 0.08, 0.45, s * 3.4, H + 0.42, L - HL + 0.6, K.woodL), G.box(0.1, 0.42, 0.4, s * 3.4 - 0.7, H, L - HL + 0.6, K.iron), G.box(0.1, 0.42, 0.4, s * 3.4 + 0.7, H, L - HL + 0.6, K.iron);
+    }
+    G.box(w, 0.24, 0.16, 0, H - 0.31, 0.08, K.wood), G.box(HW * 2, 0.24, 0.16, 0, H - 0.31, L - 0.08, K.wood);
     return {};
   },
 

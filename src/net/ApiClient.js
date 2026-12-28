@@ -120,7 +120,7 @@ export class ApiClient {
   fuelRefill(carId, currentLiters, liters) { return this.request('POST', '/fuel/refill', { carId, currentLiters, liters }); }
   savePosition(position, keepalive = false) { return this.request('POST', '/position', position, keepalive); }
   saveTrailer(t) { return this.request('POST', '/trailer', t); }
-  fishCast(distance) { return this.request('POST', '/fish/cast', { distance }); }
+  fishCast(distance, fresh = false) { return this.request('POST', '/fish/cast', { distance, fresh }); }
   fishHook() { return this.request('POST', '/fish/hook'); }
   fishLand() { return this.request('POST', '/fish/land'); }
   fishRelease(ids) { return this.request('POST', '/fish/release', { ids }); }
