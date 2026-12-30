@@ -13,7 +13,7 @@ import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * - Serve o jogo (index.html, conta.html, dist/, assets/, src/styles/) a partir da pasta do projeto. Só essas
+ * - Serve o jogo (index.html, conta.html, baixar.html, baixar/, dist/, assets/, src/styles/) a partir da pasta do projeto. Só essas
  *   pastas ficam públicas: o código do servidor, os arquivos do Blender etc. não são expostos.
  * - Exige login em /api/**, exceto criar conta, entrar, recuperar a senha, catálogo e ranking.
  * - Recusa pedidos que mudam algo vindos de outros sites (CSRF).
@@ -36,6 +36,9 @@ public class WebConfig implements WebMvcConfigurer {
         CacheControl revalidate = CacheControl.noCache();   // o navegador confere a versão a cada carga (sem cache velho)
         registry.addResourceHandler("/index.html").addResourceLocations(root).setCacheControl(revalidate);
         registry.addResourceHandler("/conta.html").addResourceLocations(root).setCacheControl(revalidate);
+        registry.addResourceHandler("/baixar.html").addResourceLocations(root).setCacheControl(revalidate);
+        registry.addResourceHandler("/baixar/*.apk", "/baixar/*.svg").addResourceLocations(root + "baixar/").setCacheControl(revalidate);
+        registry.addResourceHandler("/baixar/fotos/**").addResourceLocations(root + "baixar/fotos/").setCacheControl(revalidate);
         registry.addResourceHandler("/dist/**").addResourceLocations(root + "dist/").setCacheControl(revalidate);
         registry.addResourceHandler("/assets/**").addResourceLocations(root + "assets/").setCacheControl(revalidate);
         registry.addResourceHandler("/src/styles/**").addResourceLocations(root + "src/styles/").setCacheControl(revalidate);
@@ -44,6 +47,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
         registry.addViewController("/").setViewName("forward:/index.html");
+        registry.addViewController("/baixar").setViewName("forward:/baixar.html");   // página do app Android
     }
 
     @Override

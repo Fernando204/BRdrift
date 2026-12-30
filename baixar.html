@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="pagina-baixar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BRdrift para Android</title>
+<meta name="description" content="Baixe o BRdrift para Android: drift, corridas, táxi e entregas, com ou sem internet.">
+<meta name="theme-color" content="#0d0f10">
+<meta property="og:title" content="BRdrift para Android">
+<meta property="og:description" content="Drift, corridas, táxi e entregas no celular, com ou sem internet.">
+<meta property="og:image" content="https://brdrift-online.onrender.com/baixar/fotos/neon.jpg">
+<link rel="stylesheet" href="src/styles/fonts.css">
+<link rel="stylesheet" href="src/styles/main.css">
+<link rel="stylesheet" href="src/styles/interface.css">
+<link rel="stylesheet" href="src/styles/baixar.css">
+</head>
+<body>
+<!-- Versão, tamanho, SHA-256 e o nome do arquivo são escritos por tools/publicar_apk.mjs -->
+<header class="bx-topo">
+  <a class="marca" href="./" aria-label="BRdrift, abrir o jogo"><b>BR</b><i>Drift</i></a>
+  <a class="btn" href="./">Jogar no navegador</a>
+</header>
+
+<main>
+  <section class="bx-capa">
+    <div class="bx-texto">
+      <h1>BRdrift para Android</h1>
+      <p>Drift, corridas, táxi e entregas em oito cidades. Entre na sua conta uma vez e continue jogando nela mesmo sem internet.</p>
+      <a class="btn-primary bx-baixar" id="baixar" href="baixar/BRDrift-1.2.0.apk" download>Baixar o app</a>
+      <p class="bx-dados">Versão <b data-app="versao">1.2.0</b>, <b data-app="tamanho">126 MB</b>. Android 7.0 ou mais novo.</p>
+      <p class="bx-aviso" id="aviso" role="status" hidden>O download está sendo atualizado. Tente de novo daqui a pouco.</p>
+      <div class="bx-qr"><img src="baixar/qr.svg" width="116" height="116" alt="QR code com o endereço desta página"><p>No computador? Aponte a câmera do celular para abrir esta página nele.</p></div>
+    </div>
+    <div class="bx-celular"><img src="baixar/fotos/neon.jpg" width="1280" height="576" alt="Chevette fazendo drift à noite no Distrito Neon"></div>
+  </section>
+
+  <section class="bx-passos">
+    <h2>Como instalar</h2>
+    <ol>
+      <li><h3>Baixe o arquivo</h3><p>Toque em “Baixar o app”. Se o navegador perguntar se quer manter o arquivo, confirme.</p></li>
+      <li><h3>Permita a instalação</h3><p>Abra o arquivo. Na primeira vez o Android pede para permitir apps desta fonte: ative e volte.</p></li>
+      <li><h3>Instale e entre</h3><p>Toque em “Instalar”, abra o BRdrift com internet e entre na sua conta.</p></li>
+    </ol>
+  </section>
+
+  <section class="bx-offline">
+    <div>
+      <h2>Sem internet, a conta continua com você</h2>
+      <p>Drift, táxi, corridas, entregas, fretes e a Trilha do Guru rendem moedas normalmente. O app guarda tudo e envia para a sua conta quando a conexão volta.</p>
+      <p>Salas, amigos, ranking, lojas e oficina precisam de internet.</p>
+    </div>
+    <img src="baixar/fotos/taxi.jpg" width="1280" height="576" loading="lazy" alt="Oferta de corrida de táxi numa avenida de Salto de Pirapora">
+  </section>
+
+  <section class="bx-fotos">
+    <figure><img src="baixar/fotos/cerejeiras.jpg" width="1280" height="576" loading="lazy" alt="Drift entre as cerejeiras"><figcaption>Castelo das Cerejeiras, uma das pistas de drift</figcaption></figure>
+    <figure><img src="baixar/fotos/academia.jpg" width="1280" height="576" loading="lazy" alt="Personagem fazendo barra fixa na academia"><figcaption>Barra fixa na academia Ferro &amp; Giz</figcaption></figure>
+  </section>
+
+  <section class="bx-duvidas">
+    <h2>Antes de baixar</h2>
+    <dl>
+      <div><dt>Já tenho o app. Perco alguma coisa?</dt><dd>Não. Instale por cima do atual, sem desinstalar: a conta e o que ainda não foi enviado continuam no aparelho.</dd></div>
+      <div><dt>Por que o Android mostra um aviso?</dt><dd>Porque o app vem deste site, e não da Play Store. Baixe só por aqui.</dd></div>
+      <div><dt>O que o app acessa?</dt><dd>Só a internet e o estado da conexão. Não pede câmera, contatos, localização nem arquivos.</dd></div>
+      <div><dt>E no iPhone ou no computador?</dt><dd>Jogue pelo navegador, com a mesma conta. <a href="./">Abrir o jogo</a></dd></div>
+    </dl>
+    <p class="bx-sha">SHA-256 do arquivo: <code data-app="sha256">b5eaf436f6e45449136f92fe3a4f4e517a98112afafea493c0c5cb6c7e541ee9</code></p>
+  </section>
+</main>
+<script>
+// a publicação pode ter saído sem o APK (baixar/montar.mjs): avisa em vez de levar a uma página de erro
+fetch(document.getElementById('baixar').href, { method: 'HEAD' }).then(r => {
+  if (r.status !== 404) return;
+  document.getElementById('aviso').hidden = false;
+  document.getElementById('baixar').hidden = true;
+}).catch(() => {});
+</script>
+</body>
+</html>
