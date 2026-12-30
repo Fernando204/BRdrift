@@ -15,7 +15,7 @@ const ahead = new Vector3();
 
 /**
  * Põe o elenco na frente da câmera (null enquanto os personagens não carregaram).
- * @param materials outros materiais que ainda não apareceram (salões dos restaurantes)
+ * @param materials outros materiais que ainda não apareceram (salões dos restaurantes, relevo)
  */
 export function shaderCast(camera, materials = []) {
   if (!characterLibrary.ready) return null;

@@ -3,6 +3,7 @@ import {
   CanvasTexture, SRGBColorSpace, RepeatWrapping, ClampToEdgeWrapping,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { noiseFill } from '../textures.js';
 
 const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _p = new Vector3(), _s = new Vector3();
 
@@ -190,6 +191,7 @@ export function beamTexture() {
 
 /** Ruído granulado (asfalto, concreto). */
 export function noise(g, w, h, base, count, alpha, size = 2) {
+  if (size === 2) return noiseFill(g, w, h, base, count, alpha);
   g.fillStyle = base;
   g.fillRect(0, 0, w, h);
   for (let k = 0; k < count; k++) {

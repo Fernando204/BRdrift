@@ -178,8 +178,12 @@ function placed(x, y, z, h, sx, sy, sz) {
 }
 
 export class HighwayMap {
-  static async create(_assets, config) {
-    return new HighwayMap(config);
+  /** Em etapas, no ritmo do pacer (ver Pacer.js). */
+  static async create(_assets, config, _environment, pacer) {
+    const map = new HighwayMap(config);
+    try { await pacer.run(map.#build(), 'rodovia'); }
+    catch (err) { map.dispose(); throw err; }
+    return map;
   }
 
   constructor(config) {
@@ -203,7 +207,11 @@ export class HighwayMap {
     this.lamps = new LampField();       // lâmpadas que iluminam os carros (CityLight.js)
     this.viewDistance = 700;
     this.#axis();
-    this.#materials();
+  }
+
+  *#build() {
+    yield;
+    yield* this.#materials();
 
     // túnel de quatro faixas na encosta, de frente para a ponte; quem chega sai na faixa da direita
     const f0 = this.frame(0);
@@ -213,25 +221,44 @@ export class HighwayMap {
     });
     this.tunnels = [this.tunnel];
     this.tunnel.build();
+    yield 'trechos';
 
     this.segments = [];
-    for (let s0 = -72; s0 < RING_ENTRY; s0 = s0 < 0 ? SEG : s0 + SEG) this.#buildSegment(s0, Math.min(s0 < 0 ? SEG : s0 + SEG, RING_ENTRY));
+    for (let s0 = -72; s0 < RING_ENTRY; s0 = s0 < 0 ? SEG : s0 + SEG) {
+      this.#buildSegment(s0, Math.min(s0 < 0 ? SEG : s0 + SEG, RING_ENTRY));
+      yield;
+    }
     this.ring = this.#buildRing();
+    yield 'saidas';
     // as quatro saídas para as cidades (alças, ilhas e túneis)
     const kit = { hw: this, Buf, extrude, placed, PARAPET, mat: this.mat, FACE, ROAD, DECK, DECK_DEPTH, WATER, ROAD_Y, sign: (t, s) => this.#signMaterial(t, s) };
-    this.exits = EXITS.map(def => new Exit(this, def, kit));
-    for (const ex of this.exits) ex.build(), this.tunnels.push(ex.tunnel);
+    this.exits = [];
+    for (const def of EXITS) {
+      const ex = new Exit(this, def, kit);
+      this.exits.push(ex), this.tunnels.push(ex.tunnel);
+      yield* ex.build();
+      yield;
+    }
     this.end = new EndTunnel(this, kit, RING_S, RING_EXIT - RING_S).build();   // depois do retorno: Túnel da Aurora (Monte Aurora)
     this.tunnels.push(this.end.tunnel);
+    yield 'posto';
     this.rest = new RestComplex(this, kit);   // posto, restaurante, anéis e viadutos à esquerda da ponte (km 10)
+    yield* this.rest.build();
     this.stations = this.rest.stations;
+    yield 'ilha do drift';
     this.driftway = new DriftComplex(this, kit);   // Ilha do Drift: pista, arquibancadas e oficina (km 1,7, à direita da ida)
+    yield* this.driftway.build();
     this.workshop = this.driftway.workshop;
+    yield 'paisagem';
     this.land = this.#buildLand();
+    yield;
     this.islands = this.#buildIslands();
+    yield;
     this.#buildSea();
-    this.flora.build();
+    yield 'arvores';
+    yield* this.flora.buildSteps();
     weather(this.group);
+    yield;
     freezeStatic(this.group);
     this.sea.near.matrixAutoUpdate = this.sea.near.matrixWorldAutoUpdate = true;   // acompanha a câmera
   }
@@ -304,8 +331,9 @@ export class HighwayMap {
   }
 
   // ------------------------------------------------------------------ materiais e texturas
-  #materials() {
+  *#materials() {
     const ROAD_TEX_W = 1024;
+    yield;
     const road = createCanvasTexture(ROAD_TEX_W, 512, (g, w, h) => {
       noiseFill(g, w, h, '#595754', 16000, 0.05);
       const X = l => (l + ROAD) / (2 * ROAD) * w;
@@ -323,18 +351,22 @@ export class HighwayMap {
       }
       line(-0.18, '#e6b422', false), line(0.18, '#e6b422', false);   // eixo duplo (só aparece sem a mureta, na saída do túnel)
     });
+    yield;
     const plainAsphalt = createCanvasTexture(256, 256, (g, w, h) => noiseFill(g, w, h, '#595754', 4e3, 0.05));
+    yield;
     const concrete = createCanvasTexture(256, 256, (g, w, h) => {
       noiseFill(g, w, h, '#b3b0a8', 6e3, 0.1);
       g.strokeStyle = 'rgba(0,0,0,.13)', g.lineWidth = 2;
       g.beginPath(), g.moveTo(0, 1), g.lineTo(w, 1), g.stroke();   // juntas a cada 4 m
     });
+    yield;
     const stripes = createCanvasTexture(64, 64, (g, w, h) => {
       for (let k = -2; k < 6; k++) {
         g.fillStyle = k % 2 ? '#1c1c1c' : '#f2c31b';
         g.beginPath(), g.moveTo(k * 16, h), g.lineTo(k * 16 + 16, h), g.lineTo(k * 16 + 16 + h, 0), g.lineTo(k * 16 + h, 0), g.fill();
       }
     });
+    yield;
     const pool = createCanvasTexture(128, 128, (g, w, h) => {
       const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
       r.addColorStop(0, 'rgba(255,214,150,.9)'), r.addColorStop(0.45, 'rgba(255,196,120,.35)'), r.addColorStop(1, 'rgba(255,190,110,0)');
@@ -1199,6 +1231,16 @@ export class HighwayMap {
     g.beginPath();
     g.moveTo(cx + fx * 11, cy + fz * 11), g.lineTo(cx - fx * 7 + fz * 7, cy - fz * 7 - fx * 7), g.lineTo(cx - fx * 3, cy - fz * 3), g.lineTo(cx - fx * 7 - fz * 7, cy - fz * 7 + fx * 7);
     g.closePath(), g.fill(), g.stroke();
+  }
+
+  /** Guardado fora da cena: os refletores da Ilha não podem iluminar os carros de outro mapa. */
+  sleep() { this.driftway?.setCarLight(false); }
+  wake() { this.driftway?.setCarLight(true); }
+
+  /** Em etapas: o que a câmera na chegada vai precisar. */
+  *settle(camera, focus) {
+    this.updateView(camera, focus);
+    yield;
   }
 
   dispose() {

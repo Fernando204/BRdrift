@@ -77,12 +77,12 @@ export class ArenaMap {
     });
     U.uCheer = this.crowd.uniforms.uCheer;
     group.traverse(o => { const u = o.material?.uniforms; if (u?.uCheer) u.uCheer = U.uCheer; });
-    // luz do lugar sobre o carro: existe sempre com a arena, muda só a cor e a força (nenhum shader é refeito)
+    // luz do lugar sobre o carro (VehicleLights.js: fora da cena, no shader dos carros)
     this.carLight = new HemisphereLight(0xffffff, 0x202028, 0);
     addVehicleLight(this.carLight);
     // claridade do lugar para quem não usa a luz pré-calculada: o Guru, o jogador a pé e o motorista
     const [r, g, bl] = theme.ambient, top = Math.max(r, g, bl), air = new HemisphereLight(new Color(r / top, g / top, bl / top).lerp(new Color(1, 1, 1), 0.55), new Color(r, g, bl), theme.air ?? 1.5);
-    group.add(this.carLight, air);
+    group.add(air);
     for (const o of group.children) if (o.isMesh && o !== this.sky.mesh) o.updateMatrixWorld(true), o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false;
     this.path = null;
   }

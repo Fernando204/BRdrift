@@ -25,6 +25,7 @@ export function disposeObject3D(root) {
   const materials = new Set();
   root.traverse(obj => {
     if (obj.geometry) obj.geometry.dispose();
+    if (obj.isInstancedMesh) obj.dispose();      // as matrizes e cores das instâncias também estão na placa de vídeo
     const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
     mats.forEach(m => materials.add(m));
   });

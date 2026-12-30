@@ -58,9 +58,10 @@ export class GarageExterior {
     });
   }
 
-  build() {
+  *buildSteps() {
     const m = this.#materials();
     for (const s of this.sites) {
+      yield;
       const chunk = this.map.chunks.at(s.site.x, s.site.z);
       s.root = new Group();
       s.root.name = 'Garagem ' + s.site.id;

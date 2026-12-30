@@ -4,6 +4,7 @@ import {
   CanvasTexture, SRGBColorSpace, ClampToEdgeWrapping,
 } from 'three';
 import { Grow } from './MeshBuckets.js';
+import { finish } from '../../../core/streaming/Pacer.js';
 import { rng, createLightPoolMaterial } from './cityMaterials.js';
 import { leafTint } from '../../flora.js';
 
@@ -130,9 +131,13 @@ export class StreetFurniture {
 
   // ---------------------------------------------------------------- árvores
   /** arvores_urbanas: [x, z, escala*100, espécie | 16 (canteiro na calçada)] */
-  plantTrees(T, seed = 5) {
+  plantTrees(T, seed) { finish(this.treeSteps(T, seed)); }
+
+  /** O mesmo, em etapas (como os outros *Steps daqui). */
+  *treeSteps(T, seed = 5) {
     const r = rng(seed);
     for (let k = 0; k < T.length; k += 4) {
+      if (!(k & 127)) yield;
       const x = T[k] / 10, z = T[k + 1] / 10, s = T[k + 2] / 100, sp = T[k + 3] & 15, pit = T[k + 3] & CANTEIRO;
       const h = r() * Math.PI * 2;
       if (this.skip(x, z, 2)) continue;
@@ -162,9 +167,12 @@ export class StreetFurniture {
 
   // ---------------------------------------------------------------- mobiliário
   /** mobiliario: [tipo, x, z, ângulo*10 (rumo para onde a peça olha), variação] */
-  place(M) {
+  place(M) { finish(this.placeSteps(M)); }
+
+  *placeSteps(M) {
     const chains = new Map();   // cadeia de postes -> pontos de amarração da fiação
     for (let k = 0; k < M.length; k += 5) {
+      if (!(k % 160)) yield;
       const t = M[k], h = M[k + 3] / 10 * Math.PI / 180, v = M[k + 4];
       let x = M[k + 1] / 10, z = M[k + 2] / 10;
       // poste de semáforo ou placa nunca no asfalto: se o ponto do gerador (grade de 0,5 m) cair do lado da
@@ -254,6 +262,7 @@ export class StreetFurniture {
     }
     // fiação entre postes vizinhos da mesma cadeia (três cabos com barriga)
     for (const list of chains.values()) {
+      yield;
       for (let i = 0; i + 1 < list.length; i++) {
         const [x0, y0, z0, h0] = list[i], [x1, y1, z1, h1] = list[i + 1];
         const span = Math.hypot(x1 - x0, z1 - z0);
@@ -285,10 +294,13 @@ export class StreetFurniture {
   }
 
   /** Malhas por região; devolve os dados de sombra para ShadowCasters. */
-  createMeshes() {
+  createMeshes() { return finish(this.meshSteps()); }
+
+  *meshSteps() {
     const shadow = {}, shadowMat = new MeshStandardMaterial();
     this.poolMeshes = [];
     for (const [chunk, lists] of this.perChunk) {
+      yield;
       for (const [name, L] of Object.entries(lists)) {
         const n = L.m.n / 16;
         if (!n) continue;

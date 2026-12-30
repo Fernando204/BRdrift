@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferGeometry, Float32BufferAttribute, CylinderGeometry, ConeGeometry, InstancedMesh, InstancedBufferAttribute, MeshStandardMaterial } from 'three';
 import { parkedCarGeometry, parkedTruckGeometry, createParkedMaterial } from './parkedShapes.js';
 import { Grow } from './MeshBuckets.js';
+import { finish } from '../../../core/streaming/Pacer.js';
 import { Plates } from './StreetSurfaces.js';
 import { rng } from './cityMaterials.js';
 import { leafTint } from '../../flora.js';
@@ -124,9 +125,13 @@ export class BuildingKit {
    * @param frontY   (x, z) => altura da calçada junto à frente do lote
    * @param groundAt (x, z) => (relevo) altura absoluta do chão fora dos lotes: calçada, rua, praça ou terreno
    */
-  buildLots(D, skip, frontY, groundAt = null) {
+  buildLots(D, skip, frontY, groundAt) { finish(this.lotSteps(D, skip, frontY, groundAt)); }
+
+  /** O mesmo, em etapas. */
+  *lotSteps(D, skip, frontY, groundAt = null) {
     const T = D.lotes || [], placed = [];
     for (let k = 0; k < T.length; k += 11) {
+      if (!(k % 88)) yield;
       const x = T[k] / 10, z = T[k + 1] / 10, a = T[k + 2] / 10 * Math.PI / 180, w = T[k + 3] / 10, d = T[k + 4] / 10;
       const tipo = T[k + 5], floors = T[k + 6], recuo = T[k + 7] / 10, seed = T[k + 8], renda = T[k + 9] / 100;
       const gu = T[k + 10] ? (T[k + 10] - 1000) / 10 || 0.01 : 0;
@@ -161,7 +166,6 @@ export class BuildingKit {
       if (this.terrain) placed.push(lot);
     }
     if (!this.terrain) return;
-    const t0 = performance.now();
     // pisos de todos os lotes antes das bordas: o degrau de uma borda vai até o piso do vizinho, se houver um
     const floors = this.floors = new Plates();
     for (const lot of placed) floors.addRect(lot.x, lot.z, lot.a, lot.w / 2, lot.d / 2, lot.base + lot.sidewalk, false);
@@ -170,8 +174,10 @@ export class BuildingKit {
       const h = floors.heightAt(x, z) ?? floors.heightAt(x + ox * 0.9, z + oz * 0.9);
       return h ?? (groundAt ? groundAt(x, z) : this.terrain.heightAt(x, z));
     };
-    for (const lot of placed) this.#lotGround(lot);
-    this.groundMs = performance.now() - t0;   // tempo das bordas (relevo), para o buildTimes do mapa
+    for (const [i, lot] of placed.entries()) {
+      if (!(i & 7)) yield;
+      this.#lotGround(lot);
+    }
   }
 
   /**
@@ -273,11 +279,14 @@ export class BuildingKit {
 
   // ---------------------------------------------------------------- malhas
   /** Cria as malhas instanciadas por região; devolve os dados das sombras (ShadowCasters). */
-  createMeshes() {
+  createMeshes() { return finish(this.meshSteps()); }
+
+  *meshSteps() {
     const shadow = {};
     const shadowMat = new MeshStandardMaterial();
     for (const [name, [geo, , , casts]] of Object.entries(this.kinds)) if (casts) shadow[name] = { geometry: geo, material: shadowMat, matrices: new Grow(Float32Array), x: new Grow(Float32Array), z: new Grow(Float32Array) };
     for (const [chunk, lists] of this.perChunk) {
+      yield;
       // uma malha por grupo de desenho: paredes, muros, lajes e marquises são a mesma caixa com o mesmo
       // material (as lajes no estilo LISO), então saem numa chamada de desenho só por região
       const draw = {};
@@ -288,6 +297,7 @@ export class BuildingKit {
         (draw[key] ||= []).push([name, L, n]);
       }
       for (const [key, parts] of Object.entries(draw)) {
+        yield;
         const [base, material, detail] = this.kinds[key];
         const total = parts.reduce((t, p) => t + p[2], 0);
         const mats = new Float32Array(total * 16), cols = new Float32Array(total * 3), facs = new Float32Array(total * 4);

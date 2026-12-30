@@ -62,7 +62,7 @@ export class ResidenceManager {
     this.site = map?.residence || null;
     if (!this.site) return this.#release();
     const { renderer, cameraController, scene } = this.game;
-    renderer.compile(this.site.root, cameraController.camera, scene).catch(() => {});
+    if (!this.game.world.warm) renderer.compile(this.site.root, cameraController.camera, scene).catch(() => {});
   }
 
   // ------------------------------------------------------------------ por quadro
@@ -154,14 +154,10 @@ export class ResidenceManager {
   }
 
   async #compile(interior) {
-    const r = this.game.renderer, camera = this.game.cameraController.camera;   // compile() seguro: não trava se um material for descartado no meio
-    try {
-      await r.compile(interior.scene, camera);
-      const root = this.game.player.character.root;   // o personagem também vai para o interior
-      if (root) await r.compile(root, camera, interior.scene);
-    } catch (err) {
-      console.warn('Residência: shaders do interior serão compilados na entrada.', err);
-    }
+    const { world, player } = this.game, root = player.character.root;   // o personagem também vai para o interior
+    const jobs = [world.prepareInterior('prédio', interior.scene), root && world.prepareInterior('prédio: jogador', interior.scene, root)];
+    if (this.busy) world.errands.boost();                     // alguém já está entrando
+    await Promise.all(jobs);
   }
 
   #release() {
@@ -229,6 +225,7 @@ export class ResidenceManager {
     try {
       await this.#fade(true);
       if (epoch !== this.epoch) return;
+      g.world.errands.boost();              // o que ainda faltava preparar termina agora
       await swap();
       this.interaction.reset();
     } catch (err) {

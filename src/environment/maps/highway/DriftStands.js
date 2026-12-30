@@ -13,7 +13,7 @@ import { STANDS, SECTORS, STAND, SEATS_X, rowY, rowZ, standPoint } from './Drift
 const HALF = STAND.width / 2, CONCRETE = '#b9b5ab', DARK = '#8f8c85', STEP = '#cfcbc0', STEEL = '#9aa2aa', FRAME = '#3a4049';
 const NEAR_MODULES = 4, NEAR = 46;
 
-export function buildStands(cx) {
+export function* buildStands(cx) {
   const { Buf } = cx.kit;
   for (const S of SECTORS) {
     const list = STANDS.filter(m => m.sector === S.id), solid = new ColorBuf(), steel = new ColorBuf(), seats = new Buf(), lamps = new cx.kit.Buf();
@@ -22,8 +22,10 @@ export function buildStands(cx) {
     cx.add(seats.mesh(cx.mat.seats, { cast: false }));
     cx.add(steel.mesh(cx.mat.steel, { cast: S.roof }), 'mid');
     if (S.roof) cx.add(lamps.mesh(cx.mat.lamp, { cast: false }), 'mid');
+    yield 'ilha: arquibancada';
   }
   nearSeats(cx);
+  yield;
 }
 
 function buildModule(cx, m, S, solid, steel, seats, lamps, first, last) {

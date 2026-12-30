@@ -3,6 +3,7 @@ import {
   RGBAFormat, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderTarget,
 } from 'three';
 import { LAMP, LAMPS_PER_CELL, LAMP_CELL } from '../environment/LampField.js';
+import { bindSiteLight, SITE_LIGHT, SITE_PARS } from '../core/VehicleLights.js';
 import { bindCabinLight, CABIN_LIGHT, CABIN_PARS } from './CabinLight.js';
 
 /**
@@ -185,11 +186,11 @@ if (material.clearcoat > 0.70 && material.clearcoat < 0.86) {
 /** Luz do lugar no shader de um material de carro (CarBake.js e PaintMask.js a chamam de dentro dos deles). paint: pintura da carroceria. */
 export function cityLight(shader, paint = false) {
   Object.assign(shader.uniforms, paint ? paintUniforms : uniforms);
-  bindCabinLight(shader);
+  bindCabinLight(shader), bindSiteLight(shader);
   shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPaint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = position;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <envmap_physical_pars_fragment>', PARS + LEGEND_PARS + CABIN_PARS + ENV_CHUNK)
-    .replace('#include <lights_fragment_begin>', PAINT + '#include <lights_fragment_begin>\n' + LAMPS + CABIN_LIGHT);
+    .replace('#include <envmap_physical_pars_fragment>', PARS + LEGEND_PARS + CABIN_PARS + SITE_PARS + ENV_CHUNK)
+    .replace('#include <lights_fragment_begin>', PAINT + '#include <lights_fragment_begin>\n' + SITE_LIGHT + LAMPS + CABIN_LIGHT);
 }
 
 /** onBeforeCompile dos materiais dos carros: um só para todos, para dividirem o programa. */
@@ -212,10 +213,10 @@ export function lampLit(m) {
   const compile = m.onBeforeCompile, base = m.customProgramCacheKey();
   m.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms), bindSiteLight(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>' + LAMP_PARS)
-      .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + LAMPS);
+      .replace('#include <common>', '#include <common>' + LAMP_PARS + SITE_PARS)
+      .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + SITE_LIGHT + LAMPS);
   };
   m.customProgramCacheKey = () => 'lampadas|' + base;
   return m;

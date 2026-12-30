@@ -3,7 +3,9 @@ import {
   LinearMipmapLinearFilter, MeshStandardMaterial, RGBAFormat, SRGBColorSpace, Sphere,
 } from 'three';
 import { seeded } from './surfaces.js';
+import { sharedTexture } from './textures.js';
 import { ShadowCasters } from './maps/city/ShadowCasters.js';
+import { finish } from '../core/streaming/Pacer.js';
 
 /**
  * Árvores de todos os mapas (nasceram na Ilha do Drift). As copas são um miolo fechado e escuro com cachos de folhas
@@ -22,9 +24,8 @@ export const LEAF = Object.freeze({
   bloomCore: [2 * T3 + 0.12, 0.68, 1 - 0.12, 0.82],
 });
 
-let atlas = null;
 /** Atlas das folhas (uma textura para o jogo todo). */
-export function foliageTexture() { return atlas ??= leafTexture(); }
+export const foliageTexture = () => sharedTexture('folhagem', leafTexture);
 
 function leafTexture() {
   const c = document.createElement('canvas'), S = 256, rand = seeded(909), g = c.getContext('2d');
@@ -196,10 +197,9 @@ export function treeGeometry(kind, far = false) {
 const PORTRAIT = { tree: [2.75, 6.4], tall: [2.35, 7.1], palm: [3.9, 7.6], wide: [3.7, 6.2], bloom: [2.7, 6.5], pine: [2.75, 9.2], royal: [3.6, 12], bush: [1.05, 1.35] };
 const SPECIES = Object.keys(PORTRAIT), CELL_W = 128, CELL_H = 256, COLS = SPECIES.length, SUPER = 2;
 
-let portraits = null;
 /** Atlas dos retratos: cada árvore de perto desenhada de lado, uma vez, por um rasterizador simples na CPU. */
-function portraitTexture() {
-  if (portraits) return portraits;
+const portraitTexture = () => sharedTexture('retratos-das-arvores', drawPortraits);
+function drawPortraits() {
   const src = foliageTexture().image, W = CELL_W * COLS, H = CELL_H, data = new Uint8Array(W * H * 4);
   const lin = Float32Array.from({ length: 256 }, (_, v) => (v / 255) ** 2.2), w = CELL_W * SUPER, h = CELL_H * SUPER;
   SPECIES.forEach((kind, cell) => {
@@ -236,7 +236,7 @@ function portraitTexture() {
       data[o + 3] = 255 * full / (SUPER * SUPER);
     }
   });
-  portraits = new DataTexture(data, W, H, RGBAFormat);
+  const portraits = new DataTexture(data, W, H, RGBAFormat);
   portraits.colorSpace = SRGBColorSpace, portraits.magFilter = LinearFilter, portraits.minFilter = LinearMipmapLinearFilter, portraits.generateMipmaps = true, portraits.anisotropy = 2, portraits.needsUpdate = true;
   return portraits;
 }
@@ -314,11 +314,15 @@ export class TreeField {
   }
 
   /** onRegion(grupo, malha, total): para quem reduz a densidade das regiões distantes. */
-  build(onRegion = null) {
+  build(onRegion) { return finish(this.buildSteps(onRegion)); }
+
+  /** O mesmo, em etapas. */
+  *buildSteps(onRegion = null) {
     if (!this.trees.length) return this;
     const far = portraitMaterial(this.uFlora, this.light), quads = portraitGeometry(), leaf = leafMaterial(this.light);
     const rand = seeded(4407);
     for (const [group, list] of this.regions) {
+      yield;
       // embaralhadas: quem desenha só uma parte da região mostra um subconjunto espalhado
       for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
       const g = new BufferGeometry();
@@ -336,7 +340,11 @@ export class TreeField {
       group.add(mesh), onRegion?.(group, mesh, n);
     }
     this.cells = new Map();
-    this.trees.forEach((t, i) => { const k = Math.floor(t.x / GRID) * 100003 + Math.floor(t.z / GRID), l = this.cells.get(k); l ? l.push(i) : this.cells.set(k, [i]); });
+    for (let i = 0; i < this.trees.length; i++) {
+      if (!(i & 2047)) yield;
+      const t = this.trees[i], k = Math.floor(t.x / GRID) * 100003 + Math.floor(t.z / GRID), l = this.cells.get(k);
+      l ? l.push(i) : this.cells.set(k, [i]);
+    }
     const count = {};
     for (const t of this.trees) count[t.kind] = (count[t.kind] || 0) + 1;
     this.sets = {};
@@ -347,7 +355,8 @@ export class TreeField {
       this.parent.add(mesh);
       return mesh;
     });
-    if (this.shadowRadius) this.casters = new ShadowCasters(this.shadowKinds(), this.parent, this.shadowRadius);
+    yield;
+    if (this.shadowRadius) this.casters = yield* ShadowCasters.create(this.shadowKinds(), this.parent, this.shadowRadius);
     return this;
   }
 

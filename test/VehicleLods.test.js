@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight, Scene } from 'three';
+import { BoxGeometry, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight, Scene, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { VEHICLES } from '../src/vehicles/vehicles.config.js';
 import { LOD_ERRORS, attachLods, lodGeometry, lodsOf, mergeLods, setLods } from '../src/vehicles/GeometryLods.js';
 import { CarLod, ParkedCarsLod, levelFor, updateCarLods } from '../src/vehicles/CarLod.js';
-import { addVehicleLight, removeVehicleLight, vehicleLights } from '../src/core/VehicleLights.js';
+import { addVehicleLight, bindSiteLight, removeVehicleLight, useSiteLights, vehicleLights } from '../src/core/VehicleLights.js';
 import { roomLit } from '../src/environment/RoomLight.js';
 
 const FAR = LOD_ERRORS.length - 1;
@@ -181,12 +181,26 @@ test('carros estacionados usam o nível do mais próximo e ignoram as vagas vazi
   lod.dispose();
 });
 
-test('luzes só dos carros ficam em todas as passadas (o número de luzes não muda no meio do quadro)', () => {
-  const light = new PointLight(0xffffff, 5);
-  addVehicleLight(light);
-  assert.equal(light.layers.mask & 5, 5);
-  assert.ok(vehicleLights.has(light));
-  removeVehicleLight(light);
+test('luzes de um lugar (oficina, refletores) vão em uniforms: valem só na passada dos carros e batem com a conta do Three.js', () => {
+  const shader = { uniforms: {} }, point = new PointLight(0xffffff, 5, 13, 1.5), hemi = new HemisphereLight(0x8040ff, 0x102030, 2);
+  bindSiteLight(shader);
+  const U = shader.uniforms;
+  point.position.set(1, 2, 3), hemi.position.set(3, 4, 0);
+  addVehicleLight(point), addVehicleLight(hemi);
+  assert.equal(U.uSiteOn.value, 0);
+  useSiteLights(true);
+  assert.equal(U.uSiteOn.value, 1);
+  assert.deepEqual(U.uSiteLamp.value[0].toArray(), [1, 2, 3, 13]);
+  assert.deepEqual(U.uSiteLampColor.value[0].toArray(), [5, 5, 5, 1.5]);
+  assert.equal(U.uSiteLamp.value[1].w, 0);
+  // getHemisphereLightIrradiance: mix(chão, céu, 0,5 * dot(normal, direção) + 0,5)
+  for (const n of [new Vector3(0, 1, 0), new Vector3(1, 0, 0), new Vector3(-0.6, 0, 0.8)]) {
+    const w = 0.5 * n.dot(new Vector3(0.6, 0.8, 0)) + 0.5, got = n.clone().applyMatrix3(U.uSiteTilt.value).add(U.uSiteBase.value);
+    for (const [axis, c] of [['x', 'r'], ['y', 'g'], ['z', 'b']]) assert.ok(Math.abs(got[axis] - 2 * (hemi.groundColor[c] * (1 - w) + hemi.color[c] * w)) < 1e-9);
+  }
+  useSiteLights(false);
+  assert.equal(U.uSiteOn.value, 0);
+  removeVehicleLight(point), removeVehicleLight(hemi);
   assert.equal(vehicleLights.size, 0);
 });
 

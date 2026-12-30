@@ -14,7 +14,7 @@ import { buildRestaurant } from './RestRestaurant.js';
  * a ligação entre eles, o totem, os postes e o paisagismo. Tudo é somado em poucas malhas por material (Buf) e os objetos
  * repetitivos (árvores) são instanciados.
  */
-export function buildBuildings(cx) {
+export function* buildBuildings(cx) {
   const { M, B, box, cyl, plane } = cx;
   cx.extra = [];
   const A = createArch(cx);
@@ -33,9 +33,13 @@ export function buildBuildings(cx) {
     return m;
   };
 
+  yield;
   buildCanopy(cx, A);
+  yield;
   buildShop(cx, A);
+  yield;
   buildRestaurant(cx, A);
+  yield;
 
   // ================================================================ TOTEM e PLACAS
   const totem = (a, b) => {

@@ -1,7 +1,7 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial, MeshBasicMaterial, Color, DoubleSide, AdditiveBlending, CanvasTexture, SRGBColorSpace, ClampToEdgeWrapping } from 'three';
 import { createCanvasTexture, noiseFill } from '../../textures.js';
 import { seeded } from './DriftLayout.js';
-import { createGroundMaps, foliageMaterial, groundMaterial, markMaterial, tuftMaterial, wallMaterial } from './DriftGround.js';
+import { groundMapSteps, foliageMaterial, groundMaterial, markMaterial, tuftMaterial, wallMaterial } from './DriftGround.js';
 
 /**
  * Ferramentas de desenho da Ilha do Drift: materiais, malhas acumuladas (cor por vértice ou textura) e o atlas de placas.
@@ -213,7 +213,7 @@ export function drawLogo(g, w, h, { bg = BRAND.dark, sub = 'COMPLEXO DE DRIFT' }
   if (sub) g.fillStyle = BRAND.yellow, fitText(g, sub, w / 2, h * 0.9, w * 0.7, h * 0.13, 'bold {}px Arial, sans-serif');
 }
 
-function buildSigns() {
+function* buildSigns() {
   const A = new Atlas(2048), R = {};
   const board = (name, w, h, bg, fg, lines, opts = {}) => {
     R[name] = A.add(name, w, h, (g) => {
@@ -223,7 +223,9 @@ function buildSigns() {
       lines.forEach((t, i) => fitText(g, t, w / 2, h * (i + 0.5 + (lines.length > 1 ? (i ? -0.04 : 0.04) : 0.04)) / lines.length, w * 0.9, h * (opts.size ?? 0.62) / lines.length, opts.font));
     });
   };
+  yield;
   R.logo = A.add('logo', 1024, 256, (g, w, h) => drawLogo(g, w, h));
+  yield;
   R.logoWide = A.add('logoWide', 1000, 128, (g, w, h) => drawLogo(g, w, h, { sub: null }));
   SPONSORS.forEach(([t, bg, fg], i) => board('sp' + i, 500, 84, bg, fg, [t]));
   board('garage', 1024, 200, '#14161b', '#ffc91f', ['DRIFT GARAGE'], { size: 0.8 });
@@ -235,7 +237,9 @@ function buildSigns() {
   for (const [k, t, bg] of [['ft0', 'BURGER BOX', '#8e1f1a'], ['ft1', 'PASTEL & CALDO DE CANA', '#12543c'], ['ft2', 'AÇAÍ DA ILHA', '#5a1d73']]) board(k, 380, 84, bg, '#fff3c9', [t]);
   board('regras', 250, 170, '#f5f5f2', '#14161b', ['CAPACETE E CINTO', 'RESPEITE A SINALIZAÇÃO', 'BOA PISTA!'], { font: 'bold {}px Arial, sans-serif', size: 0.7, border: '#d8232a' });
   for (const n of ['1', '2', '3', '4']) board('zona' + n, 160, 84, '#ffc91f', '#14161b', ['ZONA ' + n]);
+  yield;
   R.checker = A.add('checker', 256, 64, (g, w, h) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) g.fillStyle = (i + j) % 2 ? '#111' : '#f5f5f2', g.fillRect(i * w / 16, j * h / 4, w / 16, h / 4); });
+  yield;
   R.solidDark = A.add('solidDark', 16, 16, (g, w, h) => { g.fillStyle = '#14161b', g.fillRect(0, 0, w, h); });
   return { texture: A.texture(), rects: R };
 }
@@ -254,7 +258,7 @@ function buildDecals() {
 }
 
 /** Todos os materiais e texturas do complexo (uma vez por mapa). */
-export function createDriftMaterials(hw) {
+export function* createDriftMaterials(hw) {
   const off = n => ({ polygonOffset: true, polygonOffsetFactor: n, polygonOffsetUnits: n });
   const rand = seeded(91), base = '#4d4b48';
   // só o grão e as emendas de cada piso: borracha, manchas e desgaste vêm do shader (DriftGround.js), sem repetição
@@ -263,12 +267,15 @@ export function createDriftMaterials(hw) {
     noiseFill(g, w, h, base, 16000, 0.07);
     g.strokeStyle = 'rgba(20,20,22,.4)', g.lineWidth = 1.2, g.beginPath(), g.moveTo(w / 2, 0), g.lineTo(w / 2, h), g.stroke();
   });
+  yield 'ilha: pisos';
   const plain = createCanvasTexture(512, 512, (g, w, h) => noiseFill(g, w, h, base, 16000, 0.09));
+  yield 'ilha: pisos';
   const street = createCanvasTexture(512, 512, (g, w, h) => {
     noiseFill(g, w, h, '#595754', 16000, 0.1);
     g.strokeStyle = 'rgba(25,25,28,.4)', g.lineWidth = 2;
     for (let k = 0; k < 5; k++) { let x = rand() * w, y = rand() * h; g.beginPath(), g.moveTo(x, y); for (let j = 0; j < 7; j++) g.lineTo(x += (rand() - 0.5) * 60, y += rand() * 30); g.stroke(); }
   });
+  yield 'ilha: pisos';
   const escape = createCanvasTexture(256, 512, (g, w, h) => {
     noiseFill(g, w, h, '#6b6e75', 9000, 0.09);
     g.fillStyle = 'rgba(38,92,176,.62)';
@@ -276,8 +283,11 @@ export function createDriftMaterials(hw) {
     g.fillStyle = 'rgba(240,240,236,.7)', g.fillRect(w - 10, 0, 10, h);
     for (let k = 0; k < 2600; k++) g.fillStyle = `rgba(80,82,88,${rand() * 0.5})`, g.fillRect(rand() * w, rand() * h, 3, 3);
   });
+  yield 'ilha: pisos';
   const gravel = createCanvasTexture(256, 256, (g, w, h) => { noiseFill(g, w, h, '#b9a57e', 9000, 0.16); });
+  yield 'ilha: pisos';
   const kerb = createCanvasTexture(32, 128, (g, w, h) => { g.fillStyle = '#b3262a', g.fillRect(0, 0, w, h / 2), g.fillStyle = '#dcdad0', g.fillRect(0, h / 2, w, h / 2); });
+  yield 'ilha: pisos';
   const grass = createCanvasTexture(512, 512, (g, w, h) => {
     g.fillStyle = '#5f7d42', g.fillRect(0, 0, w, h);
     for (let k = 0; k < 26; k++) {                                       // manchas que emendam nas bordas
@@ -289,22 +299,32 @@ export function createDriftMaterials(hw) {
     }
     for (let k = 0; k < 9000; k++) g.fillStyle = `hsla(${80 + rand() * 30},${28 + rand() * 18}%,${26 + rand() * 20}%,.7)`, g.fillRect(rand() * w, rand() * h, 2, 2 + rand() * 3);
   });
+  yield 'ilha: pisos';
   const pavers = createCanvasTexture(512, 512, (g, w, h) => {
     noiseFill(g, w, h, '#a9a498', 9000, 0.09);
     for (let i = 0; i < 16; i++) for (let j = 0; j < 8; j++) g.fillStyle = `rgba(${rand() < 0.5 ? '120,96,84' : '190,186,176'},${rand() * 0.3})`, g.fillRect(j * 64 + (i % 2) * 32, i * 32, 62, 30);
     g.strokeStyle = 'rgba(70,64,56,.45)', g.lineWidth = 2;
     for (let i = 0; i <= 16; i++) { g.beginPath(), g.moveTo(0, i * 32), g.lineTo(w, i * 32), g.stroke(); for (let j = 0; j < 8; j++) { const x = j * 64 + (i % 2) * 32; g.beginPath(), g.moveTo(x, i * 32), g.lineTo(x, i * 32 + 32), g.stroke(); } }
   });
+  yield 'ilha: pisos';
   const mesh = createCanvasTexture(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h), g.strokeStyle = 'rgba(205,210,216,.95)', g.lineWidth = 4, g.beginPath(), g.moveTo(0, 0), g.lineTo(w, h), g.moveTo(w, 0), g.lineTo(0, h), g.stroke(); });
   // assentos vistos de longe: cada um é um retângulo colorido com uma folga (x: 8 assentos)
+  yield 'ilha: pisos';
   const seats = createCanvasTexture(256, 64, (g, w, h) => {
     g.fillStyle = '#3a3d44', g.fillRect(0, 0, w, h);
     const colors = ['#1f55b5', '#1f55b5', '#1f55b5', '#e9e9e4', '#1f55b5', '#ffc91f', '#1f55b5', '#1a4796'];
     colors.forEach((c, i) => { g.fillStyle = c, g.fillRect(i * 32 + 3, 4, 26, h - 8), g.fillStyle = 'rgba(255,255,255,.14)', g.fillRect(i * 32 + 3, 4, 26, 8); });
   });
+  yield 'ilha: pisos';
   const tires = createCanvasTexture(64, 128, (g, w, h) => { g.fillStyle = '#16171a', g.fillRect(0, 0, w, h); for (let k = 0; k < 4; k++) g.fillStyle = '#050506', g.fillRect(0, k * 32, w, 5), g.fillStyle = 'rgba(255,255,255,.07)', g.fillRect(0, k * 32 + 12, w, 5); for (const k of [0, 2]) g.fillStyle = '#d9d9d6', g.fillRect(0, k * 32 + 6, w, 25), g.fillStyle = 'rgba(20,20,22,.35)', g.fillRect(0, k * 32 + 16, w, 3); });   // dois pneus de cada pilha são pintados (a cor vem da instância)
+  yield 'ilha: pisos';
   const glow = createCanvasTexture(128, 128, (g, w, h) => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,1)'), r.addColorStop(0.4, 'rgba(255,255,255,.35)'), r.addColorStop(1, 'rgba(255,255,255,0)'), g.fillStyle = r, g.fillRect(0, 0, w, h); });
-  const signs = buildSigns(), decals = buildDecals(), maps = createGroundMaps(), ground = (...a) => groundMaterial(maps, ...a);
+  yield;
+  const signs = yield* buildSigns();
+  yield 'ilha: placas';
+  const decals = buildDecals();
+  yield 'ilha: mapa do terreno';
+  const maps = yield* groundMapSteps(), ground = (...a) => groundMaterial(maps, ...a);
   const mat = {
     grass: ground('grass', { map: grass, roughness: 1 }, 0.55),
     beds: ground('grass', { map: grass, roughness: 1, ...off(-2.5) }, 0.55),

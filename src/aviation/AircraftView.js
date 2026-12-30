@@ -2,6 +2,7 @@ import {
   CanvasTexture, CircleGeometry, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, Quaternion, SRGBColorSpace, Vector3,
 } from 'three';
 import { RENDER_LAYERS } from '../utils/Constants.js';
+import { siteLit } from '../core/VehicleLights.js';
 import { aircraftConfig } from './aircraft.config.js';
 
 /**
@@ -107,6 +108,7 @@ export class AircraftView {
       if (!m) copies.set(o.material, m = o.material.clone()), m.color.copy(paint), this.owned.push(m), this.paints.push(m);
       o.material = m;
     });
+    this.model.traverse(o => { if (o.isMesh) siteLit(o.material); });
   }
 
   setColor(color) { for (const m of this.paints) m.color.set(color); }

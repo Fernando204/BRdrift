@@ -1,4 +1,5 @@
 import { BufferGeometry, BufferAttribute, Mesh } from 'three';
+import { finish } from '../../../core/streaming/Pacer.js';
 
 /** Vetor de números que cresce sozinho (sem os 8 bytes por número dos arrays comuns). */
 export class Grow {
@@ -39,13 +40,6 @@ const DRAPE_TOL = 0.008, DRAPE_MIN = 2, DRAPE_STEP = 2, DRAPE_GROWTH = 5;
 const ABS = '|abs';   // sufixo da chave interna dos baldes absolutos
 
 const DRAPE_SLICE = 128;          // triângulos entre uma parada e outra (~0,1 ms)
-
-/** Leva um gerador até o fim e devolve o resultado dele. */
-function finish(steps) {
-  let s;
-  do s = steps.next(); while (!s.done);
-  return s.value;
-}
 
 export class MeshBuckets {
   /**
@@ -117,7 +111,12 @@ export class MeshBuckets {
    * Cria as malhas. `materials[chave]` é o material; `options[chave]`: { detail: some no LOD distante,
    * shadow: recebe sombra (padrão true), order: renderOrder }.
    */
-  build(materials, options = {}, groups = {}, now = null) {
+  build(materials, options, groups, now) {
+    return finish(this.buildSteps(materials, options, groups, now));
+  }
+
+  /** O mesmo, em etapas. */
+  *buildSteps(materials, options = {}, groups = {}, now = null) {
     const groupOf = {};
     for (const [name, { layerOf }] of Object.entries(groups)) for (const k in layerOf) groupOf[k] = name;
     this.args = { materials, options, groups, groupOf };
@@ -125,10 +124,16 @@ export class MeshBuckets {
     // now(chunk) false: a região fica para depois (buildPending) — com relevo, drapear a cidade inteira é caro
     for (const [chunk, m] of this.buckets) {
       if (now && !now(chunk)) { this.pending.push(chunk); continue; }
-      meshes.push(...this.#buildChunk(chunk, m));
+      meshes.push(...(yield* this.#chunkSteps(chunk, m)));
       this.buckets.delete(chunk);
     }
     return meshes;
+  }
+
+  /** Falta montar alguma região a menos de `near` m de (x, z)? */
+  missing(x, z, near = 450) {
+    const close = c => Math.hypot(Math.max(c.minX - x, 0, x - c.maxX), Math.max(c.minZ - z, 0, z - c.maxZ)) <= near;
+    return (!!this.current && close(this.current.chunk)) || this.pending.some(close);
   }
 
   /**
@@ -163,11 +168,6 @@ export class MeshBuckets {
       }
     }
     return this.pending.length + (this.current ? 1 : 0);
-  }
-
-  /** Malhas de uma região, de uma vez. */
-  #buildChunk(chunk, m) {
-    return finish(this.#chunkSteps(chunk, m));
   }
 
   /**

@@ -192,11 +192,13 @@ export function mirrorClip(body, clip, name) {
  * Clipes da boate e da oficina para um corpo-base (masculino/feminino). Devolve { nome: clipe }.
  * `clips` são os clipes que o corpo já tem (idle, dance...).
  */
-export function clubClips(body, clips) {
+export function* clubClips(body, clips) {
   const out = {}, idle = clips.idle;
+  yield 'clipes da boate';
   if (clips.dance) out.danceMirror = mirrorClip(body, clips.dance, 'Dance_Mirror');
 
   // "quica" no tempo forte, punhos subindo alternados na altura do peito, cabeça marcando o ritmo
+  yield 'clipes da boate';
   out.danceBounce = bakeClip(body, 'Dance_Bounce', 4 * BEAT * 2, idle, (p, t) => {
     const down = onBeat(t), sway = Math.sin(TAU * t / (2 * BEAT));
     p.hips(0.03 * sway, -0.06 * down, 0);
@@ -212,6 +214,7 @@ export function clubClips(body, clips) {
   });
 
   // balanço de um lado para o outro (peso passando de uma perna à outra), braços soltos, giro do tronco
+  yield 'clipes da boate';
   out.danceSway = bakeClip(body, 'Dance_Sway', 4 * BEAT * 2, idle, (p, t) => {
     const s = Math.sin(TAU * t / (2 * BEAT)), c = Math.cos(TAU * t / (2 * BEAT)), down = onBeat(t);
     p.hips(0.07 * s, -0.035 - 0.025 * down, 0.015 * c);
@@ -226,6 +229,7 @@ export function clubClips(body, clips) {
   });
 
   // mãos para o alto, balançando de um lado para o outro, pulinhos no tempo
+  yield 'clipes da boate';
   out.danceHandsUp = bakeClip(body, 'Dance_HandsUp', 4 * BEAT * 2, idle, (p, t) => {
     const s = Math.sin(TAU * t / (4 * BEAT)), down = onBeat(t);
     p.hips(0.02 * s, -0.05 * down, 0);
@@ -242,10 +246,11 @@ export function clubClips(body, clips) {
 }
 
 /** Clipes de trabalho (DJ e bartender), assados num corpo-base. */
-export function staffClips(body, clips) {
+export function* staffClips(body, clips) {
   const out = {}, idle = clips.idle;
   // DJ: inclinado sobre os toca-discos; mão esquerda no prato (scratch), direita no mixer e, a cada
   // compasso, para o alto; cabeça e corpo no ritmo. Mãos à altura do tampo (1,17 m do piso do palco).
+  yield 'clipes da boate';
   out.djMix = bakeClip(body, 'DJ_Mix', 16 * BEAT, idle, (p, t) => {
     const down = onBeat(t), bar = t % (8 * BEAT);
     p.hips(0, -0.035 * down, -0.02);
@@ -261,6 +266,7 @@ export function staffClips(body, clips) {
   });
 
   // bartender: coqueteleira (as duas mãos juntas na frente do peito, sacudindo)
+  yield 'clipes da boate';
   out.bartendShake = bakeClip(body, 'Bartend_Shake', 4 * BEAT, idle, (p, t) => {
     const k = Math.sin(TAU * 2.5 * t), center = new Vector3(0.02, 1.3 + 0.07 * k, 0.27 + 0.03 * k);
     p.rotate('spine_02', Y, 0.08 * k);
@@ -270,6 +276,7 @@ export function staffClips(body, clips) {
   });
 
   // bartender: passando o pano no balcão (círculos) com a outra mão apoiada
+  yield 'clipes da boate';
   out.bartendWipe = bakeClip(body, 'Bartend_Wipe', 2, idle, (p, t) => {
     const a = TAU * t;
     p.rotate('spine_01', X, 0.2);

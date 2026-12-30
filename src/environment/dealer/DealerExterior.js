@@ -55,14 +55,19 @@ export class DealerExterior {
     return [[p.x, p.z, 9, 0, 100]];
   }
 
-  build() {
+  *buildSteps() {
     const chunk = this.map.chunks.at(L.x, L.z);
     this.root.position.y = this.map.siteY?.(L.x, L.z) ?? 0;   // relevo: na cota do sítio
     chunk.group.add(this.root);
+    yield;
     this.#ground();
+    yield;
     this.#shell();
+    yield;
     this.#facade();
+    yield;
     this.#interior();
+    yield;
     this.#spots();
     for (const mesh of this.detail) chunk.detail.push(mesh);
     this.lighting.setNight(false);

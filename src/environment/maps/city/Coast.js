@@ -158,17 +158,26 @@ export class Coast {
   }
 
   // ------------------------------------------------------------------ construção
-  build() {
+  *buildSteps() {
     const g = this.map.group;
     this.#buildSea(g);
+    yield;
     this.#buildSand(g);
+    yield;
     this.#buildSeawall(g);
+    yield;
     this.#buildPier(g);
+    yield;
     this.#buildBoat(g);
+    yield;
     this.#buildPalms(g);
+    yield;
     this.#buildBeachStuff(g);
+    yield;
     this.#buildHills(g);
+    yield;
     this.#buildLighthouse(g);
+    yield;
   }
 
   /** Depois do freezeStatic do mapa: o que se mexe volta a atualizar a matriz. */

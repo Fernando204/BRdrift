@@ -1,6 +1,7 @@
 import { DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial, RGBAFormat } from 'three';
 import { noiseTexture } from '../../surfaces.js';
 import { foliageTexture } from '../../flora.js';
+import { finish } from '../../../core/streaming/Pacer.js';
 import { litMaterial, patchLit } from './DriftKit.js';
 import { INNER_TREES, LINKS, PAD, PAVED, linkMargin, ring, surfaceKind, toPolar } from './DriftLayout.js';
 
@@ -19,9 +20,10 @@ export const MASK_AREA = Object.freeze({ u: -240, v: 200, size: 480 });
  * Mapa do terreno: R o quanto se está perto do encontro de pavimento com terra (terra batida, poeira), G borracha nas ligações,
  * B chão sem grama ao pé das árvores. kinds: o piso em cada ponto (para plantar as touceiras).
  */
-function groundMask() {
+function* groundMask() {
   const N = MASK, { u: u0, v: v0, size } = MASK_AREA, cell = size / N, paved = new Float32Array(N * N), kinds = new Array(N * N), data = new Uint8Array(N * N * 4);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    if (!i && !(j & 7)) yield;
     const u = u0 + (i + 0.5) * cell, v = v0 + (j + 0.5) * cell, k = surfaceKind(u, v), at = j * N + i;
     kinds[at] = k, paved[at] = k && PAVED[k] ? 1 : 0;
     if (k !== 'pista') continue;
@@ -39,7 +41,9 @@ function groundMask() {
     }
     return out;
   };
-  const soft = blur(blur(blur(blur(paved, 1, 0), 0, 1), 1, 0), 0, 1);
+  let soft = paved;
+  for (const [dx, dy] of [[1, 0], [0, 1], [1, 0], [0, 1]]) yield, soft = blur(soft, dx, dy);
+  yield;
   for (let i = 0; i < N * N; i++) data[i * 4] = 255 * Math.min(1, 4 * soft[i] * (1 - soft[i])), data[i * 4 + 3] = 255;
   for (const t of INNER_TREES) {
     const x = (t.u - u0) / cell - 0.5, y = (t.v - v0) / cell - 0.5;
@@ -52,14 +56,16 @@ function groundMask() {
   return { data, kinds, cell };
 }
 
-export function createGroundMaps() {
+export const createGroundMaps = () => finish(groundMapSteps());
+/** O mesmo, em etapas. */
+export function* groundMapSteps() {
   const make = (data, n) => {
     const t = new DataTexture(data, n, n, RGBAFormat);
     t.magFilter = LinearFilter, t.minFilter = LinearMipmapLinearFilter, t.generateMipmaps = true, t.anisotropy = 4;
     t.needsUpdate = true;
     return t;
   };
-  const mask = groundMask();
+  const mask = yield* groundMask();
   return { noise: noiseTexture(), mask: make(mask.data, MASK), kinds: mask.kinds, cell: mask.cell };
 }
 

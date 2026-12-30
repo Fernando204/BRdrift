@@ -1,5 +1,6 @@
 import { ShapeUtils, Vector2 } from 'three';
 import { MeshBuckets } from './MeshBuckets.js';
+import { finish } from '../../../core/streaming/Pacer.js';
 import { ROAD_Y } from './Curbs.js';
 
 const vtx = MeshBuckets.vertex, quad = MeshBuckets.quad, tri = MeshBuckets.tri;
@@ -19,9 +20,14 @@ export class StreetSurfaces {
   }
 
   /** Asfalto das vias e acostamento das estradas rurais. */
-  buildRoads(buckets) {
+  buildRoads(buckets) { finish(this.roadSteps(buckets)); }
+
+  /** O mesmo, em etapas (como os outros *Steps daqui). */
+  *roadSteps(buckets) {
+    let slice = 0;
     const L = this.D.larguras, layer = alignedLayers(this.roads);
     for (const r of this.roads) {
+      if (!(++slice & 7)) yield;
       const hw = L[r.c];
       if (r.c === 9) continue;                       // viaduto: o tabuleiro é de Viaducts.js
       if (r.c === 7) { ribbon(buckets, r.P, hw, 0.034 + layer.get(r) * 0.0008, 'pav3', false); continue; }
@@ -34,9 +40,13 @@ export class StreetSurfaces {
   }
 
   /** Sinalização horizontal (some no LOD distante). */
-  buildMarkings(buckets) {
+  buildMarkings(buckets) { finish(this.markingSteps(buckets)); }
+
+  *markingSteps(buckets) {
+    let slice = 0;
     const L = this.D.larguras;
     for (const r of this.roads) {
+      if (!(++slice & 15)) yield;
       if (r.c === 10) {                              // canteiro central: duas pistas, cada uma com duas faixas
         const line = polyline(r.P), s0 = r.trim0 + 0.5, s1 = line.total - r.trim1 - 0.5, hw = L[10];
         if (s1 - s0 > 6) for (const e of [-1, 1]) {
@@ -64,6 +74,7 @@ export class StreetSurfaces {
     // faixas de pedestres (zebras): listras no sentido da via, atravessando-a
     const F = this.D.faixas || [];
     for (let k = 0; k < F.length; k += 5) {
+      if (!(++slice & 63)) yield;
       const x = F[k] / 10, z = F[k + 1] / 10, a = F[k + 2] / 10 * Math.PI / 180, hw = F[k + 3] / 10, w = F[k + 4] / 10;
       const ux = Math.cos(a), uz = Math.sin(a), vx = -uz, vz = ux;
       const n = Math.max(3, Math.floor((2 * hw - 0.5) / 0.9)), start = -(n - 1) / 2 * 0.9;
@@ -76,6 +87,7 @@ export class StreetSurfaces {
     // linhas de retenção e "PARE"
     const T = this.D.retencao || [];
     for (let k = 0; k < T.length; k += 5) {
+      if (!(++slice & 63)) yield;
       const x = T[k] / 10, z = T[k + 1] / 10, a = T[k + 2] / 10 * Math.PI / 180, hl = T[k + 3] / 10, pare = T[k + 4];
       const dx = Math.cos(a), dz = Math.sin(a);
       // a linha atravessa a meia pista (perpendicular à via), 40 cm de espessura
@@ -101,9 +113,13 @@ export class StreetSurfaces {
    * cada um com a lateral até o chão (#skirts).
    * Registra as áreas para a consulta de altura (`plates`).
    */
-  buildPlazas(buckets, plates) {
+  buildPlazas(buckets, plates) { finish(this.plazaSteps(buckets, plates)); }
+
+  *plazaSteps(buckets, plates) {
+    let slice = 0;
     const q = {}, lawns = [], paved = [];
     for (const rec of this.D.areas || []) {
+      if (!(++slice & 7)) yield;
       const pts = [];
       let x = rec[1], z = rec[2];
       pts.push(x / 10, z / 10);
@@ -142,6 +158,7 @@ export class StreetSurfaces {
     }
     // calçadões do OpenStreetMap (triângulos prontos)
     for (const t of this.D.pracas || []) {
+      yield;
       const edges = [];
       const b = buckets.at(t[0] / 10, t[1] / 10, 'pracaPiso');
       for (let k = 0; k < t.length; k += 6) {
@@ -154,8 +171,11 @@ export class StreetSurfaces {
       }
       paved.push(edges);
     }
-    for (const edges of paved) this.#skirts(buckets, plates, edges, ROAD_Y + 0.15);
-    for (const [P, h] of lawns) this.#skirts(buckets, plates, [P], h);
+    for (const edges of paved) this.#skirts(buckets, plates, edges, ROAD_Y + 0.15), yield;
+    for (const [P, h] of lawns) {
+      if (!(++slice & 7)) yield;
+      this.#skirts(buckets, plates, [P], h);
+    }
   }
 
   /**
@@ -196,10 +216,13 @@ export class StreetSurfaces {
  * (boate, oficina, residência: têm o próprio chão), via reject(x, z).
  * @returns quantas quadras ganharam piso
  */
-export function buildBlocks(curbs, buckets, plates, reject) {
+export function buildBlocks(curbs, buckets, plates, reject) { return finish(blockSteps(curbs, buckets, plates, reject)); }
+
+export function* blockSteps(curbs, buckets, plates, reject) {
   const { X, Z, HC, NX, NZ, first, count, closed } = curbs;
   let made = 0;
   for (let c = 0; c < first.length; c++) {
+    if (!(c & 7)) yield;
     const f = first[c], n = count[c];
     if (!closed[c] || n < 4) continue;
     const pts = [];

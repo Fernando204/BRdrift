@@ -19,6 +19,7 @@ const SLOW = 1.6;                       // m/s: parado o bastante para descer e 
 const CEILING = 1500;                   // m acima do aeroporto: o avião para de subir
 const WARN_BORDER = 900;                // m antes do fim do espaço aéreo em que o HUD mostra para onde se vai
 const WRECK_TIME = 2.6;                 // s vendo a queda antes do resgate
+const PREPARE_S = 50;           // s antes do limite do espaço aéreo: a cidade do rumo começa a ser preparada
 const CRASH_TEXT = { agua: 'O avião caiu na água', pouso: 'Pouso duro demais: o trem não aguentou', obstaculo: 'O avião bateu', chao: 'O avião bateu no chão' };
 const VIEW = { low: 1300, medium: 2000, high: 2400 };       // m: até onde se vê voando alto
 const _p = new Vector3(), _d = new Vector3();
@@ -42,6 +43,7 @@ export class Aviation {
     this.busy = false;
     this.wreck = null;
     this.wanted = null;                  // destino escolhido (id da cidade) ou null: pelo rumo
+    this.prepareAt = 0;                  // ms: quando a próxima cidade pode voltar a ser preparada
     this.state = { x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, groundY: 0 };       // para a câmera, os mapas e as sombras
     this.look = { engine: false, throttle: 0, gear: 1, flaps: 0, surfaces: { pitch: 0, roll: 0, yaw: 0 }, spin: [0, 0, 0], compress: [0, 0, 0], steer: 0 };
     this.readings = { kmh: 0, altitude: 0, vs: 0, power: 0, heading: 0, pitch: 0, bank: 0, gear: 'fixo', flaps: 0, target: null, warning: '' };
@@ -463,9 +465,15 @@ export class Aviation {
   // ------------------------------------------------------------------ voo entre cidades
   #border() {
     const f = this.plane.flight, A = this.airport, r = Math.hypot(f.pos.x, f.pos.z), g = this.game;
-    if (r < A.site.airspace || this.traveling) return;
-    const out = f.vel.x * f.pos.x + f.vel.z * f.pos.z > 0;
-    if (!out) return;
+    if (this.traveling) return;
+    const outward = (f.vel.x * f.pos.x + f.vel.z * f.pos.z) / (r || 1);
+    if (outward <= 0) return;
+    if (r < A.site.airspace) {
+      const now = performance.now();
+      if ((A.site.airspace - r) / outward > PREPARE_S || now < this.prepareAt || g.reconnector.active) return;
+      this.prepareAt = now + 4000;                            // (a curva muda o destino: não troca a cada quadro)
+      return void g.streamer.prepare(this.wanted || destinationFor(g.world.mapId, f.heading), null, true);
+    }
     if (g.reconnector.active) {                               // sem conexão o outro mapa não carregaria: meia-volta
       f.launch(f.pos.x * 0.96, f.pos.y, f.pos.z * 0.96, Math.atan2(-f.pos.x, -f.pos.z), Math.max(f.speed, f.config.speeds.cruise * 0.8), 0);
       g.flashScreen(), g.hud.message('Sem conexão: os voos entre cidades voltam com a internet', 3);

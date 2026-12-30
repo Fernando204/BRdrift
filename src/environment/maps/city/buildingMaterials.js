@@ -1,6 +1,7 @@
 import { MeshStandardMaterial, CanvasTexture, SRGBColorSpace, ClampToEdgeWrapping } from 'three';
 import { NOISE_GLSL } from './cityMaterials.js';
 import { noiseTexture } from '../../surfaces.js';
+import { sharedTexture } from '../../textures.js';
 
 /**
  * Materiais das construções. Tudo é desenhado no shader a partir das medidas de cada instância (a escala
@@ -328,7 +329,7 @@ export const SIGNS = [
 export const SIGN_SUPER = 27, SIGN_PARKING = 28, SIGN_SALE = 29, SIGN_WHOLESALE = 31;
 
 /** Atlas 4 x 16 dos letreiros e o material (só a face da frente usa o atlas; acende à noite). */
-export function createSignMaterial(nightUniform) {
+function signAtlas() {
   const canvas = document.createElement('canvas');
   canvas.width = 1024, canvas.height = 2048;
   const g = canvas.getContext('2d');
@@ -346,9 +347,13 @@ export function createSignMaterial(nightUniform) {
   tex.colorSpace = SRGBColorSpace;
   tex.wrapS = tex.wrapT = ClampToEdgeWrapping;
   tex.anisotropy = 4;
+  return tex;
+}
+
+export function createSignMaterial(nightUniform) {
+  const tex = sharedTexture('letreiros', signAtlas);
   const mat = new MeshStandardMaterial({ roughness: 0.55, metalness: 0, emissive: 0xffffff, emissiveIntensity: 0 });
   mat.userData.atlas = tex;
-  mat.addEventListener('dispose', () => tex.dispose());   // é um uniforme: disposeObject3D não a encontraria
   mat.onBeforeCompile = sh => {
     sh.uniforms.uNight = nightUniform;
     sh.uniforms.uAtlas = { value: tex };

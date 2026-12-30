@@ -2,7 +2,7 @@ import {
   MeshStandardMaterial, MeshBasicMaterial, DoubleSide, AdditiveBlending, CanvasTexture, SRGBColorSpace, RepeatWrapping,
   DataArrayTexture, LinearFilter, LinearMipmapLinearFilter,
 } from 'three';
-import { createCanvasTexture } from '../../textures.js';
+import { createCanvasTexture, sharedTexture } from '../../textures.js';
 import { SURFACE_GLSL, lightPool, noiseTexture, surface } from '../../surfaces.js';
 
 /**
@@ -235,9 +235,7 @@ function patchGround(mat, { world = 0, kind = 'calcada', patches = 0, wear = 0.5
  */
 export function createGroundMaterials() {
   const tex = (name, size, repeat = 1) => {
-    const t = createCanvasTexture(size, size, TEX[name]);
-    t.repeat.set(repeat, repeat);
-    return t;
+    return sharedTexture(`chao-${name}-${repeat}`, () => createCanvasTexture(size, size, TEX[name], repeat, repeat));
   };
   const ground = (map, offset, opts = {}, extra = {}) => patchGround(new MeshStandardMaterial(Object.assign({
     map, roughness: 0.93, metalness: 0, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset,
@@ -282,25 +280,7 @@ export function createGroundArrayMaterial(M, keys) {
     if (i < 0) i = mats.push(m) - 1;
     layerOf[k] = i;
   }
-  const N = mats.length, data = new Uint8Array(S * S * 4 * N);
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const g = cv.getContext('2d', { willReadFrequently: true });
-  mats.forEach((m, i) => {
-    g.clearRect(0, 0, S, S);
-    g.drawImage(m.map.image, 0, 0, S, S);
-    const px = g.getImageData(0, 0, S, S).data, row = S * 4;
-    // a CanvasTexture sobe com flipY: inverte as linhas para a UV bater com a do material original
-    for (let y = 0; y < S; y++) data.set(px.subarray((S - 1 - y) * row, (S - y) * row), (i * S + y) * row);
-  });
-  const tex = new DataArrayTexture(data, S, S, N);
-  tex.colorSpace = SRGBColorSpace;
-  tex.wrapS = tex.wrapT = RepeatWrapping;
-  tex.magFilter = LinearFilter;
-  tex.minFilter = LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
+  const N = mats.length, tex = sharedTexture('chao-camadas-' + keys.join('-'), () => groundLayers(mats, S));
   const first = mats[0];
   const mat = new MeshStandardMaterial({
     roughness: 1, metalness: 0, vertexColors: true,
@@ -349,24 +329,44 @@ varying float vLayer;
       roughnessFactor = uRough[gL];`);
   };
   mat.customProgramCacheKey = () => 'chao-camadas-' + mats.map(m => m.userData.ground.kind).join('-');
-  mat.addEventListener('dispose', () => tex.dispose());   // é um uniforme: disposeObject3D não a encontraria
-  // as texturas originais não são mais usadas
-  for (const m of mats) m.map.dispose();
   return { material: mat, layerOf };
+}
+
+/** As texturas dos materiais do chão, uma por camada. */
+function groundLayers(mats, S) {
+  const N = mats.length, data = new Uint8Array(S * S * 4 * N), cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  mats.forEach((m, i) => {
+    g.clearRect(0, 0, S, S);
+    g.drawImage(m.map.image, 0, 0, S, S);
+    const px = g.getImageData(0, 0, S, S).data, row = S * 4;
+    // a CanvasTexture sobe com flipY: inverte as linhas para a UV bater com a do material original
+    for (let y = 0; y < S; y++) data.set(px.subarray((S - 1 - y) * row, (S - y) * row), (i * S + y) * row);
+  });
+  const tex = new DataArrayTexture(data, S, S, N);
+  tex.colorSpace = SRGBColorSpace;
+  tex.wrapS = tex.wrapT = RepeatWrapping;
+  tex.magFilter = LinearFilter;
+  tex.minFilter = LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 /** Pinturas da via: um material com cor por vértice (faixas, zebras) e um com as palavras (PARE...). */
 export function createMarkingMaterials() {
-  const dash = createCanvasTexture(16, 128, (g, w, h) => {
+  const dash = sharedTexture('pintura-faixa', () => createCanvasTexture(16, 128, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     const r = rng(31);
     g.fillStyle = '#fff', g.fillRect(0, 0, w, h * 0.5);
     for (let k = 0; k < 120; k++) g.clearRect(r() * w, r() * h * 0.5, 1.5, 1.5);   // tinta gasta
-  });
+  }));
   const paint = new MeshStandardMaterial({
     map: dash, vertexColors: true, alphaTest: 0.5, roughness: 0.62, polygonOffset: true, polygonOffsetFactor: -9, polygonOffsetUnits: -9,
   });
-  const words = createCanvasTexture(512, 128, (g, w, h) => {
+  const words = sharedTexture('pintura-palavras', () => createCanvasTexture(512, 128, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.fillStyle = '#fff', g.textAlign = 'center', g.textBaseline = 'middle';
     // cada palavra numa faixa de 128 x 128 (esticada no chão, como a pintura de verdade)
@@ -376,7 +376,7 @@ export function createMarkingMaterials() {
       g.fillText(t, 0, 0);
       g.restore();
     });
-  });
+  }));
   words.wrapS = words.wrapT = 1001;   // ClampToEdgeWrapping
   const text = new MeshStandardMaterial({
     map: words, alphaTest: 0.5, roughness: 0.62, polygonOffset: true, polygonOffsetFactor: -9, polygonOffsetUnits: -9,
@@ -407,11 +407,11 @@ export function pullTowardCamera(material, meters) {
 }
 
 export function createLightPoolMaterial() {
-  const t = createCanvasTexture(128, 128, (g, w, h) => {
+  const t = sharedTexture('poca-de-luz', () => createCanvasTexture(128, 128, (g, w, h) => {
     const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
     gr.addColorStop(0, 'rgba(255,220,168,0.62)'), gr.addColorStop(0.25, 'rgba(255,212,156,0.45)'), gr.addColorStop(0.6, 'rgba(255,200,138,0.15)'), gr.addColorStop(1, 'rgba(255,190,120,0)');
     g.fillStyle = gr, g.fillRect(0, 0, w, h);
-  });
+  }));
   return lightPool(new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.95, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }));
 }
 

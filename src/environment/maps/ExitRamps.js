@@ -54,10 +54,13 @@ export class Exit {
   }
 
   // ------------------------------------------------------------------ construção
-  build() {
+  *build() {
     const group = this.group = new Group();
+    yield;
     this.inter.build(group);
+    yield;
     this.tunnel.build();
+    yield;
     group.add(this.pedestal());
     this.hw.group.add(group);
   }

@@ -31,13 +31,13 @@ export class RaceStarts {
   // ------------------------------------------------------------------ ganchos do CityMap
   /** Construções e árvores geradas não nascem em cima dos pilares. */
   blocks(x, z, r) {
-    for (const s of this.list) {
-      if (s.indoor) continue;
-      for (const side of [-1, 1]) {
-        const px = s.x + Math.cos(s.h) * side * (s.w + SIDE), pz = s.z - Math.sin(s.h) * side * (s.w + SIDE);
-        if (Math.hypot(x - px, z - pz) < r + 1.5) return true;
-      }
+    if (!this.pillars) {                       // as largadas não saem do lugar: a conta é feita uma vez (a montagem pergunta milhares)
+      this.pillars = [];
+      for (const s of this.list) if (!s.indoor) for (const side of [-1, 1])
+        this.pillars.push(s.x + Math.cos(s.h) * side * (s.w + SIDE), s.z - Math.sin(s.h) * side * (s.w + SIDE));
     }
+    const P = this.pillars, R2 = (r + 1.5) ** 2;
+    for (let i = 0; i < P.length; i += 2) if ((x - P[i]) ** 2 + (z - P[i + 1]) ** 2 < R2) return true;
     return false;
   }
 

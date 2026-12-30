@@ -37,6 +37,15 @@ class Manager {
     this.list.delete(c);
   }
 
+  /** Mapa guardado fora da cena: os personagens dele não gastam nada até ele voltar. */
+  sleep(group, asleep) {
+    for (const c of this.list) {
+      let o = c.root;
+      while (o && o !== group) o = o.parent;
+      if (o) c.asleep = asleep;
+    }
+  }
+
   /** Distância máxima em que personagens aparecem (acompanha a distância de visão/neblina). */
   setViewDistance(d) {
     this.farLimit = Math.min(FAR, d * 0.8);
@@ -49,7 +58,7 @@ class Manager {
     const cam = camera.position, viewer = cam, st = this.stats;
     st.total = this.list.size, st.animated = st.lod0 = st.lod1 = st.hidden = 0;
     for (const c of this.list) {
-      if (!c.model) continue;
+      if (!c.model || c.asleep) continue;
       c.root.getWorldPosition(_pos);
       const d = _pos.distanceTo(cam);
       const local = c.alwaysNear;                 // o personagem do jogador: sempre completo

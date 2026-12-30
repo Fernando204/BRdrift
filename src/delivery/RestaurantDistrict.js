@@ -86,9 +86,9 @@ export class RestaurantDistrict {
       { u0: -e.site.w / 2, u1: e.site.w / 2, v0: 0, v1: e.site.d }, drivewayOf(e.site)));
   }
 
-  build() {
+  *buildSteps() {
     const M = this.materials = createRestaurantMaterials(this.lighting);
-    for (const e of this.list) this.#buildOne(e, M);
+    for (const e of this.list) yield, this.#buildOne(e, M);
     this.lighting.setNight(false);
   }
 

@@ -42,8 +42,16 @@ export class AirportBuildings {
       fundo: new MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
       luz: new MeshBasicMaterial({ vertexColors: true }), noite: new MeshBasicMaterial({ color: 0x3a3d3f }),
     };
-    this.hangars = L.hangars.map(h => this.#hangar(h, hangarColors(S)));
+  }
+
+  /** Em etapas (o Airport chama logo depois de criar). */
+  *buildSteps() {
+    const L = this.layout, S = L.site;
+    this.hangars = [];
+    for (const h of L.hangars) yield, this.hangars.push(this.#hangar(h, hangarColors(S)));
+    yield;
     this.shop = this.#shop(shopColors(S));
+    yield;
     this.places = [...this.hangars, this.shop];
     this.lightLevel = 1, this.tint = 0;
     this.setDaylight(1, 0);

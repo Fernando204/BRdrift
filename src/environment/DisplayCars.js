@@ -1,6 +1,13 @@
 import { vehicleConfig } from '../vehicles/registry.js';
 import { createVehicle } from '../vehicles/createVehicle.js';
 
+/** Leva à GPU, em segundo plano, um carro que vai aparecer na rua: na cena antes disso, o quadro esperaria cada shader dele. */
+export function prepareCar(game, vehicle) {
+  if (!game.world?.renderer) return null;
+  vehicle.lod?.prepare();
+  return game.world.prepareInStreet('carro', vehicle.root);
+}
+
 /**
  * Carros parados de enfeite com a aparência completa (pintura por peça, body-kit, rodas, altura e neon):
  * os da vitrine da concessionária e os guardados nos boxes das garagens. Cada um é um Vehicle "remoto"
@@ -11,12 +18,17 @@ import { createVehicle } from '../vehicles/createVehicle.js';
  * quem saiu é descartado e quem entrou é carregado (assíncrono).
  */
 export class DisplayCars {
-  /** @param sceneOf () => cena onde os carros ficam (padrão: a do mapa) */
-  constructor(game, sceneOf = null) {
+  /**
+   * @param sceneOf () => cena onde os carros ficam (padrão: a do mapa)
+   * @param prepare (vehicle) => promessa: leva o carro à GPU antes de ele aparecer (padrão: para a rua). Entram um por vez
+   */
+  constructor(game, sceneOf = null, prepare = v => prepareCar(game, v)) {
     this.game = game;
     this.sceneOf = sceneOf;
     this.items = new Map();       // chave -> { carId, sig, vehicle, pose, token }
     this.night = false;
+    this.prepare = prepare;
+    this.turn = Promise.resolve();
   }
 
   get vehicles() { return this.game.vehicles; }
@@ -39,7 +51,8 @@ export class DisplayCars {
       if (!cur) {
         cur = { carId: it.carId, sig, vehicle: null, pose: null, look: it.look, token: {}, scale: it.scale || 1, shadow: it.shadow !== false };
         this.items.set(it.key, cur);
-        this.#load(it.key, cur);
+        const key = it.key, item = cur;
+        this.turn = this.turn.then(() => this.#load(key, item)).catch(err => console.warn('Carro exposto:', err));
       } else if (cur.sig !== sig) {
         cur.sig = sig;
         cur.look = it.look;
@@ -73,10 +86,16 @@ export class DisplayCars {
 
   get count() { return this.items.size; }
   /** Carro de uma vaga: { carId, vehicle (null enquanto carrega), pose: { state } }. */
+  /** Espera o carro de uma vaga aparecer (no máximo `ms`). */
+  async shown(key, ms) {
+    for (const end = performance.now() + ms; performance.now() < end && this.items.get(key)?.ready === undefined;) await new Promise(r => setTimeout(r, 20));
+  }
+
   get(key) { return this.items.get(key) || null; }
   get loaded() { return [...this.items.values()].filter(c => c.vehicle).length; }
 
   async #load(key, cur) {
+    if (this.items.get(key) !== cur) return;          // saiu da lista antes da vez dele
     const token = cur.token, id = cur.carId;
     let gltf;
     try {
@@ -95,7 +114,13 @@ export class DisplayCars {
     (this.sceneOf?.() || this.game.scene).add(v.root);
     if (cur.pose) v.update(0, cur.pose), cur.posed = true;
     if (!cur.shadow) v.setCastShadow(false);
+    v.root.visible = false;                 // aparece pronto: na cena antes disso, o quadro esperaria os shaders dele
+    try { await this.prepare(v); } catch { /* compila ao aparecer */ }
+    v.root.visible = true;
+    cur.ready = true;
   }
+
+  drop(key) { this.#drop(key); }
 
   #drop(key) {
     const cur = this.items.get(key);

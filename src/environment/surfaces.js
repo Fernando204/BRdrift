@@ -1,3 +1,4 @@
+import { sharedTexture } from './textures.js';
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, RepeatWrapping } from 'three';
 
 /**
@@ -37,15 +38,13 @@ export function noisePixels() {
   return data;
 }
 
-let noise = null;
-/** O ruído de todos os materiais (uma textura só). Se um mapa a descartar ao sair, ela sobe de novo no próximo uso. */
-export function noiseTexture() {
-  if (noise) return noise;
-  noise = new DataTexture(noisePixels(), NOISE, NOISE, RGBAFormat);
+/** O ruído de todos os materiais (uma textura só). */
+export const noiseTexture = () => sharedTexture('ruido', () => {
+  const noise = new DataTexture(noisePixels(), NOISE, NOISE, RGBAFormat);
   noise.magFilter = LinearFilter, noise.minFilter = LinearMipmapLinearFilter, noise.generateMipmaps = true, noise.anisotropy = 4;
   noise.wrapS = noise.wrapT = RepeatWrapping, noise.needsUpdate = true;
   return noise;
-}
+});
 
 /**
  * Funções comuns dos shaders. g: posição no mundo (x, z), em metros. sRuidos(g) vem primeiro: nA manchas de ~90 m,

@@ -3,6 +3,7 @@ import { Character } from '../../characters/Character.js';
 import { Appearance } from '../../characters/Appearance.js';
 import { characterLibrary } from '../../characters/CharacterLibrary.js';
 import { angleDiff } from '../../utils/MathUtils.js';
+import { finish } from '../../core/streaming/Pacer.js';
 import { interiorFloorAt, mulberry32 } from './ClubLayout.js';
 import { collideInterior } from './ClubInterior.js';
 import {
@@ -115,7 +116,12 @@ export class ClubCrowd {
    * a população online é fixa entre clientes e independente da qualidade gráfica.
    * arriving: o jogador está dentro (todo mundo entra pela porta, aos poucos); senão já estão nos lugares.
    */
-  open({ hour = null, arriving = false } = {}) {
+  open(options) {
+    finish(this.openSteps(options));
+  }
+
+  /** O mesmo em etapas (Pacer), uma pessoa por vez. Fechar ou esvaziar a boate no meio interrompe a criação. */
+  *openSteps({ hour = null, arriving = false } = {}) {
     if (this.isOpen && !this.leaving) return;
     this.dispose(false);
     this.random = this.seed === null ? Math.random : mulberry32(this.seed);
@@ -131,7 +137,12 @@ export class ClubCrowd {
       this.spawnQueue = plan;
       this.spawnTimer = 0;
     } else {
-      for (const [role, k] of plan) this.#spawn(role, k, false);
+      const opening = this.opening = {};
+      for (const [role, k] of plan) {
+        yield 'boate: pessoa';
+        if (this.opening !== opening) return;
+        this.#spawn(role, k, false);
+      }
     }
   }
 
@@ -711,6 +722,7 @@ export class ClubCrowd {
   }
 
   dispose(full = true) {
+    this.opening = null;
     for (const a of this.agents) a.char.dispose();
     this.agents = [];
     this.taken.clear();

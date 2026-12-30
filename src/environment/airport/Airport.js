@@ -1,3 +1,4 @@
+import { finish } from '../../core/streaming/Pacer.js';
 import { Group, Mesh, MeshStandardMaterial, ConeGeometry } from 'three';
 import { disposeObject3D } from '../../utils/Helpers.js';
 import { seededRandom } from '../../utils/MathUtils.js';
@@ -101,8 +102,14 @@ export class Airport {
   }
 
   // ------------------------------------------------------------------ montagem
-  build() {
-    const L = this.layout, signs = buildSigns(L), M = this.materials = createAirportMaterials(L, signs);
+  build() { return finish(this.buildSteps()); }
+
+  /** O mesmo, em etapas (a cidade é montada aos poucos: ver Pacer.js). */
+  *buildSteps() {
+    const L = this.layout, signs = buildSigns(L);
+    yield;
+    const M = this.materials = createAirportMaterials(L, signs);
+    yield;
     this.R = signs.rects;
     this.root = new Group(), this.base = new Group(), this.detail = new Group();
     this.root.position.set(this.site.x, this.y, this.site.z);
@@ -115,14 +122,22 @@ export class Airport {
     this.points = new LightPoints();
     if (this.site.raised) this.#embankment();
     this.#ground();
+    yield;
     this.#markings();
+    yield;
     this.#terminal();
+    yield;
     this.#tower();
+    yield;
     for (const h of L.hangars) this.#saleSign(h);
     this.#services();
+    yield;
     this.#yard();
+    yield;
     this.#fence();
+    yield;
     this.#lights();
+    yield;
     const add = (group, buf, mat, opt) => { const m = buf.mesh(mat, opt); if (m) group.add(m); return m; };
     for (const k of ['asfalto', 'concreto', 'grama', 'pintura']) add(this.base, B[k], M[k], { cast: false });
     this.casters = ['corpo', 'metal'].map(k => add(this.base, B[k], M[k], { cast: false })).filter(Boolean);
@@ -130,8 +145,11 @@ export class Airport {
     add(this.base, this.signs, M.placa);
     for (const k of ['corpo', 'metal', 'vidro', 'aceso']) add(this.detail, D[k], M[k], { cast: false });
     add(this.detail, this.inner, M.placa), add(this.detail, this.net, M.tela);
+    yield;
     this.buildings = new AirportBuildings(this);
+    yield* this.buildings.buildSteps();
     this.base.add(this.buildings.group);
+    yield;
     this.pointMesh = this.points.mesh(5.5);
     this.base.add(this.pointMesh);
     this.#windsock();

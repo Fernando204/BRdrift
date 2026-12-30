@@ -1,4 +1,5 @@
 import { MeshBuckets } from './MeshBuckets.js';
+import { finish } from '../../../core/streaming/Pacer.js';
 
 /** Alturas: asfalto um pouco acima do gramado (y = 0); a calçada fica a `meio-fio` acima do asfalto. */
 export const ROAD_Y = 0.04;
@@ -28,11 +29,24 @@ export class Curbs {
    * @param extra  rebaixos a mais [x, z, meia largura, k, rampa] (entradas dos postos, da boate...)
    */
   constructor(D, extra = []) {
+    if (D) finish(this.#read(D, extra));
+  }
+
+  /** O mesmo, em etapas (gerador que devolve os meios-fios prontos). */
+  static *create(D, extra = []) {
+    const curbs = new Curbs(null);
+    yield* curbs.#read(D, extra);
+    return curbs;
+  }
+
+  *#read(D, extra) {
+    let slice = 0;
     const HC = D.meiofio, SW = D.calcadas;
     this.maxSidewalk = Math.max(...Object.values(SW));
     // ---------------------------------------------------------------- polilinhas
     const curves = [];
     for (const rec of D.meiosfios) {
+      if (!(++slice & 63)) yield;
       const closed = rec[0] === 1, nk = rec[1];
       const keys = [];
       for (let q = 0; q < nk; q++) keys.push([rec[2 + q * 3], rec[3 + q * 3], rec[4 + q * 3]]);
@@ -53,7 +67,9 @@ export class Curbs {
     for (let k = 0; k < R.length; k += 5) drops.push([R[k] / 10, R[k + 1] / 10, R[k + 2] / 10, R[k + 3] / 100, R[k + 4] / 10]);
     for (const e of extra) drops.push(e);
     const tmp = new CurveIndex(curves);
+    yield* tmp.index();
     for (const [x, z, hw, k, len] of drops) {
+      if (!(++slice & 255)) yield;
       const hit = tmp.nearest(x, z, 2.5);
       if (!hit) continue;
       const c = curves[hit.curve];
@@ -63,6 +79,7 @@ export class Curbs {
     // ---------------------------------------------------------------- vértices finais (com os rebaixos)
     const X = [], Z = [], S = [], HCa = [], SWa = [], K = [], L = [], P = [], first = [], count = [], closedA = [];
     for (const c of curves) {
+      if (!(++slice & 31)) yield;
       const n = c.xs.length, acc = [0];
       for (let i = 1; i < n; i++) acc.push(acc[i - 1] + Math.hypot(c.xs[i] - c.xs[i - 1], c.zs[i] - c.zs[i - 1]));
       const total = acc[n - 1] + (c.closed ? Math.hypot(c.xs[0] - c.xs[n - 1], c.zs[0] - c.zs[n - 1]) : 0);
@@ -107,6 +124,7 @@ export class Curbs {
       count.push(X.length - first[first.length - 1]);
     }
     const N = X.length;
+    yield;
     this.X = Float32Array.from(X), this.Z = Float32Array.from(Z), this.S = Float32Array.from(S);
     this.HC = Float32Array.from(HCa), this.SW = Float32Array.from(SWa), this.K = Float32Array.from(K), this.L = Float32Array.from(L);
     this.P = Uint8Array.from(P);
@@ -117,6 +135,7 @@ export class Curbs {
     this.curveOf = new Int32Array(N);
     const segA = [], segB = [];
     for (let c = 0; c < first.length; c++) {
+      if (!(++slice & 127)) yield;
       const f = first[c], n = count[c], cl = closedA[c];
       for (let q = 0; q < n; q++) {
         const i = f + q;
@@ -141,6 +160,7 @@ export class Curbs {
     // grade de consulta
     const cells = new Map();
     for (let s = 0; s < segA.length; s++) {
+      if (!(++slice & 1023)) yield;
       const a = segA[s], b = segB[s];
       const i0 = Math.floor((Math.min(X[a], X[b]) - REACH) / CELL), i1 = Math.floor((Math.max(X[a], X[b]) + REACH) / CELL);
       const j0 = Math.floor((Math.min(Z[a], Z[b]) - REACH) / CELL), j1 = Math.floor((Math.max(Z[a], Z[b]) + REACH) / CELL);
@@ -151,7 +171,10 @@ export class Curbs {
         }
     }
     this.cells = new Map();
-    for (const [h, l] of cells) this.cells.set(h, Int32Array.from(l));
+    for (const [h, l] of cells) {
+      if (!(++slice & 2047)) yield;
+      this.cells.set(h, Int32Array.from(l));
+    }
   }
 
   /**
@@ -212,7 +235,10 @@ export class Curbs {
    * das ruas (`apron` -> chave do asfalto da rua mais próxima).
    * @param apron (x, z, nx, nz) => [largura, chave do material, uv(x, z) => [u, v] na UV da via encontrada]
    */
-  build(buckets, apron) {
+  build(buckets, apron) { finish(this.buildSteps(buckets, apron)); }
+
+  /** O mesmo, em etapas. */
+  *buildSteps(buckets, apron) {
     const X = this.X, Z = this.Z, vtx = MeshBuckets.vertex, quad = MeshBuckets.quad;
     // cada balde guarda os anéis já emitidos (vértice da polilinha -> primeiro índice do anel)
     // (sem arrays nem funções temporárias por anel: a montagem cria ~1,2 milhão de vértices)
@@ -255,6 +281,7 @@ export class Curbs {
     };
     const PISO = ['piso0', 'piso1', 'piso2'];
     for (let s = 0; s < this.segA.length; s++) {
+      if (!(s & 127)) yield;
       const a = this.segA[s], b = this.segB[s];
       const mx = (X[a] + X[b]) / 2, mz = (Z[a] + Z[b]) / 2;
       // meio-fio, sarjeta e borda
@@ -288,6 +315,7 @@ export class Curbs {
       return [X[i] + this.NX[i] * o * m, ROAD_Y + hc * (k + (1 - k) * Math.min(1, o / this.L[i])) + 0.005, Z[i] + this.NZ[i] * o * m];
     };
     for (let s = 0; s < this.segA.length; s++) {
+      if (!(s & 2047)) yield;
       const a = this.segA[s], b = this.segB[s];
       if (this.K[a] >= 0.05 || this.K[b] >= 0.05 || this.L[a] >= 3 || this.L[b] >= 3) continue;
       const o0 = CURB_TOP + 0.05, o1 = Math.min(CURB_TOP + 0.6, Math.min(this.SW[a], this.SW[b]) - 0.3);
@@ -327,7 +355,11 @@ class CurveIndex {
       for (let i = 1; i < c.xs.length; i++) acc.push(acc[i - 1] + Math.hypot(c.xs[i] - c.xs[i - 1], c.zs[i] - c.zs[i - 1]));
       return acc;
     });
-    curves.forEach((c, ci) => {
+  }
+
+  *index() {
+    for (const [ci, c] of this.curves.entries()) {
+      if (!(ci & 31)) yield;
       const n = c.xs.length, m = c.closed ? n : n - 1;
       for (let i = 0; i < m; i++) {
         const j = (i + 1) % n;
@@ -339,7 +371,7 @@ class CurveIndex {
             l ? l.push(ci, i) : this.cells.set(h, [ci, i]);
           }
       }
-    });
+    }
   }
 
   nearest(x, z, maxDist) {

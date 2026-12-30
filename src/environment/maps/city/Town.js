@@ -24,6 +24,7 @@ import { Parts, Frame, createTownMaterials, hex } from './TownParts.js';
 export const FLOOR_Y = ROAD_Y + 0.15;       // piso das praças (a mesma altura da calçada)
 const WATER_Y = 0.09;
 const BEACH_WATER = -0.42;                  // lago com prainha: a água fica abaixo do gramado (a bacia vem no relevo do gerador)
+const SOLID_CELL = 64;
 const WADE = 3.2, WADE_CAR = 0.5;            // m que dá para entrar na água de uma prainha, a pé e de carro
 
 const K = {
@@ -129,8 +130,32 @@ export class Town {
     return this.solidHit(x, z, r * 0.3) || this.inWater(x, z, 0.5);
   }
 
-  solidHit(x, z, m) {
+  /** Pegadas por célula de 64 m: a montagem pergunta por elas dezenas de milhares de vezes. */
+  #solidGrid() {
+    const cells = new Map();
     for (const s of this.solids) {
+      const R = s.r ?? Math.hypot(s.hw, s.hd);
+      for (let i = Math.floor((s.x - R) / SOLID_CELL); i <= Math.floor((s.x + R) / SOLID_CELL); i++)
+        for (let j = Math.floor((s.z - R) / SOLID_CELL); j <= Math.floor((s.z + R) / SOLID_CELL); j++) {
+          const k = i * 100003 + j;
+          cells.has(k) ? cells.get(k).push(s) : cells.set(k, [s]);
+        }
+    }
+    return cells;
+  }
+
+  solidHit(x, z, m) {
+    const cells = this.solidCells ||= this.#solidGrid(), reach = m * 1.5;      // a folga m de um retângulo girado chega a m√2 no canto
+    for (let i = Math.floor((x - reach) / SOLID_CELL); i <= Math.floor((x + reach) / SOLID_CELL); i++)
+      for (let j = Math.floor((z - reach) / SOLID_CELL); j <= Math.floor((z + reach) / SOLID_CELL); j++) {
+        const list = cells.get(i * 100003 + j);
+        if (list && this.#touches(list, x, z, m)) return true;
+      }
+    return false;
+  }
+
+  #touches(list, x, z, m) {
+    for (const s of list) {
       if (s.r !== undefined) { if (Math.hypot(x - s.x, z - s.z) < s.r + m) return true; continue; }
       const dx = x - s.x, dz = z - s.z;
       if (Math.abs(dx * s.c + dz * s.s) < s.hw + m && Math.abs(-dx * s.s + dz * s.c) < s.hd + m) return true;
@@ -244,8 +269,9 @@ export class Town {
   }
 
   // ------------------------------------------------------------------ montagem
-  build() {
+  *buildSteps() {
     this.textures();
+    yield;
     // relevo: cada marco (e cada água) é montado como no plano, num grupo na cota do terreno dali (o gerador deixa o
     // chão plano em volta)
     const root = this.group, T = this.map.terrain;
@@ -261,8 +287,10 @@ export class Town {
       const ground = onGround(px + (px - x) / d * 11, pz + (pz - z) / d * 11);
       w.y = ground + (w.beach ? BEACH_WATER : WATER_Y);
       this.buildWater(w, ground);
+      yield;
     }
     for (const m of this.marcos) {
+      yield;
       onGround(m.x, m.z);
       const fn = BUILDERS[m.t];
       if (!fn) { console.warn('marco desconhecido', m.t); continue; }

@@ -62,13 +62,17 @@ export class MotoShopExterior {
     return [[p.x, p.z, 7, 0, 100]];
   }
 
-  build() {
+  *buildSteps() {
     const chunk = this.map.chunks.at(L.x, L.z);
     this.root.position.y = this.map.siteY?.(L.x, L.z) ?? 0;
     chunk.group.add(this.root);
+    yield;
     this.#ground();
+    yield;
     this.#shell();
+    yield;
     this.#facade();
+    yield;
     this.#interior();
     for (const mesh of this.detail) chunk.detail.push(mesh);
     this.lighting.setNight(false);

@@ -6,7 +6,8 @@ import { ARENAS } from './arena/arenas.config.js';
 
 /**
  * Mapas disponíveis. Para adicionar um mapa: crie uma classe com a mesma interface de
- * TrackMap/CityMap (ver README) e registre-a aqui. Os dados só são carregados quando o mapa é escolhido.
+ * TrackMap/CityMap (ver README) e registre-a aqui. Os dados só são carregados quando o mapa é escolhido ou quando o jogador se
+ * aproxima dele. stream: o mapa é montado em etapas e pode ser preparado antes da hora e guardado depois (core/streaming/).
  */
 export const MAPS = {
   circuito: {
@@ -48,7 +49,8 @@ export const MAPS = {
     dealer: true,
     // edifício-garagem VERTICAL PARK: 7 níveis, rampas em tesoura e a espiral (circuito de drift): ver environment/parking/
     parking: true,
-    create: (assets, config) => CityMap.create(assets, config),
+    stream: true,
+    create: (...args) => CityMap.create(...args),
   },
   praia: {
     id: 'praia',
@@ -56,7 +58,8 @@ export const MAPS = {
     title: 'Enseada do Sol · praia',
     data: 'assets/maps/enseada_do_sol/enseada_do_sol.json',
     attribution: 'Cidade fictícia',
-    create: (assets, config) => CityMap.create(assets, config),
+    stream: true,
+    create: (...args) => CityMap.create(...args),
   },
   // 25 km de ponte sobre o mar, só pelo Túnel do Mar (Salto de Pirapora): não aparece na escolha de mapas
   rodovia: {
@@ -64,7 +67,8 @@ export const MAPS = {
     name: 'Rodovia do Mar',
     title: 'Rodovia do Mar',
     attribution: 'Ponte de 25 km sobre o mar · 2 faixas em cada sentido',
-    create: (assets, config) => HighwayMap.create(assets, config),
+    stream: true,
+    create: (...args) => HighwayMap.create(...args),
   },
   // as 4 cidades das saídas da Rodovia do Mar: só pelos túneis das ilhas da ponte (não aparecem na escolha de mapas)
   jua: {
@@ -74,7 +78,8 @@ export const MAPS = {
     data: 'assets/maps/jua/jua.json',
     attribution: 'Cidade fictícia',
     forest: { inner: 680, outer: 930, limit: 800 },
-    create: (assets, config) => CityMap.create(assets, config),
+    stream: true,
+    create: (...args) => CityMap.create(...args),
   },
   tupi: {
     id: 'tupi',
@@ -83,7 +88,8 @@ export const MAPS = {
     data: 'assets/maps/tupi/tupi.json',
     attribution: 'Cidade fictícia',
     forest: { inner: 680, outer: 930, limit: 800 },
-    create: (assets, config) => CityMap.create(assets, config),
+    stream: true,
+    create: (...args) => CityMap.create(...args),
   },
   maraca: {
     id: 'maraca',
@@ -92,7 +98,8 @@ export const MAPS = {
     data: 'assets/maps/maraca/maraca.json',
     attribution: 'Cidade fictícia',
     forest: { inner: 680, outer: 930, limit: 800 },
-    create: (assets, config) => CityMap.create(assets, config),
+    stream: true,
+    create: (...args) => CityMap.create(...args),
   },
   pitanga: {
     id: 'pitanga',
@@ -101,7 +108,8 @@ export const MAPS = {
     data: 'assets/maps/pitanga/pitanga.json',
     attribution: 'Cidade fictícia',
     forest: { inner: 680, outer: 930, limit: 800 },
-    create: (assets, config) => CityMap.create(assets, config),
+    stream: true,
+    create: (...args) => CityMap.create(...args),
   },
   // a maior cidade do jogo (plana, raio de 3,6 km): depois do retorno da Rodovia do Mar, pelo Túnel da Aurora. Tem tudo o
   // que Salto tem (os lugares: maps/citySites.js), o Parque do Lago no centro e o autódromo (city/Autodrome.js).
@@ -118,7 +126,8 @@ export const MAPS = {
     residence: true,
     dealer: true,
     parking: true,
-    create: (assets, config) => CityMap.create(assets, config),
+    stream: true,
+    create: (...args) => CityMap.create(...args),
   },
   // cidade grande no vale do rio, com relevo próprio, avenidas de canteiro central, rotatórias e viadutos
   // (city/Viaducts.js). Aparece na escolha de mapas e liga-se a Salto pelo Túnel de Itaverá. Gerada por tools/gerar_itavera.py
@@ -140,7 +149,8 @@ export const MAPS = {
     residence: true,
     dealer: true,
     parking: true,
-    create: (assets, config) => CityMap.create(assets, config),
+    stream: true,
+    create: (...args) => CityMap.create(...args),
   },
   // arenas de drift (arena/arenas.config.js): pelo Guru do Drift, pelo terminal da Ilha do Drift ou no treino solo
   ...Object.fromEntries(Object.values(ARENAS).map(a => [a.id, { id: a.id, name: a.name, title: a.name, create: (_assets, config, environment) => ArenaMap.create(config, environment) }])),

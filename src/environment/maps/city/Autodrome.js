@@ -83,15 +83,24 @@ export class Autodrome {
     return q.u > -640 - r && q.u < 640 + r && q.v > -340 - r && q.v < 345 + r;
   }
 
-  build() {
+  *buildSteps() {
+    yield;
     this.#materials();
+    yield;
     this.#edges();
+    yield;
     this.#walls();
+    yield;
     this.#pits();
+    yield;
     this.#stands();
+    yield;
     this.#lights();
+    yield;
     this.#entrance();
+    yield;
     this.#paddock();
+    yield;
     this.#flush();
   }
 

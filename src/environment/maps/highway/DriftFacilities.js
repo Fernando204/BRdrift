@@ -15,23 +15,29 @@ import {
 const { PI, sin, cos } = Math;
 const GREY = '#8d939a', DARKER = '#3a4049', WHITE = '#eceae3', GLASS = '#22323d', Y = FLOOR_Y;
 
-export function buildFacilities(cx) {
+export function* buildFacilities(cx) {
   const P = {                                                            // uma malha por região: some junto com ela
     gate: new ColorBuf(), plaza: new ColorBuf(), paddock: new ColorBuf(), towers: new ColorBuf(), lamps: new ColorBuf(), track: new ColorBuf(),
   };
   const fx = { flood: new PanelBuf(), halo: new PanelBuf(), lamp: new ColorBuf(), glass: new ColorBuf() }, S = cx.signBuf, R = cx.signs;
   entrance(cx, P.gate, fx, S, R);
+  yield 'ilha: instalações';
   control(cx, P.plaza, fx, S, R);
+  yield 'ilha: instalações';
   plaza(cx, P.plaza, fx, S, R);
+  yield 'ilha: instalações';
   paddock(cx, P.paddock, fx, S, R);
+  yield 'ilha: instalações';
   lighting(cx, P, fx);
+  yield 'ilha: instalações';
   trackside(cx, P.track, fx, S, R);
+  yield 'ilha: instalações';
   for (const k of ['gate', 'plaza', 'paddock', 'track']) cx.add(P[k].mesh(cx.mat.solid), k === 'track' ? 'far' : 'mid');
   cx.add(P.towers.mesh(cx.mat.steel)), cx.add(P.lamps.mesh(cx.mat.steel, { cast: false }), 'mid');
   cx.add(fx.glass.mesh(cx.mat.glass, { cast: false }), 'mid'), cx.add(fx.lamp.mesh(cx.mat.lamp, { cast: false }));
   const flood = cx.add(fx.flood.mesh(cx.mat.flood, { receive: false })), halo = cx.add(fx.halo.mesh(cx.mat.halo, { receive: false }));
   flood.renderOrder = 3, halo.renderOrder = 6;
-  flags(cx), parking(cx), greenery(cx), screen(cx);
+  for (const part of [flags, parking, greenery, screen]) yield 'ilha: ' + part.name, part(cx);
 }
 
 const lampHead = (fx, u, y, v, w, d, rot = 0) => fx.lamp.at(u, v, rot).box(0, y, 0, w, 0.12, d, '#ffffff', 0, true);

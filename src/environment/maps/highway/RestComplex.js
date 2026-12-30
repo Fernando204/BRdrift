@@ -42,8 +42,13 @@ export class RestComplex {
     const A = buildViaductA(), B = mirrorReverse(A);
     this.viaA = A, this.viaB = B;
     this.noseA = A.pts[0].a, this.noseB = B.pts[B.pts.length - 1].a;   // pontas da separação (a)
+  }
+
+  /** Em etapas (o mapa chama logo depois de criar). */
+  *build() {
     this.#materials();
-    this.#build();
+    yield;
+    yield* this.#build();
     this.stations = new HighwayStations(this);
     this.crowd = new RestCrowd(this);
     if (this.totemTex) this.stations.totemTextures.push(this.totemTex);
@@ -76,7 +81,7 @@ export class RestComplex {
   }
 
   // ------------------------------------------------------------------ construção
-  #build() {
+  *#build() {
     const { Buf } = this.kit;
     const names = ['asphalt', 'plaza', 'paint', 'yellow', 'red', 'curb', 'grass', 'concrete', 'metal', 'lamp', 'pool', 'stripes'];
     this.B = Object.fromEntries(names.map(n => [n, new Buf()]));
@@ -85,10 +90,15 @@ export class RestComplex {
     this.plane = new PlaneGeometry(1, 1);
 
     this.#platform();
+    yield;
     this.#roads();
+    yield;
     this.#viaducts();
+    yield;
     this.#signage();
-    buildBuildings(this);
+    yield;
+    yield* buildBuildings(this);
+    yield;
 
     const opts = { asphalt: { up: true, cast: false }, plaza: { up: true, cast: false }, paint: { up: true, cast: false }, yellow: { up: true, cast: false }, red: { up: true, cast: false },
       grass: { up: true, cast: false }, pool: { up: true, cast: false }, curb: {}, concrete: {}, metal: {}, lamp: {}, stripes: {} };

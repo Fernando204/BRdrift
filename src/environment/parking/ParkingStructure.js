@@ -160,8 +160,9 @@ export class ParkingStructure {
   }
 
   // ------------------------------------------------------------------ construção
-  build() {
+  *buildSteps() {
     const m = this.#materials();
+    yield;
     const root = this.root = new Group();
     root.name = 'Vertical Park';
     root.position.set(PARKING_SITE.x, this.map.siteY?.(PARKING_SITE.x, PARKING_SITE.z) ?? 0, PARKING_SITE.z);   // relevo: cota do sítio
@@ -170,23 +171,31 @@ export class ParkingStructure {
       main: new MeshBatcher(),     // concreto, lajes, rampas, espiral, pilares
       detail: new MeshBatcher(),   // pintura, placas, luminárias, grafites, mobiliário
     };
+    yield;
     this.#lot(B, m);
-    for (let k = 0; k < LEVELS; k++) this.#level(B, m, k);
-    for (let k = 0; k < TOP; k++) this.#ramp(B, m, k);
+    for (let k = 0; k < LEVELS; k++) yield, this.#level(B, m, k);
+    for (let k = 0; k < TOP; k++) yield, this.#ramp(B, m, k);
+    yield;
     this.#spine(B, m);
+    yield;
     this.#core(B, m);
+    yield;
     this.#helix(B, m);
+    yield;
     this.#roof(B, m);
+    yield;
     this.#facade(B, m);
     const chunk = this.map.chunks.at(PARKING_SITE.x, PARKING_SITE.z);
     B.main.build(root, mat => ({
       castShadow: mat === m.wall || mat === m.floor || mat === m.ceil,
       receiveShadow: mat !== m.led && !mat.blending,
     }));
+    yield;
     const detail = new Group();
     detail.name = 'Vertical Park (detalhes)';
     B.detail.build(detail, mat => ({ receiveShadow: !!mat.isMeshStandardMaterial && !mat.transparent, renderOrder: mat.transparent ? 2 : 0 }));
     root.add(detail);
+    yield;
     this.#scoreboard(root, m);
     this.cars.group = new Group();
     this.cars.group.name = 'Vertical Park (carros estacionados)';

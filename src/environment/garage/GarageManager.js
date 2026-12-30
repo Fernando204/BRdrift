@@ -1,6 +1,7 @@
 import { CameraMode } from '../../core/Camera.js';
 import { $ } from '../../utils/Helpers.js';
 import { isMotorcycle, vehicleConfig } from '../../vehicles/registry.js';
+import { LANE } from '../../core/streaming/Errands.js';
 import { DisplayCars } from '../DisplayCars.js';
 import { GaragePanel, carName } from '../../ui/GaragePanel.js';
 import { TransportPanel } from '../../ui/TransportPanel.js';
@@ -12,6 +13,7 @@ import {
 const MAX_SPEED = 3;           // m/s: de carro, o botão só aparece devagar
 const SEAT_RANGE = 1.6;        // m da porta do motorista de um carro parado: aparece ENTRAR NO carro
 const PREPARE_DISTANCE = 140;  // m: perto disso o interior é montado (num momento ocioso)
+const CARS_DISTANCE = 320;     // m: longe disso os carros das vagas saem da memória
 const RELEASE_DISTANCE = 700;  // m: longe disso o interior sai da memória
 const FADE_MS = 280;
 const STARTER_MS = 900;        // a partida antes de a tela escurecer
@@ -50,7 +52,7 @@ export class GarageManager {
     this.game = game;
     this.exterior = null;          // GarageExterior do mapa atual
     this.interior = null;          // GarageInterior (montado sob demanda, o mesmo para todas as garagens)
-    this.display = new DisplayCars(game, () => this.interior?.scene);
+    this.display = new DisplayCars(game, () => this.interior?.scene, v => this.#prepareCar(v));
     this.panel = new GaragePanel(game, this);
     this.transport = new TransportPanel(game, this);
     this.place = 'street';         // 'street' | 'inside'
@@ -59,6 +61,7 @@ export class GarageManager {
     this.stored = null;            // id da garagem onde está guardado o carro do jogador (ele está sem carro)
     this.busy = false;
     this.preparing = null;
+    this.stockAt = 0;
     this.failed = false;
     this.savedCameraMode = null;
     this.epoch = 0;
@@ -93,6 +96,7 @@ export class GarageManager {
     this.epoch++;
     this.closePanels();
     if (this.active) this.#leave();
+    this.display.clear();
     this.busy = false;
     this.#unstore();
     for (const t of this.doorTimers.values()) clearTimeout(t);
@@ -242,11 +246,38 @@ export class GarageManager {
   #manage() {
     const focus = this.game.focus;
     if (!this.exterior || !focus) return;
-    let d = Infinity;
-    for (const s of this.exterior.sites) d = Math.min(d, Math.hypot(focus.x - s.site.x, focus.z - s.site.z));
+    let d = Infinity, near = null;
+    for (const s of this.exterior.sites) {
+      const q = Math.hypot(focus.x - s.site.x, focus.z - s.site.z);
+      if (q < d) d = q, near = s;
+    }
     if (!this.interior && !this.preparing && !this.failed && d < PREPARE_DISTANCE) {
       this.#ensureInterior().catch(err => { this.failed = true; console.error('Garagem: não foi possível montar o interior.', err); });
     } else if (d > RELEASE_DISTANCE) this.#release();
+    if (this.interior && !this.busy && d < PREPARE_DISTANCE) this.#stock(near);
+    else if (d > CARS_DISTANCE && this.display.count) this.display.clear();
+  }
+
+  /** Perto de uma garagem do jogador: os carros das vagas dela já ficam prontos lá dentro, e o que ele dirige também. */
+  #stock(s) {
+    const now = performance.now(), id = s.site.id, session = this.session;
+    if (now < this.stockAt || !session.loggedIn || !session.ownsGarage(id)) return;
+    this.stockAt = now + 500;
+    const list = this.#carsIn(id, true), active = session.selected, first = list.findIndex(c => c.key === active?.id);
+    if (first > 0) list.unshift(...list.splice(first, 1));       // o do jogador primeiro
+    if (active && vehicleConfig(active.carId) && this.roomFor(id) && !list.some(c => c.key === active.id)) {
+      list.unshift({ key: active.id, carId: active.carId, look: active, x: 0, z: 0, h: 0, y: 0.02, scale: vehicleConfig(active.carId).garageScale });
+    }
+    this.display.set(list);
+  }
+
+  /** Carro de uma vaga à GPU: com as luzes do interior e, porque o jogador pode sair com ele, com as da rua. */
+  async #prepareCar(v) {
+    const { world } = this.game;
+    if (!this.interior || !world.renderer) return;
+    v.lod?.prepare();                       // e a versão de longe
+    await world.prepareInterior('vaga', this.interior.scene, v.root);
+    world.prepareInStreet('vaga (rua)', v.root, LANE.LATER);
   }
 
   #ensureInterior() {
@@ -256,8 +287,11 @@ export class GarageManager {
       await idle();
       const interior = new GarageInterior();
       interior.scene.environment = this.game.scene.environment;   // reflexo da pintura dos carros
-      const r = this.game.renderer, camera = this.game.cameraController.camera;   // compile() seguro: não trava se um material for descartado no meio
-      try { await r.compile(interior.scene, camera); } catch { /* compila na entrada */ }
+      const { world, player } = this.game;
+      const root = player.character.root;                          // o personagem também vai para lá
+      const jobs = [world.prepareInterior('garagem', interior.scene), root && world.prepareInterior('garagem: jogador', interior.scene, root)];
+      if (this.busy) world.errands.boost();                        // alguém já está entrando
+      await Promise.all(jobs);
       this.interior = interior;
       return interior;
     })().finally(() => { this.preparing = null; });
@@ -303,6 +337,8 @@ export class GarageManager {
       }
       this.place = 'inside';
       this.#showCars();
+      for (const c of this.shown) this.display.get(c.key)?.vehicle?.openings?.reset();   // como ficam guardados: tudo fechado
+      if (byCar) await this.display.shown(session.selected?.id, 1500);
       this.#placeIn(spawn.x, spawn.z, spawn.h);
       g.cameraController.mode = CameraMode.COCKPIT;
       const info = session.garageLabel(id), count = moto => `${session.storedIn(id, moto).length}/${session.capacityFor(moto)} ${moto ? 'motos' : 'carros'}`;
@@ -404,6 +440,8 @@ export class GarageManager {
       st.x = p.x, st.z = p.z, st.h = s.frame.heading(0, 1);
       st.groundY = undefined;
       ctrl.resetMotion();
+      g.world.errands.boost();
+      await g.vehicleWarm;
       g.player.enter(g.vehicle, ctrl, false);
       ctrl.engineOn = true;                                  // sai com o motor ligado
       g.player.firstPerson.setEnabled(false);
@@ -431,11 +469,11 @@ export class GarageManager {
 
   /** Sai do interior (sem mexer no jogador): tira os carros da cena e volta a câmera de antes. */
   #leave() {
-    const g = this.game;
+    const g = this.game, seat = this.seat;
     this.seat = null;
     this.place = 'street';
     if (g.player.character.seat) g.player.character.detach();   // antes de descartar o carro em que estava sentado
-    this.display.clear();
+    if (seat) this.display.drop(seat.car.id);                   // os outros continuam prontos enquanto o jogador está por perto
     this.shown = [];
     this.interior?.setCars([]);
     if (this.savedCameraMode !== null) g.cameraController.mode = this.savedCameraMode;
@@ -446,15 +484,21 @@ export class GarageManager {
   // ------------------------------------------------------------------ interior
   /** Carros desta garagem nas vagas (o carro em uso só aparece se estiver guardado aqui). */
   #showCars() {
-    const id = this.site.site.id, activeId = this.session.profile?.selectedCar, list = [];
-    for (const moto of [false, true]) this.bayCars(id, moto).forEach((car, i) => {
-      if (!car || !vehicleConfig(car.carId) || (car.id === activeId && this.stored !== id)) return;
-      const bay = (moto ? INTERIOR_MOTO_BAYS : INTERIOR_BAYS)[i];
-      if (bay) list.push({ key: car.id, carId: car.carId, look: car, x: bay.x, z: bay.z, h: bay.h || 0, y: 0.02, bay: i, scale: vehicleConfig(car.carId).garageScale });
-    });
+    const list = this.#carsIn(this.site.site.id);
     this.shown = list;
     this.display.set(list);
     this.interior.setCars(list.map(c => ({ x: c.x, z: c.z, h: c.h, half: (vehicleConfig(c.carId).bodyHalfSize || [0.9, 2.2]).map(v => v * (vehicleConfig(c.carId).garageScale ?? 1)) })));
+  }
+
+  /** Os carros nas vagas da garagem `id`. all: também o carro em uso, mesmo fora dela. */
+  #carsIn(id, all = false) {
+    const activeId = this.session.profile?.selectedCar, list = [];
+    for (const moto of [false, true]) this.bayCars(id, moto).forEach((car, i) => {
+      if (!car || !vehicleConfig(car.carId) || (!all && car.id === activeId && this.stored !== id)) return;
+      const bay = (moto ? INTERIOR_MOTO_BAYS : INTERIOR_BAYS)[i];
+      if (bay) list.push({ key: car.id, carId: car.carId, look: car, x: bay.x, z: bay.z, h: bay.h || 0, y: 0.02, bay: i, scale: vehicleConfig(car.carId).garageScale });
+    });
+    return list;
   }
 
   /** Onde se fica em pé junto da vaga: na porta do motorista, ou na frente da moto. */
@@ -495,6 +539,7 @@ export class GarageManager {
     try {
       await this.#fade(true);
       if (epoch !== this.epoch) return;
+      g.world.errands.boost();                               // o que ainda faltava preparar termina agora
       await swap();
     } catch (err) {
       console.error('Garagem:', err);

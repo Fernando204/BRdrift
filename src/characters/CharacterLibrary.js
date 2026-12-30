@@ -2,6 +2,7 @@ import { AnimationMixer, Sphere, Vector3, VectorKeyframeTrack } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { retargetClips, MIXAMO_MAP } from './Retarget.js';
 import { clubClips, staffClips, sittingBeerClips } from './ProceduralClips.js';
+import { finish } from '../core/streaming/Pacer.js';
 
 /**
  * Biblioteca dos personagens 3D: carrega UMA vez os corpos (masculino e feminino) e a biblioteca de
@@ -197,10 +198,15 @@ class Library {
    * ProceduralClips). Personagens criados depois disso já os têm.
    */
   ensureExtraClips() {
+    return finish(this.extraClipSteps());
+  }
+
+  /** O mesmo em etapas (Pacer). */
+  *extraClipSteps() {
     if (this.extras || !this.ready) return this.extras;
     for (const id of ['male', 'female']) {
       const body = this.bodies[id];
-      Object.assign(body.clips, clubClips(body, body.clips), staffClips(body, body.clips));
+      Object.assign(body.clips, yield* clubClips(body, body.clips), yield* staffClips(body, body.clips));
     }
     this.extras = true;
     return true;

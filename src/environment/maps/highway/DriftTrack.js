@@ -19,12 +19,8 @@ const UP = { up: true, cast: false };
 const ORDER = { kerb: 0.1, paint: 0.1, yellow: 0.1, track: 0.2, plain: 0.2, beds: 0.2, escape: 0.3, street: 0.3, gravel: 0.4, pavers: 0.5, grass: 0.6 };
 const ground = (cx, name, mesh) => { if (mesh) mesh.renderOrder = ORDER[name], cx.far.add(mesh); };
 
-export function buildTrack(cx) {
-  buildIsland(cx);
-  buildGround(cx);
-  buildRing(cx);
-  buildMarks(cx);
-  buildBarriers(cx);
+export function* buildTrack(cx) {
+  for (const part of [buildIsland, buildGround, buildRing, buildMarks, buildBarriers]) part(cx), yield 'ilha: ' + part.name;
 }
 
 // ------------------------------------------------------------------ ilha

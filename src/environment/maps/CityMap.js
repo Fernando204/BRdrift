@@ -31,7 +31,7 @@ import { RestaurantDistrict } from '../../delivery/RestaurantDistrict.js';
 import { restaurantsIn } from '../../delivery/DeliveryRules.js';
 import { collectPlaces, placeAtScreen } from './city/MapPlaces.js';
 import { Curbs, ROAD_Y } from './city/Curbs.js';
-import { StreetSurfaces, Plates, plateRect, paintRect, skirtQuad, buildBlocks } from './city/StreetSurfaces.js';
+import { StreetSurfaces, Plates, plateRect, paintRect, skirtQuad, blockSteps } from './city/StreetSurfaces.js';
 import { BuildingKit } from './city/BuildingKit.js';
 import { StreetFurniture } from './city/StreetFurniture.js';
 import { MeshBuckets } from './city/MeshBuckets.js';
@@ -56,17 +56,6 @@ const key = (i, j) => i * 100003 + j;
 const EMPTY_LIST = [];
 const BOAT_MODEL = 'assets/models/boats/speedboat.glb';
 
-const BLOCK_MS = 40;         // ms: tempo máximo de montagem sem devolver o controle ao navegador (mais a etapa em andamento)
-let lastBreath = 0;
-/** Entre duas etapas da montagem: deixa o navegador desenhar e atender a rede, se já faz tempo que não faz isso. */
-async function breathe() {
-  if (performance.now() - lastBreath < BLOCK_MS) return;
-  const { port1, port2 } = new MessageChannel();   // e não setTimeout, que o navegador atrasa quando a aba está em segundo plano
-  await new Promise(resolve => { port1.onmessage = resolve; port2.postMessage(0); });
-  port1.close();
-  lastBreath = performance.now();
-}
-
 /** Ordem de desenho das vias nos mapas: as avenidas por cima das ruas, os viadutos por cima de tudo. */
 const mapOrder = c => (c === 9 ? -1 : c === 10 ? 0.5 : c);
 
@@ -75,47 +64,51 @@ const mapOrder = c => (c === 9 ? -1 : c === 10 ? 0.5 : c);
  * da Rodovia do Mar (tools/gerar_cidades_mar.py) e Monte Aurora (tools/gerar_aurora.py), todas planejadas por tools/urbanismo.py.
  * Os dados (JSON) só são carregados quando o mapa é escolhido.
  *
- * A montagem leva 1 a 3 segundos e é feita em etapas (#build), que devolvem o controle ao navegador entre uma e outra: a
- * tela de carregamento continua viva e a conexão com a sala é atendida.
+ * A montagem leva 1 a 3 segundos de processador e é feita em etapas (#build) no ritmo de um Pacer: em segundo plano, uns
+ * poucos ms por quadro enquanto o jogador ainda dirige na outra cidade; na frente, com a tela de carregamento viva.
  *
  * Extras de cada mapa ("features"): floresta em volta, túnel para o outro mapa e o litoral (mar,
  * areia, pier...). Cada um pode reservar área (construções e árvores geradas não entram), plantar
  * árvores, criar malhas e obstáculos, mudar o piso, limitar a área jogável e desenhar nos mapas.
  */
 export class CityMap {
-  static async create(assets, config) {
+  /** @param from mapa de onde o jogador vem (o chão em volta daquele túnel é montado primeiro); null: o da largada */
+  static async create(assets, config, _environment, pacer, from = null) {
     // a cidade com as vias do aeroporto dela (cópia: o JSON fica como veio)
-    const { data, layout: airport } = withAirport(await assets.loadJSON(config.data), config.id);
+    const { data, layout: airport } = withAirport(await pacer.wait(assets.loadJSON(config.data)), config.id);
+    await pacer.step('dados');
     // mapa com mar: a lancha vem junto (se falhar, entra o barquinho feito de caixas)
-    const boat = data.litoral ? await assets.loadGLTF(BOAT_MODEL).catch(err => (console.warn(err), null)) : null;
+    const boat = data.litoral ? await pacer.wait(assets.loadGLTF(BOAT_MODEL).catch(err => (console.warn(err), null))) : null;
     // relevo real (só os mapas que têm `terrain` na configuração; ?terreno=0 desliga). Se não carregar, o mapa fica plano
     const t0 = performance.now();
     const terrain = config.terrain && terrainRequested(undefined, config.terrain.default)
-      ? await TerrainField.load(assets, config.terrain).catch(err => (console.warn('relevo não carregado:', err), TerrainField.FLAT))
+      ? await pacer.wait(TerrainField.load(assets, config.terrain).catch(err => (console.warn('relevo não carregado:', err), TerrainField.FLAT)))
       : TerrainField.FLAT;
     const loadMs = Math.round(performance.now() - t0);
-    if (airport) await loadAirportLight(assets);
-    const map = new CityMap(data, config, boat, terrain, airport);
-    await map.#build(data, config);
+    if (airport) await pacer.wait(loadAirportLight(assets));
+    const map = new CityMap(data, config, terrain);
     if (boat) map.assetUrls.push(BOAT_MODEL);
-    if (terrain.active) {
-      map.assetUrls.push(config.terrain.meta, config.terrain.heights);
-      map.buildTimes.terreno = loadMs;
+    if (terrain.active) map.assetUrls.push(config.terrain.meta, config.terrain.heights), map.buildTimes.terreno = loadMs;
+    try {
+      const t1 = performance.now();
+      await pacer.run(map.#found(data, config, boat, airport), 'rede');
+      map.buildTimes.rede = Math.round(performance.now() - t1);
+      await map.#build(data, config, pacer, from);
+    } catch (err) {
+      map.dispose();                        // interrompida: solta o que já tinha sido criado
+      throw err;
     }
     return map;
   }
 
-  constructor(D, config, boatModel = null, terrain = TerrainField.FLAT, airport = null) {
+  constructor(D, config, terrain) {
     this.buildTimes = {};                   // tempo (ms) de cada etapa da montagem (?debug: window.__game.world.map.buildTimes)
-    const t0 = performance.now();
     this.assetUrls = [];                    // modelos carregados com o mapa (liberados junto com ele)
     // relevo (TerrainField.FLAT nos mapas planos): altura, gradiente e normal do terreno em qualquer (x, z).
     // As cotas dos lotes só valem se foram geradas para estes mesmos lotes.
     this.terrain = terrain;
     if (terrain.active && D.lotes && !terrain.checkLots(D.lotes))
       console.warn('relevo: as cotas dos lotes não conferem com o mapa (rode python tools/gerar_terreno.py)');
-    // relevo: o terreno do aeroporto é nivelado na própria grade, com a encosta suavizada em volta
-    if (airport && terrain.active) airport.y = terrain.grade(airport.gradeRect, 60);
     this.lamps = new LampField();           // lâmpadas que iluminam os carros (CityLight.js)
     this.id = config.id;
     this.dataUrl = config.data;
@@ -133,53 +126,73 @@ export class CityMap {
     this.rand = seededRandom(20240611);
     this.chunks = new ChunkGrid(CHUNK, this.group);
     this.flora = new TreeField(this.group, { shadows: SHADOW_RADIUS });   // todas as árvores do mapa (as dos extras também)
+    this.features = [];
+    this.hooks = {};
+  }
 
+  /** Em etapas: a rede de ruas e os extras desta cidade (só o lugar que cada um ocupa; as malhas vêm em #build). */
+  *#found(D, config, boatModel, airport) {
+    const terrain = this.terrain;
+    // relevo: o terreno do aeroporto é nivelado na própria grade, com a encosta suavizada em volta
+    if (airport && terrain.active) airport.y = terrain.grade(airport.gradeRect, 60);
+    yield;
     // i: índice da via nos dados (o recorte na floresta pode partir uma via em pedaços)
     let roads = D.ruas.map((r, i) => ({ c: r[0], n: r[1], P: r.slice(2).map(v => v / 10), i, keep: i >= (D.aeroporto ?? Infinity) }));
     this.boundary = config.forest?.limit ?? null;   // raio da área jogável (cercada pela floresta)
     this.roadEnds = [];
     if (this.boundary) roads = clipRoads(roads, this.boundary, this.roadEnds);
     this.network = new RoadNetwork(roads, D.larguras, D.aneis ? new Set(D.aneis) : null);
+    yield;
     if (D.viadutos) terrain.setDecks(D.viadutos);
     placeCityExtras(config.id);             // boate, casa, loja, oficina e edifício-garagem no lugar deles nesta cidade
-    this.features = [];
     if (airport) this.features.push(this.airport = new Airport(this, airport));                  // aeroporto (primeiro: reserva o terreno dele)
     if (D.autodromo) this.features.push(this.autodrome = new Autodrome(this, D.autodromo));       // autódromo (Monte Aurora)
+    yield;
     if (config.forest) this.features.push(this.forest = new ForestRing(this, config.forest));
     // túneis para outros mapas (Salto tem dois: para a praia e para a Rodovia do Mar)
     this.tunnels = [].concat(D.tunel || config.tunnel || []).map(def => new Tunnel(this, def));
     this.tunnel = this.tunnels[0] || null;
     this.features.push(...this.tunnels);
+    yield;
     if (D.marcos || D.aguas) this.features.push(this.town = new Town(this, D));   // cidades da Rodovia do Mar: praças, chafarizes, lagos...
     if (terrain.decks) this.features.push(this.viaducts = new Viaducts(this, D.viadutos));   // viadutos (Itaverá)
     if (D.litoral) this.features.push(this.coast = new Coast(this, D.litoral, boatModel));
+    yield;
     if (D.litoral) this.features.push(this.fishMarket = new FishMarket(this, D.litoral.peixaria));   // peixaria
     if (FREIGHT_SITES[config.id]) {                                                               // centros de carga e de descarga (transporte de cargas)
       this.hubs = { carga: new LogisticsHub(this, config.id, 'carga'), descarga: new LogisticsHub(this, config.id, 'descarga') };
       this.features.push(this.hubs.carga, this.hubs.descarga);
     }
+    yield;
     if (config.club) this.features.push(this.club = new ClubExterior(this));                     // Astral Night Club (Rua Sorocaba)
+    yield;
     if (config.workshop) this.features.push(this.workshop = new WorkshopExterior(this));         // oficina (Rua Belarmino Cerqueira César)
+    yield;
     if (config.residence) this.features.push(this.residence = new ResidenceExterior(this));      // prédio do protagonista (Rua Mário Antunes dos Santos)
+    yield;
     if (garageSites(config.id).length) this.features.push(this.garages = new GarageExterior(this));   // garagens dos jogadores (3 por cidade)
+    yield;
     if (config.dealer) this.features.push(this.dealer = new DealerExterior(this));               // concessionária (Rua Belarmino Cerqueira César)
+    yield;
     if (config.dealer) this.features.push(this.motoShop = new MotoShopExterior(this));           // loja de motos: em toda cidade com concessionária, longe dela
+    yield;
     if (config.parking) this.features.push(this.parking = new ParkingStructure(this));          // edifício-garagem VERTICAL PARK (Av. Vicente Leme dos Santos)
+    yield;
     if (RACES.some(r => r.map === config.id)) this.features.push(this.raceStarts = new RaceStarts(this));   // largadas das corridas de rua
+    yield;
     if (restaurantsIn(config.id).length) this.features.push(this.restaurants = new RestaurantDistrict(this, config.id));   // restaurantes (entregas de comida)
     // quem responde a cada gancho chamado a cada quadro ou passo da física (na mesma ordem): a física pergunta várias vezes por passo
     const having = hook => this.features.filter(f => f[hook]);
     this.hooks = { update: having('update'), surface: having('surface'), ceiling: having('ceiling'), collide: having('collide'), limit: having('limit'), isOutside: having('isOutside') };
-    this.buildTimes.rede = Math.round(performance.now() - t0);
   }
 
-  /** Monta a cidade, uma etapa de cada vez. */
-  async #build(D, config) {
+  /** Monta a cidade, uma etapa de cada vez, no ritmo do pacer. */
+  async #build(D, config, pacer, from) {
     const times = this.buildTimes, terrain = this.terrain, roads = this.network.roads;
     let last = performance.now();
     const lap = async k => {                // tempo só da etapa, sem a pausa
       times[k] = Math.round(performance.now() - last);
-      await breathe();
+      await pacer.step();
       last = performance.now();
     };
     let postos = D.postos || (config.id === 'salto' ? POSTOS : []);
@@ -190,28 +203,35 @@ export class CityMap {
       this.terrainMesh = new TerrainMesh(terrain, this.chunks);
       await lap('relevo');
     }
-    await this.#buildStreets(roads, D, postos);
+    await this.#buildStreets(roads, D, postos, pacer);
     await lap('ruas');
     // antes das construções: o terreno dos postos fica livre
     this.stations = new GasStations(this.group, postos, this.lamps);
     this.buildingGrid = new Map();
     this.treeGrid = new Map();
     this.windowUniform = { value: 0 };     // janelas e letreiros acesos à noite
-    await this.#buildLots(D);
+    await this.#buildLots(D, pacer, (from && this.tunnelArrival(from)) || { x: this.start?.[0] ?? 0, z: this.start?.[1] ?? 0 });
     await lap('lotes');
-    this.#buildFurniture(D);
+    await this.#buildFurniture(D, pacer);
     await lap('mobiliario');
-    this.#buildTrees(D);
-    for (const f of this.features) f.build?.(), await breathe();
+    await pacer.run(this.#treeSteps(D), 'plantio');
+    for (const f of this.features) {
+      pacer.label = 'extra ' + f.constructor.name;
+      if (f.buildSteps) await pacer.run(f.buildSteps());
+      else f.build?.();
+      await pacer.step('extra ' + f.constructor.name);
+    }
     await lap('extras');
     const chunkOf = new Map(this.chunks.list.map(c => [c.group, c]));
-    this.flora.build((group, mesh, total) => chunkOf.get(group)?.thinned.push([mesh, total]));
+    await pacer.run(this.flora.buildSteps((group, mesh, total) => chunkOf.get(group)?.thinned.push([mesh, total])), 'arvores');
     await lap('arvores');
     weather(this.group);                    // construções dos extras (postos, oficinas, garagens...): tempo nas paredes e telhados
-    this.#buildMinimap(roads, D.larguras);
+    await pacer.step('tempo');
+    await pacer.run(this.#minimapSteps(roads, D.larguras), 'minimapa');
     this.gps = new GpsRoute(this.network, this.names, this.group, this.terrain);
     this.streetLabel = '';
     this.streetTimer = 0;
+    await pacer.step('gps');
     freezeStatic(this.group);   // ruas, prédios e árvores não se movem (a rota e o marcador do GPS são atualizados à parte)
     this.gps.unfreeze();
     for (const f of this.features) f.unfreeze?.();   // barco, farol...
@@ -249,7 +269,7 @@ export class CityMap {
    * Ruas da cidade planejada: asfalto por tipo de pavimento, "aventais" nas esquinas arredondadas,
    * meios-fios com sarjeta, calçadas elevadas com rampas e rebaixos, pinturas e praças.
    */
-  async #buildStreets(roads, D, postos) {
+  async #buildStreets(roads, D, postos, pacer) {
     for (const r of roads) {
       const src = D.ruas[r.i], n = r.P.length, m = src.length;
       r.pav = D.vias?.[r.i * 2] ?? 1;
@@ -263,9 +283,8 @@ export class CityMap {
     for (const p of postos) extra.push([p.x + Math.sin(p.a) * 2.7, p.z - Math.cos(p.a) * 2.7, 13.5, 0, 100]);
     for (const f of this.features) for (const d of f.driveways?.() || []) extra.push(d);
     const T = this.buildTimes, t0 = performance.now();
-    this.curbs = new Curbs(D, extra);
+    this.curbs = await pacer.run(Curbs.create(D, extra), 'meiosfios');
     T.meiosfios = Math.round(performance.now() - t0);
-    await breathe();
     this.driveways = extra;            // nada de poste, árvore ou lixeira na frente dessas entradas
     this.plates = new Plates();
     const materials = Object.assign(createGroundMaterials(), createMarkingMaterials());
@@ -274,10 +293,10 @@ export class CityMap {
     materials.words = materials.text;
     // com relevo, os baldes põem asfalto, calçadas, pinturas e pisos sobre o terreno ao montar as malhas
     const buckets = new MeshBuckets(this.chunks, this.terrain), streets = new StreetSurfaces(this, D, D.semDesenho?.size ? roads.filter(r => !D.semDesenho.has(r.i)) : roads, this.curbs);
+    await pacer.step('materiais das ruas');
     let t1 = performance.now();
-    streets.buildRoads(buckets);
+    await pacer.run(streets.roadSteps(buckets), 'pistas');
     T.pistas = Math.round(performance.now() - t1);
-    await breathe();
     const net = this.network;
     // UV de uma via (lateral, ao longo, em metros) num ponto: a mesma da faixa (StreetSurfaces.ribbon)
     const roadUV = seg => (x, z) => {
@@ -286,7 +305,7 @@ export class CityMap {
       return [(ox * -dz + oz * dx) / L, net.edges[e].acc[k] + (ox * dx + oz * dz) / L];
     };
     t1 = performance.now();
-    this.curbs.build(buckets, (x, z, nx, nz) => {
+    await pacer.run(this.curbs.buildSteps(buckets, (x, z, nx, nz) => {
       // largura do avental: anda do meio-fio para a rua até entrar na faixa de alguma via
       for (const st of [0.5, 1, 1.6, 2.3, 3.2, 4.2, 5.5, 7, 9, 11.5, 14]) {
         const p = net.nearest(x - nx * st, z - nz * st);
@@ -294,13 +313,12 @@ export class CityMap {
         if (p && p[0] - p[2][4] < -0.25) return [st + 0.35, 'pav' + pav, pav === 2 || pav === 4 ? roadUV(p[2]) : null];
       }
       return [0.8, 'pav1', null];
-    });
+    }), 'calcadas');
     T.calcadas = Math.round(performance.now() - t1);
-    await breathe();
     t1 = performance.now();
-    streets.buildMarkings(buckets);
+    await pacer.run(streets.markingSteps(buckets), 'pinturas');
     this.viaducts?.buildGround(buckets);
-    streets.buildPlazas(buckets, this.plates);
+    await pacer.run(streets.plazaSteps(buckets, this.plates), 'pracas');
     T.pinturas = Math.round(performance.now() - t1);
     // os pisos dos lotes (#buildLots) entram nos mesmos baldes: uma malha por material e região
     this.groundBuckets = buckets;
@@ -308,12 +326,12 @@ export class CityMap {
   }
 
   /** Construções dos lotes (biblioteca modular), pisos dos estacionamentos e terrenos, vagas pintadas. */
-  async #buildLots(D) {
+  async #buildLots(D, pacer, arrival) {
     // tempos das partes (?debug: buildTimes.lotes_*): construções, pisos e bordas, malhas do chão (com o drapeamento)
     let tl = performance.now();
     const part = async k => {
       this.buildTimes['lotes_' + k] = Math.round(performance.now() - tl);
-      await breathe();
+      await pacer.step(k);
       tl = performance.now();
     };
     const kit = new BuildingKit(this);
@@ -326,22 +344,23 @@ export class CityMap {
       const it = q.zone ? null : this.plates.at(x, z);
       return T.heightAt(x, z) + (q.zone === 2 ? q.height : q.zone === 1 ? ROAD_Y : it ? (it.abs ? it.h - T.heightAt(x, z) : it.h) : 0);
     };
-    kit.buildLots(D, skip, (x, z) => {
+    await pacer.step('materiais dos predios');
+    await pacer.run(kit.lotSteps(D, skip, (x, z) => {
       this.curbs.query(x, z, q);
       return q.zone >= 2 ? q.top : ROAD_Y + 0.15;
-    }, T.active ? groundAt : null);
+    }, T.active ? groundAt : null), 'lotes');
     await part('kit');
-    if (kit.groundMs) this.buildTimes.lotes_bordas = Math.round(kit.groundMs);   // (dentro de lotes_kit)
     for (const o of kit.obstacles) this.addObstacle(o);
     const buckets = this.groundBuckets;
     // miolo das quadras no nível da calçada (antes dos terrenos e estacionamentos, que ficam por cima)
     this.groundMaterials.quadra ||= this.groundMaterials.grama;
     // com relevo não há miolo de quadra elevado: o chão entre os lotes é a própria malha do terreno (os platôs)
-    this.blockCount = this.terrain.active ? 0 : buildBlocks(this.curbs, buckets, this.plates,
-      (x, z) => !!this.stations.lotAt(x, z, 4) || this.features.some(f => f.blocks?.(x, z, 4)));
+    this.blockCount = this.terrain.active ? 0 : await pacer.run(blockSteps(this.curbs, buckets, this.plates,
+      (x, z) => !!this.stations.lotAt(x, z, 4) || this.features.some(f => f.blocks?.(x, z, 4))), 'quadras');
     // relevo: o piso de cada lote na cota do platô (alturas absolutas, sem drapear) e as saias de grama nas bordas;
     // os terrenos e estacionamentos vêm por cima, também em cota absoluta
     const abs = this.terrain.active;
+    await pacer.step('quadras');
     if (abs) {
       for (const [x, z, a, hu, hv, y] of kit.lotFloors) {
         this.plates.addRect(x, z, a, hu, hv, y, false, true);
@@ -352,6 +371,7 @@ export class CityMap {
       for (const [x0, z0, x1, z1, yt, yb, nx, nz] of kit.lotSkirts) skirtQuad(buckets, x0, z0, x1, z1, yt, yb, nx, nz, 'quadra');
       this.lotFloorCount = kit.lotFloors.length, this.retainingCount = kit.retaining;
     }
+    await pacer.step('pisos dos lotes');
     for (const [x, z, a, hu, hv, kind, paved, h] of kit.lotPlates) {
       const y = kind === 'estacionamento' ? h : (h ?? 0.016) - 0.004;
       this.plates.addRect(x, z, a, hu, hv, y, paved, abs);
@@ -366,34 +386,35 @@ export class CityMap {
       pedra: createGroundArrayMaterial(M, ['pav2', 'pracaPiso']),
     };
     await part('pisos');
-    // relevo: drapear o chão da cidade inteira levaria segundos no carregamento; agora só as regiões perto da largada,
+    // relevo: drapear o chão da cidade inteira levaria segundos no carregamento; agora só as regiões perto da chegada,
     // e as outras durante o jogo (updateView), das mais perto para as mais longe
-    const [sx, sz] = this.start || [0, 0];
+    const { x: sx, z: sz } = arrival;
     const near = c => Math.hypot(Math.max(c.minX - sx, 0, sx - c.maxX), Math.max(c.minZ - sz, 0, sz - c.maxZ)) <= GROUND_NOW;
-    buckets.build(M, { paint: { detail: true }, words: { detail: true } }, groups, this.terrain.active ? near : null);
+    await pacer.run(buckets.buildSteps(M, { paint: { detail: true }, words: { detail: true } }, groups, this.terrain.active ? near : null), 'malhas do chao');
     if (buckets.pending.length) this.groundPending = buckets;
     await part('malhas');
     this.groundBuckets = null;
-    this.kitShadows = kit.createMeshes();
+    this.kitShadows = await pacer.run(kit.meshSteps(), 'malhas dos predios');
     this.kitCount = kit.count;
   }
 
   /** Árvores das calçadas e praças e o mobiliário urbano (postes, semáforos, placas, pontos de ônibus...). */
-  #buildFurniture(D) {
+  async #buildFurniture(D, pacer) {
     const tmp = { onRoad: false, height: 0, kind: 0 };
     const ground = (x, z) => (this.#ground(x, z, tmp), tmp.height + this.terrain.heightAt(x, z));
     const inDrive = (x, z, r) => this.driveways.some(d => Math.hypot(x - d[0], z - d[1]) < d[2] + 1.2 + r);
     const skip = (x, z, r) => !!this.stations.lotAt(x, z, r) || inDrive(x, z, r) || this.features.some(f => f.blocks?.(x, z, r));
     const f = this.furniture = new StreetFurniture(this, ground, skip);
-    f.plantTrees(D.arvores_urbanas || []);
-    f.place(D.mobiliario || []);
+    await pacer.step('moldes do mobiliario');
+    await pacer.run(f.treeSteps(D.arvores_urbanas || []), 'arvores das calcadas');
+    await pacer.run(f.placeSteps(D.mobiliario || []), 'mobiliario');
     this.viaducts?.lamps(f);
-    Object.assign(this.kitShadows, f.createMeshes());
+    Object.assign(this.kitShadows, await pacer.run(f.meshSteps(), 'malhas do mobiliario'));
     this.furnitureCount = f.count;
   }
 
   // ------------------------------------------------------------------ árvores e sombras
-  #buildTrees(D) {
+  *#treeSteps(D) {
     for (const o of this.stations.rects) this.addObstacle(o);   // ilhas de bombas e lojas dos postos
 
     // árvores: [x, z, escala*100] dos dados e as dos extras (floresta: [x, z, escala, copa redonda])
@@ -408,17 +429,24 @@ export class CityMap {
     };
     const A = D.arvores;
     for (let k = 0; k < A.length; k += 3) {
+      if (!(k % 96)) yield;
       const x = A[k] / 10, z = A[k + 1] / 10, s = A[k + 2] / 100;
       if (this.stations.lotAt(x, z, 2.5) || this.features.some(f => f.blocks?.(x, z, 2))) { this.rand(), this.rand(); continue; }
       plant(x, z, s, false);
     }
-    for (const f of this.features) for (const [x, z, s, round, y] of f.trees?.() || []) {
-      if (f !== this.airport && this.airport?.blocks(x, z, 3)) continue;
-      plant(x, z, s, round, y);
+    let slice = 0;
+    for (const f of this.features) {
+      yield;
+      for (const [x, z, s, round, y] of (f.treeSteps ? yield* f.treeSteps() : f.trees?.()) || []) {
+        if (!(++slice & 31)) yield;
+        if (f !== this.airport && this.airport?.blocks(x, z, 3)) continue;
+        plant(x, z, s, round, y);
+      }
     }
     for (const t of this.stations.circles) this.addCircle(t);   // totens dos postos
 
-    this.shadowCasters = new ShadowCasters(this.kitShadows, this.group, SHADOW_RADIUS);
+    yield;
+    this.shadowCasters = yield* ShadowCasters.create(this.kitShadows, this.group, SHADOW_RADIUS);
   }
 
   /** Obstáculo retangular girado [x, z, cos, sin, meia largura, meia profundidade, topo] (construções, postos, extras); topo (y, opcional): só interessa a quem voa. */
@@ -453,6 +481,30 @@ export class CityMap {
     for (const f of this.hooks.update) f.update(t, camera);
   }
 
+  /** Em etapas, com o mapa ainda fora da cena: o chão, o relevo, as árvores e as sombras em volta de quem vai chegar. */
+  *settle(camera, focus) {
+    const { x, z } = camera.position;
+    this.chunks.update(x, z);
+    if (this.terrainMesh) {
+      this.terrainMesh.frame ||= 1;                     // desde a primeira vez, aos poucos
+      while (this.terrainMesh.update(x, z)) yield 'chegada: relevo';
+    }
+    while (this.groundPending?.missing(focus.x, focus.z)) {
+      if (!this.groundPending.buildPending(focus.x, focus.z, 2, 0)) this.groundPending = null;
+      yield 'chegada: chao';
+    }
+    this.shadowCasters.update(focus.x, focus.z);
+    yield 'chegada: arvores';
+    this.flora.update(x, z, focus);
+    yield 'chegada: objetos';
+    for (const f of this.hooks.update) f.update(performance.now() / 1000, camera), yield 'chegada: ' + f.constructor.name;
+  }
+
+  /** Materiais cujas malhas só nascem com o jogo rodando: precisam entrar no preparo dos shaders (faróis acesos e apagados). */
+  get unseenMaterials() {
+    return [...(this.restaurants?.interiorMaterials || []), ...(this.terrainMesh ? [this.terrainMesh.material] : [])];
+  }
+
   /** Monta já todo o chão que ficou para depois (benchmark: medir sem a montagem aos poucos). */
   finishGround() {
     while (this.groundPending?.buildPending(0, 0, Infinity));
@@ -482,7 +534,7 @@ export class CityMap {
   }
 
   // ------------------------------------------------------------------ minimapa (pré-desenhado uma vez)
-  #buildMinimap(roads, halfWidths) {
+  *#minimapSteps(roads, halfWidths) {
     const M = this.half, MS = MINIMAP_SIZE;
     this.miniScale = MS / (2 * M + 200);
     const k = this.miniScale, X = v => (v + M + 100) * k;
@@ -492,7 +544,9 @@ export class CityMap {
     g.fillStyle = 'rgba(20,32,20,.55)', g.fillRect(0, 0, MS, MS), g.lineCap = g.lineJoin = 'round';
     for (const f of this.features) f.drawMap?.(g, (x, z) => [X(x), X(z)], k);
     this.airport?.drawGround(g, (x, z) => [X(x), X(z)]);      // por cima da mata
+    let slice = 0;
     for (const r of roads.slice().sort((a, b) => mapOrder(b.c) - mapOrder(a.c))) {
+      if (!(++slice & 31)) yield;
       g.strokeStyle = r.c >= 9 ? '#ffd84a' : r.c === 7 ? 'rgba(190,150,100,.8)' : r.c === 8 ? '#ff6a4d' : r.c <= 1 ? '#ffd84a' : r.c === 2 ? '#ffffff' : 'rgba(255,255,255,.75)';
       g.lineWidth = Math.max(1.2, halfWidths[r.c] * 2 * k * 1.6);
       g.beginPath();
@@ -794,10 +848,17 @@ export class CityMap {
   }
 
   dispose() {
-    for (const f of this.features) f.dispose?.();
-    this.gps.dispose();
+    // os extras tiram a raiz deles do mapa ao se desfazerem: as geometrias são anotadas antes, senão ficariam na placa de vídeo
+    const geometries = new Set();
+    this.group.traverse(o => { if (o.geometry) geometries.add(o.geometry); });
+    for (const f of this.features) {
+      // montagem interrompida: o extra pode não ter criado ainda o que o dispose dele solta
+      try { f.dispose?.(); } catch (err) { if (this.gps) throw err; }
+    }
+    this.gps?.dispose();
     disposeObject3D(this.group);
-    this.miniCanvas.width = this.miniCanvas.height = 0;   // libera o bitmap do minimapa
+    for (const g of geometries) g.dispose();
+    if (this.miniCanvas) this.miniCanvas.width = this.miniCanvas.height = 0;   // libera o bitmap do minimapa
     this.network = this.buildingGrid = this.treeGrid = this.miniCanvas = null;
   }
 }

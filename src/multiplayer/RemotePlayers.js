@@ -15,6 +15,7 @@ import { decodeRig, RIG_VALUES } from '../freight/RigNet.js';
 const INTERP_DELAY = 120;      // ms: desenha os outros um pouco no passado para interpolar entre dois estados
 const LABEL_RANGE = 160;       // m: nomes só aparecem perto
 const AIR_LABEL_RANGE = 1200;    // m: quem está voando se vê de mais longe
+const PREPARE_LIMIT_MS = 6000;   // quanto um carro espera os shaders antes de aparecer assim mesmo
 const CAR_RADIUS = 1.0;        // colisão simples: dois círculos por carro (frente e traseira)
 const CAR_HALF = 1.05;
 const MOTO_RADIUS = 0.45;      // a moto é estreita: os mesmos dois círculos, menores
@@ -251,10 +252,21 @@ export class RemotePlayers {
       this.vehicles.releaseModel(carId);
       return;
     }
+    const vehicle = createVehicle(gltf, vehicleConfig(carId), { remote: true, assets: this.vehicles.assets });
+    const look = p.look;
+    vehicle.applyLook(look);
+    // vai à GPU antes de aparecer; com a aba escondida não há quadros, e o carro não espera por eles
+    const ready = this.prepareCar?.(vehicle);
+    if (ready) await Promise.race([ready, new Promise(r => setTimeout(r, PREPARE_LIMIT_MS))]);
+    if (p.loading !== token || !this.players.has(p.id)) {
+      vehicle.dispose();
+      this.vehicles.releaseModel(carId);
+      return;
+    }
     this.#unloadCar(p);
-    p.vehicle = createVehicle(gltf, vehicleConfig(carId), { remote: true, assets: this.vehicles.assets });
+    p.vehicle = vehicle;
     p.carId = carId;
-    p.vehicle.applyLook(p.look);
+    if (p.look !== look) vehicle.applyLook(p.look);   // mudou enquanto isso
     p.vehicle.setNeonNight(this.neonNight);
     p.vehicle.root.visible = this.#here(p) && !p.passengerDriverId && !p.boatRole && !p.noCar;
     this.scene.add(p.vehicle.root);

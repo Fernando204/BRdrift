@@ -1,3 +1,4 @@
+import { LANE } from '../../core/streaming/Errands.js';
 import { PointLight, HemisphereLight, Vector3 } from 'three';
 import { WorkshopMechanic } from './WorkshopMechanic.js';
 import {
@@ -5,7 +6,6 @@ import {
 } from './WorkshopLayout.js';
 import { CameraMode } from '../../core/Camera.js';
 import { addVehicleLight, removeVehicleLight } from '../../core/VehicleLights.js';
-import { RENDER_LAYERS } from '../../utils/Constants.js';
 import { $ } from '../../utils/Helpers.js';
 import { PerformanceShop } from '../../ui/PerformanceShop.js';
 import { DEFAULT_NEON_COLOR, NEON_PALETTE } from '../../vehicles/Neon.js';
@@ -14,6 +14,7 @@ import { colorName, swatchOf } from '../../vehicles/Finishes.js';
 import { renderPaintTypes } from '../../ui/PaintTypes.js';
 
 const FADE_MS = 280;
+const PREPARE_DISTANCE = 90;   // m: o carro que chega já vai sendo preparado para a câmera do serviço
 const DRIVE_IN = 3.4;        // s do portão até o elevador
 const LIFT_UP = 2.0, LIFT_DOWN = 1.6;
 const DRIVE_OUT = 3.2;       // s de ré do elevador até o pátio
@@ -151,6 +152,7 @@ export class WorkshopManager {
   update(dt) {
     const g = this.game;
     this.mechanic.update(dt, g.focus, this.site);
+    if (!this.active) this.#prepareCar();
     if (!this.active || this.phase === 'fade') return;
     this.t += dt;
     const s = g.controller.state;
@@ -270,11 +272,10 @@ export class WorkshopManager {
   // ------------------------------------------------------------------ luzes do serviço (camada do carro)
   #addLights() {
     if (this.lights) return;
-    const scene = this.game.scene, at = (u, v, y, light) => {
+    const at = (u, v, y, light) => {
       const p = this.frame.worldPoint(u, v);
       light.position.set(p.x, this.#siteY() + y, p.z);
       addVehicleLight(light);
-      scene.add(light);
       return light;
     };
     this.lights = [
@@ -286,23 +287,31 @@ export class WorkshopManager {
 
   #removeLights() {
     if (!this.lights) return;
-    for (const l of this.lights) removeVehicleLight(l), l.removeFromParent(), l.dispose?.();
+    for (const l of this.lights) removeVehicleLight(l);
     this.lights = null;
   }
 
-  /** Compila (com a tela escura) os shaders do carro e do mecânico com as luzes do serviço. */
+  /** Chegando de carro: a câmera do serviço mostra o carro inteiro de perto, com peças que na rua ficam fundidas. */
+  #prepareCar() {
+    const g = this.game, car = g.vehicle, s = g.controller?.state;
+    if (!this.site || !car || !s || !g.player.inVehicle || this.prepared === car) return this.carReady;
+    const p = this.frame.worldPoint(0, -12);
+    if (!this.active && Math.hypot(s.x - p.x, s.z - p.z) > PREPARE_DISTANCE) return null;
+    this.prepared = car;
+    car.lod?.prepare();
+    return this.carReady = g.world.prepareInStreet('carro na oficina', car.root, LANE.NOW);
+  }
+
+  /** O mecânico pode ainda não ter aparecido: vai à GPU com a tela escura, e um quadro inteiro da oficina é desenhado antes de clarear. */
   async #prewarm() {
-    const g = this.game, camera = g.cameraController.camera, r = g.renderer.renderer;
-    camera.position.copy(this.camPos);
-    camera.lookAt(this.camLook);
-    camera.updateMatrixWorld();
-    if (this.mechanic.char?.root.parent) {
-      const layers = camera.layers.mask;
-      camera.layers.set(RENDER_LAYERS.VEHICLE);
-      try { r.compile(this.mechanic.char.root, camera, g.scene); } catch { /* compila ao aparecer */ }
-      camera.layers.mask = layers;
-    }
-    await g.prewarmShaders();
+    const g = this.game, root = this.mechanic.char?.root;
+    const ready = [this.#prepareCar(), root?.parent && g.world.prepareInStreet('mecânico', root, LANE.NOW)];
+    // fora de cena enquanto isso: o quadro (a tela está escura) esperaria cada shader que ainda falta
+    const car = g.vehicle.root;
+    car.visible = false;
+    g.world.errands.boost();
+    try { await Promise.all(ready); } finally { car.visible = true; }
+    await Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), wait(250)]);
   }
 
   // ------------------------------------------------------------------ interface

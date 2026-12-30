@@ -5,6 +5,7 @@ import { SESSION_SEED } from './ClubParking.js';
 import { INTERIOR, CLUB_LAYOUT, interiorFloorAt } from './ClubLayout.js';
 import { characterLibrary } from '../../characters/CharacterLibrary.js';
 import { hourAt } from '../DayCycle.js';
+import { LANE } from '../../core/streaming/Errands.js';
 import { $ } from '../../utils/Helpers.js';
 
 const PREPARE_DISTANCE = 160;   // m: perto disso o interior é montado e os shaders compilados (sem travar a entrada)
@@ -36,6 +37,7 @@ export class ClubManager {
     this.busy = false;             // transição (tela escura) em andamento
     this.saved = null;             // posição/orientação na rua ao entrar
     this.preparing = null;
+    this.filling = null;           // público sendo criado
     this.epoch = 0;                // muda a cada reset: transições antigas não aplicam nada
     this.sharedSeed = null;
     this.hostId = null;
@@ -97,7 +99,7 @@ export class ClubManager {
     );
     // compila já os materiais do exterior (inclusive os que só aparecem à noite): anoitecer não engasga
     const { renderer, cameraController, scene } = this.game;
-    renderer.compile(this.site.root, cameraController.camera, scene).catch(() => {});
+    if (!this.game.world.warm) renderer.compile(this.site.root, cameraController.camera, scene).catch(() => {});
   }
 
   /** Vaga ocupada pelo carro do jogador ou pelo próprio jogador (carros não aparecem sobrepostos). */
@@ -168,6 +170,7 @@ export class ClubManager {
       this.#ensureInterior().catch(err => { this.failed = true; console.error('Boate: não foi possível montar o interior.', err); });
     }
     else if (this.interior && d > RELEASE_DISTANCE) this.#releaseInterior();
+    else if (this.interior && d < PREPARE_DISTANCE && this.open) this.#fillCrowd(this.interior);
   }
 
   /** Monta o interior (num momento ocioso) e compila os shaders antes de alguém entrar. */
@@ -177,7 +180,9 @@ export class ClubManager {
       await idle();
       await ClubCrowd.preload();                // modelo do Guto (só perto da boate)
       await idle();
-      characterLibrary.ensureExtraClips();      // danças, DJ e bartender (assados uma vez)
+      const clips = this.game.world.errands.run('boate: danças', p => p.run(characterLibrary.extraClipSteps()), LANE.NOW);
+      if (this.busy) this.game.world.errands.boost();
+      await clips;                              // danças, DJ e bartender (assados uma vez)
       await idle();
       const interior = new ClubInterior(this.game.renderer.renderer, {
         quality: this.game.settings.graphicsQuality, seed: this.sharedSeed,
@@ -196,11 +201,10 @@ export class ClubManager {
   }
 
   async #compile(interior) {
-    const r = this.game.renderer, camera = this.game.cameraController.camera;   // compile() seguro: não trava se um material for descartado no meio
-    await r.compile(interior.scene, camera);
-    // o personagem do jogador também vai para o interior: seus materiais com as luzes de lá
-    const root = this.game.player.character.root;
-    if (root) await r.compile(root, camera, interior.scene);
+    const { world, player } = this.game, root = player.character.root;   // o personagem do jogador também vai para o interior
+    const jobs = [world.prepareInterior('boate', interior.scene), root && world.prepareInterior('boate: jogador', interior.scene, root)];
+    if (this.busy) world.errands.boost();                     // alguém já está entrando
+    await Promise.all(jobs);
   }
 
   #releaseInterior() {
@@ -211,15 +215,30 @@ export class ClubManager {
     characterLibrary.releaseBody('guto');     // longe da boate: o modelo do Guto sai da memória
   }
 
-  /** À noite, com a boate vazia (primeira entrada, ou depois de fechar e abrir), põe as pessoas nos lugares. */
-  async #fillCrowd(interior) {
-    if (!this.open || interior.crowd.active) return;
-    interior.crowd.open({ hour: this.hour, arriving: false });
+  /**
+   * À noite, com a boate vazia (interior recém-montado, ou depois de fechar e abrir), põe as pessoas nos lugares. Começa com o
+   * jogador ainda na rua, uma pessoa por vez; quem entra antes de acabar espera o resto com a tela escura.
+   */
+  #fillCrowd(interior) {
+    if (this.filling || !this.open || interior.crowd.active) return this.filling || Promise.resolve();
+    const { world } = this.game, { crowd } = interior;
+    const jobs = [
+      world.errands.run('boate: público', async p => {
+        await p.run(crowd.openSteps({ hour: this.hour, arriving: false }));
+        if (crowd.active) this.#seatCrowd(interior);
+      }, LANE.NOW),
+      world.prepareInterior('boate: público (GPU)', interior.scene, () => crowd.roots()),
+    ];
+    if (this.busy) world.errands.boost();                     // alguém já está entrando
+    return this.filling = Promise.all(jobs).then(([done]) => {
+      if (!done) crowd.dispose(false);                        // interrompido (troca de mapa): recomeça do zero quando for preciso
+    }).finally(() => { this.filling = null; });
+  }
+
+  #seatCrowd(interior) {
     interior.crowd.setAuthority(!this.game.mp.inRoom || this.hostId === this.game.mp.you);
     interior.update(0, this.game.player.body);
     this.#applyPendingSnapshot();
-    const r = this.game.renderer, camera = this.game.cameraController.camera;   // compile() seguro: não trava se um material for descartado no meio
-    for (const root of interior.crowd.roots()) await r.compile(root, camera, interior.scene).catch(() => {});
   }
 
   // ------------------------------------------------------------------ entrar e sair
@@ -231,10 +250,12 @@ export class ClubManager {
     try {
       const ready = this.#ensureInterior();
       await this.#fade(true);
+      g.world.errands.boost();                  // o que ainda faltava preparar termina agora
       const interior = await ready;
       if (epoch !== this.epoch) return;
-      await this.#fillCrowd(interior);          // tela escura: as pessoas aparecem sem travar a imagem
+      await this.#fillCrowd(interior);          // normalmente já estão todos lá
       if (epoch !== this.epoch) return;
+      if (this.open && !interior.crowd.active) interior.crowd.open({ hour: this.hour, arriving: false }), this.#seatCrowd(interior);
       const b = g.player.body, fp = g.player.firstPerson, S = INTERIOR.spawn;
       this.saved = { x: b.x, y: b.y ?? 0, z: b.z, h: b.h, yaw: fp.yaw, pitch: fp.pitch, vx: 0, vz: 0 };
       this.active = true;

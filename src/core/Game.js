@@ -6,6 +6,8 @@ import { CameraController, CameraMode } from './Camera.js';
 import { Environment } from '../environment/Environment.js';
 import { Lighting } from '../environment/Lighting.js';
 import { World } from '../environment/World.js';
+import { LANE } from './streaming/Errands.js';
+import { prepareCar } from '../environment/DisplayCars.js';
 import { SkidMarks } from '../environment/effects/SkidMarks.js';
 import { TireSmoke } from '../environment/effects/TireSmoke.js';
 import { TireHeat, smokeBits } from '../vehicles/TireHeat.js';
@@ -94,7 +96,14 @@ import { deviceName } from '../input/wheel/deviceId.js';
 
 const MAP_NAMES = { circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá', pitanga: 'Pitanga', aurora: 'Monte Aurora', itavera: 'Itaverá', ...Object.fromEntries(Object.values(ARENAS).map(a => [a.id, a.name])) };
 const CABIN_LIGHT_AFTER_EXIT = 8;   // s
-const TRAVEL_MIN_MS = 1800;
+/** Troca de cidade com o mapa já pronto: escurece, troca num quadro e clareia. */
+const QUICK_FADE_MS = 120;
+function fade(el, from, to, ms) {
+  const before = el.getAnimations(), a = el.animate([{ opacity: from }, { opacity: to }], { duration: ms, easing: 'ease-out', fill: to ? 'forwards' : 'none' });
+  for (const old of before) old.cancel();
+  return a.finished.catch(() => {});
+}
+const TRAVEL_MIN_MS = 1100;
 const TUNNEL_MAPS = ['salto', 'praia', 'rodovia', 'jua', 'tupi', 'maraca', 'pitanga', 'aurora', 'itavera', ...ARENA_IDS];   // ligados por túneis (dentro de uma sala dá para ir de um ao outro)
 const SAVE_POSITION_EVERY = 15;           // s: grava a posição online de tempos em tempos   // a tela do túnel fica pelo menos isso (dá tempo de ver a animação)
 
@@ -135,7 +144,11 @@ export class Game {
     this.renderer.setSun(this.lighting);
     this.cameraController = new CameraController(this.renderer.canvas);
     this.applyGraphics();
-    this.world = new World(this.environment, this.assets);
+    this.world = new World(this.environment, this.assets, this.renderer, {
+      headlights: () => this.vehicle?.headlights || [],
+      detail: () => this.worldDetail,
+      position: () => this.focus,
+    });
     this.vehicles = new VehicleSystem(this.scene, this.assets);
     this.traffic = new TrafficSystem(this.scene, this.vehicles);
     this.player = new PlayerController(this.scene, this.renderer.canvas);
@@ -181,6 +194,7 @@ export class Game {
     Vehicle.groundAt = (x, z, y) => this.world.map?.surfaceHeight?.(x, z, y) ?? 0;    // suspensão por roda (meio-fio, rampas)
     Vehicle.stepNormal = (x, z, out) => !!this.world.map?.curbNormal?.(x, z, out);
     this.remote.flames = this.flames;
+    this.remote.prepareCar = v => prepareCar(this, v);
     this.remote.smoke = this.smoke;
     this.remote.pavedAt = this.pavedAt;
     const hear = p => { const c = this.cameraController.camera.position; return this.remote.loudnessAt(p, c.x, c.z) * 0.8; };
@@ -403,7 +417,7 @@ export class Game {
    * na conta (o jogador pode ter dois carros do mesmo modelo); offline, o modelo.
    */
   get carKey() { return (this.session?.loggedIn && this.session.profile.selectedCar) || this.vehicleId; }
-  get playing() { return this.started && this.vehicleReady && !this.paused; }
+  get playing() { return this.started && this.vehicleReady && !this.paused && !this.covered; }
 
   /** Tela da peixaria, da garagem ou da concessionária aberta (o jogo fica parado atrás dela). */
   get panelOpen() { return !!(this.aviation?.open || this.social?.ui.modal || this.fishShop?.open || this.garages?.open || this.dealer?.open || this.motoShop?.open || this.guru?.open || this.trail?.open || this.race?.panel.open || this.freight?.panel.open || this.delivery?.panel.open); }
@@ -921,12 +935,28 @@ export class Game {
     this.hud.message(reason, 3);
   }
 
+  /** Preparo e guarda dos mapas (core/streaming/): report() mostra o que está pronto, guardado e quanto custou. */
+  get streamer() { return this.world.streamer; }
+
   /** Nome da cidade ou pista, para os avisos. */
   mapName(id) { return MAP_NAMES[id] || id; }
 
   /** Tela escura que clareia: some com um salto de posição (resgate). */
   flashScreen() {
     $('fade').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, easing: 'ease-out' });
+  }
+
+  /** O jogador foi levado para longe com a cidade ainda indo para a GPU: tudo parado e a tela preta até o novo lugar estar pronto. */
+  async #settleHere({ x, z, h }) {
+    const el = $('fade');
+    this.covered = true;
+    fade(el, 1, 1, 1);
+    try {
+      await this.world.streamer.settle({ x, z, h });
+    } catch { /* outra viagem ou o fim da partida passou na frente */ } finally {
+      if (!this.traveling) this.covered = false;
+      fade(el, 1, 0, QUICK_FADE_MS * 2);
+    }
   }
 
   /** Distância de visão de agora (voando alto se vê mais longe que a das opções, com o detalhe reduzido). */
@@ -957,14 +987,16 @@ export class Game {
     el.hidden = false;
     requestAnimationFrame(() => el.classList.add('on'));
     this.paused = true;
+    this.world.streamer.begin(mapId, true);
     this.input.releaseAll();
     this.refuel.reset(), this.fishing.reset(), this.fishShop.reset();
     try {
-      await this.fuel.flush();
+      this.fuel.flush();                         // em segundo plano: a viagem não espera o servidor
       await new Promise(r => setTimeout(r, 380));
+      this.covered = true;
       await this.selectMap(mapId);
       this.#afterTravel(mapId);
-      await new Promise(r => setTimeout(r, Math.max(0, TRAVEL_MIN_MS - (performance.now() - t0))));
+      await new Promise(r => setTimeout(r, Math.max(0, TRAVEL_MIN_MS - (performance.now() - t0))));   // o nome do destino dá para ler
       return true;
     } catch (err) {
       console.error(err);
@@ -974,7 +1006,7 @@ export class Game {
 
   endTravel(message) {
     const el = $('travel');
-    this.paused = false;
+    this.covered = this.paused = false;
     this.loop.resetClock();
     el.classList.remove('on');
     setTimeout(() => { el.hidden = true, el.classList.remove('voo'); }, 380);
@@ -1001,19 +1033,24 @@ export class Game {
     if (this.traveling || this.loadingMap) return;
     this.traveling = true;
     const ctrl = this.controller, speed = Math.min(Math.max(ctrl.state.vf, 4), 22), engine = ctrl.engineOn, gear = Math.max(ctrl.gear, 1);
-    const t0 = performance.now(), el = $('travel');
-    $('travel-name').textContent = tunnel?.name || 'Túnel';
-    $('travel-to').textContent = MAP_NAMES[mapId] || mapId;
-    el.hidden = false;
-    requestAnimationFrame(() => el.classList.add('on'));
+    // o mapa do outro lado já está pronto: só um piscar, com o carro andando; senão, a tela da viagem até ele ficar
+    const quick = !!tunnel?.contains && this.world.streamer.isReady(mapId), el = $('travel');
+    if (quick) await fade($('fade'), 0, 1, QUICK_FADE_MS);
+    else {
+      $('travel-name').textContent = tunnel?.name || 'Túnel';
+      $('travel-to').textContent = MAP_NAMES[mapId] || mapId;
+      el.hidden = false;
+      requestAnimationFrame(() => el.classList.add('on'));
+      this.input.releaseAll();
+    }
     this.paused = true;                         // congela a física enquanto a tela cobre tudo
-    this.input.releaseAll();
+    this.world.streamer.begin(mapId, !tunnel?.contains);      // guincho, provas e disputas põem o carro longe do túnel
     this.refuel.reset();
     this.fishing.reset();
     this.fishShop.reset();
     this.boating.reset();
-    await this.fuel.flush();
-    await new Promise(r => setTimeout(r, 380));
+    this.fuel.flush();                            // grava em segundo plano: a viagem não espera o servidor
+    if (!quick) await new Promise(r => setTimeout(r, 380)), this.covered = true;
     const from = this.world.mapId;                // sai pelo túnel que leva de volta para cá
     try {
       await this.selectMap(mapId);
@@ -1028,15 +1065,14 @@ export class Game {
       }
       if (engine && !ctrl.engineOn) ctrl.engineOn = true;
       this.#afterTravel(mapId);
-      await new Promise(r => setTimeout(r, Math.max(0, TRAVEL_MIN_MS - (performance.now() - t0))));
     } catch (err) {
       console.error(err);
       this.iface.toast('Não foi possível atravessar o túnel.');
     } finally {
-      this.paused = false;
+      this.covered = this.paused = false;
       this.loop.resetClock();
-      el.classList.remove('on');
-      setTimeout(() => { el.hidden = true; }, 380);
+      if (quick) fade($('fade'), 1, 0, QUICK_FADE_MS * 2);
+      else el.classList.remove('on'), setTimeout(() => { el.hidden = true; }, 380);
       this.traveling = false;
       // chegou com o tanque na reserva num mapa com posto: o GPS já mostra o mais perto
       const guided = this.fuel.inReserve && !this.fuel.empty && this.refuel.guideToNearest();
@@ -1159,7 +1195,11 @@ export class Game {
     }
     if (this.player.inVehicle) this.player.sitIn(this.vehicle);
     this.trailer.setup(this.vehicleId);
-    this.prewarmShaders();
+    const lights = this.vehicle?.headlights.length;
+    if (this.started && lights === this.warmLights) {         // o cenário já está pronto para estes faróis: falta só o carro
+      this.vehicle.lod.prepare();
+      this.vehicleWarm = this.world.prepareInStreet('carro novo', this.vehicle.root, LANE.NOW);
+    } else this.vehicleWarm = null, this.prewarmShaders();
   }
 
   /**
@@ -1172,7 +1212,8 @@ export class Game {
     this.workshop?.reset();
     const st = this.controller?.state;
     const keep = st ? { x: st.x, z: st.z, h: st.h } : null;
-    this.iface.loading('Carregando ' + vehicleConfig(id).name + '\u2026');
+    // só se demorar: com o modelo já na memória a troca leva menos do que ler o aviso
+    const slow = setTimeout(() => this.iface.loading('Carregando ' + vehicleConfig(id).name + '\u2026'), this.started ? 300 : 0);
     try {
       this.player.character.detach();   // o personagem não pode ser descartado junto com o carro antigo
       this.taxi.detachPassenger();
@@ -1193,6 +1234,7 @@ export class Game {
       this.iface.toast('Erro ao carregar o modelo 3D.');
       if (this.vehicle && this.player.inVehicle) this.player.sitIn(this.vehicle);
     } finally {
+      clearTimeout(slow);
       this.loadingVehicle = false;
       this.iface.loading(false);
     }
@@ -1428,7 +1470,7 @@ export class Game {
     if (this.world.mapId) this.race.onMapChanged();
     this.loadingMap = true;
     try {
-      const map = await this.world.setMap(id);
+      const map = await this.world.setMap(id, { travel: this.traveling });
       this.lighting.setAtmosphere(map.atmosphere || null);
       await this.traffic.setMap(map);
       this.remote.setBoat(map.coast?.vessel || null);
@@ -1459,7 +1501,7 @@ export class Game {
       this.#resetLaps(map.gps ? '' : '0:00.000');
       this.#spawnVehicle(false, true);
       this.updateHelp();
-      await this.prewarmShaders();
+      if (!this.world.warm) await this.prewarmShaders();   // preparado antes da hora: já está na GPU
       if (!initial) this.saveSettings(), this.menu.refresh();
     } finally {
       this.loadingMap = false;
@@ -1606,12 +1648,13 @@ export class Game {
   async #prewarm() {
     const vehicle = this.vehicle;
     if (!vehicle) return;
+    this.warmLights = vehicle.headlights.length;
     const camera = this.cameraController.camera, lights = vehicle.headlights, gl = this.renderer.renderer;
     const token = this.prewarmToken = (this.prewarmToken || 0) + 1;
     const stale = () => token !== this.prewarmToken || this.vehicle !== vehicle;
     /** Roda fn com os faróis acesos/apagados e com o carro (ele pode estar no estúdio dos menus) e as pessoas na cena; deixa tudo como estava. */
     const staged = (on, fn) => {
-      const visible = lights.map(l => l.visible), cast = shaderCast(camera, this.world.map?.restaurants?.interiorMaterials);
+      const visible = lights.map(l => l.visible), cast = shaderCast(camera, this.world.map?.unseenMaterials);
       const home = vehicle.root.parent;
       for (const l of lights) l.visible = on;
       if (home !== this.scene) this.scene.add(vehicle.root);
@@ -1657,13 +1700,17 @@ export class Game {
    * conforme as opções gráficas.
    */
   applyWorldDetail() {
+    this.world?.map?.setDetail?.(this.worldDetail);
+  }
+
+  get worldDetail() {
     const preset = GRAPHICS_PRESETS[this.settings.graphicsQuality] || GRAPHICS_PRESETS.medium;
-    this.world?.map?.setDetail?.({
+    return {
       viewDistance: this.environment.scene.fog.far,
       lodDistance: preset.lodDistance,
       farDensity: preset.farDensity,
       shadows: this.settings.shadows,
-    });
+    };
   }
 
   saveSettings() {
@@ -1934,6 +1981,7 @@ export class Game {
   }
 
   frame(dt, now) {
+    const began = performance.now();
     const monitor = this.monitor, bench = this.benchmark;
     if (bench?.running) dt = bench.fixedDt;
     this.input.update();
@@ -2121,16 +2169,20 @@ export class Game {
     characterManager.update(dt, this.cameraController.camera);   // animações, LOD, mãos no volante
     this.vehicleCustomization.update(dt);
     const focus = watched || this.focus;
+    if (!indoors && !this.traveling && !this.covered && this.world.streamer.leapt(focus)) this.#settleHere(focus);
     this.environment.followCamera(this.cameraController.camera, dt);
-    if (!indoors) map.updateView?.(this.cameraController.camera, focus);   // na boate e no prédio a cidade não é desenhada
+    if (!indoors && !this.covered) map.updateView?.(this.cameraController.camera, focus);   // na boate e no prédio a cidade não é desenhada
     updateCityLight(map?.lamps ?? null, focus, this.environment, dt);
     this.#updateCabinLight(dt);
     this.lighting.follow(focus.x, focus.z, map?.terrain?.heightAt(focus.x, focus.z, focus.groundY ?? focus.y) ?? 0);
     this.remote.updateLabels(this.playing && !this.gpsMap.open && !indoors);
     if (this.playing && !this.gpsMap.open && !this.panelOpen) monitor.end('world');
+    if (map.tunnels && this.player.inVehicle && this.playing && !indoors) this.world.streamer.watch(dt, map, ctrl.state);
+    this.world.tick(performance.now() - began, dt * 1000);
     monitor.begin('render');
     const studio = this.aviation.shop.studio || this.motoShop.studio;       // loja de aviões aberta: o estúdio no lugar do mundo
-    if (studio) studio.render(this.renderer.renderer);
+    if (this.covered) { /* a tela da viagem tapa tudo: a montagem do outro mapa fica com a GPU inteira */ }
+    else if (studio) studio.render(this.renderer.renderer);
     else this.renderer.render(inClub ? this.club.scene : inHome ? this.residence.scene : inGarage ? this.garages.scene : this.scene, this.cameraController.camera);
     monitor.end('render');
     monitor.frameEnd();

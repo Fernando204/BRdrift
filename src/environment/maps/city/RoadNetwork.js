@@ -69,15 +69,15 @@ export class RoadNetwork {
 
   /** Segmento cuja borda está mais próxima: [distância ao eixo, t, segmento] ou null. */
   nearest(x, z) {
-    let best = null;
+    let seg = null, edge = Infinity, dist = 0, along = 0;
     for (const id of this.#cell(x, z)) {
       const s = this.segments[id], dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz;
       if (s[6] === VIADUCT) continue;          // o que está no chão (o tabuleiro responde por TerrainField.deckAt)
       const t = L2 ? Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L2)) : 0;
       const d = Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t);
-      if (!best || d - s[4] < best[0] - best[2][4]) best = [d, t, s];
+      if (d - s[4] < edge) seg = s, edge = d - s[4], dist = d, along = t;
     }
-    return best;
+    return seg && [dist, along, seg];
   }
 
   isOnRoad(x, z) {

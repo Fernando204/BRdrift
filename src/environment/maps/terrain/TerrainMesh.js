@@ -55,7 +55,7 @@ export class TerrainMesh {
 
   /**
    * A cada quadro (depois do ChunkGrid.update): mostra a malha de perto onde a região está no LOD próximo e ela já
-   * existe; monta as que faltam, as mais próximas da câmera primeiro, dentro de ~BUILD_MS.
+   * existe; monta as que faltam, as mais próximas da câmera primeiro, dentro de ~BUILD_MS. Devolve quantas faltavam.
    */
   update(cx, cz) {
     this.frame++;
@@ -73,7 +73,7 @@ export class TerrainMesh {
       if (show && show !== e.far) e.used = this.frame;
       if ((wantNear && !e.near) || (wantMid && !e.mid)) (pending ||= []).push(e);
     }
-    if (!pending) return;
+    if (!pending) return 0;
     pending.sort((a, b) => dist(a) - dist(b));
     const t0 = performance.now();
     for (const e of pending) {
@@ -87,6 +87,7 @@ export class TerrainMesh {
       if (this.frame > 1 && performance.now() - t0 > BUILD_MS) break;
     }
     if (this.nearCount > NEAR_KEEP || this.midCount > NEAR_KEEP) this.#evict();
+    return pending.length;
   }
 
   /** O campo em volta do mapa (só durante os voos); montado na primeira vez. */

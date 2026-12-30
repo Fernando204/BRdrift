@@ -1,5 +1,6 @@
 import { InstancedMesh, DynamicDrawUsage } from 'three';
 import { RENDER_LAYERS } from '../../../utils/Constants.js';
+import { finish } from '../../../core/streaming/Pacer.js';
 
 const CELL = 50;
 
@@ -25,6 +26,17 @@ export class ShadowCasters {
     this.lastZ = Infinity;
     this.enabled = true;
     this.pools = [];
+    if (kinds) finish(this.#gather(kinds, parent));
+  }
+
+  /** O mesmo, em etapas (gerador que devolve o conjunto pronto). */
+  static *create(kinds, parent, radius, farRadius) {
+    const casters = new ShadowCasters(null, parent, radius, farRadius);
+    yield* casters.#gather(kinds, parent);
+    return casters;
+  }
+
+  *#gather(kinds, parent) {
     // tipos com a mesma geometria (paredes, muros e lajes são a mesma caixa) viram uma malha só
     const byGeo = new Map();
     for (const k of Object.values(kinds)) {
@@ -41,6 +53,7 @@ export class ShadowCasters {
       if (!n) continue;
       const cells = new Map();   // célula -> índices das instâncias
       for (let i = 0; i < n; i++) {
+        if (!(i & 4095)) yield;
         const k = Math.floor(kind.x[i] / CELL) * 100003 + Math.floor(kind.z[i] / CELL);
         const list = cells.get(k);
         list ? list.push(i) : cells.set(k, [i]);

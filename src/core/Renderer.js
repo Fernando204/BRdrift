@@ -1,8 +1,9 @@
 import { WebGLRenderer, PCFSoftShadowMap, ACESFilmicToneMapping, PerspectiveCamera } from 'three';
 import { RENDER_LAYERS, GRAPHICS_PRESETS } from '../utils/Constants.js';
-import { vehicleLights } from './VehicleLights.js';
+import { useSiteLights } from './VehicleLights.js';
 import { useCityLight } from '../vehicles/CityLight.js';
 import { aimCabinLight, endCabinLight } from '../vehicles/CabinLight.js';
+import { ShaderBank } from './streaming/ShaderBank.js';
 import { updateCarLods } from '../vehicles/CarLod.js';
 
 /**
@@ -22,6 +23,9 @@ export class Renderer {
   constructor(container = document.body) {
     this.renderer = new WebGLRenderer({ antialias: true });
     shrinkPolygonOffset(this.renderer.getContext());
+    this.shaders = new ShaderBank(this.renderer);
+    // conferir erros pergunta ao driver e espera a resposta, uma vez por shader: só com ?debug
+    this.renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has('debug');
     this.quality = 'medium';
     this.lowPower = false;
     this.resolutionScale = 1;
@@ -93,7 +97,8 @@ export class Renderer {
    * 2. o carro e os transparentes que se misturam com ele, sobre a profundidade do cenário.
    * Entre 1 e 2 entram os efeitos de velocidade (só acima de 125 km/h): o cenário fica com desfoque e
    * linhas nas bordas, e o carro (e a cabine, na câmera interna) continua nítido.
-   * As três têm sempre o mesmo número de luzes (VehicleLights.js); se mudasse, todo material seria reavaliado a cada quadro.
+   * As três têm sempre o mesmo número de luzes; se mudasse, todo material seria reavaliado a cada quadro. As luzes que só valem
+   * para os carros (oficina, refletores) não estão na cena: são uniforms, ligados antes de cada passada (VehicleLights.js).
    */
   render(scene, camera) {
     const r = this.renderer, monitor = this.monitor, shadows = r.shadowMap;
@@ -101,7 +106,6 @@ export class Renderer {
     r.info.reset();
     useCityLight(scene);
     updateCarLods(scene, camera, r.domElement.height);
-    for (const light of vehicleLights.keys()) vehicleLights.set(light, light.intensity), light.intensity = 0;
     scene.updateMatrixWorld();
     aimCabinLight(scene);
     scene.matrixWorldAutoUpdate = false;     // já atualizado acima; evita percorrer a cena 3 vezes
@@ -129,13 +133,14 @@ export class Renderer {
     this.speedEffects?.apply();
     monitor?.endGpu();
     this.#count(1);
-    for (const [light, intensity] of vehicleLights) light.intensity = intensity;
+    useSiteLights(true);
     camera.layers.set(RENDER_LAYERS.VEHICLE);
     monitor?.beginGpu(2);
     r.render(scene, camera);
     monitor?.endGpu();
     this.#count(2);
     endCabinLight();
+    useSiteLights(false);
     camera.layers.set(RENDER_LAYERS.WORLD);
     r.autoClear = autoClear;
     shadows.autoUpdate = autoUpdate;
@@ -152,7 +157,7 @@ export class Renderer {
     return new Promise(resolve => {
       const check = () => {
         for (const m of waiting) if (r.properties.get(m).currentProgram?.isReady() !== false) waiting.delete(m);
-        waiting.size ? setTimeout(check, 10) : resolve();
+        waiting.size ? setTimeout(check, 10) : (this.shaders.keep(), resolve());
       };
       setTimeout(check, 10);
     });

@@ -47,12 +47,13 @@ export class DriftComplex {
     this.center = this.frame.world(CENTER.u, CENTER.v);
     this.radius = ISLAND_R;
     this.inter = new Interchange(this, hw, kit);
-    const M = createDriftMaterials(hw);
-    this.mat = M.mat, this.signs = M.signs, this.decals = M.decals, this.sponsors = M.sponsors, this.materials = M, this.maps = M.maps;
-    this.#build();
   }
 
-  #build() {
+  /** Em etapas: materiais e malhas (o mapa chama logo depois de criar). */
+  *build() {
+    const M = yield* createDriftMaterials(this.hw);
+    this.mat = M.mat, this.signs = M.signs, this.decals = M.decals, this.sponsors = M.sponsors, this.materials = M, this.maps = M.maps;
+    yield;
     this.group = new Group();
     this.group.name = this.name;
     this.group.position.set(this.frame.x, 0, this.frame.z);
@@ -62,29 +63,33 @@ export class DriftComplex {
     this.group.add(this.far, this.mid, this.near);
     this.access = new Group();                                          // o trevo é feito no referencial do mundo
     this.inter.build(this.access);
+    yield 'ilha: trevo';
     // esfera do complexo inteiro, para as malhas que mudam de instâncias. Não usar frustumCulled = false: a passada de
     // sombra do Renderer tem uma câmera que não vê nada, e uma malha sem descarte seria desenhada de novo nela.
     this.bounds = new Sphere(new Vector3(CENTER.u, 0, CENTER.v), 340);
     this.updaters = [];                                                 // (camLocal, camera) => void, por quadro
     this.time = { value: 0 };                                           // relógio das bandeiras
     this.lampBuf = new ColorBuf();
-    buildTrack(this);
-    buildStands(this);
-    buildFacilities(this);
+    yield* buildTrack(this);
+    yield* buildStands(this);
+    yield* buildFacilities(this);
     buildXmasTree(this);
+    yield 'ilha: publico';
     buildTerminal(this, this.terminalBuf = new ColorBuf());           // painel das arenas (Drift Tour)
     this.add(this.terminalBuf.mesh(new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })), 'mid');
+    yield 'ilha: oficina';
     this.workshop = new DriftWorkshop(this, WORKSHOP_SITE);
+    yield;
     this.crowd = new DriftCrowd(this);
+    yield;
     this.parked = new DriftParked(this.group);
     this.add(this.lampBuf.mesh(this.mat.lamp, { cast: false }), 'mid');
     for (const [buf, mat] of [[this.decalBuf, this.mat.decals], [this.signBuf, this.mat.signs]]) this.add(buf.mesh(mat), 'near');
     this.collision = new DriftCollision([...this.workshop.solids(), { ...TERMINAL, rot: 0, tag: 'painel' }]);
-    // refletores sobre o carro do jogador (que tem camada e luzes próprias): existe sempre, com a força em zero fora daqui,
-    // para nenhum shader ser refeito ao entrar
+    // refletores sobre os carros: a conta é feita no shader deles (VehicleLights.js), a luz não entra na cena
     this.carLight = new HemisphereLight(0xe9f1ff, 0x6a6d74, 0);
     addVehicleLight(this.carLight);
-    this.hw.group.add(this.group, this.access, this.carLight);
+    this.hw.group.add(this.group, this.access);
     this.setNight(false);
   }
 
@@ -235,12 +240,14 @@ export class DriftComplex {
   drawMap(g, P, scale) { drawDriftMap(this, g, P, scale); }
   drawLabel(g, P, scale) { drawDriftLabel(this, g, P, scale); }
 
+  setCarLight(on) { on ? addVehicleLight(this.carLight) : removeVehicleLight(this.carLight); }
+
   dispose() {
-    removeVehicleLight(this.carLight);
-    this.crowd.dispose();
-    this.parked.dispose();
-    this.workshop.dispose();
-    for (const t of Object.values(this.mat)) t.map?.dispose?.();
-    this.maps.noise.dispose(), this.maps.mask.dispose();
+    if (this.carLight) removeVehicleLight(this.carLight);
+    this.crowd?.dispose();
+    this.parked?.dispose();
+    this.workshop?.dispose();
+    for (const t of Object.values(this.mat || {})) t.map?.dispose?.();
+    this.maps?.mask.dispose();      // (o ruído é de todos os mapas)
   }
 }

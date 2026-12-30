@@ -1,4 +1,5 @@
 import { Mesh, CylinderGeometry, BoxGeometry, MeshStandardMaterial, BackSide, Matrix4, Quaternion, Vector3 } from 'three';
+import { finish } from '../../../core/streaming/Pacer.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCanvasTexture } from '../../textures.js';
 import { seededRandom } from '../../../utils/MathUtils.js';
@@ -26,11 +27,15 @@ export class ForestRing {
   }
 
   /** Árvores do anel, sorteadas sempre iguais: [x, z, escala, copa redonda]. */
-  trees() {
+  trees() { return finish(this.treeSteps()); }
+
+  /** O mesmo, em etapas. */
+  *treeSteps() {
     const rand = seededRandom(7719), out = [], net = this.map.network, tunnels = this.map.tunnels || [];
     for (let r = this.inner; r < this.outer; r += SPACING) {
       const n = Math.floor(2 * Math.PI * r / SPACING);
       for (let i = 0; i < n; i++) {
+        if (!(i & 63)) yield;
         const a = (i + rand() * 0.8) / n * 2 * Math.PI, rr = r + (rand() - 0.5) * SPACING * 0.9;
         const x = Math.sin(a) * rr, z = Math.cos(a) * rr, s = 0.85 + rand() * 0.8, round = rand() < 0.45;
         const p = net.nearest(x, z);

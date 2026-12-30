@@ -1,5 +1,6 @@
 import { Group, Mesh, BoxGeometry, MeshStandardMaterial } from 'three';
 import { RENDER_LAYERS } from '../utils/Constants.js';
+import { siteLit } from '../core/VehicleLights.js';
 import { buildLamps, driveLamps } from './Lamps.js';
 import { wheelLibrary } from './WheelLibrary.js';
 import { wrapWheel, measureWheel, paintWheel, swapWheel } from './WheelSwap.js';
@@ -42,7 +43,7 @@ export class TrailerRig {
     }
     root.traverse(o => {
       o.layers.set(RENDER_LAYERS.VEHICLE);
-      if (o.isMesh) o.castShadow = o.receiveShadow = true;
+      if (o.isMesh) o.castShadow = o.receiveShadow = true, [].concat(o.material).forEach(siteLit);
     });
     for (const o of root.children) if (o.userData.own) o.castShadow = false;
   }
