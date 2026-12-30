@@ -175,7 +175,7 @@ export class GamepadController {
     } else if (vehicle) g.runAction(vehicle);
     else if (g.aviation.active) g.aviation.leave();
     else if (g.player.inVehicle) g.hud.message('Pare o carro para sair', 1.5);
-    else if (!g.garages.active && !g.club.active && !g.residence.active) g.hud.message('Chegue perto da porta do carro', 1.5);
+    else if (!g.gym.active && !g.garages.active && !g.club.active && !g.residence.active) g.hud.message('Chegue perto da porta do carro', 1.5);
   }
 
   #autoEnter() {
@@ -196,7 +196,7 @@ export class GamepadController {
   // ------------------------------------------------------------------ roda de ações
   wheelState() {
     const g = this.game, c = g.controller, dirigindo = !!g.player.inVehicle;
-    const away = g.garages.active || g.garages.stored || g.club.active || g.residence.active;
+    const away = g.garages.active || g.garages.stored || g.gym.active || g.club.active || g.residence.active;
     const read = ([selector, icon, text, keep]) => {
       const el = document.querySelector(selector);
       return visible(el) ? { id: selector, icon, text: text || el.textContent.replace(/^[^\p{L}\d]+/u, '').trim(), keep } : null;

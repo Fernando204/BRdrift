@@ -73,6 +73,7 @@ export class DriftComplex {
     yield* buildTrack(this);
     yield* buildStands(this);
     yield* buildFacilities(this);
+    yield 'ilha: árvore';
     buildXmasTree(this);
     yield 'ilha: publico';
     buildTerminal(this, this.terminalBuf = new ColorBuf());           // painel das arenas (Drift Tour)

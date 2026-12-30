@@ -149,7 +149,7 @@ export class RestaurantLife {
     const power = LIGHT_NIGHT + (LIGHT_DAY - LIGHT_NIGHT) * day;
     const lit = [...this.places.values()].sort((a, b) => dist(a, focus) - dist(b, focus)).slice(0, ROOMS);
     // dentro da boate, do prédio ou de uma garagem a cena é outra (as coordenadas poderiam cair num salão): tudo apagado
-    const indoors = g.club?.active || g.residence?.active || g.garages?.active;
+    const indoors = g.gym?.active || g.club?.active || g.residence?.active || g.garages?.active;
     setRooms(indoors ? [] : lit.map(place => {
       const { site, L, f } = place, B = L.building, C = L.counter;
       const y = (place.entry.siteY || 0) + place.entry.floorY + 2.55;   // abaixo do forro (sem mancha estourada no teto)

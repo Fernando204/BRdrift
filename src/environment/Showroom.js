@@ -35,6 +35,8 @@ export class Showroom {
     this.target = FRAMES.hub;
     this.car = null;
     this.carScale = 1;
+    this.settled = false;                // já desenhou o que está mostrando
+    this.fresh = true;                   // cenário ou carro novos: conferir os shaders antes de desenhar
 
     const key = new DirectionalLight(0xfff1e0, 2.5);
     key.position.set(-4, 6, 3);
@@ -73,6 +75,7 @@ export class Showroom {
     this.carScale = Math.max(1, (vehicle.config?.physics?.wheelbase || 2.5) / 2.75);   // o caminhão pede mais distância
     this.shadow.scale.set(0.75 * Math.min(1.5, this.carScale), 1.45 * this.carScale, 1);
     this.scene.add(vehicle.root);
+    this.fresh = true, this.settled = false;
   }
 
   /** Devolve o carro para a cena do jogo. */
@@ -109,7 +112,31 @@ export class Showroom {
     renderer.info.reset();
     updateCarLods(this.scene, this.camera, renderer.domElement.height);
     useCityLight(this.scene);
-    renderer.render(this.scene, this.camera);
+    if (this.#ready(renderer)) renderer.render(this.scene, this.camera), this.settled = true;
+  }
+
+  /** Espera o carro aparecer no estúdio (ou o estúdio sair de cena); `limit`: com a aba escondida não há quadros. */
+  async shown(limit = 6000) {
+    for (const until = performance.now() + limit; this.car && !this.settled && performance.now() < until;) await new Promise(r => setTimeout(r, 30));
+  }
+
+  /**
+   * Os shaders do que está à vista estão prontos? Desenhar antes disso compilaria um por um, com a página parada: na primeira
+   * visita eram ~8 s de menu travado. Aqui o navegador compila todos ao mesmo tempo, e a tela fica com o último quadro até lá.
+   */
+  #ready(renderer) {
+    const { properties } = renderer, wanted = new Map();
+    let ready = true;
+    this.scene.traverseVisible(o => {
+      if (o.material) for (const m of [].concat(o.material)) if (!wanted.has(m)) wanted.set(m, o);
+    });
+    for (const [m, o] of wanted) {
+      const p = properties.get(m);
+      if (this.fresh || !p.currentProgram || p.__version !== m.version) renderer.compile(o, this.camera, this.scene);
+    }
+    this.fresh = false;
+    for (const m of wanted.keys()) if (properties.get(m).currentProgram?.isReady() === false) ready = false;
+    return ready;
   }
 }
 

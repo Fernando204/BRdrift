@@ -1,3 +1,4 @@
+import { CPU_CANVAS } from '../../textures.js';
 import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import { ARENAS } from './arenas.config.js';
 
@@ -8,7 +9,7 @@ export const TERMINAL = Object.freeze({ u: -21, v: 278.6, hw: 5.2, hd: 0.5, rang
 export function buildTerminal(cx, solid) {
   const T = TERMINAL, B = solid.at(T.u, T.v);
   B.box(0, 0.04, 0, T.hw * 2, 0.5, 1, '#2a2d35').box(0, 0.54, 0.12, T.hw * 2 - 0.2, 4.9, 0.3, '#15171d').box(0, 5.4, 0.05, T.hw * 2, 0.3, 0.5, '#c9281c');
-  const canvas = document.createElement('canvas'), g = canvas.getContext('2d'), W = canvas.width = 1024, H = canvas.height = 480;
+  const canvas = document.createElement('canvas'), g = canvas.getContext('2d', CPU_CANVAS), W = canvas.width = 1024, H = canvas.height = 480;
   g.fillStyle = '#0b0d13', g.fillRect(0, 0, W, H), g.fillStyle = '#ff4d3a', g.fillRect(0, 0, W, 8);
   g.fillStyle = '#fff', g.font = 'italic 900 74px "Arial Black", Arial, sans-serif', g.fillText('DRIFT TOUR', 34, 88);
   g.fillStyle = '#ffc24a', g.font = '700 30px "Segoe UI", sans-serif', g.textAlign = 'right', g.fillText('5 arenas · pare aqui e escolha', W - 34, 80), g.textAlign = 'left';

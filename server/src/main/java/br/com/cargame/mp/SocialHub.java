@@ -3,6 +3,7 @@ package br.com.cargame.mp;
 import br.com.cargame.common.ApiException;
 import br.com.cargame.common.RateLimiter;
 import br.com.cargame.garage.ProfileService.Look;
+import br.com.cargame.gym.GymCatalog;
 import br.com.cargame.race.CarClasses;
 import br.com.cargame.race.RaceCatalog;
 import br.com.cargame.social.Friendship;
@@ -199,9 +200,9 @@ public class SocialHub {
         ObjectNode go = obj("invite_go").put("room", room.id()).put("roomName", room.name()).put("host", i.fromName());
         double[] s = host.stateValues();
         // dentro da boate não há onde pôr o carro: chega na cidade
-        String map = "club".equals(host.map()) ? room.map() : host.map();
+        String gym = GymCatalog.cityOf(host.map()), map = "club".equals(host.map()) ? room.map() : gym != null ? gym : host.map();
         go.put("map", map);
-        if (s != null && s.length >= 3 && map.equals(host.map())) go.put("x", s[0]).put("z", s[1]).put("h", s[2]);
+        if (s != null && s.length >= 3 && (map.equals(host.map()) || gym != null)) go.put("x", s[0]).put("z", s[1]).put("h", s[2]);
         p.send(go.toString());
         end(i, "accepted", null);
     }
@@ -231,7 +232,7 @@ public class SocialHub {
         o.put("id", i.id()).put("kind", i.kind()).put("name", i.fromName()).put("expiresAt", i.expiresAt());
         if (i.room() != null) {
             Player host = online.get(i.from());
-            o.put("room", i.room().name()).put("map", host != null && host.map() != null ? host.map() : i.room().map())
+            o.put("room", i.room().name()).put("map", host != null && host.map() != null ? street(host.map()) : i.room().map())
                     .put("players", i.room().size()).put("max", i.room().maxPlayers());
         }
         if (i.party() != null) o.set("party", parties.summary(i.party()));
@@ -282,9 +283,12 @@ public class SocialHub {
         if (p == null) return o.put("online", false);
         Room room = p.room();
         String map = room != null ? p.map() : p.soloMap();
+        String gym = GymCatalog.cityOf(map);
+        if (gym != null) map = gym;
         o.put("online", true);
         if (map != null) o.put("map", map);
-        if (p.place() != null && PLACES.get(p.place()).equals(map)) o.put("place", p.place());
+        if (gym != null) o.put("place", "academia");
+        else if (p.place() != null && PLACES.get(p.place()).equals(map)) o.put("place", p.place());
         String activity = parties.activity(userId);
         o.put("activity", activity != null ? activity : room != null ? "sala" : map != null ? "treino" : "menu");
         if (room != null && !room.inviteOnly()) o.put("room", room.name());
@@ -333,6 +337,9 @@ public class SocialHub {
         }
         for (Invite i : new ArrayList<>(invites.values())) if (now > i.expiresAt()) end(i, "expired", null);
     }
+
+    /** Dentro da academia, a cidade dela. */
+    private static String street(String map) { return GymCatalog.cityOf(map) != null ? GymCatalog.cityOf(map) : map; }
 
     private static ApiException error(String code, String message) { return ApiException.badRequest(code, message); }
     private static long now() { return System.currentTimeMillis(); }

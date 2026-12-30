@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial, MeshBasicMaterial, Color, DoubleSide, AdditiveBlending, CanvasTexture, SRGBColorSpace, ClampToEdgeWrapping } from 'three';
-import { createCanvasTexture, noiseFill } from '../../textures.js';
+import { CPU_CANVAS, createCanvasTexture, noiseFill } from '../../textures.js';
 import { seeded } from './DriftLayout.js';
 import { groundMapSteps, foliageMaterial, groundMaterial, markMaterial, tuftMaterial, wallMaterial } from './DriftGround.js';
 
@@ -166,7 +166,7 @@ export class Atlas {
     this.size = size;
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.canvas.height = size;
-    this.g = this.canvas.getContext('2d');
+    this.g = this.canvas.getContext('2d', CPU_CANVAS);
     this.x = this.y = this.row = 0;
     this.rects = {};
   }

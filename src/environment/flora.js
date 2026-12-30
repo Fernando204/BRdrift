@@ -3,7 +3,7 @@ import {
   LinearMipmapLinearFilter, MeshStandardMaterial, RGBAFormat, SRGBColorSpace, Sphere,
 } from 'three';
 import { seeded } from './surfaces.js';
-import { sharedTexture } from './textures.js';
+import { CPU_CANVAS, sharedTexture } from './textures.js';
 import { ShadowCasters } from './maps/city/ShadowCasters.js';
 import { finish } from '../core/streaming/Pacer.js';
 
@@ -28,7 +28,7 @@ export const LEAF = Object.freeze({
 export const foliageTexture = () => sharedTexture('folhagem', leafTexture);
 
 function leafTexture() {
-  const c = document.createElement('canvas'), S = 256, rand = seeded(909), g = c.getContext('2d');
+  const c = document.createElement('canvas'), S = 256, rand = seeded(909), g = c.getContext('2d', CPU_CANVAS);
   c.width = S * 3, c.height = S * 2;
   const leaf = (x, y, r, a, light) => {
     g.save(), g.translate(x, y), g.rotate(a);

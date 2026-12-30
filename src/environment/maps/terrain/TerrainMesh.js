@@ -253,7 +253,15 @@ function clippedGeometry(P, N, U, C, nx, nz, total, sites, terrain) {
     extra.push(v.a);
     return (v.i = total + extra.length - 1);
   };
+  // quase nenhum triângulo encosta num sítio: esses vão direto, sem montar polígono
+  const clear = (a, b, c) => {
+    const ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3], bz = P[b * 3 + 2], cx = P[c * 3], cz = P[c * 3 + 2];
+    const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), z0 = Math.min(az, bz, cz), z1 = Math.max(az, bz, cz);
+    for (const st of sites) if (!(x1 < st.x0 || x0 > st.x1 || z1 < st.z0 || z0 > st.z1)) return false;
+    return true;
+  };
   const tri = (a, b, c) => {
+    if (clear(a, b, c)) return void idx.push(a, b, c);
     let polys = [[vert(a), vert(b), vert(c)]];
     for (const st of sites) {
       const next = [];

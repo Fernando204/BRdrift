@@ -5,6 +5,7 @@ import {
 import { RENDER_LAYERS } from '../utils/Constants.js';
 import { LOD_ERRORS, lodGeometry, lodsOf, shareVertices } from './GeometryLods.js';
 import { cityLight, isPaint, isPlainShader } from './CityLight.js';
+import { finish } from '../core/streaming/Pacer.js';
 import { LENS_ORDER, lensDepthMaterial, lensTintMaterial } from './Lens.js';
 
 /**
@@ -27,19 +28,36 @@ const white = new Color(1, 1, 1);
  *   separadas (com textura) e hide as que a versão fundida substitui
  */
 export function bakeCar(frames, first = 1) {
+  return finish(bakeSteps(frames, first));
+}
+
+/** O mesmo, em etapas curtas (gerador): interrompido no meio (return()), solta o que já tinha criado. */
+export function* bakeSteps(frames, first = 1) {
   const ctx = { first, lamps: [null], uniform: { value: Array.from({ length: MAX_LAMPS }, () => new Color(0)) }, materials: new Map(), geometries: [] };
   const lists = frames.map(gather);
-  const out = {
-    frames: lists.map(items => bakeFrame(items, ctx)),
-    far: null,
-    first, lamps: ctx.lamps, lampUniform: ctx.uniform,
-    dispose() {
-      for (const g of ctx.geometries) g.dispose();
-      for (const m of ctx.materials.values()) m.dispose();
-      ctx.geometries.length = 0;
-    },
+  const dispose = () => {
+    for (const g of ctx.geometries) g.dispose();
+    for (const m of ctx.materials.values()) m.dispose();
+    ctx.geometries.length = 0;
   };
-  out.bakeFar = () => (out.far ||= bakeFar(frames, lists, ctx));
+  const baked = [];
+  let whole = false;
+  try {
+    for (const items of lists) baked.push(yield* bakeFrame(items, ctx));
+    whole = true;
+  } finally {
+    if (!whole) dispose();
+  }
+  const out = {
+    frames: baked,
+    far: null,
+    first, lamps: ctx.lamps, lampUniform: ctx.uniform, dispose,
+  };
+  out.farSteps = function* () {
+    const far = out.far || (yield* bakeFar(frames, lists, ctx));
+    return (out.far ||= far);
+  };
+  out.bakeFar = () => out.far || finish(out.farSteps());
   return out;
 }
 
@@ -131,7 +149,7 @@ const shared = (ctx, key, make) => {
 
 // ------------------------------------------------------------------ montagem das malhas
 
-function bakeFrame(items, ctx) {
+function* bakeFrame(items, ctx) {
   const groups = new Map(), own = [], hide = [], casters = [];
   for (const item of items) {
     const { mesh, material } = item, lens = mesh.userData.lens;
@@ -146,7 +164,7 @@ function bakeFrame(items, ctx) {
   }
   const near = [];
   for (const { surface, order, receive, lens, items: list } of groups.values()) {
-    const levels = LOD_ERRORS.map((_, i) => i).slice(ctx.first, FAR), geometry = surfaceGeometry(list, levels, ctx);
+    const levels = LOD_ERRORS.map((_, i) => i).slice(ctx.first, FAR), geometry = yield* surfaceGeometry(list, levels, ctx);
     if (!geometry) continue;
     near.push({ levels: geometry, material: surface, order, receive });
     if (!lens) continue;
@@ -160,11 +178,11 @@ function bakeFrame(items, ctx) {
       material: shared(ctx, 'lente-tinta', () => lensTintMaterial(white, true)), order: LENS_ORDER, receive: false,
     });
   }
-  return { near, own, hide, shadow: shadowGeometry(casters, ctx) };
+  return { near, own, hide, shadow: yield* shadowGeometry(casters, ctx) };
 }
 
 /** Uma geometria com os vértices usados no primeiro nível pedido e, por nível, o trecho do índice (drawRange). */
-function surfaceGeometry(items, levels, ctx, colorOf = null) {
+function* surfaceGeometry(items, levels, ctx, colorOf = null) {
   const parts = [];
   let vertices = 0;
   const totals = levels.map(() => 0);
@@ -176,6 +194,7 @@ function surfaceGeometry(items, levels, ctx, colorOf = null) {
     parts.push({ item, lists, remap, used, base: vertices });
     vertices += used.length;
     lists.forEach((l, k) => { totals[k] += l.length; });
+    yield;
   }
   if (!vertices) return null;
 
@@ -218,6 +237,7 @@ function surfaceGeometry(items, levels, ctx, colorOf = null) {
       cursor[level] = at;
     });
     ranges.push({ from: base, to: base + used.length, mesh: item.mesh });
+    yield;
   }
   const first = track(ctx, new BufferGeometry()), indexAttribute = new BufferAttribute(index, 1);
   first.setAttribute('position', new BufferAttribute(position, 3));
@@ -237,7 +257,7 @@ function surfaceGeometry(items, levels, ctx, colorOf = null) {
 }
 
 /** Só as posições, no nível da sombra: uma chamada de desenho por quadro na passada de sombra. */
-function shadowGeometry(items, ctx) {
+function* shadowGeometry(items, ctx) {
   const pos = [], index = [];
   for (const { geometry, matrix } of items) {
     const P = geometry.attributes.position, list = lodsOf(geometry)?.[SHADOW_LEVEL] || fullIndex(geometry), remap = new Map(), e = matrix.elements;
@@ -250,6 +270,7 @@ function shadowGeometry(items, ctx) {
       }
       index.push(v);
     }
+    yield;
   }
   if (!index.length) return null;
   const g = track(ctx, new BufferGeometry());
@@ -264,7 +285,7 @@ const INSIDE = new Color(0.012, 0.012, 0.013);   // o interior escuro atrás dos
  * De longe: todos os quadros no referencial da carroceria; as texturas viram cor nos vértices, e vidros e lentes, superfícies
  * opacas (o interior sai deste nível: ver tools/build_vehicle_lods.mjs).
  */
-function bakeFar(frames, lists, ctx) {
+function* bakeFar(frames, lists, ctx) {
   const base = new Matrix4().copy(frames[0].node.matrixWorld).invert(), solid = [], own = [];
   lists.forEach((items, f) => {
     const toBody = new Matrix4().multiplyMatrices(base, frames[f].node.matrixWorld);
@@ -282,14 +303,14 @@ function bakeFar(frames, lists, ctx) {
     }
   });
   const near = [], colorOf = item => item.paint || textureColor(item) || { color: item.material.color };
-  const add = (items, template, order) => {
-    const levels = items.length ? surfaceGeometry(items, [FAR], ctx, colorOf) : null;
+  const add = function* (items, template, order) {
+    const levels = items.length ? yield* surfaceGeometry(items, [FAR], ctx, colorOf) : null;
     if (levels) near.push({ levels, material: surfaceMaterial(template, ctx, true), order, receive: true });
   };
   const template = new MeshPhysicalMaterial({ side: DoubleSide, clearcoat: 1, clearcoatRoughness: 0.05 });
   template.specularIntensity = 0;   // com o dado de reflexo por vértice
   template.userData.paint = true;   // quase tudo o que se vê de longe é lataria
-  add(solid, template, 0);
+  yield* add(solid, template, 0);
   return { near, own };
 }
 

@@ -1,3 +1,4 @@
+import { CPU_CANVAS } from '../environment/textures.js';
 import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { FRONT, HANGAR, PAVE_Y } from '../environment/airport/AirportLayout.js';
 import { HangarPanel } from '../ui/HangarPanel.js';
@@ -12,7 +13,7 @@ const STILL = { engine: false, throttle: 0, gear: 1, flaps: 0, surfaces: { pitch
 let contact = null;
 function contactShadow(cfg) {
   if (!contact) {
-    const S = 128, c = document.createElement('canvas'), x = c.getContext('2d');
+    const S = 128, c = document.createElement('canvas'), x = c.getContext('2d', CPU_CANVAS);
     c.width = c.height = S;
     for (let k = 14; k > 0; k--) {                      // camadas concêntricas: mais escuro no meio
       const e = k / 14 * 9;

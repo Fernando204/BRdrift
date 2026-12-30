@@ -1,3 +1,4 @@
+import { CPU_CANVAS } from '../environment/textures.js';
 import { CanvasTexture, SRGBColorSpace, ClampToEdgeWrapping } from 'three';
 import { RULES } from './DeliveryRules.js';
 
@@ -38,7 +39,7 @@ export function atlasUV(rect, size = 1024) {
 export function restaurantAtlas(rest) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1024;
-  const g = canvas.getContext('2d');
+  const g = canvas.getContext('2d', CPU_CANVAS);
   const [main, dark, accent] = rest.colors;
   drawSign(g, rest, main, dark, accent);
   drawBadge(g, rest, main, dark, accent);

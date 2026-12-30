@@ -73,7 +73,7 @@ export class WorkshopManager {
   availableAction() {
     const g = this.game;
     if (this.inService) return ['oficina-sair', 'Sair da oficina', 'Esc'];
-    if (this.active || !this.site || !g.player.inVehicle || g.club.active) return null;
+    if (this.active || !this.site || !g.player.inVehicle || g.gym.active || g.club.active) return null;
     const ctrl = g.controller;
     if (!this.frame.atEntry(ctrl.state, ctrl.speedMs)) return null;
     return ['oficina-entrar', 'ENTRAR NA OFICINA', g.input.label('acao')];

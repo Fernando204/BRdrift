@@ -88,16 +88,17 @@ export class RestaurantDistrict {
 
   *buildSteps() {
     const M = this.materials = createRestaurantMaterials(this.lighting);
-    for (const e of this.list) yield, this.#buildOne(e, M);
+    for (const e of this.list) yield, yield* this.#buildOne(e, M);
     this.lighting.setNight(false);
   }
 
-  #buildOne(e, M) {
+  *#buildOne(e, M) {
     const { rest, site } = e, f = frameOf(site);
     // relevo: o restaurante fica na cota do sítio; tudo o que vem a seguir é relativo a ela (no mapa plano, 0)
     e.siteY = this.map.siteY?.(site.x, site.z) ?? 0;
     e.floorY = this.#floorHeight(e);
     e.atlas = restaurantAtlas(rest);
+    yield;
     const signMaterial = () => this.lighting.emissive(0xffffff, { day: 0.35, night: 1.3, base: 0xffffff, map: e.atlas, roughness: 0.55, metalness: 0 });
     e.sign = signMaterial();
     e.signInside = roomLit(signMaterial());   // cardápio e quadros de dentro: recebem a luz de teto do salão
@@ -113,6 +114,7 @@ export class RestaurantDistrict {
     const ex = buildExterior(rest, site, M, e.sign, this.style, e.floorY, e.decal, walkY);
     e.look = ex.look;
     e.npcSpots = ex.npc;
+    yield;
     const root = e.root = new Group();
     root.name = 'Restaurante ' + rest.name;
     root.position.set(site.x, e.siteY, site.z);

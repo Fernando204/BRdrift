@@ -1,0 +1,69 @@
+/* ACADEMIA: placar do exercício, contagem, quadro da disputa, totem e resultado. Componentes de main.css; aqui só o arranjo. */
+#academia-hud{position:fixed;z-index:22;right:calc(24px + env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:auto auto 1fr;align-items:baseline;column-gap:12px;width:min(380px,calc(100vw - 32px));padding:12px 18px 13px;pointer-events:none}
+#academia-nome{grid-column:1/3;color:var(--placa);font:800 17px/1.1 var(--f-placa);text-transform:uppercase}
+#academia-tempo{grid-column:3;justify-self:end;font:600 19px/1 var(--f-placa);font-variant-numeric:tabular-nums}
+#academia-valor{min-height:58px;font:800 62px/.95 var(--f-placa);font-variant-numeric:tabular-nums}
+#academia-valor:empty{display:none}
+#academia-valor.pulsa{animation:ac-pulsa .32s cubic-bezier(.16,.84,.32,1)}
+#academia-unidade{color:var(--giz-2);font:600 17px/1 var(--f-placa)}
+#academia-folego{position:relative;grid-column:1/-1;height:9px;margin:4px 0 2px;background:linear-gradient(90deg,rgba(255,255,255,.2) var(--teto,100%),rgba(255,255,255,.07) 0)}
+#academia-folego>i{display:block;height:100%;background:var(--giz)}
+#academia-folego.pouco>i{background:var(--zebra)}
+#academia-dica{grid-column:1/-1;margin-top:5px;font-size:15px}
+#academia-hud.recorde #academia-dica{color:var(--placa);font:800 18px/1.1 var(--f-placa);text-transform:uppercase}
+#academia-hud.feito #academia-folego{display:none}
+@keyframes ac-pulsa{from{transform:translateY(-7px);color:var(--placa)}}
+#academia-contagem{position:fixed;z-index:25;left:50%;top:15%;transform:translateX(-50%);color:var(--giz);font:800 128px/.9 var(--f-placa);text-shadow:0 4px 0 rgba(13,15,16,.75);pointer-events:none}
+#academia-contagem.espera{font-size:58px;text-transform:uppercase}
+#academia-contagem.vai{color:var(--ok)}
+#academia-disputa{pointer-events:auto}
+#academia-disputa .dh-lista i{font:800 22px/1 var(--f-placa)}
+#academia-disputa .dh-lista li.lider:not(.eu) :is(span,i,b){color:var(--placa)}
+#academia-disputa .frete-btns:empty{display:none}
+
+/* totem e resultado */
+.ac-card{display:flex;flex-direction:column;width:min(640px,100%);max-height:min(760px,100%)}
+.ac-abas{display:flex;gap:26px;margin:14px 0 4px;border-bottom:1px solid var(--guia)}
+.ac-abas button{padding:9px 0 8px;border:0;border-bottom:4px solid transparent;background:none;color:var(--giz-2);font:800 18px/1.1 var(--f-placa);text-transform:uppercase}
+.ac-abas button:hover{color:var(--giz)}
+.ac-abas button.on{border-color:var(--placa);color:var(--giz)}
+.ac-corpo{flex:1 1 auto;min-height:min(360px,46vh);overflow:auto;padding:4px 8px 2px 0}
+.ac-corpo h4{margin:18px 0 5px;color:var(--giz-2)}
+.ac-vazio{max-width:480px;padding:20px 0;color:var(--giz-2);font-size:15.5px}
+.ac-lista,.ac-rank,.ac-podio{margin:0;padding:0;list-style:none}
+.ac-lista li{display:flex;align-items:center;gap:14px;min-height:50px;padding:5px 0;border-top:1px solid var(--asfalto-3)}
+.ac-lista span{flex:1;font-size:17px;font-weight:600}.ac-lista small{color:var(--giz-2)}
+.ac-lista .btn,.ac-lista .btn-primary{min-width:122px}
+.ac-escopo{display:flex;flex-wrap:wrap;margin:14px 0 10px}
+.ac-rank{margin-top:10px}
+.ac-rank li{display:flex;align-items:center;gap:14px;padding:8px 10px;border-top:1px solid var(--asfalto-3)}
+.ac-rank b{width:28px;color:var(--giz-2);font:800 21px/1 var(--f-placa)}
+.ac-rank span{flex:1;min-width:0;font-size:16.5px}
+.ac-rank small{color:var(--giz-2);font-size:13px}.ac-rank span small{display:block;margin-top:1px}
+.ac-rank i{min-width:46px;font:800 25px/1 var(--f-placa);text-align:right}
+.ac-rank .primeiro :is(b,i){color:var(--placa)}
+.ac-rank .eu{background:var(--placa);color:var(--tinta)}.ac-rank .eu :is(b,i,small){color:var(--tinta)}
+.ac-rank.recordes li{padding-inline:0}.ac-rank.recordes i{min-width:76px;font-size:20px}
+.ac-rank .win{color:var(--ok)}
+.ac-pe{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:16px}
+.ac-pe .btn-primary{min-width:170px}
+.ac-podio{margin-top:16px}
+.ac-podio li{display:flex;align-items:center;gap:16px;padding:9px 14px;border-top:1px solid var(--asfalto-3)}
+.ac-podio b{width:44px;color:var(--giz-2);font:800 26px/1 var(--f-placa)}
+.ac-podio span{flex:1;font-size:18px;font-weight:600}.ac-podio span small{margin-left:9px;color:var(--giz-2);font-weight:400}
+.ac-podio i{font:800 30px/1 var(--f-placa);text-align:right}.ac-podio i small{margin-left:7px;color:var(--giz-2);font:400 13px/1 var(--f-texto)}
+.ac-podio .primeiro{padding-block:16px;border:0;background:var(--placa);color:var(--tinta)}
+.ac-podio .primeiro :is(b,small){color:var(--tinta)}.ac-podio .primeiro b{font-size:40px;width:56px}.ac-podio .primeiro i{font-size:48px}
+.ac-podio .fora{opacity:.6}
+.ac-recordes{display:flex;flex-wrap:wrap;gap:6px 30px;margin-top:16px;color:var(--giz-2);font-size:15px}
+.ac-recordes b{margin-left:6px;color:var(--giz);font:800 19px/1 var(--f-placa)}
+
+body.touch #academia-hud{right:auto;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom,0px));width:min(300px,42vw);padding:7px 12px 8px}
+body.touch #academia-valor{min-height:0;font-size:40px}
+body.touch #academia-contagem{font-size:84px;top:32%}
+@media (max-width:620px){
+  .ac-abas{gap:16px}.ac-abas button{font-size:15px}
+  .ac-podio .primeiro i{font-size:36px}
+  .ac-lista .btn,.ac-lista .btn-primary{min-width:0}
+  body.touch #academia-hud{width:min(300px,60vw)}
+}

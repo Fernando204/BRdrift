@@ -231,7 +231,7 @@ export class TrailerSystem {
     const ctrl = this.ctrl, root = this.root;
     if (!this.cfg || !root || !ctrl) return;
     const g = this.game, K = ctrl.state;
-    root.visible = this.here && !(g.garages.active || g.garages.stored || g.club.active || g.residence.active || g.workshop.active || g.aboard);
+    root.visible = this.here && !(g.garages.active || g.garages.stored || g.gym?.active || g.club.active || g.residence.active || g.workshop.active || g.aboard);
     this.#updateMarker();
     if (!root.visible) return;
     if (this.coupled) this.#stepCoupled(K, dt);

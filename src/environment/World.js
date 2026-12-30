@@ -1,3 +1,4 @@
+import { PRUNED } from '../core/SceneWalk.js';
 import { PerspectiveCamera } from 'three';
 import { MAPS } from './maps/maps.config.js';
 import { placeCityExtras } from './maps/citySites.js';
@@ -112,6 +113,7 @@ export class World {
       streamer ? streamer.park(previous) : this.#free(previous);
     }
     placeCityExtras(id);
+    next.group[PRUNED] = false;                 // (SceneWalk: o que está escondido no mapa não gasta tempo)
     this.environment.scene.add(next.group);
     this.environment.setGroundScale(next.groundScale);
     this.environment.setGroundVisible(!next.terrain?.active && !next.hidesGround);

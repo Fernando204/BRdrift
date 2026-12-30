@@ -850,7 +850,7 @@ export class Vehicle {
     this.steeringWheel.quaternion.copy(this.steeringRest).multiply(_q.setFromAxisAngle(UP, this.steeringAngle));
 
     this.applyElectrics(ctrl, dt);
-    this.root.updateMatrixWorld(true);
+    this.model.updateWorldMatrix(true, false);      // raiz e carroceria, que a câmera e os efeitos leem; as ~350 peças, uma vez só, no desenho (SceneWalk)
   }
 
   /** Acende e apaga tudo conforme o estado elétrico: faróis, lanternas, freio, ré, setas e neon saem todos daqui. */

@@ -165,6 +165,20 @@ export class SocialUi {
     this.#drawNotices();
   }
 
+  /** Academia: desafio na barra ou disputa aberta no salão. n: { key, name, text, until, total, answer(sim) }. */
+  gymInvite(n) {
+    if (this.notices.some(x => x.key === n.key)) return;
+    this.notices.push({ key: n.key, until: n.until, total: n.total, gym: n });
+    this.game.audio?.playBlink?.(true);
+    this.#drawNotices();
+  }
+
+  gymInvitesGone() {
+    if (!this.notices.some(x => x.gym)) return;
+    this.notices = this.notices.filter(x => !x.gym);
+    this.#drawNotices();
+  }
+
   request(m) {
     const key = 'pedido-' + m.id;
     this.notices = this.notices.filter(x => x.key !== key);
@@ -177,6 +191,7 @@ export class SocialUi {
   #answer(x, yes) {
     if (!x) return;
     if (x.invite) return this.social.answer(x.key, yes);
+    if (x.gym) return this.inviteGone(x.key), x.gym.answer(yes);
     this.notices = this.notices.filter(y => y !== x);
     this.#drawNotices();
     yes ? this.social.accept(x.request.id, x.request.name) : this.social.decline(x.request.id);
@@ -189,16 +204,16 @@ export class SocialUi {
   actions() {
     const x = this.notices[0];
     if (!x) return [];
-    const name = (x.invite || x.request).name.toUpperCase();
-    return [['convite-sim', `ACEITAR ${x.invite ? 'CONVITE' : 'PEDIDO'} DE ${name}`, ''], ['convite-nao', 'RECUSAR', '']];
+    const name = (x.invite || x.gym || x.request).name.toUpperCase();
+    return [['convite-sim', `ACEITAR ${x.invite ? 'CONVITE' : x.gym ? 'DESAFIO' : 'PEDIDO'} DE ${name}`, ''], ['convite-nao', 'RECUSAR', '']];
   }
   get actionsKey() { return this.notices[0]?.key || ''; }
 
   #drawNotices() {
     const input = this.game.input, now = this.social.now(), keys = a => (document.body.classList.contains('touch') ? '' : `<kbd>${input.label(a)}</kbd>`);
     paint($('avisos'), this.notices.slice(0, 3).map((x, i) => {
-      const who = (x.invite || x.request).name, t = x.invite && this.social.inviteText(x.invite), first = i === 0;
-      const text = x.invite ? (x.invite.kind === 'session' ? 'chama você para andar junto' : x.invite.kind === 'race' ? 'chama você para uma corrida' : 'chama você para uma disputa de drift') : 'quer ser seu amigo';
+      const who = (x.invite || x.gym || x.request).name, t = x.invite && this.social.inviteText(x.invite), first = i === 0;
+      const text = x.gym ? x.gym.text : x.invite ? (x.invite.kind === 'session' ? 'chama você para andar junto' : x.invite.kind === 'race' ? 'chama você para uma corrida' : 'chama você para uma disputa de drift') : 'quer ser seu amigo';
       return `<div class="aviso" data-aviso="${x.key}"><p><b>${esc(who)}</b> ${text}</p>${t ? `<small>${esc(t.text)}</small>` : ''}` +
         `<div class="aviso-botoes"><button class="btn" type="button" data-resposta="nao">Recusar${first ? keys('recusar') : ''}</button><button class="btn-primary" type="button" data-resposta="sim">Aceitar${first ? keys('aceitar') : ''}</button></div>` +
         `<i class="faixa"><i style="animation-duration:${x.total}ms;animation-delay:${Math.round(x.until - now - x.total)}ms"></i></i></div>`;

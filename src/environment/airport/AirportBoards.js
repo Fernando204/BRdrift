@@ -1,3 +1,4 @@
+import { CPU_CANVAS } from '../textures.js';
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { AIRPORTS } from './airports.config.js';
 import { AIRCRAFT } from '../../aviation/aircraft.config.js';
@@ -18,7 +19,7 @@ const NUM = new Intl.NumberFormat('pt-BR');
 export function buildBoards(layout) {
   const canvas = document.createElement('canvas'), R = {}, S = layout.site;
   canvas.width = AW, canvas.height = AH;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', CPU_CANVAS);
   let x = 0, y = 0, row = 0;
   const add = (name, w, h, draw) => {
     if (x + w > AW) x = 0, y += row + 4, row = 0;

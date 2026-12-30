@@ -23,6 +23,8 @@ import { ResidenceExterior } from '../residence/ResidenceExterior.js';
 import { GarageExterior } from '../garage/GarageExterior.js';
 import { garageSites } from '../garage/GarageLayout.js';
 import { DealerExterior } from '../dealer/DealerExterior.js';
+import { GymExterior } from '../gym/GymExterior.js';
+import { GYM_SITES } from '../gym/GymSites.js';
 import { MotoShopExterior } from '../motoshop/MotoShopExterior.js';
 import { RaceStarts } from '../race/RaceStarts.js';
 import { ParkingStructure } from '../parking/ParkingStructure.js';
@@ -175,6 +177,8 @@ export class CityMap {
     if (config.dealer) this.features.push(this.dealer = new DealerExterior(this));               // concessionária (Rua Belarmino Cerqueira César)
     yield;
     if (config.dealer) this.features.push(this.motoShop = new MotoShopExterior(this));           // loja de motos: em toda cidade com concessionária, longe dela
+    yield;
+    if (GYM_SITES[config.id]) this.features.push(this.gym = new GymExterior(this, config.id));      // academia Ferro & Giz (uma em cada cidade)
     yield;
     if (config.parking) this.features.push(this.parking = new ParkingStructure(this));          // edifício-garagem VERTICAL PARK (Av. Vicente Leme dos Santos)
     yield;
@@ -362,7 +366,9 @@ export class CityMap {
     const abs = this.terrain.active;
     await pacer.step('quadras');
     if (abs) {
+      let n = 0;
       for (const [x, z, a, hu, hv, y] of kit.lotFloors) {
+        if ((++n & 31) === 0) await pacer.step('pisos dos lotes');
         this.plates.addRect(x, z, a, hu, hv, y, false, true);
         plateRect(buckets, x, z, a, hu, hv, y, 'quadra', true);
       }
@@ -471,7 +477,11 @@ export class CityMap {
    */
   updateView(camera, focus) {
     // relevo: o chão das regiões que ficaram para depois (as perto de quem joga na hora; as outras, ~4 ms por quadro)
-    if (this.groundPending && !this.groundPending.buildPending(focus.x, focus.z)) this.groundPending = null;
+    if (this.groundPending) {
+      const now = performance.now(), gap = Math.min(100, now - (this.viewAt || now));
+      this.viewAt = now, this.pace = (this.pace ?? gap) + (gap - (this.pace ?? gap)) * 0.1;     // ms por quadro, amaciado
+      if (!this.groundPending.buildPending(focus.x, focus.z, undefined, undefined, this.pace > 14)) this.groundPending = null;
+    }
     this.chunks.update(camera.position.x, camera.position.z);
     this.terrainMesh?.update(camera.position.x, camera.position.z);
     this.shadowCasters.update(focus.x, focus.z);

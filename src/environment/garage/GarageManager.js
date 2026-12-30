@@ -177,7 +177,7 @@ export class GarageManager {
   /** No pátio: ENTRAR NA GARAGEM (a pé), ENTRAR COM O CARRO (cabe), GARAGEM CHEIA ou a garagem à venda. */
   outsideAction() {
     const g = this.game;
-    if (!this.exterior || this.open || this.busy || !g.playing || g.club.active || g.residence.active || g.workshop.active
+    if (!this.exterior || this.open || this.busy || !g.playing || g.gym.active || g.club.active || g.residence.active || g.workshop.active
       || g.aboard || g.player.inPassengerSeat) return null;
     const inCar = g.player.inVehicle;
     if (inCar && g.controller.speedMs > MAX_SPEED) return null;
@@ -275,7 +275,8 @@ export class GarageManager {
   async #prepareCar(v) {
     const { world } = this.game;
     if (!this.interior || !world.renderer) return;
-    v.lod?.prepare();                       // e a versão de longe
+    if (v.lod) await world.errands.run('vaga (níveis)', p => p.run(v.lod.prepareSteps()), LANE.NOW);      // e a versão de longe
+    if (v.lod?.disposed) return;
     await world.prepareInterior('vaga', this.interior.scene, v.root);
     world.prepareInStreet('vaga (rua)', v.root, LANE.LATER);
   }

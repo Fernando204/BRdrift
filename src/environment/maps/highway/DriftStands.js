@@ -17,13 +17,14 @@ export function* buildStands(cx) {
   const { Buf } = cx.kit;
   for (const S of SECTORS) {
     const list = STANDS.filter(m => m.sector === S.id), solid = new ColorBuf(), steel = new ColorBuf(), seats = new Buf(), lamps = new cx.kit.Buf();
-    for (const m of list) buildModule(cx, m, S, solid, steel, seats, lamps, m === list[0], m === list[list.length - 1]);
+    for (const m of list) buildModule(cx, m, S, solid, steel, seats, lamps, m === list[0], m === list[list.length - 1]), yield;
     cx.add(solid.mesh(cx.mat.solid));
     cx.add(seats.mesh(cx.mat.seats, { cast: false }));
     cx.add(steel.mesh(cx.mat.steel, { cast: S.roof }), 'mid');
     if (S.roof) cx.add(lamps.mesh(cx.mat.lamp, { cast: false }), 'mid');
     yield 'ilha: arquibancada';
   }
+  yield 'ilha: assentos';
   nearSeats(cx);
   yield;
 }

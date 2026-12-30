@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { RENDER_LAYERS } from '../utils/Constants.js';
-import { bakeCar, fullGeometry, mountBake } from './CarBake.js';
+import { finish } from '../core/streaming/Pacer.js';
+import { bakeSteps, fullGeometry, mountBake } from './CarBake.js';
 import { lightCar } from './CityLight.js';
 import { LOD_ERRORS, lodGeometry } from './GeometryLods.js';
 
@@ -15,14 +16,16 @@ import { LOD_ERRORS, lodGeometry } from './GeometryLods.js';
  *   4            de longe: uma malha só
  */
 const MAX_PIXELS = 0.35;          // erro máximo na tela
+const FAR = LOD_ERRORS.length - 1;
 const HYSTERESIS = 1.15;          // folga para trocar de nível: parado no limite, o carro não fica alternando
-const HIDDEN = 31;                // camada do que está escondido: nenhuma câmera do jogo a usa, mas o raio da oficina acerta
+export const HIDDEN = 31;                // camada do que está escondido: nenhuma câmera do jogo a usa, mas o raio da oficina acerta
 const CHECK_EVERY = 12;           // quadros entre as conferências de aparência (pintura, peças, rodas)
+const BUILD_MS = 4;               // por quadro, para fundir os carros da cena (cada um leva de 15 a 30 ms)
 const SETTLE_CHECKS = 3;          // conferências iguais seguidas antes de fundir de novo
 
 const cars = new Set();
 const eye = new Vector3(), at = new Vector3();
-let frame = 0, budget = 0;
+let frame = 0, until = 0;
 
 /**
  * Escolhe o nível de todos os carros da cena para esta câmera (chamado uma vez por quadro, pelo Renderer).
@@ -31,7 +34,7 @@ let frame = 0, budget = 0;
 export function updateCarLods(scene, camera, height) {
   if (!camera.isPerspectiveCamera) return;
   frame++;
-  budget = 1;                     // no máximo um carro fundido por quadro
+  until = performance.now() + BUILD_MS;
   const perMetre = MAX_PIXELS * 2 * Math.tan(camera.fov * Math.PI / 360) / (camera.zoom * height);   // erro aceito (m) por metro de distância
   camera.getWorldPosition(eye);
   for (const car of cars) if (inScene(car.root, scene)) car.update(eye, perMetre);
@@ -87,6 +90,8 @@ export class CarLod extends LodBase {
     this.isOpen = isOpen;
     this.level = -1;
     this.bake = this.mounted = null;
+    this.steps = null;            // fusão em andamento
+    this.disposed = false;
     this.casts = true;            // projeta sombra
     this.casters = [];            // malhas do modelo completo que projetam sombra quando ele é que vale para ela
     this.offset = Math.floor(Math.random() * CHECK_EVERY);
@@ -97,14 +102,29 @@ export class CarLod extends LodBase {
   update(eye, perMetre) {
     if ((frame + this.offset) % CHECK_EVERY === 0) this.#check();
     const open = this.isOpen();
-    if (!this.bake && budget > 0 && !open && this.calm >= SETTLE_CHECKS) budget--, this.#build();
-    this.#show(this.bake && !open && !this.#inside(eye) ? this.pick(eye, perMetre) : -1, !open);
+    if (!this.bake && !open && this.calm >= SETTLE_CHECKS) this.#advance(this.steps ||= this.#buildSteps());
+    let level = this.bake && !open && !this.#inside(eye) ? this.pick(eye, perMetre) : -1;
+    if (level === FAR && !this.bake.far) this.#advance(this.steps ||= this.bake.farSteps()), this.bake.far || level--;    // o de perto, até o de longe ficar pronto
+    this.#show(level, !open);
     if (this.level >= 0) this.#lamps();
+  }
+
+  /** Continua a fusão enquanto houver tempo neste quadro. */
+  #advance(steps) {
+    while (performance.now() < until) if (steps.next().done) return void (this.steps = null);
+  }
+
+  /** prepare() em etapas, para quem prepara o carro antes de ele aparecer (Pacer). */
+  *prepareSteps() {
+    if (!this.bake && !this.isOpen() && !this.disposed) yield* (this.steps ||= this.#buildSteps()), this.steps = null;
+    if (this.bake && !this.bake.far) yield* this.bake.farSteps();
+    this.prepare();
   }
 
   /** Funde agora e monta todos os níveis (para compilar os shaders deles antes de aparecerem). */
   prepare() {
-    if (!this.bake && !this.isOpen()) this.#build();
+    if (this.disposed) return;                          // descartado durante o preparo
+    for (let i = 0; i < 2 && !this.bake && !this.isOpen(); i++) finish(this.steps ||= this.#buildSteps()), this.steps = null;   // a 2ª: mudou no meio da 1ª
     if (!this.bake) return;
     const level = this.level;
     this.#show(LOD_ERRORS.length - 1, this.proxy);
@@ -120,6 +140,7 @@ export class CarLod extends LodBase {
 
   dispose() {
     super.dispose();
+    this.disposed = true;
     this.#drop();
   }
 
@@ -164,11 +185,14 @@ export class CarLod extends LodBase {
     return h;
   }
 
-  #build() {
-    const frames = this.frames();
+  *#buildSteps() {
+    const frames = this.frames(), began = this.#sign();
     this.root.updateMatrixWorld(true);
     for (const { node } of frames) lightCar(node);   // peças trocadas depois de o carro ser criado (rodas, kit)
-    this.bake = bakeCar(frames, this.first);
+    yield;
+    const bake = yield* bakeSteps(frames, this.first);
+    if (this.#sign() !== began) return bake.dispose();            // mudou no meio: começa de novo no próximo quadro
+    this.bake = bake;
     this.mounted = mountBake(this.bake, frames.map(f => f.node));
     this.casters = this.bake.frames.flatMap(f => [...f.hide, ...f.own.map(i => i.mesh)]).filter(m => m.castShadow);
     this.nodes = frames.map(f => f.node);
@@ -179,6 +203,7 @@ export class CarLod extends LodBase {
   }
 
   #drop() {
+    this.steps?.return(), this.steps = null;
     if (!this.bake) return;
     this.#show(-1, false);
     for (const m of this.casters) m.castShadow = true;

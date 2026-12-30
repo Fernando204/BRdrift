@@ -140,11 +140,13 @@ export class MeshBuckets {
    * Monta as regiões que ficaram para depois: todas as que estão a até `nearDistance` m de (x, z) agora mesmo (o
    * chão em volta do jogador nunca falta), e mais as mais próximas enquanto couberem em `budgetMs`: uma região densa
    * leva até ~35 ms, então ela é montada em fatias, continuando no quadro seguinte. Devolve quantas ainda faltam.
+   * tight: o jogo está apertado; se o que falta ainda está longe, a fatia deste quadro é menor.
    */
-  buildPending(x, z, budgetMs = 4, nearDistance = 450) {
+  buildPending(x, z, budgetMs = 4, nearDistance = 450, tight = false) {
     if (!this.pending.length && !this.current) return 0;
     const dist = c => Math.hypot(Math.max(c.minX - x, 0, x - c.maxX), Math.max(c.minZ - z, 0, z - c.maxZ));
     this.pending.sort((a, b) => dist(a) - dist(b));
+    if (tight && this.pending.length && !this.missing(x, z, nearDistance * 2)) budgetMs /= 3;
     const t0 = performance.now();
     const spent = () => performance.now() - t0 >= budgetMs;
     while (this.current || this.pending.length) {
@@ -226,7 +228,7 @@ export class MeshBuckets {
   static *drapeSteps(b, terrain) {
     let base = new Float64Array(Math.max(1024, b.count * 2));
     for (let v = 0, p = b.p.a; v < b.count; v++) base[v] = terrain.heightAt(p[v * 3], p[v * 3 + 2]);
-    const len = (a, c) => { const p = b.p.a; return Math.hypot(p[c * 3] - p[a * 3], p[c * 3 + 2] - p[a * 3 + 2]); };
+    const len = (a, c) => { const p = b.p.a, x = p[c * 3] - p[a * 3], z = p[c * 3 + 2] - p[a * 3 + 2]; return Math.sqrt(x * x + z * z); };
     // a aresta se afasta do terreno? (a cada DRAPE_STEP, mais que DRAPE_TOL da reta entre as alturas das pontas;
     // só depende das pontas: os dois triângulos que a dividem decidem igual)
     const fails = (a, c, L) => {
@@ -257,19 +259,22 @@ export class MeshBuckets {
     };
     const limit = b.count * DRAPE_GROWTH + 4096;
     const src = b.i.a.slice(0, b.i.n), stack = [];
-    for (let t = src.length - 3; t >= 0; t -= 3) stack.push(src[t], src[t + 1], src[t + 2]);
+    // cada triângulo leva o que já se sabe das arestas dele: a medida e se ela se afasta do terreno (-1: ainda não se sabe)
+    for (let t = src.length - 3; t >= 0; t -= 3) stack.push(src[t], src[t + 1], src[t + 2], -1, -1, -1, 0, 0, 0);
     b.i = new Grow(Uint32Array, src.length + 1024);
     // bissecção pela aresta mais longa (Rivara) enquanto alguma aresta se afasta do terreno: triângulos bem formados
     let slice = 0;
     while (stack.length) {
       if (++slice === DRAPE_SLICE) { slice = 0; yield; }
+      let f2 = stack.pop(), f1 = stack.pop(), f0 = stack.pop(), l2 = stack.pop(), l1 = stack.pop(), l0 = stack.pop();
       const c2 = stack.pop(), c1 = stack.pop(), a = stack.pop();
-      const l0 = len(a, c1), l1 = len(c1, c2), l2 = len(c2, a);
-      const f0 = fails(a, c1, l0), f1 = fails(c1, c2, l1), f2 = fails(c2, a, l2);
+      if (l0 < 0) l0 = len(a, c1), f0 = fails(a, c1, l0);
+      if (l1 < 0) l1 = len(c1, c2), f1 = fails(c1, c2, l1);
+      if (l2 < 0) l2 = len(c2, a), f2 = fails(c2, a, l2);
       if ((!f0 && !f1 && !f2) || b.count > limit) { MeshBuckets.tri(b, a, c1, c2); continue; }
-      if (l0 >= l1 && l0 >= l2) { const m = mid(a, c1, f0); stack.push(a, m, c2, m, c1, c2); }
-      else if (l1 >= l2) { const m = mid(c1, c2, f1); stack.push(a, c1, m, a, m, c2); }
-      else { const m = mid(c2, a, f2); stack.push(a, c1, m, m, c1, c2); }
+      if (l0 >= l1 && l0 >= l2) { const m = mid(a, c1, f0); stack.push(a, m, c2, -1, -1, l2, 0, 0, f2, m, c1, c2, -1, l1, -1, 0, f1, 0); }
+      else if (l1 >= l2) { const m = mid(c1, c2, f1); stack.push(a, c1, m, l0, -1, -1, f0, 0, 0, a, m, c2, -1, -1, l2, 0, 0, f2); }
+      else { const m = mid(c2, a, f2); stack.push(a, c1, m, l0, -1, -1, f0, 0, 0, m, c1, c2, -1, l1, -1, 0, f1, 0); }
     }
     if (b.count > limit) console.warn(`relevo: o piso ${b.key} parou de ser dividido (${b.count} vértices)`);
     yield;

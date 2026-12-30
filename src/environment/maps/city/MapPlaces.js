@@ -51,6 +51,10 @@ export function collectPlaces(map) {
     const c = motoShopWorldPoint(0, -14), d = motoShopWorldPoint(0, 2);
     add({ x: c.x, z: c.z, name: MOTO_SHOP_LAYOUT.name, sub: `Loja de motos · ${MOTO_SHOP_LAYOUT.street}`, dest: d, kind: 'motos' }, { size: scaled(10, 7) });
   }
+  if (map.gym) {
+    const c = map.gym.frame.toWorld(0, -20), d = map.gym.frame.toWorld(0, 2);
+    add({ x: c.x, z: c.z, name: 'Academia Ferro & Giz', sub: `Academia · ${map.gym.street}`, dest: d, kind: 'academia' }, { size: scaled(10, 7) });
+  }
   if (map.residence) {
     const c = residenceWorldPoint(-0.8, -8), d = residenceWorldPoint(0, 2);
     add({ x: c.x, z: c.z, name: 'Sua casa', sub: `Residência · ${RESIDENCE_LAYOUT.street}`, dest: d, kind: 'casa' }, { size: scaled(8, 5) });

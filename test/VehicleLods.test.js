@@ -212,3 +212,28 @@ test('material iluminado pelo salão não divide o shader com outro de código d
   assert.equal(plain.customProgramCacheKey(), roomLit(new MeshStandardMaterial()).customProgramCacheKey());
   assert.equal(roomLit(plain), plain);
 });
+
+test('fusão em etapas: igual à de uma vez, refeita se a pintura muda no meio e sem sobras quando o carro é descartado', () => {
+  const picture = bake => bake.frames.flatMap(f => f.near).concat(bake.bakeFar().near)
+    .flatMap(({ levels: [g] }) => [...Object.values(g.attributes), g.index]).map(a => [...a.array]);
+  const steps = createCar(), whole = createCar();
+  for (const _ of steps.lod.prepareSteps());
+  whole.lod.prepare();
+  assert.ok(steps.lod.bake.far);
+  assert.deepEqual(picture(steps.lod.bake), picture(whole.lod.bake));
+
+  const painted = createCar(), job = painted.lod.prepareSteps();
+  job.next(), job.next();
+  painted.paint.color.set(0x0000ff);
+  while (!job.next().done);
+  const near = painted.lod.bake.frames[0].near[0].levels[0].attributes.color;
+  assert.deepEqual([near.getX(0), near.getZ(0)], [0, 1]);          // a cor nova, não a do começo
+
+  const gone = createCar(), half = gone.lod.prepareSteps();
+  half.next(), half.next();
+  gone.lod.dispose();
+  while (!half.next().done);
+  gone.lod.prepare();
+  assert.equal(gone.lod.bake, null);
+  assert.deepEqual(gone.seen(), gone.full);
+});

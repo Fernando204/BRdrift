@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="src/styles/workshop.css">
 <link rel="stylesheet" href="src/styles/hud.css">
 <link rel="stylesheet" href="src/styles/trail.css">
+<link rel="stylesheet" href="src/styles/gym.css">
 <link rel="stylesheet" href="src/styles/gamepad.css">
 <link rel="stylesheet" href="src/styles/social.css">
 </head>
@@ -531,6 +532,7 @@
     </div>
   </div>
   <div id="disputa-hud" class="p" hidden></div>
+  <div id="academia-disputa" class="p" hidden></div>
   <div id="corrida" class="p" hidden>
     <div class="corrida-head"><span class="corrida-tag placa">Corrida</span><b id="corrida-nome"></b></div>
     <div id="corrida-espera" hidden></div>
@@ -557,6 +559,9 @@
     <div class="voo-rota"><b id="voo-rumo">000°</b><svg id="voo-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 19 21 12 17 5 21Z"/></svg><span id="voo-alvo"></span></div>
   </div>
   <div id="voo-aviso" role="alert" hidden></div>
+  <!-- Academia: placar do exercício e contagem da disputa (GymHud.js) -->
+  <div id="academia-hud" class="p" hidden><span id="academia-nome"></span><span id="academia-tempo"></span><b id="academia-valor"></b><span id="academia-unidade"></span><div id="academia-folego" class="faixa" hidden aria-hidden="true"><i></i></div><span id="academia-dica" role="status"></span></div>
+  <div id="academia-contagem" hidden aria-live="assertive"></div>
   <div id="pesca" class="p" hidden>
     <div class="pesca-tag">Pesca</div>
     <div id="pesca-title"></div>
@@ -677,6 +682,7 @@
     </div>
   </div>
   <!-- Corrida de rua: na largada (percurso, recordes, correr) e depois da chegada (resultado) -->
+  <div id="academia-painel" class="ui painel-cidade" hidden><div class="caixa-card ac-card" role="dialog" aria-modal="true" aria-label="Academia"></div></div>
   <div id="corrida-painel" class="ui painel-cidade" hidden>
     <div class="caixa-card corrida-card" role="dialog" aria-labelledby="cp-title">
       <div class="caixa-head"><span class="corrida-tag">CORRIDA DE RUA</span><button id="cp-close" class="fechar" type="button" aria-label="Fechar">✕</button></div>

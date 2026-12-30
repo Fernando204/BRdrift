@@ -1,3 +1,4 @@
+import { prepareCar } from '../../environment/DisplayCars.js';
 import { VEHICLES } from '../../vehicles/vehicles.config.js';
 import { Vehicle } from '../../vehicles/Vehicle.js';
 import { Character } from '../../characters/Character.js';
@@ -5,7 +6,6 @@ import { Appearance } from '../../characters/Appearance.js';
 import { CollisionSystem } from '../CollisionSystem.js';
 import { RivalPace } from './RaceTrack.js';
 import { accelerationCurve } from '../../vehicles/PerformanceEstimate.js';
-
 
 const CAR_GAP = 2.3;        // m entre os centros de dois carros lado a lado
 const CAR_WIDTH = 1.9;      // m: menos que isso de lado, o carro da frente está no caminho
@@ -18,6 +18,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const KEEP_MS = 90000;      // os modelos dos NPCs ficam na memória este tempo depois da corrida (a próxima não recarrega)
 const SHADOW_RANGE2 = 40 * 40;   // só os NPCs mais perto do jogador projetam sombra
 const SHADOW_MAX = 2;
+const PREPARE_LIMIT_MS = 3000;   // preparo do carro antes de aparecer; passou disso, aparece assim mesmo (a contagem dura 5 s)
 
 /**
  * Carros dos pilotos NPC de uma corrida: o mesmo carro do jogo (Vehicle "remoto", com motorista) andando pelo
@@ -294,9 +295,7 @@ export class RaceRivals {
     v.setCastShadow(false);
     r.shadow = false;
     r.vehicle = v;
-    this.game.scene.add(v.root);
     v.update(0, r.proxy);
-    this.#compile(v);
   }
 
   #buildDriver(r) {
@@ -306,15 +305,14 @@ export class RaceRivals {
     } catch (err) {
       r.char = null;   // sem motorista visível: o carro corre igual
     }
+    this.#enter(r, r.vehicle);
   }
 
-  /** Compila os shaders do carro antes de ele aparecer (em paralelo, quando o navegador deixa). */
-  #compile(v) {
-    const gl = this.game.renderer?.renderer, camera = this.game.cameraController?.camera;
-    if (!gl || !camera) return;
-    try {
-      gl.compile(v.root, camera, this.game.scene);
-    } catch (err) { /* sem pré-compilação: compila no primeiro desenho */ }
+  /** O carro só entra na cena depois de fundido e na GPU, em fatias: na contagem da largada, todos juntos travariam a tela. */
+  async #enter(r, v) {
+    const { token } = r, ready = this.game.world?.errands && prepareCar(this.game, v);
+    if (ready) await Promise.race([ready, new Promise(done => setTimeout(done, PREPARE_LIMIT_MS))]);
+    if (r.token === token && r.vehicle === v) this.game.scene.add(v.root);
   }
 
   /** Só os NPCs mais perto de você projetam sombra (cada carro na passada de sombra custa um desenho a mais). */

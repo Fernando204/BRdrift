@@ -1,3 +1,4 @@
+import { CPU_CANVAS } from '../textures.js';
 import {
   Group, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, MeshBasicMaterial, CylinderGeometry, DoubleSide,
   AdditiveBlending, CanvasTexture, SRGBColorSpace, InstancedMesh, Matrix4, Quaternion, Vector3, Color,
@@ -161,7 +162,7 @@ export class ParkingStructure {
 
   // ------------------------------------------------------------------ construção
   *buildSteps() {
-    const m = this.#materials();
+    const m = yield* this.#materials();
     yield;
     const root = this.root = new Group();
     root.name = 'Vertical Park';
@@ -563,7 +564,7 @@ export class ParkingStructure {
   #drawBoard() {
     if (!this.board) return;
     const rows = this.records?.length ? this.records : [{ name: 'Corra para aparecer aqui', holder: '', value: '' }];
-    TX.drawScoreboard(this.board.canvas.getContext('2d'), this.board.canvas.width, this.board.canvas.height, rows.slice(0, 6), this.night);
+    TX.drawScoreboard(this.board.canvas.getContext('2d', CPU_CANVAS), this.board.canvas.width, this.board.canvas.height, rows.slice(0, 6), this.night);
     this.board.texture.needsUpdate = true;
   }
 
@@ -606,7 +607,8 @@ export class ParkingStructure {
   }
 
   // ------------------------------------------------------------------ materiais
-  #materials() {
+  /** Uma textura por etapa: juntas, elas levavam mais de 100 ms. */
+  *#materials() {
     if (this.m) return this.m;
     const std = (map, extra = {}) => new MeshStandardMaterial({ map, roughness: 0.85, ...extra });
     const paint = (map, extra = {}) => new MeshStandardMaterial({
@@ -617,47 +619,58 @@ export class ParkingStructure {
       mat.userData.on = new Color(hex);
       return mat;
     };
+    const each = function* (list, make) {
+      const out = [];
+      for (const [k, v] of list.entries()) yield, out.push(make(v, k));
+      return out;
+    };
+    const one = function* (make) { yield; return make(); };
     const wallTex = TX.wallConcrete(), coreTex = wallTex.clone();
     coreTex.repeat.set(Math.PI * 2 * HELIX.r0 / 4, (levelY(TOP) + 3) / 4);
     coreTex.needsUpdate = true;
+    yield;
+    const floorTex = TX.floorConcrete();
+    yield;
     const signTex = neonTextTexture('VERTICAL PARK', { width: 2048, height: 512, size: 300, color: '#ff2e88', lines: ['VERTICAL', 'PARK'] });
+    yield;
     const haloTex = neonTextTexture('VERTICAL PARK', { width: 2048, height: 512, size: 300, color: '#ff2e88', lines: ['VERTICAL', 'PARK'], mode: 'halo' });
+    yield;
     const arrowTex = TX.arrowPaint();
-    this.m = {
-      floor: std(TX.floorConcrete(), { roughness: 0.72, side: DoubleSide }),
-      ceil: std(TX.ceilingConcrete(), { roughness: 0.95, side: DoubleSide }),
+    const m = {
+      floor: std(floorTex, { roughness: 0.72, side: DoubleSide }),
+      ceil: yield* one(() => std(TX.ceilingConcrete(), { roughness: 0.95, side: DoubleSide })),
       wall: std(wallTex, { side: DoubleSide }),
       wallCore: std(coreTex),
-      asphalt: std(TX.floorConcrete(), { color: 0x55585c, roughness: 0.92 }),
-      hazard: std(TX.hazard(), { roughness: 0.6 }),
+      asphalt: std(floorTex, { color: 0x55585c, roughness: 0.92 }),
+      hazard: yield* one(() => std(TX.hazard(), { roughness: 0.6 })),
       metal: new MeshStandardMaterial({ color: 0x2c2f35, roughness: 0.45, metalness: 0.7 }),
       wood: new MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.8 }),
       glass: new MeshStandardMaterial({ color: 0x1b2a33, roughness: 0.1, metalness: 0.5 }),
       led: new MeshBasicMaterial({ color: 0xf4f7ff }),
-      glow: new MeshBasicMaterial({ map: radialGlowTexture(), color: 0xfff1d6, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+      glow: yield* one(() => new MeshBasicMaterial({ map: radialGlowTexture(), color: 0xfff1d6, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })),
       neon: ACCENTS.map(neonMat),
-      bay: paint(TX.bayPaint()),
+      bay: yield* one(() => paint(TX.bayPaint())),
       arrow: paint(arrowTex),
       arrowRamp: paint(arrowTex),
       lane: new MeshBasicMaterial({ color: 0xe8b81a }),
-      tire: paint(TX.tireMarks(), { roughness: 0.9 }),
-      textEntrada: paint(TX.textPaint('ENTRADA')),
-      textMirante: paint(TX.textPaint('MIRANTE', 'rgba(255,212,0,.9)')),
-      paintLevel: LEVEL_NAMES.map((n, k) => paint(TX.textPaint(LEVEL_CODES[k] === 'C' ? 'COBERTURA' : LEVEL_CODES[k], ACCENTS[k], LEVEL_CODES[k] === 'C' ? 90 : 170))),
-      levelBigFloor: paint(TX.textPaint('COBERTURA', 'rgba(255,255,255,.85)', 92)),
-      levelBig: LEVEL_NAMES.map((n, k) => new MeshBasicMaterial({ map: TX.levelSign(LEVEL_CODES[k], n, ACCENTS[k]) })),
-      signUp: LEVEL_NAMES.map((n, k) => new MeshBasicMaterial({ map: TX.directionSign(k === TOP ? 'SOBE · COBERTURA' : 'SOBE · ' + LEVEL_CODES[k], k % 2 ? '◀' : '▶', ACCENTS[k]) })),
-      signHelix: new MeshBasicMaterial({ map: TX.directionSign('ESPIRAL · DESCE', '▼', '#ff2e88') }),
-      signGate: new MeshBasicMaterial({ map: TX.directionSign('VERTICAL PARK · ENTRADA', '▲', '#19e3ff') }),
+      tire: yield* one(() => paint(TX.tireMarks(), { roughness: 0.9 })),
+      textEntrada: yield* one(() => paint(TX.textPaint('ENTRADA'))),
+      textMirante: yield* one(() => paint(TX.textPaint('MIRANTE', 'rgba(255,212,0,.9)'))),
+      paintLevel: yield* each(LEVEL_NAMES, (n, k) => paint(TX.textPaint(LEVEL_CODES[k] === 'C' ? 'COBERTURA' : LEVEL_CODES[k], ACCENTS[k], LEVEL_CODES[k] === 'C' ? 90 : 170))),
+      levelBigFloor: yield* one(() => paint(TX.textPaint('COBERTURA', 'rgba(255,255,255,.85)', 92))),
+      levelBig: yield* each(LEVEL_NAMES, (n, k) => new MeshBasicMaterial({ map: TX.levelSign(LEVEL_CODES[k], n, ACCENTS[k]) })),
+      signUp: yield* each(LEVEL_NAMES, (n, k) => new MeshBasicMaterial({ map: TX.directionSign(k === TOP ? 'SOBE · COBERTURA' : 'SOBE · ' + LEVEL_CODES[k], k % 2 ? '◀' : '▶', ACCENTS[k]) })),
+      signHelix: yield* one(() => new MeshBasicMaterial({ map: TX.directionSign('ESPIRAL · DESCE', '▼', '#ff2e88') })),
+      signGate: yield* one(() => new MeshBasicMaterial({ map: TX.directionSign('VERTICAL PARK · ENTRADA', '▲', '#19e3ff') })),
       sign: new MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.35, transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true }),
       signHalo: new MeshBasicMaterial({ map: haloTex, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, forceSinglePass: true }),
       door: new MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.5, metalness: 0.5 }),
-      doorStairs: new MeshBasicMaterial({ map: TX.directionSign('ESCADA', '⇅', '#2bd96b') }),
-      doorLift: new MeshBasicMaterial({ map: TX.directionSign('ELEVADORES', '⇵', '#19e3ff') }),
-      doorWc: new MeshBasicMaterial({ map: TX.directionSign('SANITÁRIOS', '●', '#ffd400') }),
-      graffiti: GRAFFITI.map((w, i) => paint(TX.graffiti(w, 1000 + i * 77), { polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.8, side: DoubleSide })),
+      doorStairs: yield* one(() => new MeshBasicMaterial({ map: TX.directionSign('ESCADA', '⇅', '#2bd96b') })),
+      doorLift: yield* one(() => new MeshBasicMaterial({ map: TX.directionSign('ELEVADORES', '⇵', '#19e3ff') })),
+      doorWc: yield* one(() => new MeshBasicMaterial({ map: TX.directionSign('SANITÁRIOS', '●', '#ffd400') })),
+      graffiti: yield* each(GRAFFITI, (w, i) => paint(TX.graffiti(w, 1000 + i * 77), { polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.8, side: DoubleSide })),
     };
-    return this.m;
+    return (this.m = m);
   }
 }
 

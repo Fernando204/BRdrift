@@ -1,3 +1,4 @@
+import { CPU_CANVAS } from '../../textures.js';
 import { Color, Mesh, PlaneGeometry, MeshStandardMaterial, CanvasTexture, SRGBColorSpace, MeshLambertMaterial, BufferGeometry, Float32BufferAttribute } from 'three';
 import { greenery } from './DriftGreenery.js';
 import { ColorBuf, PanelBuf, BRAND, drawLogo, fitText, patchLit } from './DriftKit.js';
@@ -346,7 +347,7 @@ function parking(cx) {
 // ------------------------------------------------------------------ telão
 /** Telão: a marca e, durante o drift do jogador, os pontos e o combo ao vivo (no máximo 4 desenhos por segundo, só com ele à vista). */
 function screen(cx) {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), { phi, r, w, h, y } = SCREEN, p = polar(phi, r), rot = wrap(phi + PI);
+  const c = document.createElement('canvas'), g = c.getContext('2d', CPU_CANVAS), { phi, r, w, h, y } = SCREEN, p = polar(phi, r), rot = wrap(phi + PI);
   c.width = 768, c.height = 432;
   const tex = new CanvasTexture(c);
   tex.colorSpace = SRGBColorSpace;

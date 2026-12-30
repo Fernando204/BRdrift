@@ -101,6 +101,13 @@ export class RemotePlayers {
     for (const p of this.players.values()) this.#refresh(p);
   }
 
+  /** Dentro de uma academia: a cena dela e o mapa dela ('academia_<cidade>'); null ao sair. */
+  setGymScene(scene, map = null) {
+    this.gymScene = scene;
+    this.gymMap = map;
+    for (const p of this.players.values()) this.#refresh(p);
+  }
+
   setBoat(boat) {
     this.boat = boat;
     for (const p of this.players.values()) if (p.boatRole) this.#attachBoatCharacter(p);
@@ -113,6 +120,7 @@ export class RemotePlayers {
   }
 
   #sceneFor(p) {
+    if (p.map?.startsWith('academia_')) return p.map === this.gymMap ? this.gymScene : null;
     return p.map === 'club' ? this.clubScene : this.scene;
   }
 
@@ -137,7 +145,7 @@ export class RemotePlayers {
     const scene = this.#sceneFor(p);
     if (p.boatRole && this.boat && p.map === 'praia') this.#attachBoatCharacter(p);
     else if (scene && p.character.root.parent !== scene) scene.add(p.character.root);
-    if (p.vehicle) p.vehicle.root.visible = here && p.map !== 'club' && !p.passengerDriverId && !p.boatRole;
+    if (p.vehicle) p.vehicle.root.visible = here && p.map !== 'club' && !p.map?.startsWith('academia_') && !p.passengerDriverId && !p.boatRole;
     if (p.rigView) p.rigView.rig.root.visible = !!p.vehicle?.root.visible;
     p.character.root.visible = here && !!scene;
     p.onFoot = undefined;                     // reposiciona o personagem no próximo pacote

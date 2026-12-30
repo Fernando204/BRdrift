@@ -4,7 +4,7 @@ import { circuitOf } from './Circuits.js';
 /** Nomes dos lugares como os amigos os veem. */
 export const PLACE_NAMES = {
   circuito: 'Circuito', salto: 'Salto de Pirapora', praia: 'Enseada do Sol', rodovia: 'Rodovia do Mar', jua: 'Jua', tupi: 'Tupi', maraca: 'Maracá',
-  pitanga: 'Pitanga', aurora: 'Monte Aurora', itavera: 'Itaverá', club: 'Astral Night Club', ilha: 'Ilha do Drift', ...Object.fromEntries(Object.values(ARENAS).map(a => [a.id, a.name])),
+  pitanga: 'Pitanga', aurora: 'Monte Aurora', itavera: 'Itaverá', club: 'Astral Night Club', ilha: 'Ilha do Drift', academia: 'Academia Ferro & Giz', ...Object.fromEntries(Object.values(ARENAS).map(a => [a.id, a.name])),
 };
 export const trackName = id => circuitOf(id)?.name || 'Pista';
 export const KIND_NAMES = { race: 'Corrida', drift: 'Drift' };

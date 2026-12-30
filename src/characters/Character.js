@@ -121,7 +121,7 @@ export class Character {
    * para o movimento (nunca de costas nem de lado); parado e girando, dá passinhos no lugar.
    */
   follow(body) {
-    if (this.seat) return;
+    if (this.seat || this.track) return;
     const vx = body.vx || 0, vz = body.vz || 0, speed = Math.hypot(vx, vz);
     const facing = body.h ?? (speed > 0.3 ? Math.atan2(vx, vz) : this.yaw);
     this.grounded = body.grounded !== false;
@@ -143,7 +143,7 @@ export class Character {
 
   /** Jogador remoto a pé: estado já interpolado (posição, direção do corpo, velocidade com sinal). */
   setNetState(x, y, z, yaw, speed, air) {
-    if (this.seat || this.transition?.kind === 'enter') return;
+    if (this.seat || this.track || this.transition?.kind === 'enter') return;
     if (this.transition?.kind === 'exit') {
       this.transition.to.set(x, y, z);
       this.transition.toYaw = yaw;
@@ -161,6 +161,26 @@ export class Character {
   /** Para o jogador local: direção atual do corpo e velocidade com sinal (é o que vai para a rede). */
   get netYaw() { return this.yaw; }
   get netSpeed() { return this.speed; }
+
+  /**
+   * Num aparelho da academia: raiz fixa em (x, y, z) virada para yaw e o corpo no instante `time` do clipe (ver
+   * CharacterAnimator.track). Enquanto durar, follow() e setNetState() não mexem nele; releaseTrack() devolve.
+   */
+  setTrack(clip, time, x, y, z, yaw) {
+    if (!this.track && this.model) this.model.scene.traverse(o => {
+      if (o.isSkinnedMesh && o.boundingSphere) o.boundingSphere.center.y = 1.3, o.boundingSphere.radius = 2;   // pendurado na barra ou deitado
+    });
+    this.track = { clip, time };
+    this.root.position.set(x, y, z);
+    this.yaw = this.targetYaw = yaw;
+    this.speed = 0, this.grounded = true, this.turning = false;
+  }
+
+  releaseTrack() {
+    if (!this.track) return;
+    this.track = null;
+    this.animator?.untrack();
+  }
 
   // ------------------------------------------------------------------ carro
   /** Sentado no carro (sem animação de entrada): motorista (com as mãos no volante) ou passageiro. */
@@ -223,6 +243,7 @@ export class Character {
   }
 
   #cancelSeat() {
+    this.releaseTrack();
     this.seat = null;
     this.transition = null;
   }
@@ -453,6 +474,7 @@ export class Character {
     if (!a) return;
     if (this.idleClip) a.idleClip = this.idleClip;
     if (this.transition) return;
+    if (this.track && a.track(this.track.clip, this.track.time)) return;
     if (this.seat) a.setState(this.seat.kind === 'driver' ? 'drive' : 'sit', this.seat.kind === 'driver' ? null : (this.pose === 'talk' ? 'sitTalk' : 'sit'));
     else if (this.pose) a.setState('pose', this.pose, this.poseRate, this.poseStart);
     else a.setState('move');

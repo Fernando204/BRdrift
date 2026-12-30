@@ -4,6 +4,7 @@ import br.com.cargame.auth.SessionsClosed;
 import br.com.cargame.aviation.AviationService;
 import br.com.cargame.common.ApiException;
 import br.com.cargame.garage.ProfileService;
+import br.com.cargame.gym.GymCatalog;
 import br.com.cargame.taxi.TaxiService;
 import br.com.cargame.tuning.NitroService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -40,6 +41,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  *                        · kicked {message} · pong {time}
  * Corridas de rua (RoomRace): cliente -> race_open {race} · race_go · race_leave · race_score {points}; servidor -> race_world, race_event,
  * race_event_del, race_cp, race_finish, race_out, race_result, race_end, race_error.
+ * Academias (treinos e disputas de barra): GymHub.
  * Amizades, convites e presença: SocialHub. Corridas e competições de drift entre amigos: PartyHub. A conexão abre logo
  * depois do login, também no menu: estar conectado é estar online.
  * Estado "s": 10 números dirigindo (carro) ou 9 a pé (carro estacionado + personagem: posição, direção do
@@ -87,6 +89,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private final SocialHub social;
     private final PartyHub parties;
     private final AviationService aviation;
+    private final GymHub gym;
+    private final GymCatalog gyms;
     /**
      * Outra janela da mesma conta, enquanto a primeira está numa sala ou competição: não a derruba. Assume quando pedir para
      * entrar numa sala ou quando a primeira sair. Uma por conta.
@@ -95,7 +99,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
 
     public GameSocketHandler(RoomService rooms, ProfileService profiles, ObjectMapper json, NitroService nitro,
                              TaxiHub taxiHub, TaxiService taxiService, RaceHub raceHub, OnlinePlayers online, SocialHub social, PartyHub parties,
-                             AviationService aviation) {
+                             AviationService aviation, GymHub gym, GymCatalog gyms) {
         this.rooms = rooms;
         this.profiles = profiles;
         this.json = json;
@@ -107,6 +111,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
         this.social = social;
         this.parties = parties;
         this.aviation = aviation;
+        this.gym = gym;
+        this.gyms = gyms;
         online.onEvict(p -> leave(p));
     }
 
@@ -244,12 +250,15 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 case "look" -> refreshLook(player);
                 case "leave" -> leave(player);
                 case "ping" -> player.send(obj("pong").put("time", System.currentTimeMillis()).toString());
-                default -> social.handle(player, type, msg);
+                default -> {
+                    if (type.startsWith("gym_")) gym.handle(player, type, msg);
+                    else social.handle(player, type, msg);
+                }
             }
         } catch (ApiException e) {
             String code = e.code() == null ? "" : e.code();
             String kind = code.startsWith("taxi_") ? "taxi_error" : code.startsWith("race_") ? "race_error"
-                    : code.startsWith("invite_") || code.startsWith("party_") ? "social_error" : "error";
+                    : code.startsWith("gym_") ? "gym_error" : code.startsWith("invite_") || code.startsWith("party_") ? "social_error" : "error";
             player.send(obj(kind).put("code", code).put("message", e.getMessage()).toString());
         }
     }
@@ -492,12 +501,15 @@ public class GameSocketHandler extends TextWebSocketHandler {
         boolean tunnel = TUNNEL_MAPS.contains(map) && TUNNEL_MAPS.contains(previousMap);
         boolean clubDoor = (CLUB_MAPS.contains(previousMap) && "club".equals(map))
                 || ("club".equals(previousMap) && CLUB_MAPS.contains(map));
-        if (!tunnel && !clubDoor)
+        // academia: a porta só liga a rua à academia da mesma cidade
+        boolean gymDoor = map.equals(GymCatalog.cityOf(previousMap)) && gyms.city(map) || String.valueOf(previousMap).equals(GymCatalog.cityOf(map)) && gyms.city(previousMap);
+        if (!tunnel && !clubDoor && !gymDoor)
             throw ApiException.badRequest("invalid_map", "Esse mapa não é ligado pelo túnel.");
         if (!"praia".equals(map) && room.leaveBoat(player.userId())) broadcastBoatInfo(room);
         broadcastUnseat(room, player.userId(), room.releaseDriver(player.userId()));
         String driverId = room.releasePassenger(player.userId());
         if (driverId != null) broadcastUnseat(room, driverId, player.userId());
+        gym.left(player);
         player.map(map);
         player.airState(null);
         taxiHub.of(room).onMapChange(player);
@@ -599,6 +611,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
 
     private void leave(Player player, boolean lost) {
         nitro.stop(player.userId(), System.currentTimeMillis());
+        gym.left(player);
         Room room = player.room();
         if (room == null) return;
         if (room.leaveBoat(player.userId())) broadcastBoatInfo(room);

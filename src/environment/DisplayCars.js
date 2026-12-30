@@ -4,8 +4,9 @@ import { createVehicle } from '../vehicles/createVehicle.js';
 /** Leva à GPU, em segundo plano, um carro que vai aparecer na rua: na cena antes disso, o quadro esperaria cada shader dele. */
 export function prepareCar(game, vehicle) {
   if (!game.world?.renderer) return null;
-  vehicle.lod?.prepare();
-  return game.world.prepareInStreet('carro', vehicle.root);
+  const { world } = game, lod = vehicle.lod;
+  if (!lod) return world.prepareInStreet('carro', vehicle.root);
+  return world.errands.run('carro (níveis)', p => p.run(lod.prepareSteps())).then(() => !lod.disposed && world.prepareInStreet('carro', vehicle.root));
 }
 
 /**

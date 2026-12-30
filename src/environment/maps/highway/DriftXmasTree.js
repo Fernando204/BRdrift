@@ -1,3 +1,4 @@
+import { CPU_CANVAS } from '../../textures.js';
 import { BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, SphereGeometry, SRGBColorSpace, AdditiveBlending } from 'three';
 import { createBulbs } from '../../../vehicles/FairyBulbs.js';
 import { LAMP } from '../../LampField.js';
@@ -137,7 +138,7 @@ function starGeometry(outer, inner, depth) {
 
 /** Ramo de pinheiro deitado (da esquerda, no tronco, para a direita): raminhos com agulhas. */
 function pineTexture() {
-  const W = 512, S = 256, c = document.createElement('canvas'), g = c.getContext('2d'), rand = seeded(88);
+  const W = 512, S = 256, c = document.createElement('canvas'), g = c.getContext('2d', CPU_CANVAS), rand = seeded(88);
   c.width = W, c.height = S;
   g.fillStyle = 'rgba(30,66,34,.004)', g.fillRect(0, 0, W, S);                       // o vazio leva verde (sem contorno preto nos mipmaps)
   const twig = (x0, y0, x1, y1, len) => {

@@ -45,6 +45,7 @@ export class MultiplayerClient {
     this.onBoatError = null;     // (mensagem)
     this.onTaxi = null;          // (mensagem taxi_*) estado compartilhado do táxi: passageiros, pedidos, corridas
     this.onRace = null;          // (mensagem race_*) corridas de rua: largadas abertas, corridas em andamento, resultados
+    this.onGym = null;           // (mensagem gym_*) academias: quem treina, disputas de barra, convites, recordes
     this.onNitro = null;         // ({carId, charge, tank, active, empty}) o servidor desligou ou recusou o nitro
     this.onDisconnect = null;    // (motivo, kicked) kicked: o servidor derrubou esta janela (conta aberta em outra)
     this.onSocial = null;        // (mensagem) amigos, presença, convites e competições; também { t: 'offline' } e { t: 'kicked' }
@@ -216,6 +217,9 @@ export class MultiplayerClient {
   raceResume(id, from, times, score) { this.#send({ t: 'race_resume', id, from, times, score: Math.round(score ?? -1) }); }
   raceScore(points) { this.#send({ t: 'race_score', points: Math.round(points) }); }
 
+  /** Academias (ver GymHub no servidor): valem numa sala e também no treino solo, com a conta conectada. */
+  gym(type, data) { this.#send({ t: 'gym_' + type, ...data }); }
+
   requestBoatBoard() {
     if (this.inRoom) this.#send({ t: 'boat_board' });
   }
@@ -326,6 +330,7 @@ export class MultiplayerClient {
       default:
         if (m.t?.startsWith('taxi_')) this.onTaxi?.(m);
         else if (m.t?.startsWith('race_')) this.onRace?.(m);
+        else if (m.t?.startsWith('gym_')) this.onGym?.(m);
         else this.onSocial?.(m);
         break;
     }

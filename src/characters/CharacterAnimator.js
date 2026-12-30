@@ -68,6 +68,35 @@ export class CharacterAnimator {
     else if (a && start !== null && a.weight === 0) a.time = start * a.getClip().duration;
   }
 
+  /**
+   * Quadro imposto: o corpo fica exatamente no instante `time` (s) do clipe, sem mistura. Quem toca escolhe o tempo a cada quadro
+   * (exercícios da academia: o corpo, o aparelho e a contagem andam juntos). Aceita clipes que o corpo ganhou depois de pronto.
+   */
+  track(name, time) {
+    let a = this.actions[name];
+    if (!a) {
+      const clip = this.model.body.clips[name];
+      if (!clip) return false;
+      a = this.actions[name] = this.mixer.clipAction(clip);
+      a.setLoop(LoopRepeat, Infinity);
+      this.actionList.push(a);
+    }
+    for (const x of this.actionList) x.weight = 0;
+    a.weight = 1;
+    this.state = 'track', this.pose = null;
+    this.tracked = a, this.trackTime = time;
+    return true;
+  }
+
+  /** Volta à locomoção parado, sem transição (a pose do último quadro já é a de pé). */
+  untrack() {
+    if (this.state !== 'track') return;
+    for (const x of this.actionList) x.weight = 0;
+    const idle = this.actions.idle;
+    idle.weight = 1, idle.time = 0;
+    this.state = 'move', this.tracked = null;
+  }
+
   /** Duração do clipe de entrar/sair (para o Character sincronizar o deslocamento). */
   duration(name) {
     return this.actions[name]?.getClip().duration ?? 1;
@@ -83,6 +112,13 @@ export class CharacterAnimator {
       case 'sit': A[this.pose || 'sit'].target = 1; break;
       case 'enter': A.sitEnter.target = 1; break;
       case 'exit': A.sitExit.target = 1; break;
+      case 'track': {
+        const a = this.tracked;
+        a.target = 1;
+        a.timeScale = 0;
+        a.time = Math.max(0, Math.min(this.trackTime, a.getClip().duration - 1e-4));
+        break;
+      }
       case 'pose': {
         const a = A[this.pose] || A.idle;
         a.target = 1;

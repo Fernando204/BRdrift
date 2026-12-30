@@ -58,7 +58,7 @@ export class Fishing {
   shoreSpot() {
     const g = this.game, p = g.player, map = g.world.map;
     if (!map?.waterAt || !g.playing || !p || p.inVehicle || p.inPassengerSeat || this.game.aboard || !p.body.grounded
-      || g.club.active || g.residence.active || g.garages.active || g.workshop.active) return this.spot = null;
+      || g.gym?.active || g.club.active || g.residence.active || g.garages.active || g.workshop.active) return this.spot = null;
     const now = performance.now(), b = p.body;
     if (now - (this.spotAt || 0) < SPOT_EVERY) return this.spot;
     this.spotAt = now;

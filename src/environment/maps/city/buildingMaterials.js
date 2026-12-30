@@ -1,7 +1,7 @@
 import { MeshStandardMaterial, CanvasTexture, SRGBColorSpace, ClampToEdgeWrapping } from 'three';
 import { NOISE_GLSL } from './cityMaterials.js';
 import { noiseTexture } from '../../surfaces.js';
-import { sharedTexture } from '../../textures.js';
+import { CPU_CANVAS, sharedTexture } from '../../textures.js';
 
 /**
  * Materiais das construções. Tudo é desenhado no shader a partir das medidas de cada instância (a escala
@@ -332,7 +332,7 @@ export const SIGN_SUPER = 27, SIGN_PARKING = 28, SIGN_SALE = 29, SIGN_WHOLESALE 
 function signAtlas() {
   const canvas = document.createElement('canvas');
   canvas.width = 1024, canvas.height = 2048;
-  const g = canvas.getContext('2d');
+  const g = canvas.getContext('2d', CPU_CANVAS);
   SIGNS.forEach(([text, bg, fg], i) => {
     const x = (i % 4) * 256, y = Math.floor(i / 4) * 128;
     g.fillStyle = bg, g.fillRect(x, y, 256, 128);

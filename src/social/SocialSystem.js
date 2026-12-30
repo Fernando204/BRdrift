@@ -81,7 +81,7 @@ export class SocialSystem {
   #everySecond() {
     const g = this.game, map = g.world.map, f = g.focus;
     if (this.link === 'on') {
-      const at = !g.started ? { map: null } : { map: map?.id, ...(map?.driftway?.inside(f.x, f.z, 40) ? { place: 'ilha' } : {}) };
+      const at = !g.started ? { map: null } : { map: map?.id, ...(g.gym?.active ? { place: 'academia' } : map?.driftway?.inside(f.x, f.z, 40) ? { place: 'ilha' } : {}) };
       const key = JSON.stringify(at);
       if (key !== this.sentAt && this.mp.social({ t: 'at', ...at })) this.sentAt = key;
     }

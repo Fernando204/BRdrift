@@ -1,3 +1,4 @@
+import { CPU_CANVAS } from '../textures.js';
 import { Mesh, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, Vector3, BoxGeometry, CylinderGeometry, SphereGeometry, TorusGeometry, MeshStandardMaterial, DoubleSide } from 'three';
 import { Character } from '../../characters/Character.js';
 import { Appearance } from '../../characters/Appearance.js';
@@ -143,7 +144,7 @@ export class DriftGuru {
 
 /** Nome em cima da cabeça. */
 function nameTag(owned) {
-  const canvas = document.createElement('canvas'), c = canvas.getContext('2d');
+  const canvas = document.createElement('canvas'), c = canvas.getContext('2d', CPU_CANVAS);
   canvas.width = 512, canvas.height = 112;
   c.fillStyle = 'rgba(11,15,23,.82)';
   c.beginPath();

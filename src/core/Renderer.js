@@ -5,6 +5,7 @@ import { useCityLight } from '../vehicles/CityLight.js';
 import { aimCabinLight, endCabinLight } from '../vehicles/CabinLight.js';
 import { ShaderBank } from './streaming/ShaderBank.js';
 import { updateCarLods } from '../vehicles/CarLod.js';
+import { SceneWalk } from './SceneWalk.js';
 
 /**
  * As camadas do chão (gramado, asfalto, pinturas...) se ordenam por polygonOffset de -1 a -10. O fator dele vale quase
@@ -50,6 +51,14 @@ export class Renderer {
     for (const layer of Object.values(RENDER_LAYERS)) this.shadowProbe.layers.enable(layer);
     // a da sombra de longe do sol (Lighting.js): só o cenário, porque o mapa dela fica parado e os carros andam
     this.sun = null, this.sunFar = null;
+    this.walk = new SceneWalk();
+    // a passada das sombras só precisa das luzes para começar; quem projeta sombra é procurado na cena inteira, aqui
+    this.shadowScene = null;                // [cena, filhos] enquanto ela roda
+    const shadows = this.renderer.shadowMap, draw = shadows.render;
+    shadows.render = (lights, scene, camera) => {
+      if (this.shadowScene?.[0] === scene) scene.children = this.shadowScene[1];
+      draw.call(shadows, lights, scene, camera);
+    };
     this.farProbe = this.shadowProbe.clone();
     this.farProbe.layers.disable(RENDER_LAYERS.VEHICLE);
     this.farProbe.updateMatrixWorld();
@@ -106,7 +115,8 @@ export class Renderer {
     r.info.reset();
     useCityLight(scene);
     updateCarLods(scene, camera, r.domElement.height);
-    scene.updateMatrixWorld();
+    const walk = this.walk, all = scene.children;
+    walk.run(scene);
     aimCabinLight(scene);
     scene.matrixWorldAutoUpdate = false;     // já atualizado acima; evita percorrer a cena 3 vezes
     if (shadows.enabled) {
@@ -117,10 +127,10 @@ export class Renderer {
       if (far && far.needsUpdate) {
         this.sun.shadow.autoUpdate = false;
         far.camera.userData.far = true;      // (ShadowCasters: quem está mais longe também entra neste mapa)
-        r.render(scene, this.farProbe);
+        this.#shadows(scene, this.farProbe);
         this.sun.shadow.autoUpdate = true;
       }
-      r.render(scene, this.shadowProbe);
+      this.#shadows(scene, this.shadowProbe);
       monitor?.endGpu();
     }
     this.#count(0);
@@ -136,7 +146,8 @@ export class Renderer {
     useSiteLights(true);
     camera.layers.set(RENDER_LAYERS.VEHICLE);
     monitor?.beginGpu(2);
-    r.render(scene, camera);
+    scene.children = this.walk.loose.concat(this.walk.vehicles);     // o resto da cena não está nesta camada
+    try { r.render(scene, camera); } finally { scene.children = all; }
     monitor?.endGpu();
     this.#count(2);
     endCabinLight();
@@ -145,6 +156,14 @@ export class Renderer {
     r.autoClear = autoClear;
     shadows.autoUpdate = autoUpdate;
     scene.matrixWorldAutoUpdate = autoMatrix;
+  }
+
+  /** Só os mapas de sombra: a sonda não vê nada, então a lista do que desenhar na tela nem precisa ser montada. */
+  #shadows(scene, probe) {
+    const all = scene.children;
+    this.shadowScene = [scene, all];
+    scene.children = this.walk.lights;
+    try { this.renderer.render(scene, probe); } finally { scene.children = all, this.shadowScene = null; }
   }
 
   /**

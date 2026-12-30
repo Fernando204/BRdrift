@@ -166,6 +166,8 @@ export class ApiClient {
   bankDrift(points, durationMs) { return this.request('POST', '/score/drift', { points, durationMs }); }
   leaderboard() { return this.request('GET', '/leaderboard'); }
   raceRecords() { return this.request('GET', '/races/records'); }
+  gymRanking(city) { return this.request('GET', '/gym/ranking?city=' + encodeURIComponent(city || '')); }
+  gymMe() { return this.request('GET', '/gym/me'); }
   rooms() { return this.request('GET', '/rooms'); }
   createRoom(name, password, map) { return this.request('POST', '/rooms', { name, password, map }); }
   // amigos (o outro jogador é sempre indicado pelo ID público dele)

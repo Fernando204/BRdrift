@@ -1,3 +1,4 @@
+import { CPU_CANVAS } from '../../textures.js';
 import {
   BoxGeometry, CylinderGeometry, ConeGeometry, SphereGeometry, PlaneGeometry, BufferGeometry, Float32BufferAttribute,
   InstancedMesh, InstancedBufferAttribute, MeshStandardMaterial, LineSegments, LineBasicMaterial, Matrix4, Quaternion, Vector3, Euler,
@@ -602,7 +603,7 @@ function createSignalMaterial(time, night) {
 function createSignPlateMaterial() {
   const S = 128, canvas = document.createElement('canvas');
   canvas.width = S * 4, canvas.height = S * 2;
-  const g = canvas.getContext('2d');
+  const g = canvas.getContext('2d', CPU_CANVAS);
   const cell = i => [(i % 4) * S, Math.floor(i / 4) * S];
   const circle = (i, fill, ring) => {
     const [x, y] = cell(i);

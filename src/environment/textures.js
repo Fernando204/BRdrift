@@ -1,6 +1,17 @@
 import { CanvasTexture, SRGBColorSpace, RepeatWrapping } from 'three';
 
 /**
+ * Texturas desenhadas uma vez: canvas na CPU. No acelerado, o navegador compila programas próprios no primeiro uso de cada tipo de
+ * traço e segura o processo da placa de vídeo inteiro (até 170 ms sem um quadro, com o jogo rodando).
+ */
+export const CPU_CANVAS = Object.freeze({ willReadFrequently: true });
+
+/** Pinta já o que foi desenhado: o navegador deixaria para o fim do quadro, onde o ritmo da montagem (Pacer.js) não vê o tempo passar. */
+export function rasterize(g) {
+  g.getImageData?.(0, 0, 1, 1);
+}
+
+/**
  * Textura procedural desenhada num canvas (o jogo não usa imagens externas).
  * Cada textura pertence ao objeto que a criou e é liberada junto com ele.
  */
@@ -8,7 +19,9 @@ export function createCanvasTexture(width, height, draw, repeatX = 1, repeatY = 
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  draw(canvas.getContext('2d'), width, height);
+  const g = canvas.getContext('2d', CPU_CANVAS);
+  draw(g, width, height);
+  rasterize(g);
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
   tex.wrapS = tex.wrapT = RepeatWrapping;

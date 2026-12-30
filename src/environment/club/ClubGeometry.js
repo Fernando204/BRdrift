@@ -3,7 +3,7 @@ import {
   CanvasTexture, SRGBColorSpace, RepeatWrapping, ClampToEdgeWrapping,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { noiseFill } from '../textures.js';
+import { CPU_CANVAS, noiseFill, rasterize } from '../textures.js';
 
 const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _p = new Vector3(), _s = new Vector3();
 
@@ -99,7 +99,9 @@ export function canvasTexture(width, height, draw, { repeat = [1, 1], wrap = tru
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  draw(canvas.getContext('2d'), width, height);
+  const g = canvas.getContext('2d', CPU_CANVAS);
+  draw(g, width, height);
+  rasterize(g);
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.wrapS = texture.wrapT = wrap ? RepeatWrapping : ClampToEdgeWrapping;

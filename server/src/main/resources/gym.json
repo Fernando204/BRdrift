@@ -1,0 +1,170 @@
+{
+ "exercises": [
+  {
+   "id": "barra",
+   "name": "Barra fixa",
+   "group": "calistenia",
+   "cycle": 0,
+   "cap": 0,
+   "maxSeconds": 300,
+   "speed": 0,
+   "enter": 2.15
+  },
+  {
+   "id": "paralelas",
+   "name": "Paralelas",
+   "group": "calistenia",
+   "cycle": 2.2,
+   "cap": 30,
+   "maxSeconds": 0,
+   "speed": 0,
+   "enter": 1.6
+  },
+  {
+   "id": "flexao",
+   "name": "Flexão de braços",
+   "group": "calistenia",
+   "cycle": 1.8,
+   "cap": 50,
+   "maxSeconds": 0,
+   "speed": 0,
+   "enter": 2
+  },
+  {
+   "id": "abdominal",
+   "name": "Abdominal",
+   "group": "calistenia",
+   "cycle": 2.2,
+   "cap": 50,
+   "maxSeconds": 0,
+   "speed": 0,
+   "enter": 2.3
+  },
+  {
+   "id": "supino",
+   "name": "Supino reto",
+   "group": "musculacao",
+   "cycle": 2.8,
+   "cap": 20,
+   "maxSeconds": 0,
+   "speed": 0,
+   "enter": 3.95
+  },
+  {
+   "id": "rosca",
+   "name": "Rosca direta",
+   "group": "musculacao",
+   "cycle": 2.6,
+   "cap": 20,
+   "maxSeconds": 0,
+   "speed": 0,
+   "enter": 1.85
+  },
+  {
+   "id": "ombros",
+   "name": "Desenvolvimento de ombros",
+   "group": "musculacao",
+   "cycle": 2.7,
+   "cap": 20,
+   "maxSeconds": 0,
+   "speed": 0,
+   "enter": 2.45
+  },
+  {
+   "id": "puxada",
+   "name": "Puxada na polia",
+   "group": "musculacao",
+   "cycle": 2.7,
+   "cap": 20,
+   "maxSeconds": 0,
+   "speed": 0,
+   "enter": 2.15
+  },
+  {
+   "id": "agachamento",
+   "name": "Agachamento",
+   "group": "musculacao",
+   "cycle": 3,
+   "cap": 20,
+   "maxSeconds": 0,
+   "speed": 0,
+   "enter": 3.1
+  },
+  {
+   "id": "legpress",
+   "name": "Leg press",
+   "group": "musculacao",
+   "cycle": 3,
+   "cap": 20,
+   "maxSeconds": 0,
+   "speed": 0,
+   "enter": 2.9
+  },
+  {
+   "id": "esteira",
+   "name": "Esteira",
+   "group": "cardio",
+   "cycle": 0,
+   "cap": 0,
+   "maxSeconds": 1800,
+   "speed": 2.9,
+   "enter": 1.6
+  },
+  {
+   "id": "bicicleta",
+   "name": "Bicicleta ergométrica",
+   "group": "cardio",
+   "cycle": 0.8,
+   "cap": 0,
+   "maxSeconds": 1800,
+   "speed": 7.2,
+   "enter": 2.1
+  }
+ ],
+ "stations": {
+  "barra-1": "barra",
+  "barra-2": "barra",
+  "barra-3": "barra",
+  "barra-4": "barra",
+  "barra-5": "barra",
+  "barra-6": "barra",
+  "paralelas-1": "paralelas",
+  "paralelas-2": "paralelas",
+  "flexao-1": "flexao",
+  "flexao-2": "flexao",
+  "abdominal-1": "abdominal",
+  "abdominal-2": "abdominal",
+  "supino-1": "supino",
+  "supino-2": "supino",
+  "supino-3": "supino",
+  "rosca-1": "rosca",
+  "rosca-2": "rosca",
+  "ombros-1": "ombros",
+  "ombros-2": "ombros",
+  "puxada-1": "puxada",
+  "puxada-2": "puxada",
+  "agachamento-1": "agachamento",
+  "agachamento-2": "agachamento",
+  "legpress-1": "legpress",
+  "legpress-2": "legpress",
+  "esteira-1": "esteira",
+  "esteira-2": "esteira",
+  "esteira-3": "esteira",
+  "esteira-4": "esteira",
+  "esteira-5": "esteira",
+  "bicicleta-1": "bicicleta",
+  "bicicleta-2": "bicicleta",
+  "bicicleta-3": "bicicleta",
+  "bicicleta-4": "bicicleta"
+ },
+ "cities": [
+  "salto",
+  "praia",
+  "jua",
+  "tupi",
+  "maraca",
+  "pitanga",
+  "aurora",
+  "itavera"
+ ]
+}
