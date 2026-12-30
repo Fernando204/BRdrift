@@ -10,6 +10,9 @@
 .screen>*{pointer-events:auto}
 .ui.offline .online-only{display:none!important}
 .ui:not(.offline) .offline-only{display:none!important}
+/* conta guardada no app, sem internet (Interface.setNoInternet) */
+.ui.sem-internet .precisa-internet{display:none!important}
+.ui:not(.sem-internet) .so-sem-internet{display:none!important}
 
 /* marca: BR na placa, DRIFT no asfalto */
 .marca{display:inline-flex;align-items:stretch;gap:.16em;font:800 30px/1 var(--f-placa);text-transform:uppercase;white-space:nowrap}
@@ -60,6 +63,8 @@
 .doca:hover{background:var(--asfalto-2)}
 .doca h3{font-size:25px}
 .doca p{margin-top:5px;color:var(--giz-2);font-size:14px}
+.doca .doca-fila{font-weight:600}
+.doca-global .doca-fila{color:inherit}
 .doca-pe{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:16px}
 .doca-pe .btn-primary{margin-left:auto}
 .ao-vivo{color:var(--giz-2)}
@@ -267,7 +272,7 @@
   .medidas{gap:5px;width:220px}.medida .faixa{height:6px}.medida b{font-size:15px}.medida span{font-size:12.5px}
   .palco{bottom:max(14px,env(safe-area-inset-bottom,0px))}
   .doca{padding:11px 13px}
-  .doca h3{font-size:18px}.doca p:not(.doca-escolha){display:none}.doca-solo .doca-escolha{font-size:14px}
+  .doca h3{font-size:18px}.doca p:not(.doca-escolha):not(.doca-fila){display:none}.doca-solo .doca-escolha{font-size:14px}
   .doca-pe{padding-top:9px}
   .doca-pista{top:10px;width:70px;height:40px}
   .doca-solo{padding-right:90px}.doca-solo .doca-pe{margin-right:-78px}
@@ -281,6 +286,8 @@
   .pista-grade{grid-template-columns:1fr 1fr 1fr}.pista-grade .tracado{height:54px}.pista-grade button{padding:10px;font-size:13px;gap:8px}
   .pause-card h2{font-size:36px}.pause-card p{margin-bottom:10px}.pause-card nav button{padding:10px 14px 9px;font-size:18px}.pause-card nav .sair{margin-top:8px}
 }
+/* celular deitado, offline: a faixa de trocar de carro ocupa o lugar das medidas (nome, classe e tração ficam) */
+@media (max-height:480px){.offline .hub .medidas{display:none}}
 @media (max-width:900px) and (min-height:621px),(max-width:620px){
   .topbar{flex-wrap:wrap;height:auto;gap:8px 16px;padding-top:max(14px,env(safe-area-inset-top,0px));padding-left:18px;padding-right:18px}
   .topbar .marca{flex:1;font-size:30px}
@@ -291,7 +298,7 @@
   .palco{left:18px;right:18px;bottom:18px}
   .docas{flex-wrap:wrap}
   .doca{flex:1 1 100%}
-  .doca p:not(.doca-escolha),.hub[data-tab=play] .medidas{display:none}   /* sobra o meio da tela para o carro */
+  .doca p:not(.doca-escolha):not(.doca-fila),.hub[data-tab=play] .medidas{display:none}   /* sobra o meio da tela para o carro */
   .chip-name,.avatar{display:none}.player-chip .coins{padding:0;border:0}
   .car-card{display:grid;grid-template-columns:42% 1fr;gap:0 16px;padding:14px 16px 16px}.car-card .car-foto{grid-row:1/4}.car-card h2{margin:0 0 6px;font-size:22px}.car-card .btn-primary{grid-column:1/-1}
   .auth-card{overflow-x:hidden;padding-inline:26px}.auth-card .marca{font-size:58px}

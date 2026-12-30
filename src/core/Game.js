@@ -48,8 +48,11 @@ import { DiagnosticsPanel } from '../ui/DiagnosticsPanel.js';
 import { shaderCast } from '../characters/ShaderCast.js';
 import { $ } from '../utils/Helpers.js';
 import { appBridge } from '../platform/AppBridge.js';
-import { ApiClient } from '../net/ApiClient.js';
+import { ApiClient, ApiError } from '../net/ApiClient.js';
 import { Session } from '../net/Session.js';
+import { OfflineAccount } from '../net/offline/OfflineAccount.js';
+import { OfflineStore } from '../net/offline/OfflineStore.js';
+import { OfflineTaxi } from '../net/offline/OfflineTaxi.js';
 import { MultiplayerClient } from '../net/MultiplayerClient.js';
 import { encodeRig } from '../freight/RigNet.js';
 import { RemotePlayers, STATE_FLAGS } from '../multiplayer/RemotePlayers.js';
@@ -201,8 +204,9 @@ export class Game {
     this.remote.onNitroStart = p => this.audio.playNitroStart(hear(p));
     this.remote.onBlowOff = (p, bar) => this.audio.playBlowOff(bar, hear(p));
     this.matchRoom = null;
+    this.#setupOffline();
     this.taxi = new TaxiSystem(this);          // Modo Táxi multiplayer (estado compartilhado no servidor)
-    this.mode = null;                          // solo | room (partida em andamento)
+    this.mode = null;                          // solo | room | party | offline (partida em andamento; offline: na cidade, com a conta guardada no aparelho)
     this.fuel = new FuelSystem(this);
     this.nitro = new NitroSystem(this);         // kit e cilindro de nitro do carro em uso
     this.nitro.onMessage = (text, seconds) => this.hud.message(text, seconds);
@@ -229,8 +233,8 @@ export class Game {
       ? 'Combustível na reserva: o GPS mostra o posto mais perto'
       : this.world.map?.reserveHint || 'Combustível na reserva: procure um posto', 5);
     // fechou a aba: grava o que resta no tanque e, online, onde o jogador estava
-    addEventListener('pagehide', () => { this.nitro.stop(true); this.fuel.flush(true); this.#savePosition(true); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.nitro.stop(true), this.fuel.flush(true), this.#savePosition(true); });
+    addEventListener('pagehide', () => { this.nitro.stop(true); this.fuel.flush(true); this.#savePosition(true); this.offline?.save(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.nitro.stop(true), this.fuel.flush(true), this.#savePosition(true), setTimeout(() => this.offline?.save()); });
     this.drift.onBank = (points, duration) => { if (this.trail.onBank(points)) return void this.hud.driftBanked(points); this.race.onDriftBank(points); this.#bankDrift(points, duration); };
     this.drift.onFail = () => this.hud.driftFail();
     this.mp.onPlayerJoin = p => { this.remote.add(p), this.aviation.remote.setLook(p.id, p.air); this.iface.toast(`${p.name} entrou na sala`); };
@@ -248,8 +252,9 @@ export class Game {
     this.mp.onMap = (id, map) => { this.remote.setMap(id, map); this.aviation.remote.forget(id); };
     this.mp.onAir = (id, look) => this.aviation.remote.setLook(id, look);
     this.mp.onAirState = (id, values) => this.aviation.remote.push(id, values);
-    this.mp.onTaxi = m => this.taxi.handle(m);
-    this.mp.onRace = m => this.race.handle(m);
+    // táxi e corridas pagam pela sala, sem pedido REST: a cópia da conta no aparelho é renovada depois deles
+    this.mp.onTaxi = m => { this.taxi.handle(m); if (m.t === 'taxi_end') this.offline?.refresh(); };
+    this.mp.onRace = m => { this.race.handle(m); if (m.t === 'race_result') this.offline?.refresh(); };
     this.mp.onNitro = m => this.nitro.serverReport(m);   // o servidor desligou, recusou ou contou o nitro
     this.mp.onClubInfo = info => this.club.setSharedInfo(info);
     this.mp.onClubSnapshot = agents => this.club.applySharedSnapshot(agents);
@@ -271,7 +276,7 @@ export class Game {
         }
         this.player.enterPassenger(target.vehicle, driver, target.proxy.state, this.world.map);
         this.vehicle.root.visible = false;
-        this.cameraController.mode = CameraMode.COCKPIT;
+        this.cameraController.mode = this.defaultCameraMode;
       } else {
         this.remote.setPassenger(passenger, driver, driver === this.mp.you ? this.vehicle : null);
       }
@@ -290,13 +295,20 @@ export class Game {
       } else this.remote.clearPassenger(passenger);
     };
     // qualquer mudança de saldo (oficina, loja de desempenho, peixaria, táxi, combustível, drift) chega ao contador do HUD
-    this.session.onChange(p => { if (p) this.hud.setCoins(p.coins); });
+    this.session.onChange(p => { if (p) this.hud.setCoins(p.coins), this.offline?.profileChanged(p); });
     this.connection = new ConnectionBanner({
       retry: () => this.reconnector.retryNow(),
-      leave: state => (state?.action === LOGIN_AGAIN ? this.logout() : this.exitToMenu()),
+      leave: state => {
+        if (state?.action === LOGIN_AGAIN) return this.logout();
+        if (!this.#canPlayOffline) return this.exitToMenu();
+        this.#endMatch();                         // guarda onde parou e o que falta enviar
+        this.offline.save();
+        appBridge.goOffline();
+      },
+      leaveText: () => (this.#canPlayOffline ? 'Jogar sem internet' : 'Sair para o menu'),
     });
     this.reconnector = new Reconnector({
-      onState: state => this.connection.show(state, !!this.matchRoom),
+      onState: state => { this.connection.show(state, !!this.matchRoom); appBridge.lossNotice(!!state); },
       onDone: () => this.connection.success(),
     });
     this.mp.onDisconnect = (message, kicked) => {
@@ -338,6 +350,7 @@ export class Game {
       setLowering: fraction => { this.setLowering(fraction); this.saveSettings(); },
       setDiagnostics: visible => { this.settings.diagnostics = visible; this.diagnostics.setVisible(visible); this.menu.refresh(); this.saveSettings(); },
       setRenderDistance: distance => this.updateGraphics({ renderDistance: distance }),
+      setFirstPerson: first => this.setFirstPerson(first),
       setSpeedEffects: level => this.updateGraphics({ speedEffects: level }),
     });
     this.iface = new Interface(this);
@@ -383,7 +396,9 @@ export class Game {
     // continua como era.
     this.cameraController.onDrag = (dx, dy, e) => {
       const cam = this.cameraController, fp = this.player.firstPerson;
-      if (e.pointerType === 'mouse' || cam.mode !== CameraMode.COCKPIT || this.workshop.active) return false;
+      // Android, a pé em 3ª pessoa: o dedo gira a mira, e o jogador anda para onde a câmera olha
+      const walking = appBridge.android && fp.enabled && !this.workshop.active;
+      if (!walking && (e.pointerType === 'mouse' || cam.mode !== CameraMode.COCKPIT || this.workshop.active)) return false;
       if (fp.enabled) {
         fp.yaw -= dx * TOUCH_LOOK;
         fp.pitch = Math.max(-1.55, Math.min(1.55, fp.pitch - dy * TOUCH_LOOK));
@@ -472,7 +487,7 @@ export class Game {
 
   /** Já está logado (cookie válido)? Senão, tela de login; sem servidor, oferece jogar offline. */
   async #boot() {
-    if (!this.api.available) return this.enterOffline();   // aberto por file://
+    if (!this.api.available) return this.enterOffline();   // aberto por file:// ou cópia do app
     this.loadAuthOptions();
     try {
       await this.#afterLogin(await this.api.me());
@@ -518,17 +533,88 @@ export class Game {
     this.iface.account.clear();
   }
 
+  // ------------------------------------------------------------------ conta sem internet (app Android)
+  /** Jogando na conta guardada no aparelho: sem salas, amigos nem lojas; o que se ganha vai para a fila. */
+  get offlineAccount() { return !!this.api.local; }
+
+  #setupOffline() {
+    this.offline = null;
+    if (!OfflineStore.usable) return;
+    const remote = async (path, body) => {
+      if (!appBridge.offlineBundle) return this.api.background(path, body);
+      const { status, text } = await appBridge.post(path, body);   // cópia do app: outro site, quem fala com o servidor é o app
+      let data = null;
+      try { data = JSON.parse(text); } catch { /* resposta que não é do jogo (servidor subindo) */ }
+      if (status !== 200 || !data) throw new ApiError(status, data?.error || 'offline', data?.message || 'Servidor indisponível.');
+      return data;
+    };
+    this.offline = new OfflineAccount({
+      store: new OfflineStore(window.BRDriftApp), remote, local: false,
+      tell: (text, kind) => this.iface.toast(text, kind),
+      onState: () => this.iface?.renderPending(),
+      onSynced: profile => {
+        if (!this.session.loggedIn || this.session.profile.playerId !== profile.playerId) return;
+        if (this.started) this.session.setCoins(profile.coins);
+        else this.session.set(profile);
+      },
+    });
+    this.offlineTaxi = new OfflineTaxi({
+      where: () => {
+        const ctrl = this.controller;
+        if (!ctrl || this.traveling || !this.world.mapId) return null;
+        return { map: this.world.mapId, x: ctrl.state.x, z: ctrl.state.z, speed: ctrl.speedMs, onFoot: !this.player.inVehicle };
+      },
+      send: m => this.taxi.handle(m),
+      done: ride => this.offline.server.taxiDone(ride),
+      cfg: () => this.offline.server.copy.rules.taxi, xp: () => this.offline.server.copy.taxi.xp,
+      name: () => this.session.profile?.username || 'Você',
+    });
+    this.api.onRequest = (method, path) => this.offline.requested(method, path);
+    this.offline.watch(() => appBridge.networkUp);
+  }
+
+  /** App online com a conta guardada: quando a conexão cai, dá para continuar nela pela cópia do app. */
+  get #canPlayOffline() { return appBridge.canGoOffline && !!this.offline?.saved; }
+
+  /** Entra na conta guardada no aparelho. false: ninguém entrou nela ainda. */
+  async #enterSavedAccount() {
+    const profile = this.offline?.restore();
+    if (!profile) return false;
+    this.offline.local = true;
+    this.api.local = this.offline.server;
+    await this.#afterLogin(profile);
+    return true;
+  }
+
+  /** Cidade em que o jogador continua sem internet: onde ele parou ou, na primeira vez, Salto. */
+  get offlineCity() {
+    const map = this.session.profile?.position?.map;
+    return TUNNEL_MAPS.includes(map) ? map : 'salto';
+  }
+
+  /** "Jogar na cidade" sem internet: o jogo aberto da sala global, só com o jogador, valendo moedas. */
+  async playCity() {
+    const map = this.offlineCity, at = this.session.profile?.position;
+    await this.#startMatch(map, null, 'offline');
+    if (at?.map === map) this.#restorePosition(at);
+    this.offlineTaxi.start();
+    this.taxi.start();
+  }
+
   async #afterLogin(profile) {
+    const local = this.offlineAccount;
     this.session.offline = false;
     this.iface.setOffline(false);
-    if (!this.session.catalog) this.session.catalog = await this.api.catalog();
+    this.iface.setNoInternet(local);
+    if (!this.session.catalog || local) this.session.catalog = await this.api.catalog();
+    if (!local) profile = await this.offline?.signedIn(profile, this.session.catalog) || profile;   // o que foi jogado sem internet entra antes
     this.session.set(profile);
     this.trailer.load(profile.trailer);
     this.freight.restore();                      // contrato de frete que ficou em andamento
     this.delivery.restore();                     // carreira de entregador e o pedido que ficou em andamento
     this.player.setIdentity(profile.username);   // aparência do personagem: a mesma que os outros calculam pelo nome
     this.setEditMode(false, true);   // online, a pintura é feita (e paga) na oficina
-    this.social.start();
+    if (!local) this.social.start();
     if (profile.needsStarter) return this.iface.show('starter');
     await this.#useProfileCar();
     this.iface.show('hub');
@@ -607,7 +693,9 @@ export class Game {
     this.mp.announceLook();
   }
 
-  enterOffline() {
+  /** Sem servidor: a conta guardada no app ou, se ninguém entrou neste aparelho, o jogo livre sem salvar. */
+  async enterOffline() {
+    if (await this.#enterSavedAccount()) return;
     this.session.offline = true;
     this.nitro.stop();
     if (isMotorcycle(this.vehicleId)) this.selectVehicle(this.settings.vehicleId);   // as motos são da conta
@@ -624,6 +712,7 @@ export class Game {
   async logout() {
     const loggedIn = this.session.loggedIn;
     this.#leaveAccount();
+    this.offline?.signedOut();
     let notice = '';
     try { await this.api.logout(); } catch (err) {
       // o cookie é HttpOnly: sem o servidor não há como apagá-lo, e o jogador precisa saber
@@ -739,7 +828,7 @@ export class Game {
 
   /** Um pedido falhou ou o navegador ficou sem rede: numa sala, confere o WebSocket; no treino, espera a internet voltar. */
   #networkTrouble() {
-    if (!this.started || !this.session.loggedIn || this.reconnector.active) return;
+    if (!this.started || !this.session.loggedIn || this.offlineAccount || this.reconnector.active) return;
     if (this.matchRoom) this.mp.check();
     else this.reconnector.start(() => this.#probe());
   }
@@ -786,9 +875,12 @@ export class Game {
     return TUNNEL_MAPS.includes(saved.map) && TUNNEL_MAPS.includes(roomMap) ? saved.map : roomMap;
   }
 
+  /** A posição fica guardada na conta: nas salas (menos nas disputas) e na cidade sem internet. */
+  get keepsPosition() { return (!!this.matchRoom && this.mode !== 'party') || this.mode === 'offline'; }
+
   /** Posição online agora: mapa, carro e, se estiver a pé, onde está (no barco: onde desceu do pier). */
   #onlinePosition() {
-    if (!this.matchRoom || this.mode === 'party' || !this.session.loggedIn || !this.started || !this.controller || !this.world.mapId) return null;
+    if (!this.keepsPosition || !this.session.loggedIn || !this.started || !this.controller || !this.world.mapId) return null;
     return this.#position();
   }
 
@@ -805,6 +897,7 @@ export class Game {
     const pos = this.#onlinePosition();
     if (!pos) return;
     this.session.profile.position = { ...pos, savedAt: new Date().toISOString() };
+    this.offline?.profileChanged(this.session.profile);
     this.api.savePosition(pos, keepalive).catch(() => {});
   }
 
@@ -859,6 +952,7 @@ export class Game {
   /** Texto da partida atual (pausa e menu). */
   matchDescription() {
     const map = MAP_NAMES[this.world.mapId] || '';
+    if (this.mode === 'offline') return `Sem internet · ${map}`;
     if (!this.matchRoom) return `Treino solo · ${map}`;
     const room = this.matchRoom.isPrivate ? `Sala "${this.matchRoom.name}"` : 'Sala global';
     const here = this.remote.countHere + 1, all = this.remote.count + 1;
@@ -871,7 +965,7 @@ export class Game {
     this.roomKey = null;
     this.freight.reset();                         // o contrato fica guardado no servidor (volta ao entrar de novo)
     this.delivery.endMatch();                     // o pedido continua (servidor ou navegador); só some da tela
-    if (this.matchRoom) this.#savePosition();   // online: guarda onde parou
+    this.#savePosition();                       // na conta: guarda onde parou
     if (this.player.inPassengerSeat) this.player.exitPassenger(this.world.map, false);
     if (this.vehicle) this.vehicle.root.visible = true;
     this.club.reset();                          // estava na boate: volta para a rua antes de tudo
@@ -883,6 +977,7 @@ export class Game {
     const online = !!this.matchRoom;
     this.matchRoom = null;
     if (online) this.#useDayCycle(false);
+    this.offlineTaxi?.stop();
     this.taxi.stop();
     this.race.reset();
     this.race.events.clear();
@@ -1113,7 +1208,8 @@ export class Game {
       this.hud.setCoins(r.coins);
       this.iface.toast(`Drift de ${points.toLocaleString('pt-BR')} pts: +${r.coinsEarned} moedas${r.newRecord ? ' · novo recorde!' : ''}`, 'gold');
     } catch (err) {
-      this.iface.toast('Drift não registrado: ' + err.message);
+      const kept = err.status === 0 && this.offline?.bankLost(points, duration);   // a internet caiu: o app guarda e envia depois
+      this.iface.toast(kept ? `Sem conexão: drift guardado (+${kept.coinsEarned} moedas quando a internet voltar)` : 'Drift não registrado: ' + err.message, kept ? 'gold' : '');
     }
   }
 
@@ -1313,7 +1409,7 @@ export class Game {
     input.on('lights', ground(() => ctrl().cycleLights()));
     input.on('night', () => this.toggleNight());
     input.on('cabine', () => this.toggleCabinLight());
-    input.on('cam', () => this.cameraController.toggleMode());
+    input.on('cam', () => this.toggleCamera());
     input.on('vooTrem', () => { if (!this.aviation.stopped) this.aviation.toggleGear(); });
     input.on('vooDestino', () => this.aviation.nextDestination());
     input.on('reset', ground(() => {
@@ -1382,7 +1478,7 @@ export class Game {
     this.player.firstPerson.reset(this.player.body.h);
     this.player.firstPerson.setEnabled(true);
     this.cameraController.heading = this.player.body.h;
-    this.cameraController.mode = CameraMode.COCKPIT;
+    this.cameraController.mode = this.defaultCameraMode;
     this.updateHelp();
     this.hud.message(this.#startHint(true), 4);
     this.hud.fadeHelpLater();
@@ -1795,6 +1891,31 @@ export class Game {
     if (this.controller.toggleIgnition()) this.audio.playStarter();
   }
 
+  /** Câmera ao começar, entrar ou sair do carro: no Android, a escolhida pelo jogador (3ª pessoa de fábrica); no computador, a interna. */
+  get defaultCameraMode() {
+    return appBridge.android && !this.settings.firstPersonCamera ? CameraMode.CHASE : CameraMode.COCKPIT;
+  }
+
+  /** Câmera ao voltar de onde ela é forçada (oficina, garagem, avião): a de antes; no Android, a escolhida. */
+  cameraModeAfter(saved) { return appBridge.android ? this.defaultCameraMode : saved; }
+
+  /** Troca de câmera (tecla, controle, volante). No Android a escolha fica salva. */
+  toggleCamera() {
+    this.cameraController.toggleMode();
+    if (!appBridge.android) return;
+    this.settings.firstPersonCamera = this.cameraController.mode === CameraMode.COCKPIT;
+    this.menu.refresh();
+    this.saveSettings();
+  }
+
+  /** Opções do Android: primeira ou terceira pessoa. */
+  setFirstPerson(first) {
+    this.settings.firstPersonCamera = first;
+    if (!this.workshop.active) this.cameraController.mode = this.defaultCameraMode;
+    this.menu.refresh();
+    this.saveSettings();
+  }
+
   /** Dirigindo o próprio carro com a câmera interna? */
   get inCockpit() {
     return !!this.player?.inVehicle && !this.player.inPassengerSeat && !this.aboard && !this.garages.active && !this.workshop.active
@@ -1843,7 +1964,7 @@ export class Game {
     this.vehicleCustomization.close();
     this.player.enter(this.vehicle, this.controller);
     this.player.firstPerson.setEnabled(false);
-    this.cameraController.mode = CameraMode.COCKPIT;
+    this.cameraController.mode = this.defaultCameraMode;
     this.cameraController.reset(this.controller.state.h);
     this.updateHelp();
     this.hud.message(this.#startHint(false), 3);
@@ -1861,7 +1982,7 @@ export class Game {
     if (this.player.exit(this.vehicle, this.controller, this.world.map)) {
       this.player.firstPerson.reset(this.player.body.h);
       this.player.firstPerson.setEnabled(true);
-      this.cameraController.mode = CameraMode.COCKPIT;
+      this.cameraController.mode = this.defaultCameraMode;
       this.cameraController.reset(this.player.body.h);
       this.updateHelp();
     }
@@ -1894,7 +2015,7 @@ export class Game {
     else if (id === 'taxi-embarcar') this.taxi.board();
     else if (id === 'partida') this.toggleIgnition();
     else if (id === 'map') this.gpsMap.show(this.focus);
-    else if (id === 'cam') this.cameraController.toggleMode();
+    else if (id === 'cam') this.toggleCamera();
     else if (id === 'cabine') this.toggleCabinLight();
     else if (id === 'reset') this.aviation.active || this.race.recover() || this.social.match.hold || this.#spawnVehicle(true);
     else if (id === 'convite-sim' || id === 'convite-nao') this.social.ui.answerFirst(id === 'convite-sim');
@@ -2030,7 +2151,7 @@ export class Game {
       this.drift.update(dt, ctrl, this.player.inVehicle && !vehicle.isMotorcycle);
       this.trail.update(dt);
       this.fuel.update(dt, ctrl);
-      if (this.matchRoom && (this.positionTimer = (this.positionTimer ?? SAVE_POSITION_EVERY) - dt) <= 0) {
+      if (this.keepsPosition && (this.positionTimer = (this.positionTimer ?? SAVE_POSITION_EVERY) - dt) <= 0) {
         this.positionTimer = SAVE_POSITION_EVERY;
         this.#savePosition();
       }
@@ -2072,6 +2193,7 @@ export class Game {
         + '|aviao:' + this.aviation.actionsKey() + '|volante:' + this.wheelController.actionsKey + '|boat:' + this.boating.pilotId + ':' + this.boating.passengers.length, this.availableActionsBuilder);
       const focus = this.focus;
       if (map.gps) map.gps.update(focus, dt), this.hud.setDestination(map.gps);
+      if (this.mode === 'offline') this.offlineTaxi.update(dt);
       this.taxi.update(dt);
       this.delivery.update(dt);
       this.race.update(dt);

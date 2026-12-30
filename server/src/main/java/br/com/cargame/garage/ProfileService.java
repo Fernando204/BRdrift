@@ -88,8 +88,9 @@ public class ProfileService {
     /** Trilha do Guru do Drift: level: último nível concluído; best: melhor pontuação por nível ("n12"); skins: as exclusivas já ganhas. */
     public record Trail(int level, Map<String, Long> best, List<String> skins) {}
 
-    public Profile profile(String userId) {
-        UserAccount u = user(userId);
+    public Profile profile(String userId) { return profile(user(userId)); }
+
+    public Profile profile(UserAccount u) {
         List<Look> owned = u.getCars().stream().map(ProfileService::look).toList();
         return new Profile(u.getUsername(), u.getCoins(), u.getSelectedCar(), owned.isEmpty(), owned, List.copyOf(u.getGarages()),
                 u.getBestDrift(), u.getTotalDriftPoints(), fuel.levels(u), fuel.odometers(u), u.getLastPosition(),
@@ -116,7 +117,7 @@ public class ProfileService {
         return user(userId).getPlayerId();
     }
 
-    static Look look(OwnedCar car) {
+    public static Look look(OwnedCar car) {
         return new Look(car.getId(), car.getCarId(), car.getGarage(), car.getBay(), new LinkedHashMap<>(car.getColors()), car.getLowering(),
                 List.copyOf(car.getKit()), List.copyOf(car.getKitOwned()), car.getWheels(), List.copyOf(car.getWheelsOwned()),
                 car.getTurbo(), car.getTurboOwned(), car.isNitroKit(), Math.round(car.nitroCharge() * 1000) / 1000.0,

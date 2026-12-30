@@ -1,7 +1,6 @@
 import { ResidenceInteraction } from './ResidenceInteraction.js';
 import { RESIDENCE_LAYOUT as L } from './ResidenceLayout.js';
 import { STAIRS_SPAWN, APARTMENT_SPAWN, APT4_DOOR_OUTSIDE } from './ResidenceInteriorLayout.js';
-import { CameraMode } from '../../core/Camera.js';
 import { $ } from '../../utils/Helpers.js';
 
 const PREPARE_DISTANCE = 120;   // m: perto disso a escadaria é montada e compilada (sem travar a entrada)
@@ -178,7 +177,7 @@ export class ResidenceManager {
       this.savedCameraMode = g.cameraController.mode;
       this.place = 'stairs';
       this.#placeIn(stairs, S.x, S.y, S.z, S.h, S.h, 0);
-      g.cameraController.mode = CameraMode.COCKPIT;   // dentro do prédio: primeira pessoa
+      g.cameraController.mode = g.defaultCameraMode;   // dentro do prédio: primeira pessoa (no Android, a escolhida)
       g.hud.message('Hall do prédio', 1.8);
     }, 'Não foi possível entrar no prédio');
   }
@@ -273,7 +272,7 @@ export class ResidenceManager {
       g.player.firstPerson.pitch = s.pitch;
     }
     if (!g.player.inVehicle) g.player.character.standIn(g.scene, b.x, b.z, b.h, b.y);
-    if (this.savedCameraMode !== null) g.cameraController.mode = this.savedCameraMode;
+    if (this.savedCameraMode !== null) g.cameraController.mode = g.cameraModeAfter(this.savedCameraMode);
     g.cameraController.reset(s ? s.yaw : b.h);
     this.savedStreet = this.savedStairs = this.savedCameraMode = null;
     this.interaction.reset();

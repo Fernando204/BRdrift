@@ -8,6 +8,7 @@ import br.com.cargame.fish.FishBite;
 import br.com.cargame.freight.ActiveFreight;
 import br.com.cargame.freight.SavedTrailer;
 import br.com.cargame.garage.OwnedCar;
+import br.com.cargame.offline.OfflinePass;
 import br.com.cargame.taxi.TaxiRideRecord;
 import br.com.cargame.trail.TrailRun;
 import java.time.Instant;
@@ -122,6 +123,9 @@ public class UserAccount {
     private long dealerCycle;
     private List<Integer> dealerBought = new ArrayList<>();
 
+    /** Aparelhos que podem jogar nesta conta sem internet e até onde o que jogaram já entrou nela (OfflineService). */
+    private List<OfflinePass> offlinePasses = new ArrayList<>();
+
     /** Bloqueio otimista: duas compras simultâneas não gastam o mesmo saldo. */
     @Version
     private Long version;
@@ -232,6 +236,7 @@ public class UserAccount {
     public Instant getLastCastAt() { return lastCastAt; }
     public void setLastCastAt(Instant lastCastAt) { this.lastCastAt = lastCastAt; }
 
+    public List<OfflinePass> getOfflinePasses() { return offlinePasses == null ? (offlinePasses = new ArrayList<>()) : offlinePasses; }
     public int getTrailLevel() { return trailLevel; }
     public void setTrailLevel(int trailLevel) { this.trailLevel = trailLevel; }
     public Map<String, Long> getTrailBest() { return trailBest == null ? (trailBest = new LinkedHashMap<>()) : trailBest; }

@@ -294,6 +294,9 @@ export class RaceSystem {
     this.#localEvent(raceId);
   }
 
+  /** A corrida vale moedas: nas salas e na cidade da conta jogada sem internet. */
+  get pays() { return this.online || this.game.mode === 'offline'; }
+
   go() {
     if (this.online) this.mp.raceGo();
   }
@@ -467,8 +470,21 @@ export class RaceSystem {
     const medal = medalFor(my.def, my.track, this.game.vehicleId, ms, score);
     this.#finished(ms, place, true);
     const drift = my.mode === 'drift', best = this.#localBest(e.race, drift ? score : ms, drift);
-    this.panel.setResult({ id: e.id, race: e.race, ms, place, valid: true, prize: 0, coins: 0, local: true, best, record: best === (drift ? score : ms), medal, score });
+    const paid = this.pays && this.#paidOffline(e, my, ms, score, place, medal);
+    this.panel.setResult({ id: e.id, race: e.race, ms, place, valid: true, coins: 0, local: !paid, best, record: best === (drift ? score : ms), medal, score, ...paid });
     this.panel.setFinal({ id: e.id, race: e.race, results: this.#localResults(e) });
+  }
+
+  /** Conta jogada sem internet: o prêmio entra agora e a prova vai na fila para o servidor conferir. */
+  #paidOffline(e, my, ms, score, place, medal) {
+    const g = this.game, drift = my.mode === 'drift', times = [...my.times];
+    if (times.length !== my.cps.length * (my.def.laps || 1) || times.some(t => !Number.isFinite(t))) return null;
+    const rank = my.mode === 'race' ? place : medal;
+    const paid = g.offline.server.raceDone({ race: e.race, times, score, npcs: e.npcs.map(n => n.finishMs), prize: (rank && my.def.prize[rank - 1]) || 0,
+      place: my.mode === 'race' ? place : 1, value: drift ? score : ms, higher: drift });
+    g.session.setCoins(paid.balance);
+    this.records = null;
+    return paid;
   }
 
   #localResults(e) {

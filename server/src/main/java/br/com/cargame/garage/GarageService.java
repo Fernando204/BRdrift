@@ -67,17 +67,26 @@ public class GarageService {
      */
     public void select(String userId, String carKey, String garage) {
         UserAccount user = profiles.user(userId);
+        select(user, carKey, garage);
+        users.save(user);
+    }
+
+    public void select(UserAccount user, String carKey, String garage) {
         OwnedCar target = owned(user, carKey);
         ownedGarage(user, garage);
         if (!garage.equals(target.getGarage()))
             throw ApiException.badRequest("car_not_here", "Esse carro está guardado na " + garageName(target.getGarage()) + ".");
         user.setSelectedCar(target.getId());
-        users.save(user);
     }
 
     /** Entrou de carro no galpão: o carro em uso fica guardado nesta garagem (passa a contar aqui); precisa de vaga. */
     public void store(String userId, String garage) {
         UserAccount user = profiles.user(userId);
+        store(user, garage);
+        users.save(user);
+    }
+
+    public void store(UserAccount user, String garage) {
         ownedGarage(user, garage);
         OwnedCar current = user.car(user.getSelectedCar())
                 .orElseThrow(() -> ApiException.badRequest("no_car", "Você não está usando nenhum veículo."));
@@ -86,7 +95,6 @@ public class GarageService {
         if (user.countIn(garage, moto) >= catalog.garages().capacity(moto))
             throw ApiException.badRequest("garage_full", "As vagas de " + (moto ? "moto" : "carro") + " da " + garageName(garage) + " estão ocupadas.");
         user.park(current, garage, catalog.garages().capacity(moto));
-        users.save(user);
     }
 
     /**

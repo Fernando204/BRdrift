@@ -270,7 +270,7 @@ export class Aviation {
     this.deck?.dispose(), this.deck = null;
     this.hud.hide();
     this.#view(0, true);
-    g.cameraController.zoom = this.savedZoom ?? 1, g.cameraController.mode = this.savedMode ?? 1;
+    g.cameraController.zoom = this.savedZoom ?? 1, g.cameraController.mode = g.cameraModeAfter(this.savedMode ?? 1);
     if (p) {
       p.view.point('Porta', _p);
       p.flight.controls.throttle = 0;

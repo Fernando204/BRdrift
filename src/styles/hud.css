@@ -289,6 +289,20 @@ body.manual #tg{display:flex!important}
 #tlights.hi{color:var(--info);box-shadow:inset 0 0 0 2px var(--info)}
 .tb.gm{font-size:19px}
 body:not(.cidade) #tx [data-a="map"]{display:none}
+/* Android (TouchControls): o minimapa é o botão do mapa, o endereço fica no mapa aberto e a câmera, nas opções */
+body.android #tx :is([data-a="map"],[data-a="cam"]){display:none}
+body.android.cidade #top{display:none}
+body.android #hud>#mini{pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+body.android #hud>#mini:active{box-shadow:0 0 0 3px var(--placa),0 0 0 4px var(--guia)}
+body:not(.android) .so-android{display:none}
+/* cartões de serviço (táxi, frete, entrega, corrida) entre os botões do topo e as setas de direção: se não couberem, as
+   informações rolam e os botões do cartão ficam sempre à vista */
+body.android #hudtl{bottom:calc(var(--edge) + var(--sab) + var(--u) + 8px)}
+body.android #hudbtns{flex:none}
+body.android #hudtr{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
+body.android #hudtr>.p:not([hidden]){flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none}
+body.android :is(.taxi-btns,.frete-btns){position:sticky;bottom:0;background:var(--asfalto)}
+body.android #hudtr:has(#corrida:not([hidden])) #taxi{display:none}   /* numa corrida não se aceita passageiro */
 
 body.touch #help{display:none}
 body.touch:has(#tx.open) .hud-coins{visibility:hidden}   /* o "mais" abre por cima */

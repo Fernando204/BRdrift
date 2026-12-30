@@ -236,7 +236,7 @@ export class WorkshopManager {
     this.phase = null;
     if (g.vehicle) g.vehicle.suspensionOff = false;
     this.mechanic.setCar(false);
-    g.cameraController.mode = this.cameraMode ?? CameraMode.CHASE;
+    g.cameraController.mode = g.cameraModeAfter(this.cameraMode ?? CameraMode.CHASE);
     g.cameraController.reset(s.h);
     g.cameraController.camera.clearViewOffset();
     g.hud.show();

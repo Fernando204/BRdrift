@@ -30,16 +30,21 @@ public class TrailerController {
 
     @PostMapping
     public SavedTrailer save(@CurrentUser String userId, @RequestBody TrailerRequest b) {
-        if (b.map() == null || !MAPS.contains(b.map())) throw ApiException.badRequest("invalid_map", "Mapa desconhecido.");
-        for (double v : new double[] {b.x(), b.z(), b.h()})
-            if (!Double.isFinite(v) || Math.abs(v) > MAX_COORD) throw ApiException.badRequest("invalid_position", "Posição inválida.");
-        SavedTrailer saved = new SavedTrailer(b.map(), round(b.x()), round(b.z()), round(b.h()), b.coupled(), Instant.now());
+        SavedTrailer saved = check(b, Instant.now());
         return Retry.onConflict(() -> {
             UserAccount u = users.findById(userId).orElseThrow(() -> ApiException.unauthorized("Sessão inválida."));
             u.setSavedTrailer(saved);
             users.save(u);
             return saved;
         });
+    }
+
+    /** Posição conferida da carreta, como ela é gravada. */
+    public static SavedTrailer check(TrailerRequest b, Instant at) {
+        if (b.map() == null || !MAPS.contains(b.map())) throw ApiException.badRequest("invalid_map", "Mapa desconhecido.");
+        for (double v : new double[] {b.x(), b.z(), b.h()})
+            if (!Double.isFinite(v) || Math.abs(v) > MAX_COORD) throw ApiException.badRequest("invalid_position", "Posição inválida.");
+        return new SavedTrailer(b.map(), round(b.x()), round(b.z()), round(b.h()), b.coupled(), at);
     }
 
     private static double round(double v) {

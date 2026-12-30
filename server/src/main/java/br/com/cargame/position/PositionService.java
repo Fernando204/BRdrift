@@ -24,16 +24,21 @@ public class PositionService {
     }
 
     public SavedPosition save(String userId, String map, double carX, double carZ, double carH, boolean onFoot, double x, double z, double h) {
-        if (map == null || !MAPS.contains(map)) throw ApiException.badRequest("invalid_map", "Mapa desconhecido.");
-        for (double v : new double[] {carX, carZ, carH, x, z, h})
-            if (!Double.isFinite(v) || Math.abs(v) > MAX_COORD) throw ApiException.badRequest("invalid_position", "Posição inválida.");
-        SavedPosition pos = new SavedPosition(map, round(carX), round(carZ), round(carH), onFoot, round(x), round(z), round(h), Instant.now());
+        SavedPosition pos = check(map, carX, carZ, carH, onFoot, x, z, h, Instant.now());
         return Retry.onConflict(() -> {
             UserAccount user = users.findById(userId).orElseThrow(() -> ApiException.unauthorized("Sessão inválida."));
             user.setLastPosition(pos);
             users.save(user);
             return pos;
         });
+    }
+
+    /** Posição conferida, como ela é gravada. */
+    public SavedPosition check(String map, double carX, double carZ, double carH, boolean onFoot, double x, double z, double h, Instant at) {
+        if (map == null || !MAPS.contains(map)) throw ApiException.badRequest("invalid_map", "Mapa desconhecido.");
+        for (double v : new double[] {carX, carZ, carH, x, z, h})
+            if (!Double.isFinite(v) || Math.abs(v) > MAX_COORD) throw ApiException.badRequest("invalid_position", "Posição inválida.");
+        return new SavedPosition(map, round(carX), round(carZ), round(carH), onFoot, round(x), round(z), round(h), at);
     }
 
     private static double round(double v) {

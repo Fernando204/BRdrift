@@ -73,7 +73,7 @@ export class Fishing {
   get boxSize() { return this.session.catalog?.fishBoxSize ?? 10; }
   get box() { return this.session.profile?.fishBox || []; }
   /** O peixe fica com o jogador (vale moedas) nas salas online e no táxi; no treino solo e offline, é solto. */
-  get keeps() { return this.session.loggedIn && !!this.game.mode && this.game.mode !== 'solo'; }
+  get keeps() { return this.session.loggedIn && !!this.game.mode && this.game.mode !== 'solo' && !this.game.offlineAccount; }
   get active() { return this.state !== 'idle'; }
   spec(id) { return this.species.find(s => s.id === id); }
 
@@ -181,7 +181,7 @@ export class Fishing {
     this.#showFish(fish);
     const title = `${fish.spec.name} · ${kgText(fish.weightKg)}`;
     if (!this.keeps) {
-      this.#panel(title, `${worth[0].toUpperCase() + worth.slice(1)} · ${this.session.loggedIn ? 'treino solo' : 'offline'}: o peixe foi solto`);
+      this.#panel(title, `${worth[0].toUpperCase() + worth.slice(1)} · ${this.session.loggedIn && !this.game.offlineAccount ? 'treino solo' : 'sem internet'}: o peixe foi solto`);
       return;
     }
     this.#panel(title, 'Guardando na caixa térmica…');

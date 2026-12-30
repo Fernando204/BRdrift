@@ -5,9 +5,10 @@ import { $ } from '../utils/Helpers.js';
  * e deixa tentar na hora ou sair. O jogo continua por baixo.
  */
 export class ConnectionBanner {
-  constructor({ retry, leave }) {
+  constructor({ retry, leave, leaveText = () => 'Sair para o menu' }) {
     this.el = $('conexao');
     this.leaveAction = leave;
+    this.leaveText = leaveText;
     this.state = null;
     this.timer = null;
     this.hideTimer = null;
@@ -29,7 +30,7 @@ export class ConnectionBanner {
     $('conexao-tentar').hidden = state.status === 'failed';
     $('conexao-tentar').disabled = state.status === 'trying';
     $('conexao-sair').hidden = false;
-    $('conexao-sair').textContent = state.action || 'Sair para o menu';
+    $('conexao-sair').textContent = state.action || this.leaveText();
     this.#text();
     if (state.status === 'waiting') this.timer = setInterval(() => this.#text(), 250);
   }

@@ -67,7 +67,8 @@ export class TaxiSystem {
     this.#bindDom();
   }
 
-  get mp() { return this.game.mp; }
+  /** Quem manda no táxi: o servidor da sala ou, na conta jogada sem internet, o próprio aparelho (OfflineTaxi). */
+  get mp() { return this.game.mode === 'offline' ? this.game.offlineTaxi : this.game.mp; }
   get map() { return this.game.world?.map; }
   get me() { return this.mp.you; }
   get on() { return !!this.drivers.get(this.me)?.on; }
@@ -402,7 +403,7 @@ export class TaxiSystem {
   #refreshButtons() {
     const inRoom = this.mp.inRoom, b = $('btaxi'), c = $('bchamar');
     b.hidden = !inRoom;
-    c.hidden = !inRoom || this.on || !!this.ride;
+    c.hidden = !inRoom || this.on || !!this.ride || this.game.mode === 'offline';   // sem internet não há outros taxistas
     const on = this.on;
     b.textContent = on ? 'Modo táxi: ligado' : 'Modo táxi: desligado';
     b.classList.toggle('on', on);

@@ -1,4 +1,4 @@
-// Gera server/src/main/resources/taxi-spots.json: pontos de embarque/destino do táxi de cada cidade (mapa -> pontos).
+// Gera server/src/main/resources/taxi-spots.json e assets/maps/pontos-taxi.json: pontos de embarque/destino do táxi de cada cidade (mapa -> pontos).
 // Uso: node tools/gerar_pontos_taxi.mjs
 // O servidor é quem sorteia e controla os passageiros; ele não carrega o mapa, então os pontos (calçadas
 // espalhadas pela cidade, frente dos postos de combustível e a calçada da boate) vêm deste catálogo.
@@ -82,3 +82,5 @@ const bad = spots.filter(s => s.kind !== 'boate' && net.isOnRoad(s.x, s.z));
 console.log('pontos em cima da rua:', bad.length, bad.map(s => s.street + ' ' + s.kind).slice(0, 6));
 }
 writeFileSync('server/src/main/resources/taxi-spots.json', JSON.stringify(out));
+// a mesma lista para o táxi jogado sem internet no app (net/offline/OfflineTaxi.js); o índice é o id do ponto
+writeFileSync('assets/maps/pontos-taxi.json', JSON.stringify(Object.fromEntries(Object.entries(out).map(([map, list]) => [map, list.map(s => [s.x, s.z, s.f, s.rx, s.rz, s.street])]))));

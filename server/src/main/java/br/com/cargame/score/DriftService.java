@@ -28,27 +28,31 @@ public class DriftService {
     public record Entry(String username, long bestDrift, long totalDriftPoints) {}
 
     public DriftResult bank(String userId, long points, long durationMs) {
+        return Retry.onConflict(() -> {
+            UserAccount user = users.findById(userId).orElseThrow(() -> ApiException.unauthorized("Sessão inválida."));
+            Instant now = Instant.now();
+            DriftResult result = bank(user, points, durationMs, user.getLastDriftBankAt(), now);
+            user.setLastDriftBankAt(now);
+            users.save(user);   // @Version: dois drifts registrados ao mesmo tempo não somam em dobro
+            return result;
+        });
+    }
+
+    /** Confere e paga um drift terminado em `now`, sem gravar. previous: quando terminou o último (null: nenhum). */
+    public DriftResult bank(UserAccount user, long points, long durationMs, Instant previous, Instant now) {
         if (durationMs < 500 || durationMs > economy.maxDriftSeconds() * 1000L)
             throw ApiException.badRequest("invalid_drift", "Duração de drift inválida.");
         if (points <= 0 || points > durationMs / 1000.0 * economy.maxDriftPointsPerSecond())
             throw ApiException.badRequest("invalid_drift", "Pontuação de drift inválida.");
-        return Retry.onConflict(() -> bankOnce(userId, points, durationMs));
-    }
-
-    private DriftResult bankOnce(String userId, long points, long durationMs) {
-        UserAccount user = users.findById(userId).orElseThrow(() -> ApiException.unauthorized("Sessão inválida."));
-        Instant now = Instant.now();
         // um drift não pode ser registrado antes de ele ter tido tempo de acontecer
-        if (user.getLastDriftBankAt() != null
-                && Duration.between(user.getLastDriftBankAt(), now).toMillis() < durationMs * 0.8)
+        if (previous != null
+                && Duration.between(previous, now).toMillis() < durationMs * 0.8)
             throw ApiException.badRequest("drift_too_fast", "Drifts registrados rápido demais.");
         long coins = (long) Math.floor(points * economy.coinsPerPoint());
         boolean record = points > user.getBestDrift();
         user.setCoins(user.getCoins() + coins);
         user.setTotalDriftPoints(user.getTotalDriftPoints() + points);
         if (record) user.setBestDrift(points);
-        user.setLastDriftBankAt(now);
-        users.save(user);   // @Version: dois drifts registrados ao mesmo tempo não somam em dobro
         return new DriftResult(coins, user.getCoins(), user.getBestDrift(), record);
     }
 

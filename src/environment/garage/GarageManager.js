@@ -340,7 +340,7 @@ export class GarageManager {
       for (const c of this.shown) this.display.get(c.key)?.vehicle?.openings?.reset();   // como ficam guardados: tudo fechado
       if (byCar) await this.display.shown(session.selected?.id, 1500);
       this.#placeIn(spawn.x, spawn.z, spawn.h);
-      g.cameraController.mode = CameraMode.COCKPIT;
+      g.cameraController.mode = g.defaultCameraMode;
       const info = session.garageLabel(id), count = moto => `${session.storedIn(id, moto).length}/${session.capacityFor(moto)} ${moto ? 'motos' : 'carros'}`;
       const used = session.selected, bike = used?.kind === 'moto';
       g.hud.message(byCar ? `${bike ? 'Moto guardada' : 'Carro guardado'}: ${carName(session, used?.carId)} · ${info} (${count(bike)})` : `${info} · ${count(false)} · ${count(true)}`, 3);
@@ -445,7 +445,7 @@ export class GarageManager {
       g.player.enter(g.vehicle, ctrl, false);
       ctrl.engineOn = true;                                  // sai com o motor ligado
       g.player.firstPerson.setEnabled(false);
-      g.cameraController.mode = mode ?? CameraMode.COCKPIT;
+      g.cameraController.mode = g.cameraModeAfter(mode ?? CameraMode.COCKPIT);
       g.cameraController.reset(st.h);
       g.updateHelp();
       this.#openDoorFor(s.site.id);
@@ -476,7 +476,7 @@ export class GarageManager {
     if (seat) this.display.drop(seat.car.id);                   // os outros continuam prontos enquanto o jogador está por perto
     this.shown = [];
     this.interior?.setCars([]);
-    if (this.savedCameraMode !== null) g.cameraController.mode = this.savedCameraMode;
+    if (this.savedCameraMode !== null) g.cameraController.mode = g.cameraModeAfter(this.savedCameraMode);
     this.savedCameraMode = null;
     this.site = null;
   }

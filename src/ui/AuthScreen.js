@@ -58,6 +58,7 @@ export class AuthScreen {
   open(status, offlineAvailable, notice) {
     $('auth-status').textContent = status;
     $('auth-offline').hidden = !offlineAvailable;
+    $('auth-offline').textContent = this.game.offline?.saved ? 'Jogar sem internet na conta deste aparelho' : 'Jogar offline (sem salvar progresso)';
     this.go(TABS.includes(this.view) ? this.view : 'login');
     say($('auth-notice'), notice);
   }

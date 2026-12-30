@@ -29,6 +29,7 @@ export class Menu {
     $('o-diag').onclick = this.#segment(v => actions.setDiagnostics(v === 1));
     $('o-shadow').onclick = this.#segment(v => actions.setShadowQuality(SHADOW_LEVELS[v]));
     $('o-res').oninput = e => actions.setResolutionScale(+e.target.value / 100);
+    $('o-cam').onclick = this.#segment(v => actions.setFirstPerson(!!v));
     $('o-speedfx').onclick = this.#segment(v => actions.setSpeedEffects(SPEED_FX[v]));
     $('o-distance').oninput = e => actions.setRenderDistance(+e.target.value);
     $('o-vol').oninput = e => actions.setVolume(e.target.value / 100);
@@ -152,6 +153,7 @@ export class Menu {
     toggle('o-quality', v => v === ['low', 'medium', 'high'].indexOf(s.graphicsQuality));
     toggle('o-diag', v => (v === 1) === s.diagnostics);
     toggle('o-shadow', v => SHADOW_LEVELS[v] === s.shadowQuality);
+    toggle('o-cam', v => !!v === s.firstPersonCamera);
     toggle('o-speedfx', v => SPEED_FX[v] === s.speedEffects);
     $('o-station').value = s.radioStation;
     $('o-song').value = s.radioSong;

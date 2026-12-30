@@ -134,7 +134,7 @@ export class GamepadNavigator {
     const g = this.game;
     if (g.iface.tab === 'controls') return '#pad-sheet';       // com o controle na mão, os comandos dele
     if (g.iface.tab !== 'play') return null;
-    return g.started ? '#resume-play' : g.session.loggedIn ? '#play-global' : '#play-solo';
+    return g.started ? '#resume-play' : g.offlineAccount ? '#play-city' : g.session.loggedIn ? '#play-global' : '#play-solo';
   }
 
   #hubBack() {

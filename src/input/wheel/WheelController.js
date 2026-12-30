@@ -73,7 +73,7 @@ export class WheelController {
       return w.consume();
     }
     if (w.pressed('ignition')) this.#ignition();
-    if (w.pressed('camera')) game.cameraController.toggleMode();
+    if (w.pressed('camera')) game.toggleCamera();
     for (const id of ['lights', 'sigL', 'sigR', 'hazard', 'map']) if (w.pressed(id)) this.input.handlers[id]?.();
     if (w.pressed('taxi')) game.taxi.toggleService();
     if (w.pressed('vehicle')) this.#vehicle();

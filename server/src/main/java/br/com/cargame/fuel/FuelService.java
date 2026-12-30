@@ -64,21 +64,27 @@ public class FuelService {
      * (informar mais do que tem não enche o tanque) e o hodômetro só sobe, no máximo 100 km de cada vez.
      */
     public FuelState report(String userId, String carId, Double liters, Double odometerKm) {
+        return Retry.onConflict(() -> {
+            UserAccount user = user(userId);
+            FuelState state = report(user, carId, liters, odometerKm);
+            users.save(user);
+            return state;
+        });
+    }
+
+    /** O mesmo numa conta já carregada, sem gravar. */
+    public FuelState report(UserAccount user, String carId, Double liters, Double odometerKm) {
         if (liters != null && (liters.isNaN() || liters < 0))
             throw ApiException.badRequest("invalid_fuel", "Nível de combustível inválido.");
         if (odometerKm != null && (odometerKm.isNaN() || odometerKm.isInfinite() || odometerKm < 0))
             throw ApiException.badRequest("invalid_odometer", "Hodômetro inválido.");
-        return Retry.onConflict(() -> {
-            UserAccount user = user(userId);
-            OwnedCar owned = owned(user, carId);
-            double tank = catalog.tankLiters(owned.getCarId());
-            double level = level(tank, owned);
-            if (liters != null) owned.setFuel(level = Math.min(level, round(liters)));
-            if (odometerKm != null)
-                owned.setOdometer(Math.max(owned.getOdometer(), Math.min(odometerKm, owned.getOdometer() + MAX_KM_PER_REPORT)));
-            users.save(user);
-            return new FuelState(carId, level, tank, round(owned.getOdometer()));
-        });
+        OwnedCar owned = owned(user, carId);
+        double tank = catalog.tankLiters(owned.getCarId());
+        double level = level(tank, owned);
+        if (liters != null) owned.setFuel(level = Math.min(level, round(liters)));
+        if (odometerKm != null)
+            owned.setOdometer(Math.max(owned.getOdometer(), Math.min(odometerKm, owned.getOdometer() + MAX_KM_PER_REPORT)));
+        return new FuelState(carId, level, tank, round(owned.getOdometer()));
     }
 
     /**
@@ -86,34 +92,40 @@ public class FuelService {
      * Em pane seca e sem moedas para o mínimo, o frentista quebra o galho com alguns litros de graça.
      */
     public RefillResult refill(String userId, String carId, double currentLiters, double liters) {
-        if (Double.isNaN(currentLiters) || currentLiters < 0 || Double.isNaN(liters) || liters <= 0)
-            throw ApiException.badRequest("invalid_fuel", "Quantidade de combustível inválida.");
         return Retry.onConflict(() -> {
             UserAccount user = user(userId);
-            OwnedCar owned = owned(user, carId);
-            double tank = catalog.tankLiters(owned.getCarId());
-            double level = Math.min(level(tank, owned), round(currentLiters));
-            double room = tank - level;
-            if (room < 0.05) throw ApiException.badRequest("tank_full", "O tanque já está cheio.");
-            double add = Math.min(round(liters), room);
-            double price = fuel.pricePerLiter();
-            boolean courtesy = false;
-            if (user.getCoins() < Math.ceil(add * price - 1e-9)) {
-                double affordable = Math.floor(user.getCoins() / price * 10) / 10;
-                if (affordable < fuel.courtesyLiters() && level < 1) {
-                    add = Math.min(fuel.courtesyLiters(), room);
-                    courtesy = true;
-                } else {
-                    add = affordable;
-                }
-            }
-            if (add < 0.05) throw ApiException.badRequest("insufficient_coins", "Moedas insuficientes para abastecer.");
-            long cost = courtesy ? 0 : (long) Math.ceil(add * price - 1e-9);
-            user.setCoins(user.getCoins() - cost);
-            owned.setFuel(round(level + add));
+            RefillResult result = refill(user, carId, currentLiters, liters);
             users.save(user);
-            return new RefillResult(carId, round(add), cost, courtesy, owned.getFuel(), tank, user.getCoins());
+            return result;
         });
+    }
+
+    /** O mesmo numa conta já carregada, sem gravar. */
+    public RefillResult refill(UserAccount user, String carId, double currentLiters, double liters) {
+        if (Double.isNaN(currentLiters) || currentLiters < 0 || Double.isNaN(liters) || liters <= 0)
+            throw ApiException.badRequest("invalid_fuel", "Quantidade de combustível inválida.");
+        OwnedCar owned = owned(user, carId);
+        double tank = catalog.tankLiters(owned.getCarId());
+        double level = Math.min(level(tank, owned), round(currentLiters));
+        double room = tank - level;
+        if (room < 0.05) throw ApiException.badRequest("tank_full", "O tanque já está cheio.");
+        double add = Math.min(round(liters), room);
+        double price = fuel.pricePerLiter();
+        boolean courtesy = false;
+        if (user.getCoins() < Math.ceil(add * price - 1e-9)) {
+            double affordable = Math.floor(user.getCoins() / price * 10) / 10;
+            if (affordable < fuel.courtesyLiters() && level < 1) {
+                add = Math.min(fuel.courtesyLiters(), room);
+                courtesy = true;
+            } else {
+                add = affordable;
+            }
+        }
+        if (add < 0.05) throw ApiException.badRequest("insufficient_coins", "Moedas insuficientes para abastecer.");
+        long cost = courtesy ? 0 : (long) Math.ceil(add * price - 1e-9);
+        user.setCoins(user.getCoins() - cost);
+        owned.setFuel(round(level + add));
+        return new RefillResult(carId, round(add), cost, courtesy, owned.getFuel(), tank, user.getCoins());
     }
 
     private UserAccount user(String userId) {

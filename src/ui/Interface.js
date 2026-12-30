@@ -58,6 +58,26 @@ export class Interface {
     this.root.classList.toggle('offline', offline);
   }
 
+  /** Conta guardada no aparelho, sem internet: some o que depende do servidor (salas, amigos, ranking, dados da conta). */
+  setNoInternet(on) {
+    this.root.classList.toggle('sem-internet', on);
+    $('app-online-text').textContent = on ? 'Com internet, volte para as salas, os amigos e as lojas. O que você ganhou aqui vai junto.'
+      : 'Esta é a versão offline do app. Entre na sua conta uma vez com internet: depois dá para jogar nela mesmo sem conexão.';
+    $('app-online-card').hidden = !on && !appBridge.canGoOnline;
+    $('logout').hidden = on;
+    this.renderPending();
+  }
+
+  /** O que já foi ganho sem internet e ainda não chegou ao servidor. */
+  renderPending() {
+    const o = this.game.offline, el = $('offline-fila');
+    if (!o || !this.game.offlineAccount) return;
+    const n = o.pendingWork, coins = o.pendingCoins;
+    el.textContent = o.syncing ? 'Enviando seu progresso para a conta…'
+      : !n ? 'Tudo enviado para a sua conta.'
+        : `${n} ${n > 1 ? 'atividades guardadas' : 'atividade guardada'}${coins ? ` (${coins > 0 ? '+' : '−'}${Math.abs(coins).toLocaleString('pt-BR')} moedas)` : ''}: ${o.error?.status === 401 ? 'entre de novo na conta, com internet, para enviar.' : 'vai para a conta quando houver internet.'}`;
+  }
+
   loading(text) {
     $('loading').hidden = !text;
     if (text) $('loading-text').textContent = text;
@@ -155,7 +175,8 @@ export class Interface {
     });
     // cópia offline do app Android: o cartão "Jogar online" pede ao app para abrir a versão online
     $('app-online-card').hidden = !appBridge.canGoOnline;
-    $('app-go-online').addEventListener('click', () => appBridge.goOnline());
+    $('app-go-online').addEventListener('click', () => { this.game.offline?.save(); appBridge.canGoOnline ? appBridge.goOnline() : location.reload(); });
+    $('play-city').addEventListener('click', () => this.#play(() => this.game.playCity()));
     $('logout').addEventListener('click', () => this.game.logout());
     $('play-global').addEventListener('click', () => this.#play(() => this.game.playRoom('global')));
     $('play-solo').addEventListener('click', () => this.#play(() => this.game.playSolo(this.soloMap)));
@@ -210,7 +231,7 @@ export class Interface {
 
   showTab(tab) {
     if (tab === 'garage' || tab === 'shop') tab = 'play';   // oficina, loja e garagem ficam na cidade
-    if (tab === 'conta' && !this.game.session.loggedIn) tab = 'play';
+    if (tab === 'conta' && (!this.game.session.loggedIn || this.game.offlineAccount)) tab = 'play';
     this.account.closeForm();
     this.tab = tab;
     for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
@@ -224,6 +245,8 @@ export class Interface {
       $('resume-info').textContent = this.game.matchDescription();
       this.#loadRooms();
       this.#renderOfflineCars();
+      $('city-nome').textContent = this.game.offlineAccount ? MAP_NAMES[this.game.offlineCity] || 'Salto de Pirapora' : '';
+      this.renderPending();
     }
     if (tab === 'friends' || tab === 'party') this.game.social.ui.opened(tab);
     if (tab === 'ranking') this.#loadRanking();
@@ -238,7 +261,7 @@ export class Interface {
   }
 
   async #loadRooms() {
-    if (!this.game.session.loggedIn) return;
+    if (!this.game.session.loggedIn || this.game.offlineAccount) return;
     try {
       const rooms = await this.game.api.rooms();
       const global = rooms.find(r => r.id === 'global');

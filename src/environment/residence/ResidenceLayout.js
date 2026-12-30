@@ -172,7 +172,7 @@ export function residenceSolids() {
   ];
 }
 
-/** Cobertura da garagem: a câmera não sobe acima da laje aqui embaixo. */
+/** Cobertura da garagem: a câmera não sobe acima da laje aqui embaixo (altura a partir do piso do lote). */
 export const GARAGE_COVER = Object.freeze({ u0: -5.5, u1: 3.9, v0: -8.6, v1: -1.0 });
 export const CAMERA_CEILING = 2.5;
 

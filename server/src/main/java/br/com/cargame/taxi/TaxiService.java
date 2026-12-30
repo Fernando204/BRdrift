@@ -68,11 +68,7 @@ public class TaxiService {
      * Lança ApiException se a corrida não é plausível ou já foi paga.
      */
     public Result settle(Settlement s) {
-        GameProperties.Taxi cfg = rules.config();
-        if (Double.isNaN(s.billableMeters()) || s.billableMeters() < cfg.minRideMeters() || s.billableMeters() > cfg.maxRideMeters() * 1.6)
-            throw ApiException.badRequest("invalid_ride", "Distância da corrida inválida.");
-        if (s.seconds() < s.billableMeters() / cfg.maxAverageSpeed() || s.seconds() > cfg.maxMinutes() * 60L)
-            throw ApiException.badRequest("invalid_ride", "Tempo de corrida inválido.");
+        check(s);
         UserAccount before = users.findById(s.driverId()).orElseThrow(() -> ApiException.unauthorized("Sessão inválida."));
         if (s.rideId().equals(before.getLastTaxiRideId()))
             throw ApiException.conflict("ride_paid", "Corrida já paga.");
@@ -80,7 +76,26 @@ public class TaxiService {
         long charged = fare;
         if (s.passengerId() != null) charged = Retry.onConflict(() -> debit(s.passengerId(), fare));
         long coins = charged;
-        return Retry.onConflict(() -> settleOnce(s, coins));
+        return Retry.onConflict(() -> {
+            UserAccount u = users.findById(s.driverId()).orElseThrow(() -> ApiException.unauthorized("Sessão inválida."));
+            Result result = pay(u, s, coins, Instant.now());
+            users.save(u);   // @Version: dois pagamentos simultâneos não se sobrescrevem
+            return result;
+        });
+    }
+
+    /** Corrida com passageiro NPC feita sem internet: confere e paga na conta u, sem gravar. */
+    public Result settle(UserAccount u, Settlement s, Instant at) {
+        check(s);
+        return pay(u, s, rules.fare(s.level(), s.billableMeters()), at);
+    }
+
+    private void check(Settlement s) {
+        GameProperties.Taxi cfg = rules.config();
+        if (Double.isNaN(s.billableMeters()) || s.billableMeters() < cfg.minRideMeters() || s.billableMeters() > cfg.maxRideMeters() * 1.6)
+            throw ApiException.badRequest("invalid_ride", "Distância da corrida inválida.");
+        if (s.seconds() < s.billableMeters() / cfg.maxAverageSpeed() || s.seconds() > cfg.maxMinutes() * 60L)
+            throw ApiException.badRequest("invalid_ride", "Tempo de corrida inválido.");
     }
 
     /** Passageiro jogador paga a tarifa (no máximo o que tem na conta). */
@@ -92,8 +107,7 @@ public class TaxiService {
         return paid;
     }
 
-    private Result settleOnce(Settlement s, long coins) {
-        UserAccount u = users.findById(s.driverId()).orElseThrow(() -> ApiException.unauthorized("Sessão inválida."));
+    private Result pay(UserAccount u, Settlement s, long coins, Instant at) {
         if (s.rideId().equals(u.getLastTaxiRideId())) throw ApiException.conflict("ride_paid", "Corrida já paga.");
         long xp = rules.xp(s.billableMeters(), s.plannedMeters(), s.seconds());
         int levelBefore = rules.levelFor(u.getTaxiXp());
@@ -104,12 +118,11 @@ public class TaxiService {
         u.setTaxiMeters(u.getTaxiMeters() + Math.round(s.billableMeters()));
         u.setTaxiSeconds(u.getTaxiSeconds() + s.seconds());
         u.setTaxiBestRideXp(Math.max(u.getTaxiBestRideXp(), xp));
-        u.setLastTaxiAt(Instant.now());
+        u.setLastTaxiAt(at);
         u.setLastTaxiRideId(s.rideId());
         List<TaxiRideRecord> history = u.getTaxiHistory();
-        history.add(new TaxiRideRecord(Instant.now(), s.kind(), Math.round(s.billableMeters()), s.seconds(), coins, xp, s.level()));
+        history.add(new TaxiRideRecord(at, s.kind(), Math.round(s.billableMeters()), s.seconds(), coins, xp, s.level()));
         while (history.size() > HISTORY_SIZE) history.remove(0);
-        users.save(u);   // @Version: dois pagamentos simultâneos não se sobrescrevem
         int levelAfter = rules.levelFor(u.getTaxiXp());
         return new Result(coins, xp, Math.round(s.billableMeters()), s.seconds(), levelBefore, levelAfter, levelAfter > levelBefore,
                 s.passengerId() != null ? coins : 0, career(u));

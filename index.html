@@ -50,12 +50,12 @@
     <span class="marca" role="img" aria-label="BRdrift"><b>BR</b><i>Drift</i></span>
     <nav class="tabs" id="tabs" aria-label="Menu principal">
       <button data-tab="play" class="on">Jogar</button>
-      <button data-tab="friends" class="online-only">Amigos<i class="aba-n" id="friends-count" hidden></i></button>
-      <button data-tab="party" class="online-only" id="tab-party-btn" hidden>Disputa</button>
+      <button data-tab="friends" class="online-only precisa-internet">Amigos<i class="aba-n" id="friends-count" hidden></i></button>
+      <button data-tab="party" class="online-only precisa-internet" id="tab-party-btn" hidden>Disputa</button>
       <button data-tab="ranking" class="online-only">Ranking</button>
       <button data-tab="options">Opções</button>
       <button data-tab="controls">Controles</button>
-      <button data-tab="conta" class="online-only">Conta</button>
+      <button data-tab="conta" class="online-only precisa-internet">Conta</button>
     </nav>
     <div class="player-chip">
       <button class="chip-eu" id="chip-eu" type="button" title="Seu perfil"><span class="avatar" id="chip-avatar" aria-hidden="true"></span><span class="chip-name" id="chip-name"></span></button>
@@ -132,7 +132,7 @@
         <span class="muted small">Trocar de carro</span>
         <div class="chips" id="offline-cars"></div>
       </div>
-      <div class="aviso-email online-only" id="aviso-email" role="status" hidden>
+      <div class="aviso-email online-only precisa-internet" id="aviso-email" role="status" hidden>
         <p id="aviso-email-texto"></p>
         <button class="btn" id="aviso-email-ir" type="button">Adicionar e-mail</button>
         <button class="btn-link" id="aviso-email-nao" type="button">Agora não</button>
@@ -143,11 +143,16 @@
           <h3>Partida em andamento</h3><p id="resume-info"></p>
           <div class="doca-pe"><button class="btn danger" id="resume-exit">Sair</button><button class="btn-primary" id="resume-play">Continuar</button></div>
         </div>
+        <div class="doca doca-global so-sem-internet">
+          <h3>Jogar na cidade</h3><p><b id="city-nome"></b> Drift, táxi, corridas, entregas e fretes valem moedas na sua conta. Gasta combustível.</p>
+          <p class="small doca-fila" id="offline-fila" role="status"></p>
+          <div class="doca-pe"><button class="btn-primary" id="play-city">Entrar</button></div>
+        </div>
         <div class="doca" id="app-online-card" hidden>
-          <h3>Jogar online</h3><p>Esta é a versão offline do app. Com internet, entre na sala global e salve moedas, carros e a carreira de taxista.</p>
+          <h3>Jogar online</h3><p id="app-online-text">Esta é a versão offline do app. Entre na sua conta uma vez com internet: depois dá para jogar nela mesmo sem conexão.</p>
           <div class="doca-pe"><button class="btn" id="app-go-online" type="button">Conectar</button></div>
         </div>
-        <div class="doca doca-global online-only">
+        <div class="doca doca-global online-only precisa-internet">
           <h3>Sala global</h3><p>Salto de Pirapora e, pelos túneis, a Enseada do Sol e Itaverá. Gasta combustível.</p>
           <div class="doca-pe"><span class="ao-vivo"><b id="global-count">0</b> jogando agora</span><button class="btn-primary" id="play-global">Entrar</button></div>
         </div>
@@ -157,7 +162,7 @@
           <p><span class="online-only">Sem outros jogadores, sem combustível e sem moedas: só para treinar.</span><span class="offline-only">Modo offline: nada é salvo.</span></p>
           <div class="doca-pe"><button class="btn" type="button" data-gaveta="pistas">Trocar pista</button><button class="btn-primary" id="play-solo">Treinar</button></div>
         </div>
-        <div class="doca doca-salas online-only">
+        <div class="doca doca-salas online-only precisa-internet">
           <h3>Salas privadas</h3><p id="salas-resumo">Com senha, para correr só com os amigos.</p>
           <div class="doca-pe"><button class="btn" type="button" data-gaveta="salas">Ver e criar salas</button></div>
         </div>
@@ -283,6 +288,7 @@
           <div class="row graphic-row"><span>Painel de desempenho (F3)</span><div class="seg" id="o-diag"><button data-v="0">Oculto</button><button data-v="1">Visível</button></div></div>
         </section>
         <section><h3>Direção</h3>
+          <div class="row so-android"><span>Câmera</span><div class="seg" id="o-cam"><button data-v="0">Terceira pessoa</button><button data-v="1">Primeira pessoa</button></div></div>
           <div class="row "><span>Câmbio</span><div class="seg" id="o-gb"><button data-v="0">Automático</button><button data-v="1">Manual</button></div></div>
           <div class="row "><span>Direção</span><div class="seg" id="o-dm"><button data-v="0">Normal</button><button data-v="1">Drift</button></div></div>
           <div class="row" id="o-nt-row"><span>Horário</span><div class="seg" id="o-nt"><button data-v="0">Dia</button><button data-v="1">Noite</button></div></div>
@@ -721,6 +727,7 @@
 <div id="gps" hidden>
   <canvas id="gpscv"></canvas>
   <div id="gpsinfo" class="p">Clique numa rua para marcar o destino · arraste para mover · roda do mouse ou pinça para zoom · botão direito limpa · <b>M</b> ou <b>Esc</b> fecha</div>
+  <div id="gpslocal" class="p" hidden><b id="gpslocal-rua"></b><span id="gpslocal-cidade"></span></div>
   <div id="gpszoom"><button class="btn" id="gpsmais">+</button><button class="btn" id="gpsmenos">−</button></div>
   <div id="gpsbtns"><button class="btn" id="gpslimpa">Limpar destino</button><button class="btn pri" id="gpsfecha">Voltar a dirigir</button></div>
   <small id="gpsosm">© colaboradores do OpenStreetMap</small>

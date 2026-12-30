@@ -1,4 +1,5 @@
 import { $ } from '../utils/Helpers.js';
+import { appBridge } from '../platform/AppBridge.js';
 import { clamp } from '../utils/MathUtils.js';
 import { PAD_GLYPHS as G } from '../input/gamepad/PadMapping.js';
 
@@ -19,6 +20,7 @@ export class GpsMap {
     // instruções do GPS (a cidade): os lugares do mapa (restaurantes, postos, garagens...) também viram destino
     this.info = 'Clique num lugar ou numa rua para marcar o destino · passe o mouse sobre os ícones para ver o nome · arraste para mover · '
       + 'roda do mouse ou pinça para zoom · botão direito limpa · <b>M</b> ou <b>Esc</b> fecha';
+    if (appBridge.android) this.info = 'Toque num lugar ou numa rua para marcar o destino';
     this.hover = null;                    // lugar sob o ponteiro (cartão com o nome)
     this.#bind();
   }
@@ -40,10 +42,20 @@ export class GpsMap {
       : map.fullMapView(innerWidth, innerHeight, focus));
     // sem GPS: sem destino (nem o botão de limpar) e sem o crédito do OpenStreetMap
     $('gpslimpa').hidden = $('gpsosm').hidden = !this.gps;
+    if (appBridge.android) this.#address();
     this.placeIndex = -1;
     this.refreshInfo();
     $('gps').hidden = false;
     this.#resize();
+  }
+
+  /** Android: onde o jogador está (no HUD do computador, o cartão #top). */
+  #address() {
+    const city = document.body.classList.contains('cidade'), clock = $('clock');
+    $('gpslocal').hidden = !city;
+    if (!city) return;
+    $('gpslocal-rua').textContent = $('time').textContent;
+    $('gpslocal-cidade').textContent = $('city-name').textContent + (clock.hidden ? '' : ' · ' + clock.textContent);
   }
 
   /** Nome do botão de confirmar (a) ou voltar (b) do controle ou do volante. */

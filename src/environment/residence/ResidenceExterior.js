@@ -169,14 +169,14 @@ export class ResidenceExterior {
 
   /**
    * Câmera perto do prédio: dentro da garagem não sobe acima da laje (senão entraria nos apartamentos,
-   * que por fora são uma casca).
+   * que por fora são uma casca). O teto é medido do piso do lote: com relevo, soma a cota do sítio.
    */
   constrainCamera(camera) {
-    const p = camera.position;
-    if (!nearResidence(p.x, p.z, 30) || p.y <= CAMERA_CEILING) return;
+    const p = camera.position, top = this.root.position.y + CAMERA_CEILING;
+    if (!nearResidence(p.x, p.z, 30) || p.y <= top) return;
     const { u, v } = residenceToLocal(p.x, p.z), C = GARAGE_COVER;
     if (u > C.u0 && u < C.u1 && v > C.v0 && v < C.v1) {
-      p.y = CAMERA_CEILING;
+      p.y = top;
       camera.updateMatrixWorld();
     }
   }

@@ -16,8 +16,8 @@ const ord = v => v + 'º';
 
 /**
  * Painel das corridas de rua, aberto na largada: o percurso (tipo, voltas, distância, prêmios), os recordes e o botão
- * de correr (online: abre a corrida para a sala ou entra na que está aberta; offline e no treino solo: larga na hora,
- * sem moedas). Depois da chegada, o mesmo painel mostra o resultado: colocação, tempo, moedas, recorde e a
+ * de correr (online: abre a corrida para a sala ou entra na que está aberta; na conta sem internet: larga na hora, com prêmio;
+ * offline e no treino solo: sem moedas). Depois da chegada, o mesmo painel mostra o resultado: colocação, tempo, moedas, recorde e a
  * classificação (atualizada enquanto os outros chegam).
  */
 export class RacePanel {
@@ -135,14 +135,14 @@ export class RacePanel {
   }
 
   #infoHtml(def) {
-    const g = this.game, races = this.races, track = races.track(def.id), online = races.online;
+    const g = this.game, races = this.races, track = races.track(def.id), online = races.online, pays = races.pays;
     const mode = raceMode(def);
     const kind = mode === 'drift' ? 'Desafio de drift' : mode === 'timeattack' ? 'Time attack · 1 volta'
       : def.kind === 'circuit' ? `Circuito · ${def.laps} volta${def.laps > 1 ? 's' : ''}` : 'Arrancada';
     const total = track ? track.total : 0;
     const open = [...races.events.values()].find(e => e.race === def.id && e.map === g.world.mapId && !e.local);
     const recs = races.records?.top?.[def.id] || [];
-    const mine = online ? races.records?.mine?.[def.id] : +localStorage.getItem('corrida-recorde-' + def.id) || 0;
+    const mine = pays ? races.records?.mine?.[def.id] : +localStorage.getItem('corrida-recorde-' + def.id) || 0;
     let html = `<p class="cp-blurb">${esc(def.blurb || '')}</p>` +
       '<div class="cp-facts">' +
       `<div><b>${esc(kind)}</b><span>tipo</span></div>` +
@@ -160,12 +160,12 @@ export class RacePanel {
     if (def.medals) {
       const par = mode === 'timeattack' ? track.parTime(accelerationCurve(VEHICLES[g.vehicleId] || VEHICLES.chevette)) : 0;
       html += '<div class="cp-prizes"><span>Medalhas</span>' + def.medals.map((v, i) =>
-        `<b class="p${i + 1}">${MEDAL[i + 1]} ${mode === 'drift' ? pts(v) : formatLapTime(par * v * 1000)}${online ? ` · <i class="coins">${n(def.prize[i])}</i>` : ''}</b>`).join('') + '</div>';
+        `<b class="p${i + 1}">${MEDAL[i + 1]} ${mode === 'drift' ? pts(v) : formatLapTime(par * v * 1000)}${pays ? ` · <i class="coins">${n(def.prize[i])}</i>` : ''}</b>`).join('') + '</div>';
       if (mode === 'timeattack') html += `<p class="muted small">Tempos para o seu carro (${esc(carName(g.session, g.vehicleId))}); outro carro, outros tempos.</p>`;
-    } else if (online) {
+    } else if (pays) {
       html += `<div class="cp-prizes"><span>Prêmios</span>${def.prize.map((p, i) => `<b class="p${i + 1}">${ord(i + 1)} <i class="coins">${n(p)}</i></b>`).join('')}</div>`;
     }
-    if (!online) html += `<p class="muted small">${g.session.loggedIn ? 'Treino solo' : 'Offline'}: a prova vale só o resultado. Prêmios em moedas nas salas online.</p>`;
+    if (!pays) html += `<p class="muted small">${g.session.loggedIn ? 'Treino solo' : 'Offline'}: a prova vale só o resultado. Prêmios em moedas ${g.offlineAccount ? 'em Jogar na cidade' : 'nas salas online'}.</p>`;
     const show = v => (mode === 'drift' ? pts(v) : formatLapTime(v));
     if (recs.length) {
       html += '<div class="cp-recs"><span>Recordes</span><ol>' + recs.map(r =>
@@ -189,7 +189,7 @@ export class RacePanel {
   }
 
   #resultHtml(def) {
-    const races = this.races, r = this.result, my = races.my, local = r?.local || races.event(this.eventId)?.local;
+    const races = this.races, r = this.result, my = races.my, local = r ? r.local : races.event(this.eventId)?.local;
     const finish = r || (my?.id === this.eventId && my.finish ? { ms: my.finish.ms, place: my.finish.place, valid: my.finish.valid } : null);
     let html = '';
     const mode = raceMode(def), drift = mode === 'drift';

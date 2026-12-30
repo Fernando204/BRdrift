@@ -67,6 +67,7 @@ export class Settings {
     this.diagnostics = !!saved.diag;
     // efeitos de velocidade na câmera (pós-processamento): desligados, reduzidos ou completos
     this.speedEffects = ['off', 'low', 'high'].includes(saved.speedFx) ? saved.speedFx : 'high';
+    this.firstPersonCamera = saved.cam1 === true;   // câmera preferida no Android (Game.defaultCameraMode)
     this.gamepadCameraSensitivity = typeof saved.padCam === 'number' ? clamp(saved.padCam, 0.25, 3) : 1;
     this.gamepadDeadzone = typeof saved.padDz === 'number' ? clamp(saved.padDz, 0, 0.5) : 0.16;
     this.gamepadInvertY = !!saved.padInvY;
@@ -126,6 +127,7 @@ export class Settings {
       renderDistance: this.renderDistance,
       diag: this.diagnostics,
       speedFx: this.speedEffects,
+      cam1: this.firstPersonCamera,
       padCam: this.gamepadCameraSensitivity,
       padDz: this.gamepadDeadzone,
       padInvY: this.gamepadInvertY,

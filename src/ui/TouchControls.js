@@ -75,11 +75,22 @@ export class TouchControls {
     if (document.body.classList.contains('touch')) return;
     document.body.classList.add('touch');
     if (appBridge.inApp) document.body.classList.add('app');
+    if (appBridge.android) this.#androidLayout();
     $('touch').style.display = 'block';
     this.game.renderer.enableLowPower();
     this.#fitGauges();
     addEventListener('resize', () => this.#fitGauges());
     this.game.resize();
+  }
+
+  /** Android: o minimapa é o botão do mapa; o endereço só aparece com o mapa aberto e a câmera se troca nas opções (hud.css). */
+  #androidLayout() {
+    const mini = this.game.hud.minimap;
+    document.body.classList.add('android');
+    mini.setAttribute('role', 'button');
+    mini.setAttribute('aria-label', 'Abrir o mapa');
+    // click, e não pointerdown: o mapa abre depois que o dedo sai, sem que o mesmo toque marque um destino nele
+    mini.addEventListener('click', () => this.game.started && this.game.vehicleReady && this.game.runAction('map'));
   }
 
   /** Barra "⋯" no topo: setas, pisca-alerta, câmbio, dia/noite e pintura (usados de vez em quando). */

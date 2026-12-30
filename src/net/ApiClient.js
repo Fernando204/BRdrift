@@ -18,6 +18,10 @@ export class ApiError extends Error {
 export class ApiClient {
   /** () => void: um pedido não chegou ao servidor (sem internet ou servidor fora do ar). */
   onNetworkError = null;
+  /** (método, caminho) => void: um pedido foi atendido pelo servidor. */
+  onRequest = null;
+  /** Conta jogada sem internet (OfflineServer): responde no lugar do servidor. */
+  local = null;
   /** (erro) => void: a sessão deixou de valer (venceu ou foi encerrada em outro aparelho). */
   onSessionEnded = null;
 
@@ -26,10 +30,20 @@ export class ApiClient {
    * do app Android também é https, mas não tem servidor por trás.
    */
   get available() {
-    return (location.protocol === 'http:' || location.protocol === 'https:') && !appBridge.offlineBundle;
+    return !!this.local || (location.protocol === 'http:' || location.protocol === 'https:') && !appBridge.offlineBundle;
   }
 
   async request(method, path, body, keepalive = false, timeout = 0) {
+    if (this.local) return this.local.request(method, path, body);
+    const data = await this.#fetch(method, path, body, { keepalive, timeout });
+    this.onRequest?.(method, path);
+    return data;
+  }
+
+  /** Pedido em segundo plano, sempre ao servidor: se falhar, ninguém é avisado de conexão perdida nem sai da conta. */
+  background(path, body, timeout = 60000) { return this.#fetch('POST', path, body, { timeout, quiet: true }); }
+
+  async #fetch(method, path, body, { keepalive = false, timeout = 0, quiet = false }) {
     let res;
     try {
       res = await fetch('api' + path, {
@@ -42,14 +56,14 @@ export class ApiClient {
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
-      if (!keepalive) this.onNetworkError?.();
+      if (!keepalive && !quiet) this.onNetworkError?.();
       throw new ApiError(0, 'offline', 'Servidor indisponível.');
     }
     if (res.status === 204) return null;
     const data = await res.json().catch(() => null);
     if (!res.ok) {
       const err = new ApiError(res.status, data?.error || 'error', data?.message || `Erro ${res.status}`, data?.retryAfter);
-      if (res.status === 401 && !path.startsWith('/auth/')) this.onSessionEnded?.(err);
+      if (res.status === 401 && !quiet && !path.startsWith('/auth/')) this.onSessionEnded?.(err);
       throw err;
     }
     return data;

@@ -41,29 +41,40 @@ public class TrailService {
     public record Outcome(boolean first, long coins, String skin, long best, boolean record) {}
 
     public TrailRun start(String userId, int level) {
-        trail.level(level).orElseThrow(() -> ApiException.notFound("unknown_level", "Esse nível ainda não existe."));
         return Retry.onConflict(() -> {
             UserAccount user = profiles.account(userId);
-            if (user.car(user.getSelectedCar()).filter(OwnedCar::isMotorcycle).isPresent())
-                throw ApiException.badRequest("car_only", "A trilha do Guru é só de carro.");
-            if (level > user.getTrailLevel() + 1) throw ApiException.badRequest("level_locked", "Conclua o nível anterior primeiro.");
-            TrailRun run = new TrailRun(UUID.randomUUID().toString(), level, Instant.now());
-            user.setTrailRun(run);
+            TrailRun run = start(user, level, Instant.now());
             users.save(user);
             return run;
         });
     }
 
-    public Outcome finish(String userId, Report r) {
-        return Retry.onConflict(() -> finishOnce(userId, r));
+    /** Larga o nível na conta user, na hora `now`, sem gravar. */
+    public TrailRun start(UserAccount user, int level, Instant now) {
+        trail.level(level).orElseThrow(() -> ApiException.notFound("unknown_level", "Esse nível ainda não existe."));
+        if (user.car(user.getSelectedCar()).filter(OwnedCar::isMotorcycle).isPresent())
+            throw ApiException.badRequest("car_only", "A trilha do Guru é só de carro.");
+        if (level > user.getTrailLevel() + 1) throw ApiException.badRequest("level_locked", "Conclua o nível anterior primeiro.");
+        TrailRun run = new TrailRun(UUID.randomUUID().toString(), level, now);
+        user.setTrailRun(run);
+        return run;
     }
 
-    private Outcome finishOnce(String userId, Report r) {
-        UserAccount user = profiles.account(userId);
+    public Outcome finish(String userId, Report r) {
+        return Retry.onConflict(() -> {
+            UserAccount user = profiles.account(userId);
+            Outcome outcome = finish(user, r, Instant.now());
+            users.save(user);
+            return outcome;
+        });
+    }
+
+    /** Confere e paga o desafio terminado em `now`, sem gravar. */
+    public Outcome finish(UserAccount user, Report r, Instant now) {
         TrailRun run = user.getTrailRun();
         if (run == null || r.run() == null || !run.id().equals(r.run())) throw ApiException.conflict("no_run", "Esse desafio já foi encerrado.");
         TrailCatalog.Level level = trail.level(run.level()).orElseThrow(() -> ApiException.notFound("unknown_level", "Esse nível ainda não existe."));
-        Duration elapsed = Duration.between(run.startedAt(), Instant.now());
+        Duration elapsed = Duration.between(run.startedAt(), now);
         if (elapsed.compareTo(RUN_EXPIRES) > 0) throw ApiException.badRequest("run_expired", "Esse desafio expirou.");
         double seconds = Math.min(elapsed.toMillis() / 1000.0 + SLACK_SECONDS, level.time() + OVERTIME);
         if (!plausible(r, seconds)) throw ApiException.badRequest("invalid_run", "Resultado inválido.");
@@ -82,7 +93,6 @@ public class TrailService {
         long before = user.trailBest(level.n());
         boolean record = r.points() > before;
         if (record) user.setTrailBest(level.n(), r.points());
-        users.save(user);
         return new Outcome(first, coins, skin, Math.max(before, r.points()), record);
     }
 
@@ -107,12 +117,16 @@ public class TrailService {
     public void applySkin(String userId, String carKey, String skin) {
         Retry.onConflict(() -> {
             UserAccount user = profiles.account(userId);
-            if (skin != null && !user.getSkins().contains(skin)) throw ApiException.badRequest("skin_not_owned", "Essa skin só sai na trilha do Guru do Drift.");
-            OwnedCar car = user.car(carKey).orElseThrow(() -> ApiException.badRequest("not_owned", "Você não tem esse carro."));
-            if (skin != null && "actros".equals(car.getCarId())) throw ApiException.badRequest("skin_incompatible", "As skins não servem no caminhão.");
-            if (car.isMotorcycle()) throw ApiException.badRequest("skin_incompatible", "As skins são só para carros.");
-            car.setSkin(skin);
+            applySkin(user, carKey, skin);
             return users.save(user);
         });
+    }
+
+    public void applySkin(UserAccount user, String carKey, String skin) {
+        if (skin != null && !user.getSkins().contains(skin)) throw ApiException.badRequest("skin_not_owned", "Essa skin só sai na trilha do Guru do Drift.");
+        OwnedCar car = user.car(carKey).orElseThrow(() -> ApiException.badRequest("not_owned", "Você não tem esse carro."));
+        if (skin != null && "actros".equals(car.getCarId())) throw ApiException.badRequest("skin_incompatible", "As skins não servem no caminhão.");
+        if (car.isMotorcycle()) throw ApiException.badRequest("skin_incompatible", "As skins são só para carros.");
+        car.setSkin(skin);
     }
 }

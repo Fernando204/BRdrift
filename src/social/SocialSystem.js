@@ -27,7 +27,7 @@ export class SocialSystem {
 
   get party() { return this.match.party; }
   get mp() { return this.game.mp; }
-  get active() { return this.game.session.loggedIn; }
+  get active() { return this.game.session.loggedIn && !this.game.offlineAccount; }
   /** Hora do servidor (ms). */
   now() { return this.mp.serverNow(); }
   friend(id) { return this.lists.friends.find(f => f.id === id) || null; }

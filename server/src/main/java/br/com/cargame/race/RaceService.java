@@ -50,11 +50,16 @@ public class RaceService {
     public record Records(Map<String, List<Entry>> top, Map<String, Long> mine, Stats stats) {}
 
     public Result settle(Settlement s) {
-        return Retry.onConflict(() -> settleOnce(s));
+        return Retry.onConflict(() -> {
+            UserAccount u = users.findById(s.userId()).orElseThrow(() -> ApiException.unauthorized("Sessão inválida."));
+            long coins = pay(u, s);
+            users.save(u);   // @Version: o mesmo pagamento não entra duas vezes
+            return record(u, s, coins);
+        });
     }
 
-    private Result settleOnce(Settlement s) {
-        UserAccount u = users.findById(s.userId()).orElseThrow(() -> ApiException.unauthorized("Sessão inválida."));
+    /** Paga o prêmio e soma as estatísticas na conta u, sem gravar. */
+    public long pay(UserAccount u, Settlement s) {
         if (s.eventId().equals(u.getLastRaceEventId())) throw ApiException.conflict("race_paid", "Corrida já registrada.");
         long coins = s.valid() ? Math.max(0, s.prize()) : 0;
         u.setCoins(u.getCoins() + coins);
@@ -65,7 +70,11 @@ public class RaceService {
             if (s.place() <= 3) u.setRacePodiums(u.getRacePodiums() + 1);
         }
         u.setLastRaceEventId(s.eventId());
-        users.save(u);   // @Version: o mesmo pagamento não entra duas vezes
+        return coins;
+    }
+
+    /** Guarda o recorde do jogador no percurso, se for o melhor (a conta já foi gravada). */
+    public Result record(UserAccount u, Settlement s, long coins) {
         boolean drift = catalog.find(s.raceId()).map(RaceCatalog.Race::drift).orElse(false);
         long best = drift ? s.score() : s.ms();
         boolean record = false;
